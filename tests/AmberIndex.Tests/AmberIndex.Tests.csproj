@@ -1,0 +1,85 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      net48 is the netstandard2.0 host (project_decisions.md, Platforms and targets): a .NET Framework
+      process binds the core's netstandard2.0 asset with the real System.Text.Json package DLLs.
+      It is built and run where .NET Framework is in-box (Windows). Set AmberIndexNetFrameworkHost=true
+      to build it elsewhere (for example under Mono), or false to skip it on Windows.
+    -->
+    <AmberIndexNetFrameworkHost Condition="'$(AmberIndexNetFrameworkHost)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</AmberIndexNetFrameworkHost>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(AmberIndexNetFrameworkHost)' == 'true'">$(TargetFrameworks);net48</TargetFrameworks>
+
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    For a net48 process NuGet picks System.Text.Json's lib/net462 build (and the same for its
+    dependencies), but Unity runs their lib/netstandard2.0 builds. So on net48 the compile references
+    and the copied runtime files of these packages are swapped for their netstandard2.0 siblings.
+    The list is System.Text.Json's netstandard2.0 dependency closure (System.ValueTuple is in-box on
+    net48). TargetAssetTests asserts at run time that each one loads as the netstandard2.0 build; keep
+    that list in sync with this one.
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <AmberIndexNetStandardAssetPackage Include="System.Text.Json;System.Text.Encodings.Web;System.IO.Pipelines;Microsoft.Bcl.AsyncInterfaces;System.Memory;System.Buffers;System.Numerics.Vectors;System.Runtime.CompilerServices.Unsafe;System.Threading.Tasks.Extensions" />
+  </ItemGroup>
+
+  <Target Name="AmberIndexUseNetStandardAssets" AfterTargets="ResolvePackageAssets" Condition="'$(TargetFramework)' == 'net48'">
+    <PropertyGroup>
+      <_AmberIndexSwapPackageIds>;@(AmberIndexNetStandardAssetPackage);</_AmberIndexSwapPackageIds>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_AmberIndexCompileSwap Include="@(ResolvedCompileFileDefinitions)" Condition="$(_AmberIndexSwapPackageIds.Contains(';%(ResolvedCompileFileDefinitions.NuGetPackageId);')) and $([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedCompileFileDefinitions.PathInPackage)', '^lib/net4[0-9]*/[^/]+$'))" />
+      <_AmberIndexRuntimeSwap Include="@(RuntimeCopyLocalItems)" Condition="$(_AmberIndexSwapPackageIds.Contains(';%(RuntimeCopyLocalItems.NuGetPackageId);')) and $([System.Text.RegularExpressions.Regex]::IsMatch('%(RuntimeCopyLocalItems.PathInPackage)', '^lib/net4[0-9]*/[^/]+$'))" />
+
+      <_AmberIndexCompileSwapped Include="@(_AmberIndexCompileSwap->'%(RootDir)%(Directory)..\netstandard2.0\%(Filename)%(Extension)')" />
+      <_AmberIndexRuntimeSwapped Include="@(_AmberIndexRuntimeSwap->'%(RootDir)%(Directory)..\netstandard2.0\%(Filename)%(Extension)')" />
+    </ItemGroup>
+
+    <Error Condition="'@(_AmberIndexCompileSwap->WithMetadataValue('NuGetPackageId', 'System.Text.Json'))' == '' or '@(_AmberIndexRuntimeSwap->WithMetadataValue('NuGetPackageId', 'System.Text.Json'))' == ''" Text="The net48 host found no lib/net4* System.Text.Json asset to replace with its netstandard2.0 build. NuGet asset selection changed; update AmberIndexUseNetStandardAssets so net48 still runs the netstandard2.0 assets." />
+    <Error Condition="!Exists('%(_AmberIndexCompileSwapped.FullPath)')" Text="The net48 host needs the netstandard2.0 build of %(_AmberIndexCompileSwapped.NuGetPackageId), but %(_AmberIndexCompileSwapped.FullPath) does not exist." />
+    <Error Condition="!Exists('%(_AmberIndexRuntimeSwapped.FullPath)')" Text="The net48 host needs the netstandard2.0 build of %(_AmberIndexRuntimeSwapped.NuGetPackageId), but %(_AmberIndexRuntimeSwapped.FullPath) does not exist." />
+
+    <ItemGroup>
+      <_AmberIndexCompileSwapped>
+        <HintPath>%(FullPath)</HintPath>
+        <PathInPackage>lib/netstandard2.0/%(Filename)%(Extension)</PathInPackage>
+      </_AmberIndexCompileSwapped>
+      <_AmberIndexRuntimeSwapped>
+        <PathInPackage>lib/netstandard2.0/%(Filename)%(Extension)</PathInPackage>
+      </_AmberIndexRuntimeSwapped>
+
+      <ResolvedCompileFileDefinitions Remove="@(_AmberIndexCompileSwap)" />
+      <ResolvedCompileFileDefinitions Include="@(_AmberIndexCompileSwapped->'%(FullPath)')" />
+      <RuntimeCopyLocalItems Remove="@(_AmberIndexRuntimeSwap)" />
+      <RuntimeCopyLocalItems Include="@(_AmberIndexRuntimeSwapped->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Every file under Fixtures/ except README.md is embedded as "Fixtures/<relative path>" with '/'
+    separators on every OS, so a new fixture needs no csproj edit and tests read the committed bytes
+    without touching the disk (Support/Fixture.cs reads them).
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures/**" Exclude="Fixtures/**/README.md;Fixtures/**/.gitkeep" LogicalName="Fixtures/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+</Project>

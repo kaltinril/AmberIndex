@@ -1,0 +1,12 @@
+﻿{
+    "water": {
+        "$type": "number",
+        "submersion": {
+            "$value": 0.35,
+            "$description": "Depth fraction at which a character counts as submerged."
+        },
+        "swimThreshold": {
+            "$value": "{water.submersion}"
+        }
+    }
+}
