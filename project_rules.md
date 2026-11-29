@@ -1,0 +1,109 @@
+# Project Rules
+
+How to work on this project. One short rule per line. These OVERRIDE default behavior.
+
+> The rules that must fire **without anyone opening a file** stay in [CLAUDE.md](CLAUDE.md) and are deliberately NOT repeated here: the purpose and its distinctions, security, the no-local-memory directive, handoff on pick-up, TDD, context management, the git workflow and commit conventions, the standing owner directives, and the C# coding conventions. Every rule has exactly one home.
+
+## Never
+
+- Never re-serialize a whole token file. Every write edits only the text it changes; a whole-file rewrite breaks the byte-identical round trip that other tools and people rely on.
+- Never drop or normalize content the library does not understand (unknown `$type`, `$extensions`, unknown members, unresolved types); keep it as raw JSON and write it back unchanged.
+- Never guess a token's type; a token with no resolvable `$type` is a `TokenError`.
+- Never throw from a reload path for a problem in token content; report it as a `TokenError` and keep the last good value.
+- Never add a dependency to the core package beyond the .NET base library (and `System.Text.Json` on `netstandard2.0`) without asking the owner first.
+- Never add a package with a paid, non-commercial-only or split licence, and never copy code from a copyleft implementation (FnTools.DesignTokens is AGPL-3.0); see `project_decisions.md`.
+- Never use reflection-based JSON serialization, a `JsonSerializerContext` or `System.Reflection.Emit` in the core; it breaks the trimming, Native AOT and Unity IL2CPP promise.
+- Never resolve or special-case a non-standard `$type` (`boolean`, `string`, vendor types); keep it raw until the non-standard type extensions phase (Phase 18) is approved. Examples, samples and docs use official DTCG types only.
+- Never add a `PackageVersion` **property** to a csproj; the version lives only in `Directory.Build.props`, and package versions only in `Directory.Packages.props`.
+- Never "fix" the line endings, indentation or encoding of a test fixture. Fixtures are byte-exact inputs, protected by `-text` in `.gitattributes`; an editor or formatter that rewrites them invalidates the round-trip tests.
+- Never destroy a background agent's uncommitted output; commit or copy out first, clean up last.
+
+## Naming
+
+- Default to **AmberIndex** (capital A, capital I) everywhere casing is a free choice: prose, headings, link text, PackageId, namespaces, assembly names.
+- Use a lowercase spelling only where an external identifier is genuinely spelled that way (a URL path, a GitHub repo name if it differs).
+- Never mass-lowercase brand or display text to "match" a repo or folder name.
+- Public type names follow the design doc (`TokenDocument`, `TokenSet`, `TokenHandle<T>`, `TokenError`, `TokenFileWatcher`); renaming one is a decision for `project_decisions.md`, not a refactor.
+
+## Writing Code
+
+- Follow existing patterns: check 2-3 nearby files before writing new code.
+- Read the relevant section of `design-token-library.md` before adding or changing a public type or member.
+- Comments carry INVARIANTS the code cannot show: load-bearing constraints, keep-in-sync obligations, why a dead-looking entry stays, measured "don't undo this" facts.
+- Comments are NOT chronicles: no dated readings, no "was X, became Y", no phase-supersession trails, no reviewer-facing justification. State the constraint in the present tense and stop.
+- Never hardcode credentials; use environment variables.
+- Read code, not git history, when debugging.
+- Search actual identifiers, not guesses.
+- Use WebFetch, not curl, for web research.
+- Check spec behavior against the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) text first and [Terrazzo](https://github.com/terrazzoapp/terrazzo) second; record the answer in `project_facts.md` when it was not obvious.
+- Keep the public API usable from every target (`netstandard2.0`, `net8.0`, `net10.0`); a member that only exists on some targets is a decision, not an accident.
+
+## Testing
+
+- The test suite pins behavior other tools and people depend on, so it carries the most weight in review.
+- Every fixed bug earns a permanent regression test so it can never silently return.
+- A test that cannot fail is worse than no test: a soft-skip or a check that reports PASS without actually running is indistinguishable from real coverage.
+- Verify a gate FAILS, not just that it passes: reintroduce the condition, confirm the non-zero exit, then revert.
+- Run the full `dotnet test`, not a filtered subset, when touching the reader, writer, resolver, layers, handles or events.
+- **Round trips:** every fixture in the real-world corpus (varied indentation, CRLF and LF, key orders, number formats, `$extensions`) must load and save byte-identical with no edits. A new fixture shape found in the wild joins the corpus.
+- **Edits:** each value and structural edit is a before and after pair asserting that only the expected text changed; compare whole files byte for byte, never a parsed view.
+- **Resolution:** cover aliases, chains, `$ref`, `$extends`, `$type` inheritance, layer overrides and every `TokenError` kind, each with a test that asserts the error's path and kind, not just that an error exists.
+- **Change events:** a reload or layer switch raises exactly the changed paths with correct old and new values, and nothing for unchanged values; assert the full set, not "contains".
+- **Platforms:** tests run on `net8.0`, `net10.0` and the `net48` `netstandard2.0` host, plus a Native AOT publish smoke test; a change that touches trimming or platform reach is not done until all of them pass.
+- A corpus that cannot see a bug class proves nothing about it: when a bug escapes, widening the corpus is part of the fix, not a follow-up.
+- An output-preserving optimization proves itself against a frozen copy of the code it replaced, kept in the test project as the oracle (`Reference*` / `*EquivalenceTests`), plus a mutation that turns it red. Never "optimize" the oracle.
+- A test never rewrites a tracked file during a normal run: it compares and FAILS on drift, naming what moved and how to regenerate. After any test run, `git status` must be clean.
+- Unit tests stay pure (no disk, no timers); tests that use a real file system watcher are tagged `[Trait("Category","Integration")]` and wait on a signal with a `CancellationToken` timeout, never a sleep.
+- Assertions use Shouldly; never write `.Should()`. Two gotchas: string `ShouldContain`/`ShouldNotContain` default to **case-insensitive**, so pass `Case.Sensitive` explicitly on string receivers; and `ShouldBe(…, ignoreOrder: true)` compares with `Equals`, so reference types without value equality need `ShouldBeEquivalentTo`.
+
+## Documentation and phases
+
+- Don't document unsupported or scaffold features in user-facing docs until they work. Once a feature works but is incomplete, document it as clearly-labeled experimental rather than hiding it.
+- Keep XML doc-comments on the public API accurate; they render into the API reference, so a stale "not yet implemented" ships to readers.
+- Add the change to the `[Unreleased]` section of `CHANGELOG.md` in the same PR.
+- Don't sprinkle counts or status numbers through docs. Record a number only when it is load-bearing.
+- When auditing docs, verify every factual claim against the code, not against another doc.
+- Plan conventions (phase, feature and task IDs, status values, template, archiving) are in [plan/README.md](plan/README.md); follow them exactly.
+- Read [plan/master-plan.md](plan/master-plan.md) first for phase status; each phase's own doc is the detail.
+- A phase status change updates its row in `plan/master-plan.md` in the same commit.
+- A completed phase doc moves to `plan/done/` in the same commit, fixing relative links in the moved doc and in every referrer.
+- Phase docs are lean specs, not logs or journals: status is ONE line, replaced rather than appended; no dated annotations, no commit SHAs, no "was X, now Y", no strikethrough.
+- Keep `.claude/skills/`, `.claude/agents/` and `.claude/commands/` current when paths or conventions change.
+
+## Working Style
+
+- Direct, no-fluff answers. The owner pushes back on assertions that aren't argued: give the reasoning, not the conclusion alone.
+- Stay in scope: review, validate and doc requests don't authorize implementation; don't let prior-turn momentum widen a bounded task.
+- Debug then ask: trace the path once and form a hypothesis; if the cause isn't clear, ask what the owner observes rather than re-running static analysis. Scope debug agents narrowly (one file, one theory).
+- Surface decisions in chat with context and a recommendation in plain text before asking; don't bury the question inside a tool batch.
+- Number questions to the owner uniquely across the whole conversation: a new set either continues the numbering (the last set ended at 7, so the next starts at 8) or uses a letter prefix per set (A1, A2, then B1, B2). Never restart at 1, so the owner can answer "3" without ambiguity.
+- Verify before asserting, and re-check a claim before carrying it forward: a fact copied from a previous session without re-checking is how stale information gets enshrined as truth.
+- The owner's statements are fact: act on them rather than re-verifying. Only if something observed contradicts one, say so.
+- Answer questions before making edits; a research question is not a build request.
+- Don't overthink: match effort to task size; prefer a direct fix over an elaborate workflow.
+- Parallel agents for independent tasks, but never on overlapping files (`CHANGELOG.md`, `project_facts.md`, the same source files); sequence those, or the second PR has to be redone.
+- Size delegated work to one verifiable unit: one feature, one bug, one PR.
+- Fix the defect class, not the reported instance: grep for sibling call sites and test the adjacent shapes in the same PR.
+- Prove a requested feature on the requester's own inputs, not only on our fixtures: when a consumer (the AnimationEditor, Gum, FRB2) reports something, run their real token files through the change before calling it done.
+- An issue is "ready for validation" only when nothing in it is left; a remainder "tracked elsewhere" is not done unless the owner re-scoped it explicitly.
+- Performance is a first-class concern for per-frame reads: measure handle reads and `ApplyPendingChanges` with nothing pending before claiming they are cheap.
+
+## Handoff: leave nothing that only you know
+
+The next person or agent starts with CLAUDE.md and these three files and nothing else. Anything you know that they do not is lost work.
+
+- **A check that cannot run under `dotnet test` must be registered somewhere it will be found**: a CI job, or a documented command plus a step in the `/release` skill. Adding the check is not finishing the work.
+- **If a check is deliberately opt-in** (needs a specific OS, a workload, a publish), say so where it is registered, with the reason and the exact command.
+- **Anything that must be refreshed at release time** goes into the `/release` skill (and the release runbook, once it exists) in the same PR that creates the need.
+- **A new always-on obligation goes in CLAUDE.md, not in a phase doc.**
+- **Before ending a work session, write what you learned into these three files.**
+- **A handoff starts from a clean full run:** `dotnet test` finishes without a hang, and `git status` is clean afterwards.
+
+## Maintaining the three source-of-truth files
+
+- `project_facts.md`, `project_rules.md` and `project_decisions.md` are the only home for durable facts, rules and decisions. CLAUDE.md carries the prohibition on memory files that makes that true.
+- Update them in the same commit as the change that alters them.
+- Edit in place and delete entries that become false; never append changelogs or dated progress notes, since history lives in git.
+- When a conversation surfaces a new durable fact, a correction to behavior, or a resolved choice, write it to the right file immediately without being asked.
+- Facts state what is true; rules state how to work; decisions state what was chosen and why. An entry with no rejected alternative and no reason is a fact, not a decision.
+- Favor what reading the code cannot tell you: a rationale, a gotcha, a constraint, a convention for where new code goes. Don't inventory what a directory listing or a grep would show.

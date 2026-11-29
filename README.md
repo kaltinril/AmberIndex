@@ -1,0 +1,154 @@
+<p align="center">
+  <img src="AmberIndex.svg" alt="AmberIndex" width="320" />
+</p>
+
+# AmberIndex
+
+A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
+
+> **Status: planning.** No code has been written yet and nothing is published. The API below is the design sketch from [`design-token-library.md`](design-token-library.md), not a shipped surface. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+
+## Why AmberIndex
+
+**One value in a standards-based token file can drive behavior across several systems and projects at once.** AmberIndex is the shared, standards-following source of truth they all read, so every one of them agrees on what that value means.
+
+For example, a single water "submersion" value in a DTCG token file could, all at once:
+
+- set the water-reflection shader parameter in [ShadowDusk](https://github.com/kaltinril/ShadowDusk),
+- set the resistance a character moves against in the game, and
+- tell the AnimationEditor when to switch to the swimming animation (a `number` threshold, so it stays within the official DTCG types).
+
+Change the value once, and every system that reads it follows. ShadowDusk, KernSmith, Gum, FlatRedBall, FlatRedBall 2 and the AnimationEditor are all meant to read the same files through AmberIndex. Exactly which values each of them will use is not known yet, which is why AmberIndex follows the DTCG standard instead of any one tool's needs.
+
+## What it is
+
+AmberIndex implements the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/). It defines no file format of its own: a token file AmberIndex reads is a plain DTCG file that any other DTCG tool can read too.
+
+One core package will hold:
+
+- **A reader** that loads a token file from a `Stream` or a string (never only a path, so web builds and `TitleContainer` work).
+- **A resolver** for `{a.b}` aliases and alias chains, `$ref` JSON Pointers, `$extends`, `$root` and `$type` inherited from the nearest group. Circular and missing targets are errors, and a token with no resolvable type is an error, never a guess.
+- **Override layers**: an ordered stack of files where later files override earlier ones by path (for example a base file, then `Hard.tokens.json`), merged as the DTCG Resolver Module defines, so aliases resolve after the merge.
+- **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, plus `TryGet...` forms and a raw lookup for every type not yet resolved.
+- **Cached handles** for per-frame reads that update in place on reload and raise their own change events.
+- **Hot reload with change events**: a set-wide `Changed` event listing every changed path with its old and new value. A reload never throws; handles keep their last good value and an `Errors` list says what is wrong.
+- **A writer** that edits only the text it changes. Load then save with no edits returns the exact bytes, and `$extensions`, unknown `$type` values and unknown members survive every edit.
+
+### Planned API (design sketch)
+
+```csharp
+var tokens = new TokenSet();
+tokens.AddLayer(TokenDocument.Load(baseStream));      // base values
+tokens.AddLayer(TokenDocument.Load(hardStream));      // overrides
+
+float speed = tokens.GetSingle("Enemy.Speed");        // one-off read
+var spread = tokens.Single("Shubby.Eye.SpreadRight"); // handle; throws if the path doesn't exist
+spread.Changed += (old, now) => RebuildStar();
+
+tokens.Changed += e => Log(e.Changes);               // every changed path, old and new value
+tokens.Errors   // current problems; never thrown during a reload
+
+// Hot reload, desktop: a watcher flags files; the game applies them once a frame on its own thread.
+using var watcher = new TokenFileWatcher(tokens, "Content/Tuning");
+tokens.ApplyPendingChanges();   // in the update loop; a flag check when nothing changed
+
+// Web or custom channel: reload directly, events fire on the caller's thread.
+tokens.Reload(layerIndex: 0, newStream);
+```
+
+### DTCG coverage
+
+AmberIndex follows the official DTCG types only. The first release parses the whole file structure but resolves values only for `number`; the other official types follow one by one. Every type not yet resolved is kept as raw JSON, so nothing is lost and nothing is rewritten.
+
+| Feature | v1 |
+| --- | --- |
+| Groups, nesting, `$description` | Yes |
+| `$type` inherited from the nearest group | Yes |
+| `{a.b}` aliases and alias chains | Yes |
+| `$ref` JSON Pointer | Yes |
+| `$extends`, `$root` | Yes |
+| `$deprecated`, `$extensions` | Read and exposed, never interpreted |
+| `number` | Resolved |
+| `dimension`, `duration`, `color`, `fontWeight`, `fontFamily`, `cubicBezier` | Raw JSON at first; resolved next, in that order |
+| Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Raw JSON at first; resolved after the types above |
+| `boolean`, `string` (not DTCG types; extensions some tools such as [Terrazzo](https://terrazzo.app/docs/reference/tokens/) add) | Raw JSON; planned later as a separate, clearly marked non-standard extension |
+| Math expressions (Tokens Studio extension) | No, not in the spec |
+
+Unknown and non-standard types from other tools are read, kept and written back unchanged. JSON `//` and `/* */` comments and trailing commas (which appear in the spec's own examples) are accepted and kept by default. A `Strict` option rejects anything outside the spec. For notes, use `$description`; for tool or team data, use `$extensions`. A plain `"comment": "..."` member is not valid DTCG, so AmberIndex keeps it but warns.
+
+### Not in scope
+
+- Code generation for CSS or other platforms (that is [Style Dictionary](https://styledictionary.com/)'s job).
+- How a content file references a token. Each tool keeps its own convention (for example `{Boss:Eye.Spread}` in the AnimationEditor's `.achx` files).
+- Reading DTCG Resolver Module documents (sets and modifiers) in v1. Override layers use AmberIndex's own API, but they merge the way the [Resolver Module](https://www.designtokens.org/TR/2025.10/resolver/) defines: later layers win, and aliases resolve after the merge.
+
+## Who it's for
+
+| Consumer | What it needs from AmberIndex |
+| --- | --- |
+| FlatRedBall 2 (FRB2) AnimationEditor (Victor's Animation Editor) | Parse, resolve, per-token errors, list tokens for a picker, reload on change. Victor will adopt AmberIndex here himself. |
+| [Gum](https://github.com/vchelaru/Gum) tool | The same, plus an embedded editor panel that adds and edits tokens |
+| FRB2 game runtimes (desktop, mobile, web) | Load from a stream, read values by path every frame, hot reload |
+| [FlatRedBall](https://flatredball.com/) editor | Parse and resolve |
+| [ShadowDusk](https://github.com/kaltinril/ShadowDusk) and [KernSmith](https://github.com/kaltinril/Kernsmith) | The author's own projects; which values they read is not decided yet |
+| Unity projects | Load and read through the `netstandard2.0` build on Mono and IL2CPP |
+
+A search of NuGet, GitHub and the DTCG tool list found no maintained, spec-compliant C# library; the only full .NET implementation is F# and AGPL-3.0, so it can't be used or copied. AmberIndex fills that gap.
+
+## Platforms
+
+AmberIndex multi-targets `netstandard2.0;net8.0;net10.0`:
+
+- **.NET 10** (`net10.0`, the current LTS) and **.NET 8** (`net8.0`), both Native AOT and trimming safe (`IsAotCompatible`).
+- **`netstandard2.0`** for Unity (Mono and IL2CPP) and every other older or limited .NET runtime, so it runs wherever the consumers run. No `Reflection.Emit` and no reflection that IL2CPP stripping could break.
+- No dependencies beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0` (in-box on .NET 8 and 10). Unity does not include `System.Text.Json`, so a Unity project ships that package's DLLs next to AmberIndex's. JSON is read with `Utf8JsonReader`/`JsonDocument`, never reflection-based serialization.
+- Tests run on .NET 8, .NET 10 and .NET Framework 4.8 (which exercises the `netstandard2.0` build).
+- `TokenFileWatcher` is unavailable in the browser (`[UnsupportedOSPlatform("browser")]`) and may be unavailable on some Unity platforms; those builds reload through `Reload(...)` instead.
+
+## Installation
+
+_Not published yet._ Once the first release ships:
+
+```
+dotnet add package AmberIndex
+```
+
+## Usage
+
+_Placeholder._ Getting-started examples will be written against the real API once it exists. Until then, the sketch above and [`design-token-library.md`](design-token-library.md) describe the intended shape.
+
+## Building from source
+
+_Placeholder: the solution doesn't exist yet (see [`plan/master-plan.md`](plan/master-plan.md))._ The intended workflow, matching the author's other .NET libraries:
+
+```bash
+dotnet build AmberIndex.slnx
+dotnet test --solution AmberIndex.slnx
+```
+
+Prerequisites: the .NET 10 SDK and the .NET 8 runtime (for the `net8.0` tests). The .NET Framework 4.8 tests run on Windows, where 4.8 is built in.
+
+## Repository layout
+
+| Path | What it holds |
+| --- | --- |
+| [`design-token-library.md`](design-token-library.md) | The design document: purpose, requirements, scope and the API sketch. The source of truth for what AmberIndex does. |
+| [`plan/`](plan/master-plan.md) | Phase plans. Start with `master-plan.md`; finished phases move to `plan/done/`. |
+| [`LICENSE`](LICENSE) | The MIT licence. |
+| [`CHANGELOG.md`](CHANGELOG.md) | Notable changes, [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. |
+| `AmberIndex.svg`, `AmberIndex-icon.svg` | Logo and icon. |
+| [`CLAUDE.md`](CLAUDE.md), `project_*.md`, `.claude/` | Contributor and agent workflow: rules, facts, decisions, agents and skills. |
+
+## Prior art and acknowledgements
+
+- [Terrazzo](https://github.com/terrazzoapp/terrazzo) (JavaScript, MIT): the reference for spec behavior. Its non-standard `boolean` and `string` types are not followed (yet).
+- The [Design Tokens Community Group](https://www.designtokens.org/) for the DTCG Format Module.
+- The library's design is by Victor Chelaru ([`design-token-library.md`](design-token-library.md)).
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
+
+## Contributing
+
+_Placeholder._ Contribution guidelines will come with the first code. Until then, see [`CLAUDE.md`](CLAUDE.md) and [`project_rules.md`](project_rules.md) for how work on this repository is done.

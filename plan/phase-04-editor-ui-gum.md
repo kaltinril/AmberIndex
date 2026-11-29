@@ -1,0 +1,124 @@
+# Phase 04: Minimal token editor UI with Gum and gumcli
+
+> **Status**: Planning
+
+**Goal:** A designer or developer opens a DTCG token file in a small standalone AmberIndex editor that runs as a Native AOT desktop app on Windows, Linux and macOS and as a WebAssembly app in a browser, browses its tokens as a tree, views each token, edits values safely and saves. Advanced features come later in Phase 19 (editor UI expansion).
+
+**Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Design ("an Avalonia editor panel" as a separate package); Writing token files, build order ("structural edits with the editor panel"). This phase is owner-requested: the design doc plans an Avalonia panel embedded inside the Gum tool (Phase 11), and the owner asked for a standalone Gum-based editor built with `gumcli`. Beyond design doc; Victor to review. Decision D-11 (Phase 01) settles whether both exist.
+
+**Depends on:** Phase 02 (read, resolve, token listing); Phase 03 value edits (F03.1 to F03.4).
+
+**Can run in parallel with:** Phases 05, 06, 09, 10, 12. Must not start its UI work (F04.3 onwards) before Phase 03's value edits land.
+
+**Feature IDs:** F04.8 and some tasks moved to Phase 19 (see Decisions); IDs are never renumbered, so gaps are expected.
+
+## What gumcli is (investigated)
+
+`gumcli` is Gum's command-line tool, published on NuGet as the .NET global tool `GumCli` (`dotnet tool install -g GumCli`). Source: `C:\git\gum\Tools\Gum.Cli\` (`Gum.Cli.csproj`: `net10.0`, `PackAsTool`, `ToolCommandName` `gumcli`, System.CommandLine; one class per command in `Commands\`). The engine it drives is `C:\git\gum\Tools\Gum.ProjectServices\`, including the platform templates in `Tools\Gum.ProjectServices\Templates\Platforms\` (`MonoGame`, `Kni`, `KniSkia`, `Raylib`, `SilkNet`, `Brutal`, `Stride`, `Xna`). Reference docs: `C:\git\gum\Tools\Gum.Cli\gumcli.md`, `C:\git\gum\docs\cli\` (one page per command), `C:\git\gum\docs\ai\gumcli-for-agents.md`, and the agent skill `C:\git\gum\gum-skills\gumcli\SKILL.md`.
+
+It does not render or host a UI itself. It **scaffolds** and **maintains** a Gum UI project and its host game project:
+
+- `gumcli new <name> --platform <monogame|kni|kniskia|raylib|stride|silknet|brutal>` creates a runnable host project referencing Gum through NuGet, with a Gum project inside it (`-t forms` adds all Forms controls). A `.gumj` path gives the JSON project format, which the command's own help calls AOT-safe.
+- `edit` (a JSON list of operations), `describe`, `add-forms`, `import-screen` change the Gum project headlessly; `check` and `check-references` validate it (exit codes 0/1/2, `--json`); `convert-to-json` converts `.gumx` XML to `.gumj`.
+- `codegen-init` and `codegen` generate strongly typed C# for the project's screens and components.
+- `screenshot`, `svg` and `diff-screenshots` render screens and components headlessly (MonoGame and raylib backends) for visual checks.
+
+Constraints found in the Gum repo that shape this phase:
+
+- **Native AOT** (`C:\git\gum\docs\code\performance-and-optimization\native-aot-and-trimming.md`): the Gum project must be JSON (`.gumj`), because `.gumx` loads through `XmlSerializer` and crashes under AOT; bindings must use the lambda overloads (string bindings warn `IL2026` and silently stop updating when trimmed); avoid `DisplayMemberPath` (use a `VisualTemplate`); use text-format `.fnt` fonts; no generic components.
+- **WebAssembly**: `gumcli new` has no web platform. The KNI template (`Templates\Platforms\Kni\Host.csproj.template`) is DesktopGL only (`net8.0`, `nkast.Kni.Platform.SDL2.GL` 4.3.9001). Gum's working browser samples use a separate KNI BlazorGL head: `C:\git\gum\Samples\KniGumFromFile\KniGumFromFile.BlazorGL\` (`Microsoft.NET.Sdk.BlazorWebAssembly`, `KniPlatform` `BlazorGL`, `nkast.Kni.Platform.Blazor.GL`) with shared code in `KniGumFromFileCommon\`; Gum's web core is `C:\git\gum\GumCore\GumCoreXnaPc\GumCore.Kni.Web\` (package `FlatRedBall.GumCore.Kni.Web`). Runtime font generation in the browser needs KernSmith's managed StbTrueType rasterizer (Gum setup docs), since FreeType is native.
+- **Controls**: Gum Forms provides `ListBox`, `TextBox`, `ComboBox`, `CheckBox`, `Expander`, `TabControl`, `Menu`, `ScrollViewer`, `Splitter`, `Grid`, `StackPanel`, `ColorPicker`, `Tooltip` (`C:\git\gum\MonoGameGum\Forms\Controls\`). There is no core `TreeView`; one exists only as a sample component in `C:\git\gum\Samples\GameUiSamples\Components\Controls\TreeView.cs`.
+
+So the plan is: KNI as the single backend (the only Gum backend with both a desktop head gumcli scaffolds and a documented browser head), one shared UI project, a DesktopGL head created by `gumcli new -p kni` and published with Native AOT, and a BlazorGL head added by hand from the Gum sample.
+
+## Scope
+
+Minimal viable editor first; everything advanced is Phase 19 (editor UI expansion, Future).
+
+- An editor-core library with the editing logic and view models and no Gum or KNI dependency, unit tested, reusable by Phase 19 and by the Avalonia panel (Phase 11).
+- A Gum UI (KNI) with a desktop head (Native AOT, Windows, Linux, macOS) and a browser head (Blazor WebAssembly), sharing one UI project.
+- **Load** a token file, **browse** it as a group tree, **view** a token's details and errors, **edit values**, **save**.
+
+### Out of scope
+
+- Everything in Phase 19 (editor UI expansion): undo and redo, layer stacks and drag and drop, smart search and filters, two-way references ("used by" and alias chains), rich previews (color swatches, curves, gradients), structural and description editing, the alias picker, the color picker, reloading files changed outside the editor, and screenshot-based visual regression.
+- The Avalonia panel inside the Gum tool (Phase 11).
+- Any new token-file semantics: the editor only calls the library's read and edit API; it never writes token text itself.
+- Mobile heads (Android, iOS). KNI supports them, but no consumer asked.
+- Designer features outside the spec: theme generation, CSS export, math expressions (non-goals).
+- Content-file references (`{Boss:Eye.Spread}` in `.achx`): each tool's own convention (design non-goal).
+
+## Features
+
+### F04.1 Editor core (view models, no UI dependency)
+
+- [ ] T04.1.1 Write the failing tests (editor unit tests, a new category recorded in `project_rules.md`): opening a document exposes a group tree; selecting a token exposes its resolved value (or raw JSON), type, description, deprecated flag and errors; a value edit through the view model calls the library and updates the tree; a refused edit exposes the error and leaves state unchanged. **Accept:** red.
+- [ ] T04.1.2 Create `src/AmberIndex.Editor.Core` (`net10.0`, plus other targets only if Phase 11 needs them) with view models implementing `INotifyPropertyChanged`, no reflection, trimming-safe. **Accept:** tests green; trim analysis clean.
+
+### F04.2 Project scaffold with gumcli
+
+- [ ] T04.2.1 Write the failing test first (platforms): a CI step runs `gumcli check apps/AmberIndex.Editor/Content/GumProject/<name>.gumj --json` and fails on a non-zero exit. **Accept:** red before the project exists.
+- [ ] T04.2.2 Scaffold with `gumcli new AmberIndex.Editor.Desktop --platform kni` using a `.gumj` project and the Forms template; move shared code and the Gum project into `apps/AmberIndex.Editor` (shared UI) following the `KniGumFromFileCommon` layout. **Accept:** `dotnet run` opens an empty window; `gumcli check` exits 0.
+- [ ] T04.2.3 Run `gumcli codegen-init` and `gumcli codegen` for the Gum project's screens and components; commit the generated code or generate in the build (decide). **Accept:** decision recorded; build is green from a clean clone.
+- [ ] T04.2.4 Add `apps/AmberIndex.Editor.Web` as a KNI BlazorGL head copied from `Samples\KniGumFromFile\KniGumFromFile.BlazorGL\`, referencing the shared UI project. **Accept:** `dotnet run` serves the editor in a browser showing the same empty screen.
+- [ ] T04.2.5 Pin the KNI and Gum package versions in `Directory.Packages.props`, separate from the core package (the core stays dependency-free). **Accept:** core package dependency list unchanged.
+
+### F04.3 Loading files
+
+- [ ] T04.3.1 Write the failing tests (editor unit tests): opening one file; a malformed file opens with its errors listed instead of failing. **Accept:** red.
+- [ ] T04.3.2 Implement file access behind an `IFileAccess` abstraction: desktop uses the file system and a native open dialog; web uses browser file pick and download through JavaScript interop (no file system in the browser). **Accept:** both heads open and save a file; the abstraction has no platform code in editor core.
+
+### F04.4 Browsing and viewing
+
+- [ ] T04.4.1 Write the failing tests (editor unit tests): the group tree is built from paths in document order; selecting a node shows its details. **Accept:** red.
+- [ ] T04.4.2 Build the tree view: use or adapt Gum's sample `TreeView` component (`Samples\GameUiSamples\Components\Controls\TreeView.cs`) or compose one from `Expander`/`ListBox`; virtualize long lists. **Accept:** a 5,000-token file scrolls without visible stutter on the desktop head (measured frame time recorded).
+- [ ] T04.4.3 Build the details pane: path, type, value, description, deprecated badge, `$extensions` shown read-only as JSON. **Accept:** manual check in both heads.
+- [ ] T04.4.5 Build the errors pane listing every `TokenError` with jump-to-token. **Accept:** clicking an error selects its token.
+
+### F04.5 Value display by type
+
+- [ ] T04.5.1 Write the failing tests (editor unit tests): a `number` token shows its resolved value; every other type (official types not yet resolved, non-standard and vendor types) shows its raw JSON text. **Accept:** red.
+- [ ] T04.5.2 Implement the value display. **Accept:** visible in both heads.
+
+### F04.6 Editing values
+
+- [ ] T04.6.1 Write the failing tests (editor unit tests): a number field that rejects non-numbers; a raw JSON text editor, with validation, for every other type; a refused edit shows the library's error and leaves the document unchanged. **Accept:** red.
+- [ ] T04.6.2 Implement value editing through Phase 03's value edits. **Accept:** edits in the UI produce the same bytes as the equivalent library call (before/after fixture shared with Phase 03).
+
+### F04.7 Saving and dirty state
+
+- [ ] T04.7.1 Write the failing tests (editor unit tests): dirty flag after an edit; save writes exactly `TokenDocument.Save` output; closing with unsaved changes prompts. **Accept:** red.
+- [ ] T04.7.2 Implement save and, on the web head, download of the changed file. **Accept:** saved files round-trip byte-identical when re-opened with no edits.
+
+### F04.9 AOT, WASM and OS reach
+
+- [ ] T04.9.1 Write the failing check first (platforms): CI publishes the desktop head with `PublishAot=true` for `win-x64`, `linux-x64` and `osx-arm64` and fails on any trim or AOT warning. **Accept:** red until warnings are fixed.
+- [ ] T04.9.2 Make the desktop head AOT-clean: `.gumj` only, lambda bindings only, `VisualTemplate` instead of `DisplayMemberPath`, text `.fnt` fonts, no generic components. **Accept:** zero warnings; the AOT binary opens, edits and saves a fixture on each OS (manual run recorded for macOS if CI cannot show a window).
+- [ ] T04.9.3 Publish the web head with trimming (and WebAssembly AOT compilation if it builds) and smoke-test it in a headless browser: load a fixture, edit a value, download and compare bytes. **Accept:** smoke job green; documented command for local runs.
+- [ ] T04.9.4 Decide fonts: pre-built text `.fnt` from the Gum project (works everywhere) versus runtime fonts through KernSmith's StbTrueType rasterizer in the browser. **Accept:** decision recorded; text renders in both heads.
+
+### F04.10 Release artifacts
+
+- [ ] T04.10.2 Hand Phase 16 the artifact list: AOT desktop zips per RID and the static web build. **Accept:** listed in Phase 16's release feature.
+
+## Done when
+
+- The desktop head runs as a Native AOT binary on Windows, Linux and macOS, and the web head runs in a browser, from the same UI project, both with zero trim or AOT warnings.
+- A user can open a token file, browse its tree, view any token and the file's errors, edit values, and save; saved bytes match what the library produces for the same edits.
+- `gumcli check` is green on the Gum project in CI; editor-core tests are part of the full `dotnet test`.
+- Phase 16 knows what to ship; `CHANGELOG.md` `[Unreleased]` notes the editor.
+
+## Decisions
+
+- Chose to start with a minimal editor (load, browse, view, edit values, save) and move every advanced feature to Phase 19, because the owner wants to start simple and expand later. Moved, with their Phase 19 homes: T04.1.3 undo and redo (F19.1); the layer-stack parts of T04.3.1 and T04.3.3 drag and drop (F19.2); the search and filter parts of T04.4.1 and T04.4.3 (F19.3); the "used by", alias-chain and overridden-by-layer parts of T04.4.1, and T04.4.4 (F19.4); the rich-preview parts of T04.5.1, T04.5.3 and T04.6.4 (F19.5); the alias picker, description, add, rename, move and delete parts of T04.6.1, T04.6.3, and the multi-layer part of T04.7.1 (F19.6); F04.8 external changes (F19.7); T04.10.1 visual regression (F19.8).
+- Chose KNI over the other gumcli platforms because it is the only Gum backend with both a gumcli-scaffolded desktop head and a working browser head in the Gum repo (`Samples\KniGumFromFile\KniGumFromFile.BlazorGL`), which keeps one backend for all three operating systems and the web.
+- Chose a separate, UI-free editor-core library so the editing logic is unit tested without a window and can be reused by Phase 19 and the Avalonia panel (Phase 11).
+
+## Open questions
+
+- [ ] D-11 (which editor or editors): this standalone app, the design doc's Avalonia panel inside the Gum tool (Phase 11, Future), or both, sharing `AmberIndex.Editor.Core`? Recommendation: both; this app first, kept minimal.
+- [ ] Gum project (`.gumj` plus `gumcli codegen`) or code-only Gum UI (as KernSmith's UI is)? A project lets `gumcli check` and `screenshot` validate it; code-only is simpler to review. Recommendation: `.gumj` project for screens and components, code for dynamic lists.
+- [ ] KNI's templates target `net8.0`. Does KNI 4.3 run on `net10.0` for both DesktopGL and BlazorGL, or must the heads stay on `net8.0` (consuming the core's `net8.0` asset, which keeps the AOT annotations)? Needs a spike before F04.2.
+- [ ] Where is the web build hosted (GitHub Pages under the docs site from Phase 15)? Recommendation: yes, next to the docs.
+- [ ] Should the editor ship as a `dotnet tool` too? Recommendation: no; AOT zips and the web build are enough.
+- [ ] Is a Gum `TreeView` worth upstreaming to Gum Forms (benefits Gum users too), or kept local? Needs Victor's view.

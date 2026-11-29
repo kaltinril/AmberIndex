@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- MIT licence (`LICENSE`).
+
+### Changed
+
+- Plan: multi-target `netstandard2.0;net8.0;net10.0` (`netstandard2.0` for Unity and other older runtimes), with tests on `net8.0`, `net10.0` and a `net48` `netstandard2.0` host.
+- Plan: official DTCG types only. `number` resolves first and the other official types follow in a fixed order; `boolean` and `string` move to a later non-standard extensions phase.
+- Plan: override layers merge as the DTCG Resolver Module 2025.10 defines; JSON comments and trailing commas are accepted by default and rejected under `Strict`.
+- Plan: the first milestone is the first prerelease NuGet package plus a consumer spike; Victor owns the AnimationEditor's adoption. The editor starts minimal, and reflection-based mapping is on hold pending the design doc author's agreement.

@@ -1,0 +1,75 @@
+# Normalize text files to LF in the repository AND the working tree, so
+# `dotnet format --verify-no-changes` (with .editorconfig end_of_line = lf)
+# passes the same way on Windows, Linux and macOS whatever each contributor's
+# core.autocrlf is. The eol attribute overrides core.autocrlf.
+* text=auto eol=lf
+
+# Source, project and build files
+*.cs      text eol=lf diff=csharp
+*.csx     text eol=lf diff=csharp
+*.sln     text eol=lf
+*.slnx    text eol=lf
+*.slnf    text eol=lf
+*.csproj  text eol=lf
+*.props   text eol=lf
+*.targets text eol=lf
+*.json    text eol=lf
+*.xml     text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.config  text eol=lf
+*.editorconfig text eol=lf
+
+# Docs
+*.md   text eol=lf diff=markdown
+*.txt  text eol=lf
+*.svg  text eol=lf
+
+# Scripts. bash and shebang scripts must be LF on every OS, or bash on a
+# Windows checkout rejects them. PowerShell runs LF scripts fine.
+*.sh   text eol=lf
+*.bash text eol=lf
+*.py   text eol=lf
+*.ps1  text eol=lf
+*.psm1 text eol=lf
+# cmd.exe needs CRLF
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+
+# Binary assets: never EOL-converted, never diffed as text
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.webp  binary
+*.pdf   binary
+*.zip   binary
+*.gz    binary
+*.7z    binary
+*.dll   binary
+*.exe   binary
+*.pdb   binary
+*.snk   binary
+*.nupkg binary
+*.snupkg binary
+*.ttf   binary
+*.otf   binary
+*.woff  binary
+*.woff2 binary
+*.bin   binary
+
+# ---------------------------------------------------------------------------
+# Byte-exact test fixtures. KEEP THESE LAST so they override the rules above.
+#
+# The round-trip tests require load-then-save to return the exact bytes,
+# including CRLF vs LF line endings, so the corpus deliberately holds both.
+# `-text` stops git from converting line endings on commit or checkout
+# (core.autocrlf=true would otherwise turn LF fixtures into CRLF on Windows and
+# every round-trip test would compare against bytes that were never committed).
+# Files stay diffable. Never "fix" the line endings of a fixture.
+# ---------------------------------------------------------------------------
+tests/**/fixtures/** -text
+tests/**/Fixtures/** -text
+*.tokens      -text
+*.tokens.json -text
