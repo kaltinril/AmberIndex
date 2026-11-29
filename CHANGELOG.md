@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - MIT licence (`LICENSE`).
+- Solution scaffold: `AmberIndex.slnx`, the core project (`netstandard2.0;net8.0;net10.0`), tests on `net8.0`, `net10.0` and a `net48` `netstandard2.0` host, byte-exact fixture pipeline, Native AOT smoke project and CI workflow.
 
 ### Changed
 

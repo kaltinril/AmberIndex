@@ -48,13 +48,11 @@ Work arrives from a previous session you did not see. Two obligations, both non-
 | `.claude/` | Agents, skills, commands, shared settings |
 | `AmberIndex.svg`, `AmberIndex-icon.svg` | Logo and icon |
 
-**No code exists yet.** The planned layout (created by the solution-scaffold phase) is `src/AmberIndex/` (the core package), `tests/AmberIndex.Tests/` (xUnit + Shouldly) with the byte-exact fixture corpus under `tests/AmberIndex.Tests/Fixtures/`, and a Native AOT publish smoke project. Later packages (the Avalonia editor panel and the source generator) get their own `src/` projects when their phases start.
+The solution (`AmberIndex.slnx`) holds `src/AmberIndex/` (the core package), `tests/AmberIndex.Tests/` (xUnit v3 + Shouldly on Microsoft.Testing.Platform) with the byte-exact fixture corpus under `tests/AmberIndex.Tests/Fixtures/` (embedded into the test assembly; a new file needs no csproj edit), and `tests/AmberIndex.AotSmoke/` (Native AOT publish smoke). Later packages (the Avalonia editor panel and the source generator) get their own `src/` projects when their phases start.
 
-**Stack (planned):** C#, multi-targeting `netstandard2.0;net8.0;net10.0` (`netstandard2.0` exists for Unity and other older or limited runtimes), tests on `net8.0`, `net10.0` and a `net48` `netstandard2.0` host, nullable enabled, warnings as errors, Central Package Management (`Directory.Packages.props`), xUnit v3 on Microsoft.Testing.Platform + Shouldly (**FluentAssertions is banned**; licence, see [project_decisions.md](project_decisions.md)). Package ID and root namespace: `AmberIndex`.
+**Stack:** C#, multi-targeting `netstandard2.0;net8.0;net10.0` (`netstandard2.0` exists for Unity and other older or limited runtimes), tests on `net8.0`, `net10.0` and a `net48` `netstandard2.0` host, nullable enabled, warnings as errors, Central Package Management (`Directory.Packages.props`), xUnit v3 on Microsoft.Testing.Platform + Shouldly (**FluentAssertions is banned**; licence, see [project_decisions.md](project_decisions.md)). Package ID and root namespace: `AmberIndex`.
 
 ## Build & Test
-
-The commands below become valid once the solution-scaffold phase creates the solution.
 
 ```bash
 # Build
@@ -66,11 +64,18 @@ dotnet test --solution AmberIndex.slnx
 # Run one test project
 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj
 
+# Run only the net48 netstandard2.0 host (Windows)
+dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release -f net48
+
 # Pack
 dotnet pack src/AmberIndex/AmberIndex.csproj -c Release
+
+# Native AOT smoke (Windows needs MSVC; Linux needs clang + zlib1g-dev and -r linux-x64)
+dotnet publish tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj -c Release -r win-x64 -o artifacts/aot-smoke
+artifacts/aot-smoke/AmberIndex.AotSmoke.exe   # must print "AOT smoke OK"
 ```
 
-**The bar for any change to the reader, writer, resolver, layers, handles or events is the FULL `dotnet test`, never a filtered subset.** The byte-identical round-trip corpus and the change-event tests are the product promise; a filtered run can stay green while a whole class of token file stops round-tripping. Changes that touch trimming or platform reach also need the Native AOT publish smoke test (its exact command goes here when the smoke project exists).
+**The bar for any change to the reader, writer, resolver, layers, handles or events is the FULL `dotnet test`, never a filtered subset.** The byte-identical round-trip corpus and the change-event tests are the product promise; a filtered run can stay green while a whole class of token file stops round-tripping. Changes that touch trimming or platform reach also need the Native AOT publish smoke test (the `dotnet publish` command above; it must finish with zero IL2xxx/IL3xxx warnings and the binary must print `AOT smoke OK`. Do not pass `-p:PublishAot=true` on the command line: it reaches the core's `netstandard2.0` restore and fails with NETSDK1207).
 
 ## Context Management
 
