@@ -2,11 +2,11 @@
 
 > **Status**: On Hold
 
-**Goal:** Hold, in one visible place, every planned item that contradicts Victor's design doc, so none is built until Victor (the doc's author) agrees, and none is silently lost.
+**Goal:** Hold, in one visible place, every planned item that contradicts Victor's design doc, so none is built until the owner decides to lift the conflicting design-doc rule (Victor, the doc's author, may weigh in through a GitHub issue), and none is silently lost.
 
-**Design doc:** Each item below names the section it conflicts with. Owner-approved work that is only *absent* from the design doc is not here; it stays in its phase, marked "beyond design doc; Victor to review".
+**Design doc:** Each item below names the section it conflicts with. Owner-approved work that is only *absent* from the design doc is not here; it stays in its phase, marked "beyond design doc; owner-approved".
 
-**Depends on:** Victor's agreement, item by item. An agreed item moves back into an active phase (with new task IDs there) and is deleted here with a one-line reason; a rejected item is deleted with a one-line reason.
+**Depends on:** the owner's decision, item by item. An agreed item moves back into an active phase (with new task IDs there) and is deleted here with a one-line reason; a rejected item is deleted with a one-line reason.
 
 ## Scope
 
@@ -35,12 +35,12 @@ Was F06.8. **Conflicts with:** the same "no reflection serialization" platform r
 
 ## Done when
 
-- Every item is either agreed by Victor and moved into an active phase, or rejected and deleted.
+- Every item is either approved by the owner and moved into an active phase, or rejected and deleted.
 
 ## Decisions
 
-- Chose a separate package (never the core) for any reflection path, so that if Victor agrees, the core's AOT, trimming and IL2CPP promise is untouched.
+- Chose a separate package (never the core) for any reflection path, so that if the owner approves one, the core's AOT, trimming and IL2CPP promise is untouched.
 
 ## Open questions
 
-- [ ] Victor: may an opt-in `AmberIndex.Reflection` package exist for editor-time tooling that cannot run a source generator, given the design doc's "no reflection serialization"? Recommendation: only if a tooling consumer needs it; otherwise reject and delete this phase's items.
+- [ ] Owner (Victor may weigh in through a GitHub issue): may an opt-in `AmberIndex.Reflection` package exist for editor-time tooling that cannot run a source generator, given the design doc's "no reflection serialization"? Recommendation: only if a tooling consumer needs it; otherwise reject and delete this phase's items.

@@ -4,7 +4,7 @@
 
 **Goal:** A consumer hands AmberIndex their own type (for example `BossEnemyAnimation`) and a group path, and AmberIndex fills every matching property and field from the resolved token values, reports what did not match, and can keep the object updated on hot reload, all through generated code that is Native AOT and trimming safe.
 
-**Design doc:** Not in the design doc; owner-requested. Beyond design doc; Victor to review (generator-only, so it does not contradict the doc). It builds on Requirements 2 (queries by dot path), 3 (cached handles) and 5 (change events), and on the planned "C# source generator" in the Design section, and must respect "no reflection serialization". Decisions D-09 and D-10 in Phase 01 govern it.
+**Design doc:** Not in the design doc; owner-requested. Beyond design doc; owner-approved, and Victor may review it through a GitHub issue (generator-only, so it does not contradict the doc). It builds on Requirements 2 (queries by dot path), 3 (cached handles) and 5 (change events), and on the planned "C# source generator" in the Design section, and must respect "no reflection serialization". Decisions D-09 and D-10 in Phase 01 govern it.
 
 **Depends on:** Phase 02 (resolved values and queries); Phase 05 F05.1 and F05.2 (shared mapping rules and attributes; whichever phase starts first creates them); Phase 07 for live binding (F06.7 only); Phase 10 for `TimeSpan`, color and dimension targets (F06.3 covers them only once Phase 10 lands).
 

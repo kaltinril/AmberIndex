@@ -1,6 +1,6 @@
 # Phase 01 appendix: round-trip corpus plan
 
-> Phase 01, feature F01.6 (task T01.6.2). Plan appendix; the design doc ([../../design-token-library.md](../../design-token-library.md)) stays the source of truth for scope, [../../project_decisions.md](../../project_decisions.md) (Testing) for what was chosen, and [../../project_rules.md](../../project_rules.md) (Testing) for the folder and naming convention.
+> Phase 01, feature F01.6 (task T01.6.2). Plan appendix; the design doc ([../../../design-token-library.md](../../../design-token-library.md)) stays the source of truth for scope, [../../../project_decisions.md](../../../project_decisions.md) (Testing) for what was chosen, and [../../../project_rules.md](../../../project_rules.md) (Testing) for the folder and naming convention.
 
 The corpus is every token file the tests load. Each one must load, be used (values read, resolved, listed, handles created) and save byte-identical with no edits, on `net10.0` and on the `net48` `netstandard2.0` host, compared as raw bytes, never as parsed JSON (Phase 03, T03.1.1). A file that does not parse still saves its original bytes (object model, section 2), so unloadable files belong in the corpus too. A new shape found in the wild joins it.
 

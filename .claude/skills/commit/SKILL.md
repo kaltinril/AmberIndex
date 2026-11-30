@@ -60,7 +60,7 @@ Add files by name. **Never use `git add -A` or `git add .`.**
 - `.claude/settings.local.json`, `.claude/worktrees/`
 - Build output and large binaries unless the user explicitly included them
 
-Test fixtures under `tests/**/Fixtures/` are staged like source. Before staging a new fixture, check `git check-attr text -- <file>` reports `unset`, so git keeps its bytes.
+Test fixtures under `tests/**/Fixtures/` are staged like source. Before staging a new fixture, check `git check-attr text -- <file>` reports `unset`, so git keeps its bytes, and stage `tests/AmberIndex.Tests/Fixtures/fixtures.sha256` with it (updated by `pwsh eng/Update-FixtureManifest.ps1`).
 
 ### 6. Commit
 

@@ -1,6 +1,6 @@
 # Phase 03: Write and edit
 
-> **Status**: Planning
+> **Status**: In Progress
 
 **Goal:** A consumer saves a `TokenDocument` back to the DTCG file it came from byte for byte, and makes value and structural edits that change only the text they affect, with every edit atomic and refused if it would leave invalid JSON or a dangling alias.
 
@@ -33,7 +33,7 @@ Load then save with no edits returns the exact bytes (design: "Untouched round t
 
 - [ ] T03.1.1 Write the failing tests (round trip): every file in the corpus planned in T01.6.2 (CRLF, LF, mixed endings, tabs, 2 and 4 spaces, BOM, no trailing newline, `1e3`, `-0`, `1.50`, comments, trailing commas, `$extensions`, unknown members, plain `"comment"` members, unknown and non-standard types such as `boolean` and `string`, duplicate keys per D-07) loads and saves byte-identical, compared as raw bytes, never as parsed JSON. **Accept:** red (no `Save` yet).
 - [ ] T03.1.2 Implement `Save(Stream)`, `ToUtf8Bytes()` and `ToString()` writing the retained source bytes. **Accept:** all round-trip tests green.
-- [ ] T03.1.3 Add a corpus-drift guard: a test fails, naming the fixture, if any fixture's bytes changed on disk (for example an editor converted endings), and never rewrites a fixture itself. **Accept:** verified by modifying a fixture copy and observing the failure.
+- [x] T03.1.3 Add a corpus-drift guard: a test fails, naming the fixture, if any fixture's bytes changed on disk (for example an editor converted endings), and never rewrites a fixture itself. **Accept:** verified by modifying a fixture copy and observing the failure.
 
 ### F03.2 Value edits
 
@@ -41,7 +41,7 @@ Load then save with no edits returns the exact bytes (design: "Untouched round t
 
 - [ ] T03.2.1 Write the failing tests (edit before/after): one before/after file pair per case, compared byte for byte: `SetValue("Enemy.Speed", 140)` over `120`; a `float`, `double` and `int`; a `$description` with characters that need escaping; setting a value to an alias (`"{Enemy.Base}"`); setting a raw value for a `color` token and for a non-standard `boolean` token; setting a token whose value is defined via `$extends` (the edit lands on the defining text per T02.6.2); adding, changing and removing `$description`; CRLF files keep CRLF. **Accept:** red.
 - [ ] T03.2.2 Implement the text-splice engine: replace one span, shift later spans, re-index without a full re-parse where possible, else re-parse and verify spans. **Accept:** before/after tests green; untouched bytes before and after the edit are identical (a helper asserts the diff is confined to the expected region).
-- [ ] T03.2.3 Implement number formatting per D-08 (invariant culture, shortest round-trip, `netstandard2.0` parity). **Accept:** tests for `0.1f`, `1e21`, `-0`, `NaN`/infinity refused (not representable in JSON).
+- [x] T03.2.3 Implement number formatting per D-08 (invariant culture, shortest round-trip, `netstandard2.0` parity). **Accept:** tests for `0.1f`, `1e21`, `-0`, `NaN`/infinity refused (not representable in JSON).
 - [ ] T03.2.4 Refuse edits that do not fit: a string value on a `number` token, an alias that would create a cycle, an alias to a missing path, an unknown path. **Accept:** each refusal returns a `TokenError` with the right kind and leaves the document bytes unchanged (asserted byte for byte).
 
 ### F03.3 Edit atomicity and results
@@ -56,12 +56,12 @@ Every edit call either fully applies or leaves the document unchanged (design: "
 
 New entries copy the indentation and line endings of their neighbours (design: "New entries copy the indentation and line endings of their neighbours").
 
-- [ ] T03.4.1 Write the failing tests (edit before/after): infer indent unit and depth, newline style, colon spacing (`"a": 1` vs `"a":1`), and whether the file is compact or expanded, from fixtures of each style; a single-line `{}` group gaining its first child. **Accept:** red.
-- [ ] T03.4.2 Implement a formatting profile computed per document and per insertion point (nearest sibling wins over file default). **Accept:** tests green.
+- [x] T03.4.1 Write the failing tests (edit before/after): infer indent unit and depth, newline style, colon spacing (`"a": 1` vs `"a":1`), and whether the file is compact or expanded, from fixtures of each style; a single-line `{}` group gaining its first child. **Accept:** red. The tests assert the inferred profile, not edited bytes, because no writer exists yet; the byte-level case of a single-line `{}` gaining its first child is carried into T03.5.1.
+- [x] T03.4.2 Implement a formatting profile computed per document and per insertion point (nearest sibling wins over file default). **Accept:** tests green.
 
 ### F03.5 Add tokens and groups
 
-- [ ] T03.5.1 Write the failing tests (edit before/after): add a token with `$type`, `$value` and optional `$description` at the end of a group, at a given position, into an empty group, into a new nested group path (creating intermediate groups), into the root; trailing-comma files keep their style; adding an existing path is refused. **Accept:** red.
+- [ ] T03.5.1 Write the failing tests (edit before/after): add a token with `$type`, `$value` and optional `$description` at the end of a group, at a given position, into an empty group (including a single-line `{}` group in an expanded file, which opens onto its own lines per F03.4), into a new nested group path (creating intermediate groups), into the root; trailing-comma files keep their style; adding an existing path is refused. **Accept:** red.
 - [ ] T03.5.2 Implement add for tokens and groups, writing new member text with `Utf8JsonWriter` fragments formatted by F03.4. **Accept:** tests green; the added text re-parses to the expected model.
 
 ### F03.6 Delete tokens and groups

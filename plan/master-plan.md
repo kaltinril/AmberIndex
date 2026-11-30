@@ -1,6 +1,6 @@
 # AmberIndex: Master Plan
 
-> **Status**: In Progress. Phase 01 is Partial: everything is done except Victor's sign-off on D-11 (T01.8.11, the open question below). The solution scaffold and CI exist, as do the core reading types (raw values, token paths, the number parser and the typed value parsers) and the document loader; the token tree, resolver, writer and live token sets do not exist yet.
+> **Status**: In Progress. Phase 01 is Complete (archived in `done/`). The solution scaffold and CI exist, as do the core reading types (raw values, token paths, the number parser and the typed value parsers) and the document loader; the token tree, resolver, writer and live token sets do not exist yet.
 
 This is the top-level index. Each phase is detailed in its own document; how phases, features and tasks are organized (file naming, IDs, status values, the phase template) is in [README.md](README.md).
 
@@ -26,12 +26,11 @@ Architecture decisions and their rationale, including every place the owner over
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
-| 01 | [phase-01-design.md](phase-01-design.md) | Spec conformance matrix, object model, public API draft, layout, packaging, testing, AOT and Unity strategy, decision records D-01 to D-12, and the solution-scaffold step (F01.9). Only T01.8.11 (Victor's sign-off on D-11) remains | Partial |
 | 02 | [phase-02-read.md](phase-02-read.md) | Parse DTCG files into the document model; `$type` inheritance, aliases, `$ref`, `$extends`, `$root`; `number` resolution (every other type kept raw); layers merged as the Resolver Module defines; dot-path queries, `TokenError`s, conformance suite | In Progress (F02.1 done) |
-| 03 | [phase-03-write.md](phase-03-write.md) | Byte-identical save; value edits; structural edits (add, delete, rename, move with alias rewriting); atomic edits; new documents | Planning |
-| 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI (Native AOT desktop on Windows, Linux, macOS, plus a WebAssembly head): load, browse a tree, view, edit values, save. Beyond design doc; Victor to review | In Progress |
-| 05 | [phase-05-object-to-token.md](phase-05-object-to-token.md) | Convert any object into a DTCG document or update an existing file in place, through a source generator. Beyond design doc; Victor to review | Planning |
-| 06 | [phase-06-token-to-class-mapping.md](phase-06-token-to-class-mapping.md) | Populate a consumer's class (for example `BossEnemyAnimation`) from a token set through generated code: matching rules, attributes, conversions, missing/extra data, live binding. Beyond design doc; Victor to review | Planning |
+| 03 | [phase-03-write.md](phase-03-write.md) | Byte-identical save; value edits; structural edits (add, delete, rename, move with alias rewriting); atomic edits; new documents | In Progress |
+| 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI (Native AOT desktop on Windows, Linux, macOS, plus a WebAssembly head): load, browse a tree, view, edit values, save. Beyond design doc; owner-approved (Victor may raise GitHub issues) | In Progress |
+| 05 | [phase-05-object-to-token.md](phase-05-object-to-token.md) | Convert any object into a DTCG document or update an existing file in place, through a source generator. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Planning |
+| 06 | [phase-06-token-to-class-mapping.md](phase-06-token-to-class-mapping.md) | Populate a consumer's class (for example `BossEnemyAnimation`) from a token set through generated code: matching rules, attributes, conversions, missing/extra data, live binding. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Planning |
 | 07 | [phase-07-live-token-sets.md](phase-07-live-token-sets.md) | Handles, snapshot diff, `Reload`, layer switching, `Changed`/`Errors` events, `TokenFileWatcher` and `ApplyPendingChanges` | Planning |
 | 08 | [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md) | First prerelease NuGet package plus a consumer spike; one value read by several consumers; Gum, FRB2 runtime, FRB editor, ShadowDusk and KernSmith adoption paths. Victor owns the AnimationEditor's adoption | Planning |
 | 09 | [phase-09-typed-accessor-generator.md](phase-09-typed-accessor-generator.md) | Source generator emitting typed accessors (`GameTokens.Enemy.Speed`) over handles from token files | Planning |
@@ -60,7 +59,7 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
   +--> after 02/03/07: 13 Hardening | 14 Benchmarks | 15 Docs and samples                                  (parallel)
   +--> Future: 19 Editor UI expansion (after 04), 11 Avalonia panel (after 03 + 04 editor core),
   |            12 CLI (after 03, 07), 17 Resolver Module documents, 18 Non-standard type extensions
-  +--> On Hold: 20 Design-doc conflicts (waits for Victor)
+  +--> On Hold: 20 Design-doc conflicts (waits for the owner)
 ```
 
 - The first milestone is **01, 02, 03 (value edits), 07, 16, then 08**: the first prerelease NuGet package and a sample or consumer spike that uses it. Phases 04, 05, 06 and 09 do not block it. The AnimationEditor's switch is Victor's, not a milestone of this plan.
@@ -72,14 +71,14 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
 | 11 | [phase-11-gum-tool-avalonia-panel.md](phase-11-gum-tool-avalonia-panel.md) | The design doc's Avalonia editor panel embedded inside the Gum tool, reusing Phase 04's editor core. Built after Phase 04 (D-11: both editors) | Future |
-| 12 | [phase-12-cli-tool.md](phase-12-cli-tool.md) | `amberindex` CLI: `check` for consumer CI, `list`, `get`, `diff`, `set`, `rename`, `move`. Beyond design doc; Victor to review. Owner approved as a Future phase | Future |
-| 17 | [phase-17-resolver-module-spec-versions.md](phase-17-resolver-module-spec-versions.md) | Reading DTCG Resolver Module documents (sets, modifiers) into layer stacks, and a policy for future Format Module versions. Un-defer when Victor agrees to lift the design doc's v1 non-goal | Future |
+| 12 | [phase-12-cli-tool.md](phase-12-cli-tool.md) | `amberindex` CLI: `check` for consumer CI, `list`, `get`, `diff`, `set`, `rename`, `move`. Beyond design doc; owner-approved as a Future phase (Victor may raise GitHub issues) | Future |
+| 17 | [phase-17-resolver-module-spec-versions.md](phase-17-resolver-module-spec-versions.md) | Reading DTCG Resolver Module documents (sets, modifiers) into layer stacks, and a policy for future Format Module versions. Un-defer when the owner decides to lift the design doc's v1 non-goal (Victor may weigh in through a GitHub issue) | Future |
 | 18 | [phase-18-non-standard-type-extensions.md](phase-18-non-standard-type-extensions.md) | **Non-standard type extensions**: `boolean` and `string` (not DTCG types; Terrazzo and others add them), resolved with `GetBoolean`/`GetString`. Un-defer when the owner approves | Future |
-| 19 | [phase-19-editor-ui-expansion.md](phase-19-editor-ui-expansion.md) | Editor UI expansion beyond Phase 04's minimal editor: undo and redo, layer stacks, smart search, two-way references, rich previews, structural editing, external-change reload, visual regression. Beyond design doc; Victor to review | Future |
+| 19 | [phase-19-editor-ui-expansion.md](phase-19-editor-ui-expansion.md) | Editor UI expansion beyond Phase 04's minimal editor: undo and redo, layer stacks, smart search, two-way references, rich previews, structural editing, external-change reload, visual regression. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Future |
 
 ## On hold phases
 
-Work that contradicts the design doc, paused until Victor (its author) agrees. Each item names the section it conflicts with.
+Work that contradicts the design doc, paused until the owner decides to lift the conflicting design-doc rule (Victor, its author, may weigh in through a GitHub issue). Each item names the section it conflicts with.
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
@@ -91,6 +90,7 @@ Work that contradicts the design doc, paused until Victor (its author) agrees. E
 
 | # | Document | Description |
 |---|----------|-------------|
+| 01 | [phase-01-design.md](done/phase-01-design.md) | Spec conformance matrix, object model, public API draft, layout, packaging, testing, AOT and Unity strategy, decision records D-01 to D-12, and the solution-scaffold step (F01.9) |
 
 ---
 
@@ -98,4 +98,4 @@ Work that contradicts the design doc, paused until Victor (its author) agrees. E
 
 Questions that span phases. A question that belongs to one phase lives in that phase's doc.
 
-- [ ] **Victor's review of beyond-doc work and overrides (waiting on Victor, not the owner):** Phases 04, 05, 06, 12 and 19 are not in Victor's design doc (they do not contradict it), and `project_decisions.md` records where the owner overrides or goes beyond the design doc (the lines that say "Overrides the design doc" or "Victor to review", such as `TokenError`'s `Severity`). The owner has decided all of them. Does Victor accept them, including Phases 05 and 06 living in this repo, generator-only so the "no reflection serialization" rule holds, with their attributes in the core? (Phase 01 D-09, D-10, D-11.)
+- None.

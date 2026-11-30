@@ -37,6 +37,6 @@ dotnet test --solution AmberIndex.slnx --configuration Release --results-directo
 
 ## Common failures to diagnose
 
-- **A round-trip test fails only on Windows**: a fixture's line endings were converted. Check `git ls-files --eol tests/` and the `-text` rules in `.gitattributes`; never "fix" the fixture.
+- **A round-trip test fails only on Windows**: a fixture's line endings were converted. Check `git ls-files --eol tests/` and the `-text` rules in `.gitattributes`; never "fix" the fixture. `CorpusDriftTests` names the fixture whose bytes moved; restore it with `git checkout -- <path>`.
 - **A test fails on one target only**: a `netstandard2.0` (`net48` host) vs `net10.0` behavior difference; hand it to the `platform-compat` agent.
 - **Flaky watcher test**: look for a sleep or a missing `CancellationToken` timeout; watcher tests must wait on a signal.

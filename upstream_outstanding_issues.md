@@ -96,7 +96,7 @@ Each entry: what is wrong, how it shows up, where it was found, and what AmberIn
 
 ## DTCG Format Module 2025.10 (spec text)
 
-Ambiguities and errors in the spec itself, for the Design Tokens Community Group. Full analysis and the behavior AmberIndex adopted are in `plan/phase-01-appendix/dtcg-conformance-matrix.md`.
+Ambiguities and errors in the spec itself, for the Design Tokens Community Group. Full analysis and the behavior AmberIndex adopted are in `plan/done/phase-01-appendix/dtcg-conformance-matrix.md`.
 
 - **Examples are not strict JSON (A01, A02):** examples use `//` and `/* */` comments and trailing commas although section 4 says token files are JSON; Example 54 is not valid JSON; Example 12 uses the non-standard `"string"` type; some examples hold untyped values such as `"#blue"`.
 - **JSON Pointer support is MAY in 6.6 but MUST elsewhere (A04).**

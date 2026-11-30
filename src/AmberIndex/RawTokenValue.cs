@@ -40,7 +40,7 @@ public readonly struct RawTokenValue : IEquatable<RawTokenValue>
     /// kind. For tests and callers that do not already know the kind.
     /// </summary>
     /// <param name="source">
-    /// A buffer that nobody writes to after this call (plan/phase-01-appendix/object-model.md section 2:
+    /// A buffer that nobody writes to after this call (plan/done/phase-01-appendix/object-model.md section 2:
     /// document versions are copy-on-write). The value keeps a reference to it instead of copying, so it
     /// must never be a pooled or rented array.
     /// </param>

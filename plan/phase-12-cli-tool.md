@@ -4,7 +4,7 @@
 
 **Goal:** A developer or CI job checks, queries, diffs and safely edits token files from the command line (`amberindex check Content/Tuning/*.tokens.json --json`), with machine-readable output and meaningful exit codes.
 
-**Design doc:** Not in the design doc; proposed. Beyond design doc; Victor to review. It exposes existing library features only: per-token errors (Requirements, AnimationEditor row), dot-path queries (Requirement 2), layer diffs (Requirement 7), value and structural edits (Writing token files).
+**Design doc:** Not in the design doc; proposed. Beyond design doc; owner-approved as a Future phase, and Victor may review it through a GitHub issue. It exposes existing library features only: per-token errors (Requirements, AnimationEditor row), dot-path queries (Requirement 2), layer diffs (Requirement 7), value and structural edits (Writing token files).
 
 **Depends on:** Phase 02 (check, get, list); Phase 03 (set, rename, move); Phase 07's snapshot diff (diff command).
 
