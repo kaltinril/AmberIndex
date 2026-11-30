@@ -112,7 +112,7 @@ public enum TokenErrorKind
     /// no <c>$type</c> on a group above it, or the nearest one is not a string (spec 5.2.2, 6.3, 8), including a type
     /// found only on an ancestor of an <c>$extends</c> target (conformance matrix A12). A type is never guessed from the
     /// value. Always an error. An edit is refused with this kind when the token would have no type after it, when its alias
-    /// chain ends at a token with no type, or, until type determination follows <c>$ref</c> and <c>$extends</c>, when its
+    /// chain ends at a token with no type, or, until type determination follows <c>$extends</c>, when its
     /// current type depends on a <c>$ref</c> token or a group's <c>$extends</c>.
     /// </summary>
     MissingType,
@@ -166,6 +166,39 @@ public enum TokenErrorKind
     /// naming the whole cycle; none of them has a value. Always an error.
     /// </summary>
     CircularAlias,
+
+    /// <summary>
+    /// A <c>$ref</c> is not a valid same-document JSON Pointer (spec 7.1.2, 7.4.5): it lacks the <c>#/</c> prefix, is
+    /// <c>#</c> alone or empty, or has a <c>~</c> not followed by <c>0</c> or <c>1</c> (RFC 6901). The token has no
+    /// value. Always an error.
+    /// </summary>
+    InvalidPointer,
+
+    /// <summary>
+    /// A <c>$ref</c> points at something that is not a token or a location in a token's value: a group, a property such as
+    /// <c>$type</c> or <c>$description</c>, or other data (conformance matrix A07). The token has no value. Always an
+    /// error.
+    /// </summary>
+    PointerTargetNotToken,
+
+    /// <summary>
+    /// An object has both <c>$value</c> and <c>$ref</c> (conformance matrix A07); both are kept as written, and the token
+    /// has no value. Always an error.
+    /// </summary>
+    RefAndValue,
+
+    /// <summary>
+    /// A <c>$ref</c> points at a location that does not exist: no token at that path, or no member or array index at that
+    /// place in its value (spec 7.2.1, 7.4.5). The token has no value. Always an error.
+    /// </summary>
+    MissingPointerTarget,
+
+    /// <summary>
+    /// A <c>$ref</c> names another file or a URL. Only same-document pointers (<c>#/...</c>) are read; nothing is ever
+    /// opened or fetched, and the text is kept as written (conformance matrix A06). The token has no value. Always an
+    /// error.
+    /// </summary>
+    ExternalReference,
 
     /// <summary>
     /// A token's alias leads to a token in error, or into a circular chain without being part of it, so it has no value

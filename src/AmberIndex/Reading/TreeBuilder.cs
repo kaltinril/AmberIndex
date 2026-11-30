@@ -364,6 +364,11 @@ internal sealed class TreeBuilder
 
                     break;
 
+                case MemberRole.Ref when effective && node.Kind == NodeKind.Token:
+                    errors.Add(TokenErrorKind.RefAndValue, member.KeySpan.Start, node.Path,
+                        "A token cannot have both $value and $ref (matrix A07); both are kept, and the token has no value.");
+                    break;
+
                 case MemberRole.Value when effective && isDocumentRoot:
                     errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, node.Path,
                         "The document's root object is a group and cannot have $value (spec 6.1).");

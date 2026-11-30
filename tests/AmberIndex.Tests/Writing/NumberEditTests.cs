@@ -296,6 +296,7 @@ public sealed class NumberEditTests
     [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"m\": {\"$value\": \"{c}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}", "g.t")]
     [InlineData("{\"cs\": {\"$type\": \"color\", \"x\": {\"$value\": {}}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{cs.x}\"}}}", "g.t")]
     [InlineData("{\"a\": {\"$type\": \"color\", \"$root\": {\"$value\": {}}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{a.$root}\"}}}", "g.t")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": {\"$ref\": \"#/c\"}}}}", "g.t")]
     public void A_number_on_a_token_of_another_type_is_refused(string json, string path)
     {
         var document = TokenDocument.Load(json);
@@ -343,6 +344,8 @@ public sealed class NumberEditTests
     [InlineData("{\"ns\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{ns.x}\"}}}")]
     [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.x\"}}}")]
     [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g..x}\"}}}")]
+    [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"r\": {\"$ref\": \"#/a/$value\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{r}\"}}}")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.r}\"}, \"r\": {\"$ref\": \"#/c/$value/components/0\"}}}")]
     public void A_number_is_applied_when_the_alias_it_replaces_resolves_to_number_or_is_not_an_alias(string json)
     {
         var document = TokenDocument.Load(json);
@@ -363,10 +366,9 @@ public sealed class NumberEditTests
     [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{nowhere}\"}}}", TokenErrorKind.MissingAliasTarget)]
     [InlineData("{\"m\": {\"$value\": \"{nowhere}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}", TokenErrorKind.MissingAliasTarget)]
     [InlineData("{\"grp\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{grp}\"}}}", TokenErrorKind.AliasToGroup)]
-    [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"r\": {\"$ref\": \"#/a/$value\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{r}\"}}}", TokenErrorKind.MissingType)]
     [InlineData("{\"base\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}, \"ext\": {\"$extends\": \"{base}\", \"q\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{ext.q}\"}}}", TokenErrorKind.MissingType)]
-    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.r}\"}, \"r\": {\"$ref\": \"#/c/$value\"}}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}", TokenErrorKind.MissingType)]
-    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{h.r}\"}}, \"h\": {\"$type\": \"number\", \"r\": {\"$ref\": \"#/c/$value\"}}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}", TokenErrorKind.MissingType)]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.r}\"}, \"r\": {\"$ref\": \"#/c/$value\"}}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}", TokenErrorKind.TypeMismatch)]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{h.r}\"}}, \"h\": {\"$type\": \"number\", \"r\": {\"$ref\": \"#/c/$value\"}}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}", TokenErrorKind.TypeMismatch)]
     public void A_number_is_refused_when_the_alias_it_replaces_gives_no_type(string json, TokenErrorKind kind)
     {
         var document = TokenDocument.Load(json);

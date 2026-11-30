@@ -18,9 +18,9 @@ public sealed partial class TokenDocument
     /// has the path (<see cref="TokenErrorKind.PathNotFound"/>), when the path is written more than once
     /// (<see cref="TokenErrorKind.DuplicateKey"/>), when the token is not a <c>number</c> token or takes its value
     /// from a <c>$ref</c> pointer (<see cref="TokenErrorKind.TypeMismatch"/>), when it would have no type after the edit
-    /// (<see cref="TokenErrorKind.MissingType"/>), when its value is an alias that gives no type (the kind of the error the
-    /// alias chain stops at: <see cref="TokenErrorKind.CircularAlias"/>, <see cref="TokenErrorKind.MissingAliasTarget"/>,
-    /// <see cref="TokenErrorKind.AliasToGroup"/>, <see cref="TokenErrorKind.InvalidAliasSyntax"/>, or
+    /// (<see cref="TokenErrorKind.MissingType"/>), when its value is an alias or a <c>$ref</c> object that gives no type
+    /// (the kind of the error the reference chain stops at, such as <see cref="TokenErrorKind.CircularAlias"/>,
+    /// <see cref="TokenErrorKind.MissingAliasTarget"/>, <see cref="TokenErrorKind.MissingPointerTarget"/> or
     /// <see cref="TokenErrorKind.MissingType"/>), when <paramref name="value"/> is NaN or an infinity
     /// (<see cref="TokenErrorKind.NumberOutOfRange"/>), or, with the document's own load error, when the document could
     /// not be read.
@@ -34,7 +34,8 @@ public sealed partial class TokenDocument
     /// </para>
     /// <para>
     /// The token must be a <c>number</c> token both now and after the edit. Now, its type is its own <c>$type</c>, else,
-    /// when its value is an alias, the type of the token the alias chain ends at, else the nearest group's (spec 5.2.2).
+    /// when its value is an alias or a <c>$ref</c> to a whole token, that token's type, else the nearest group's (spec
+    /// 5.2.2).
     /// After the edit its value is a literal, so its type is its own <c>$type</c>, else the nearest group's.
     /// </para>
     /// <para>
@@ -215,12 +216,12 @@ public sealed partial class TokenDocument
             return NotANumber(current, path, offset);
         }
 
-        if (token.TypeMember is not null || value.Text is null)
+        if (token.TypeMember is not null || (value.Text is null && value.ValueKind != RawValueKind.Object))
         {
             return null;
         }
 
-        // The current value may be an alias, whose target's type is the token's type now.
+        // The current value may be an alias or a $ref object (matrix A05), whose target's type is the token's type now.
         var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
         if (!resolved.TryGet(path, out var now))
         {
@@ -250,13 +251,6 @@ public sealed partial class TokenDocument
 
         if (decider.TypeSource == TypeSource.Group)
         {
-            // Matrix A05: a $ref token's pointer target types it before its group does, and pointers are not followed yet
-            // (F02.5), so the group's $type is not its type.
-            if (decider.Node.Kind == NodeKind.Reference)
-            {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $ref of '{decider.Path}', which edits do not follow yet.", offset);
-            }
-
             if (ExtendingGroup(decider.Node, TypeDetermination.DeclaringNode(decider.Node)) is { } through)
             {
                 return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $extends of '{through.Path}', which edits do not follow yet.", offset);

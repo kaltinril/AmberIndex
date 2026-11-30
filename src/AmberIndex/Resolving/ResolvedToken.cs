@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 
 namespace AmberIndex.Resolving;
@@ -43,17 +44,26 @@ internal sealed class ResolvedToken
     /// </summary>
     public Member? TypeMember { get; internal set; }
 
-    /// <summary>Gets the token the whole value aliases, or null when the value is not an alias or names no token.</summary>
+    /// <summary>
+    /// Gets the token the whole value's reference (an alias, or a <c>$ref</c> pointer) names, or holds the location it
+    /// points into; null when the value is not a reference or names no token.
+    /// </summary>
     public ResolvedToken? Target { get; internal set; }
 
     /// <summary>Gets whether the token has no usable type or value.</summary>
     public bool IsBroken { get; internal set; }
 
     /// <summary>
-    /// Gets the token at the end of the alias chain, whose <c>$value</c> is this token's value (spec 7.2.2): the token
-    /// itself when its value is not an alias; null when the token is broken.
+    /// Gets the token at the end of the reference chain, whose <c>$value</c> holds this token's value (spec 7.2.2): the
+    /// token itself when its value is not a reference; null when the token is broken.
     /// </summary>
     public ResolvedToken? ValueToken { get; internal set; }
+
+    /// <summary>
+    /// Gets the token's value as written where it resolves: the <c>$value</c> of <see cref="ValueToken"/>, or a location
+    /// inside it for a <c>$ref</c> into a value (spec 7.3), with <see cref="Type"/>; null when the token is broken.
+    /// </summary>
+    public RawTokenValue? Value { get; internal set; }
 
     /// <summary>
     /// Gets the token whose own error this token's error comes from: itself when the error is its own, the first token
@@ -61,44 +71,89 @@ internal sealed class ResolvedToken
     /// </summary>
     public ResolvedToken? BrokenBy { get; internal set; }
 
-    /// <summary>Gets whether the token is part of a circular alias chain (spec 7.2.3).</summary>
+    /// <summary>Gets whether the token is part of a circular reference chain (spec 7.2.3).</summary>
     public bool IsInCycle { get; internal set; }
 
     /// <summary>
-    /// Gets every curly-brace alias written in the token's <c>$value</c>: the whole value, or the sub-values of a
-    /// composite value (matrix A18), in the order the composite's parser lists them. Recorded, never resolved.
+    /// Gets every reference written in the token's value: a whole-value alias or <c>$ref</c>, or the references among the
+    /// sub-values of a composite value (matrix A18), in the order the composite's parser lists them. Recorded for renames
+    /// and "used by"; resolution follows them separately.
     /// </summary>
     public IReadOnlyList<ReferenceSite> References { get; internal set; } = [];
 
-    // The resolver's walk: 0 not visited, 1 on the current walk, 2 finished; and the position on the current walk.
+    // The resolver's walk: 0 not visited, 1 on the walk's stack, 2 finished; and the position on that stack.
     internal int Visit { get; set; }
 
     internal int WalkIndex { get; set; }
 
-    // Whether the whole value is written as an alias that names no token, so the chain stops here broken.
-    internal bool HasBrokenAlias { get; set; }
+    // Whether the token's own reference fails (malformed, missing, not a token, another file), reported at the token, so
+    // its chain stops here broken.
+    internal bool HasBrokenReference { get; set; }
 
-    // Whether that alias is malformed (spec 7.4.5), so it names no target at all.
-    internal bool HasMalformedAlias { get; set; }
+    // Whether that reference names no target at all (malformed braces or pointer syntax), so the token is typed like one
+    // with a literal value (spec 5.2.2 takes a target's type only "if the token's value is a reference").
+    internal bool HasMalformedReference { get; set; }
+
+    // Whether the whole value is a reference to a whole token (an alias, or a pointer with nothing after the token or its
+    // $value), whose type is then the token's type when it has none of its own (matrix A05).
+    internal bool IsWholeReference { get; set; }
+
+    // Where the token's own reference text starts, for the findings about it.
+    internal int ReferenceAt { get; set; }
+
+    // While resolving: the token whose value comes next, the pointer segments still to walk inside a value (the next one
+    // on top), and where the walk is.
+    internal ResolvedToken? Need { get; set; }
+
+    internal Stack<string>? Remaining { get; set; }
+
+    internal ValueLocation? Location { get; set; }
 
     // The message every token depending on this one reports, built once.
     internal string? DependentMessage { get; set; }
 }
 
-/// <summary>A curly-brace alias written inside a token's <c>$value</c> (object model section 1, <c>ReferenceSite</c>).</summary>
+/// <summary>
+/// Where a value is written: inside the <c>$value</c> of <see cref="Holder"/>, at <see cref="Pointer"/> from that value
+/// (<c>""</c> for the whole value; member names and array indices joined with <c>/</c>, unescaped).
+/// </summary>
+internal sealed class ValueLocation
+{
+    public ValueLocation(ResolvedToken holder, TextSpan span, RawValueKind kind, string pointer)
+    {
+        Holder = holder;
+        Span = span;
+        Kind = kind;
+        Pointer = pointer;
+    }
+
+    public ResolvedToken Holder { get; }
+
+    public TextSpan Span { get; }
+
+    public RawValueKind Kind { get; }
+
+    public string Pointer { get; }
+}
+
+/// <summary>A reference written in a token's value: a curly-brace alias or a <c>$ref</c> pointer (object model section 1, <c>ReferenceSite</c>).</summary>
 internal readonly struct ReferenceSite
 {
-    public ReferenceSite(TextSpan span, TokenPath target, string pointer)
+    public ReferenceSite(TextSpan span, TokenPath target, string pointer, ValueReferenceSyntax syntax)
     {
         Span = span;
         Target = target;
         Pointer = pointer;
+        Syntax = syntax;
     }
 
-    /// <summary>Gets the alias string's span in the document's source, quotes included.</summary>
+    /// <summary>Gets how the reference is written: a curly-brace alias, or a <c>$ref</c> pointer string.</summary>
+    public ValueReferenceSyntax Syntax { get; }
+
+    /// <summary>Gets the alias or pointer string's span in the document's source, quotes included.</summary>
     public TextSpan Span { get; }
 
-    /// <summary>Gets the path the alias names.</summary>
+    /// <summary>Gets the path of the token the reference names (for a pointer into a value, the token that holds it).</summary>
     public TokenPath Target { get; }
 
     /// <summary>Gets the JSON Pointer from the token's <c>$value</c> to the alias: <c>""</c> for the whole value, <c>/color</c>, <c>/0/color</c>.</summary>

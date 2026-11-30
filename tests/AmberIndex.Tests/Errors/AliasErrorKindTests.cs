@@ -130,7 +130,7 @@ public sealed class AliasErrorKindTests
         var resolved = TypeDeterminationTests.Resolve(json);
 
         resolved.Errors.Select(e => e.Message).Distinct().ShouldBe(
-            ["The alias chain t0 -> t1 -> t2 -> t3 -> t4 -> t5 -> t6 -> t7 -> t8 -> t9 -> ... (2 more) -> t0 is circular, so none of its tokens has a value (spec 7.2.3)."]);
+            ["The reference chain t0 -> t1 -> t2 -> t3 -> t4 -> t5 -> t6 -> t7 -> t8 -> t9 -> ... (2 more) -> t0 is circular, so none of its tokens has a value (spec 7.2.3)."]);
         resolved.Errors.Select(e => e.Path).ShouldBe(Enumerable.Range(0, 12).Select(i => (string?)("t" + i)));
     }
 
