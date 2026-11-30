@@ -1,6 +1,6 @@
 # Phase 02: Read and resolve
 
-> **Status**: In Progress (F02.1 to F02.8 done)
+> **Status**: Complete
 
 **Goal:** A consumer loads one or more DTCG token files from a `Stream` or string into a `TokenSet` and reads resolved `number` values by dot path, while every other type (official types not yet resolved, non-standard types such as `boolean`/`string`, vendor types) parses, keeps its raw value and stays readable through the raw lookup, with every problem reported as a `TokenError` and nothing in the file lost.
 
