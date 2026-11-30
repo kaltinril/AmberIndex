@@ -62,7 +62,7 @@ Source of truth for statements about the project. One short fact per line. Updat
 - The Format Module says token files are JSON (§4) but never mentions comments or trailing commas in normative text; several of its non-normative examples contain both.
 - `$description` is the spec's place for a human note (§5.2.1) and `$extensions` the place for tool or team data (§5.2.3). A group may contain only tokens, groups and `$`-prefixed properties (§6.1), so a plain `"comment": "..."` member in a group is not valid DTCG.
 - Prior art: [Terrazzo](https://github.com/terrazzoapp/terrazzo) (JavaScript, MIT, actively maintained) is the reference parser and resolver. FnTools.DesignTokens is the only full .NET implementation; it is F# and AGPL-3.0.
-- Whether a DTCG conformance test set exists has not been verified.
+- **DTCG conformance tests.** An official fixture set exists: the DTCG test suite in [design-tokens/community-group `test-suite/`](https://github.com/design-tokens/community-group/tree/main/test-suite) (added September 2026, PR #413), with 220 Format Module 2025.10 fixtures (93 valid, 127 invalid) and 30 Resolver Module fixtures, listed in `manifest.json` files and judged valid or invalid only. Licence: W3C 3-clause BSD for test suites (W3C Software and Document License for reports); vendorable with the notice. Terrazzo (MIT) has spec-area tests written inline in TypeScript (portable as test ideas with attribution) and large real-world token files usable in the round-trip corpus (GitHub Primer and Figma SDS content, MIT upstream). Style Dictionary (Apache-2.0) has no DTCG conformance set. Details: `plan/phase-01-appendix/dtcg-conformance-matrix.md`, section T01.1.3.
 
 ## Vocabulary
 

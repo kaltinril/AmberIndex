@@ -8,7 +8,7 @@
 
 **Depends on:** Phase 02 (TokenSet, resolved snapshot, errors).
 
-**Can run in parallel with:** Phase 03 (writer), Phase 10, Phase 16. Phase 08 (AnimationEditor migration) needs this phase.
+**Can run in parallel with:** Phase 03 (writer), Phase 10, Phase 16. Phase 08 (first prerelease and consumer spike) needs this phase.
 
 **Why an extra phase:** the six owner-listed phases cover read and write but not the live half of the design doc, which every runtime consumer needs (FRB2 runtimes: "read values by path every frame, hot reload"; AnimationEditor: "reload on change").
 
@@ -76,7 +76,7 @@
 - Handles, reloads, layer switches and in-process edits raise exactly the changed paths with correct old and new values, and nothing for unchanged values.
 - A broken reload never throws; handles keep last good values; `Errors` reports the problem and clears when fixed.
 - `handle.Value` and `ApplyPendingChanges()` with nothing pending allocate nothing (measured).
-- Full `dotnet test` green on `net8.0`, `net10.0` and the `net48` host (integration tests in CI on Windows, Linux, macOS); AOT smoke green; `CHANGELOG.md` updated.
+- Full `dotnet test` green on `net10.0` and the `net48` host (integration tests in CI on Windows, Linux, macOS); AOT smoke green; `CHANGELOG.md` updated.
 
 ## Decisions
 

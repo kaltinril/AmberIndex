@@ -4,7 +4,7 @@
 
 **Goal:** A designer or developer opens a DTCG token file in a small standalone AmberIndex editor that runs as a Native AOT desktop app on Windows, Linux and macOS and as a WebAssembly app in a browser, browses its tokens as a tree, views each token, edits values safely and saves. Advanced features come later in Phase 19 (editor UI expansion).
 
-**Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Design ("an Avalonia editor panel" as a separate package); Writing token files, build order ("structural edits with the editor panel"). This phase is owner-requested: the design doc plans an Avalonia panel embedded inside the Gum tool (Phase 11), and the owner asked for a standalone Gum-based editor built with `gumcli`. Beyond design doc; Victor to review. Decision D-11 (Phase 01) settles whether both exist.
+**Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Design ("an Avalonia editor panel" as a separate package); Writing token files, build order ("structural edits with the editor panel"). This phase is owner-requested: the design doc plans an Avalonia panel embedded inside the Gum tool (Phase 11), and the owner asked for a standalone Gum-based editor built with `gumcli`. Beyond design doc; Victor to review. Decision D-11 (Phase 01) keeps both: this app first, kept minimal, then the Phase 11 panel, sharing `AmberIndex.Editor.Core`.
 
 **Depends on:** Phase 02 (read, resolve, token listing); Phase 03 value edits (F03.1 to F03.4).
 
@@ -116,9 +116,8 @@ Minimal viable editor first; everything advanced is Phase 19 (editor UI expansio
 
 ## Open questions
 
-- [ ] D-11 (which editor or editors): this standalone app, the design doc's Avalonia panel inside the Gum tool (Phase 11, Future), or both, sharing `AmberIndex.Editor.Core`? Recommendation: both; this app first, kept minimal.
 - [ ] Gum project (`.gumj` plus `gumcli codegen`) or code-only Gum UI (as KernSmith's UI is)? A project lets `gumcli check` and `screenshot` validate it; code-only is simpler to review. Recommendation: `.gumj` project for screens and components, code for dynamic lists.
-- [ ] KNI's templates target `net8.0`. Does KNI 4.3 run on `net10.0` for both DesktopGL and BlazorGL, or must the heads stay on `net8.0` (consuming the core's `net8.0` asset, which keeps the AOT annotations)? Needs a spike before F04.2.
+- [ ] KNI's templates target `net8.0`. Does KNI 4.3 run on `net10.0` for both DesktopGL and BlazorGL? A head that must stay on `net8.0` consumes the core's `netstandard2.0` asset (the core targets `netstandard2.0;net10.0`, D-01), which carries no `IsAotCompatible` annotations, so the Native AOT desktop build would rest on that asset. Needs a spike before F04.2.
 - [ ] Where is the web build hosted (GitHub Pages under the docs site from Phase 15)? Recommendation: yes, next to the docs.
 - [ ] Should the editor ship as a `dotnet tool` too? Recommendation: no; AOT zips and the web build are enough.
 - [ ] Is a Gum `TreeView` worth upstreaming to Gum Forms (benefits Gum users too), or kept local? Needs Victor's view.

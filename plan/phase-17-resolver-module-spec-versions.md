@@ -49,4 +49,4 @@
 
 ## Open questions
 
-- [ ] The Resolver Module 2025.10 now says it is stable, which answers the design doc's "once that spec is stable". Should reading resolver documents move into v1, or stay after v1 as the design doc's non-goal says? Needs Victor. Recommendation: stay after v1; the merge semantics are already followed.
+- None. Resolver documents stay out of v1 (`project_decisions.md`, Scope and format).

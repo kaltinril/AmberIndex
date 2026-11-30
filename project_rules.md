@@ -36,7 +36,7 @@ How to work on this project. One short rule per line. These OVERRIDE default beh
 - Search actual identifiers, not guesses.
 - Use WebFetch, not curl, for web research.
 - Check spec behavior against the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) text first and [Terrazzo](https://github.com/terrazzoapp/terrazzo) second; record the answer in `project_facts.md` when it was not obvious.
-- Keep the public API usable from every target (`netstandard2.0`, `net8.0`, `net10.0`); a member that only exists on some targets is a decision, not an accident.
+- Keep the public API usable from every target (`netstandard2.0`, `net10.0`); a member that only exists on some targets is a decision, not an accident.
 
 ## Testing
 
@@ -49,7 +49,7 @@ How to work on this project. One short rule per line. These OVERRIDE default beh
 - **Edits:** each value and structural edit is a before and after pair asserting that only the expected text changed; compare whole files byte for byte, never a parsed view.
 - **Resolution:** cover aliases, chains, `$ref`, `$extends`, `$type` inheritance, layer overrides and every `TokenError` kind, each with a test that asserts the error's path and kind, not just that an error exists.
 - **Change events:** a reload or layer switch raises exactly the changed paths with correct old and new values, and nothing for unchanged values; assert the full set, not "contains".
-- **Platforms:** tests run on `net8.0`, `net10.0` and the `net48` `netstandard2.0` host, plus a Native AOT publish smoke test; a change that touches trimming or platform reach is not done until all of them pass.
+- **Platforms:** tests run on `net10.0` and the `net48` `netstandard2.0` host, plus a Native AOT publish smoke test; a change that touches trimming or platform reach is not done until all of them pass.
 - A corpus that cannot see a bug class proves nothing about it: when a bug escapes, widening the corpus is part of the fix, not a follow-up.
 - An output-preserving optimization proves itself against a frozen copy of the code it replaced, kept in the test project as the oracle (`Reference*` / `*EquivalenceTests`), plus a mutation that turns it red. Never "optimize" the oracle.
 - A test never rewrites a tracked file during a normal run: it compares and FAILS on drift, naming what moved and how to regenerate. After any test run, `git status` must be clean.
@@ -76,6 +76,7 @@ How to work on this project. One short rule per line. These OVERRIDE default beh
 - Stay in scope: review, validate and doc requests don't authorize implementation; don't let prior-turn momentum widen a bounded task.
 - Debug then ask: trace the path once and form a hypothesis; if the cause isn't clear, ask what the owner observes rather than re-running static analysis. Scope debug agents narrowly (one file, one theory).
 - Surface decisions in chat with context and a recommendation in plain text before asking; don't bury the question inside a tool batch.
+- Decide by recommendation; ask the owner only what truly needs the owner. When a question has a defensible recommendation consistent with the design doc and the spec, adopt it, record it in `project_decisions.md` and tell the owner in one line. Reserve owner questions for things only the owner (or Victor) can know or choose: business intent, a third party's agreement, irreversible or outward-facing actions. When questions do pile up, give the owner one consolidated list in a single message, then stop and wait.
 - Number questions to the owner uniquely across the whole conversation: a new set either continues the numbering (the last set ended at 7, so the next starts at 8) or uses a letter prefix per set (A1, A2, then B1, B2). Never restart at 1, so the owner can answer "3" without ambiguity.
 - Verify before asserting, and re-check a claim before carrying it forward: a fact copied from a previous session without re-checking is how stale information gets enshrined as truth.
 - The owner's statements are fact: act on them rather than re-verifying. Only if something observed contradicts one, say so.
