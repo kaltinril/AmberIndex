@@ -152,45 +152,136 @@ public sealed partial class TokenDocument
             }
 
             var parent = node!.Parent!;
-            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), verify: null);
+            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), verify: null, resolves: true);
         }
     }
 
-    // The first alias outside node that names node or anything in it: it would name nothing after the delete. Aliases are
-    // the whole value and every string inside an object or array value that reads as one (ValueAliases), whatever the
-    // token's type. A path in node is the node's path or starts with it and a period, since names hold no period (spec
-    // 5.1.1). One pass over the tokens and their values.
+    // The first reference outside node that names node or anything in it, which would name nothing after the delete: an
+    // alias (the whole value, or inside an object or array value where the token's type reads one, ValueAliases), a $ref
+    // pointer (a $ref token's, or a {"$ref"} object anywhere in a value), or a group's $extends. Matched name by name
+    // against the deleted path, so a pointer's ~0 and ~1 escapes and a pointer through a group count. One pass over the
+    // written tokens and groups.
     private TokenError? ReferrerOf(DocumentState current, ObjectNode node, string path)
     {
-        var targets = new List<TokenPath>();
+        var deleted = path.Split('.');
+        var aliases = new List<TokenPath>();
+        var pointers = new List<string>();
         foreach (var token in ResolvedOf(current).Tokens)
         {
-            if (token.Node.ValueMember is not { } value)
+            var written = token.Node;
+            if (token.IsInherited || IsWithin(written, node))
             {
                 continue;
             }
 
-            targets.Clear();
-            if (value is { ValueKind: RawValueKind.String, Text: { } text } && AliasSyntax.Parse(text, out var whole, out _) == CurlyReferenceKind.Reference)
+            aliases.Clear();
+            pointers.Clear();
+            if (written.RefMember is { Text: { } own })
             {
-                targets.Add(whole);
+                pointers.Add(own);
             }
 
-            ValueAliases.Collect(current.Source, value, targets);
-            foreach (var aliased in targets)
+            if (written.ValueMember is { } value)
             {
-                var target = aliased.Text;
-                var inside = target.Length == path.Length
-                    ? target == path
-                    : target.Length > path.Length && target[path.Length] == '.' && target.StartsWith(path, StringComparison.Ordinal);
-                if (inside && !IsWithin(token.Node, node))
+                if (value is { ValueKind: RawValueKind.String, Text: { } text } && AliasSyntax.Parse(text, out var whole, out _) == CurlyReferenceKind.Reference)
                 {
-                    return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{path}' would leave the alias in '{token.Path}' naming '{target}', which would no longer exist.", value.ValueSpan.Start);
+                    aliases.Add(whole);
+                }
+
+                ValueAliases.Collect(written, value, token.Type, aliases, pointers);
+            }
+
+            var at = (written.ValueMember ?? written.RefMember)?.ValueSpan.Start ?? written.Span.Start;
+            foreach (var alias in aliases)
+            {
+                if (Names(deleted, alias))
+                {
+                    return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{path}' would leave the alias in '{written.Path}' naming '{alias.Text}', which would no longer exist.", at);
+                }
+            }
+
+            foreach (var pointer in pointers)
+            {
+                if (Names(deleted, pointer))
+                {
+                    return Refusal(current, TokenErrorKind.MissingPointerTarget, path, $"Deleting '{path}' would leave the $ref '{pointer}' in '{written.Path}' pointing at nothing.", at);
+                }
+            }
+        }
+
+        return ExtendsReferrer(current, node, path, deleted);
+    }
+
+    // The first group outside node whose $extends names node or anything in it ({group.path} or #/group/path, spec 6.4).
+    private static TokenError? ExtendsReferrer(DocumentState current, ObjectNode node, string path, string[] deleted)
+    {
+        var open = new Stack<ObjectNode>();
+        open.Push(current.Root!);
+        while (open.Count > 0)
+        {
+            var group = open.Pop();
+            if (group == node)
+            {
+                continue;
+            }
+
+            if (group.ExtendsMember is { Text: { } target } member
+                && (AliasSyntax.Parse(target, out var aliased, out _) == CurlyReferenceKind.Reference ? Names(deleted, aliased) : Names(deleted, target)))
+            {
+                return Refusal(current, TokenErrorKind.MissingExtendsTarget, path, $"Deleting '{path}' would leave the $extends of '{group.Path}' naming '{target}', which would no longer exist.", member.ValueSpan.Start);
+            }
+
+            foreach (var child in group.Members)
+            {
+                if (child is { Role: MemberRole.ChildGroup, SupersededBy: null, Node: { HasUnaddressableName: false } next })
+                {
+                    open.Push(next);
                 }
             }
         }
 
         return null;
+    }
+
+    // Whether an alias's path is the deleted path or runs through it.
+    private static bool Names(string[] deleted, TokenPath alias)
+    {
+        var i = 0;
+        foreach (var segment in alias.Segments)
+        {
+            if (i == deleted.Length)
+            {
+                return true;
+            }
+
+            if (!segment.SequenceEqual(deleted[i].AsSpan()))
+            {
+                return false;
+            }
+
+            i++;
+        }
+
+        return i == deleted.Length;
+    }
+
+    // Whether a same-document pointer's reference tokens start with the deleted path's names.
+    private static bool Names(string[] deleted, string pointer)
+    {
+        if (!JsonPointer.TryParse(pointer, out var segments, out _) || segments.Length < deleted.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < deleted.Length; i++)
+        {
+            if (!string.Equals(segments[i], deleted[i], StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsWithin(ObjectNode node, ObjectNode ancestor)
@@ -257,7 +348,7 @@ public sealed partial class TokenDocument
             List<(string Name, string Value)>? members = null;
             if (token is not null)
             {
-                if (token.Members(path, group, layout.Format.Newline, formatting.Profile.IndentUnit, strict, out members) is { } invalid)
+                if (token.Members(path, layout.Format.Newline, formatting.Profile.IndentUnit, strict, out members) is { } invalid)
                 {
                     return TokenEditResult.Refused(invalid);
                 }
@@ -265,7 +356,7 @@ public sealed partial class TokenDocument
 
             var text = layout.Member(quoted.GetRange(depth, quoted.Count - depth), members);
             var splice = MemberWriter.Insert(current.Source, group, position, layout.Format, text);
-            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path));
+            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves: token is not null);
         }
     }
 
@@ -361,7 +452,8 @@ public sealed partial class TokenDocument
             return Unplaced(cause.Kind, path, $"The new token '{path}' would not resolve: {cause.Message}");
         }
 
-        return DanglingValueAlias(edited, after, token.Node, path) is { } dangling ? Unplaced(dangling.Kind, path, dangling.Message) : null;
+        var problem = LiteralProblem(path, token) ?? DanglingValueAlias(after, token, path);
+        return problem is { } found ? Unplaced(found.Kind, path, found.Message) : null;
     }
 
     // A refusal about text that is not in the document yet, so it has no line and column.
@@ -382,7 +474,7 @@ public sealed partial class TokenDocument
             this.description = description;
         }
 
-        public TokenError? Members(string path, ObjectNode group, string newline, string indentUnit, bool strict, out List<(string Name, string Value)>? members)
+        public TokenError? Members(string path, string newline, string indentUnit, bool strict, out List<(string Name, string Value)>? members)
         {
             members = new List<(string Name, string Value)>(3);
             if (type is not null)
@@ -400,16 +492,10 @@ public sealed partial class TokenDocument
                 members.Add(("\"$type\"", quotedType));
             }
 
-            var read = JsonText.TryReadRawValue(valueJson, newline, indentUnit, strict, out var layout, out var kind, out var decoded);
+            var read = JsonText.TryReadRawValue(valueJson, newline, indentUnit, strict, out var layout, out _, out _);
             if (RawTextRefusal(read, path) is { } invalid)
             {
                 return Unplaced(invalid.Kind, path, invalid.Message);
-            }
-
-            var declared = type ?? TypeDetermination.DeclaringNode(group)?.TypeMember?.Text;
-            if (LiteralProblem(path, declared, JsonText.Utf8(layout), kind, decoded) is { } problem)
-            {
-                return Unplaced(problem.Kind, path, problem.Message);
             }
 
             members.Add(("\"$value\"", layout));

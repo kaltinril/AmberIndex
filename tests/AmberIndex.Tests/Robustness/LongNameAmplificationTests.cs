@@ -98,6 +98,62 @@ public sealed class LongNameAmplificationTests
         RetainedMessageCharacters(resolved.Errors).ShouldBeLessThan(12L * (NameLength + 10));
     }
 
+    // QA S1: each inherited copy of a token under a long-named group has its own path, built when a finding names it. The
+    // characters of the paths findings build are limited in proportion to the file, so 25,600 untyped copies under a
+    // 100,000-character name stop at ExtendsTooLarge instead of building 2.5 billion characters of paths.
+    [Theory]
+    [InlineData(10_000, 200)]
+    [InlineData(100_000, 400)]
+    public void Inherited_copies_under_a_long_named_group_stay_within_the_path_limit(int nameLength, int groups)
+    {
+        var json = new StringBuilder("{\"base\": {");
+        for (var i = 0; i < 64; i++)
+        {
+            json.Append(i == 0 ? string.Empty : ", ").Append("\"t").Append(i).Append("\": {\"$value\": 1}");
+        }
+
+        json.Append("}, \"").Append(new string('n', nameLength)).Append("\": {");
+        for (var i = 0; i < groups; i++)
+        {
+            json.Append(i == 0 ? string.Empty : ", ").Append("\"g").Append(i).Append("\": {\"$extends\": \"{base}\"}");
+        }
+
+        var input = Encoding.UTF8.GetBytes(json.Append("}}").ToString());
+        TokenResolver.Resolve(TokenDocument.Load(input));
+        var document = TokenDocument.Load(input);
+
+#if NET
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var resolved = TokenResolver.Resolve(document);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.ShouldBeLessThan((64L * input.Length) + (32L << 20), $"{allocated} bytes for {input.Length} bytes of input");
+#else
+        var resolved = TokenResolver.Resolve(document);
+#endif
+        resolved.Errors.Count(e => e.Kind == TokenErrorKind.ExtendsTooLarge).ShouldBe(1);
+        RetainedMessageCharacters(resolved.Errors).ShouldBeLessThan(4L * input.Length);
+    }
+
+    // Past the path limit, a written token depending on an inherited copy still says where the problem is written: at the
+    // copy's defining token.
+    [Fact]
+    public void Past_the_path_limit_a_dependent_names_the_defining_token_of_an_inherited_copy()
+    {
+        var json = new StringBuilder("{\"base\": {\"t0\": {\"$value\": 1}}, \"").Append(LongName).Append("\": {");
+        for (var i = 0; i < 2000; i++)
+        {
+            json.Append(i == 0 ? string.Empty : ", ").Append("\"g").Append(i).Append("\": {\"$extends\": \"{base}\"}");
+        }
+
+        json.Append("}, \"w\": {\"$type\": \"number\", \"$value\": \"{").Append(LongName).Append(".g1999.t0}\"}}");
+
+        var resolved = TokenResolver.Resolve(TokenDocument.Load(json.ToString()));
+
+        resolved.Errors.Count(e => e.Kind == TokenErrorKind.ExtendsTooLarge).ShouldBe(1);
+        resolved.Errors.Single(e => e.Path == "w").Message.ShouldContain("an inherited copy of 'base.t0'", Case.Sensitive);
+    }
+
     private static string LongGroup()
     {
         var json = new StringBuilder("{\"").Append(LongName).Append("\": {\"$type\": \"number\"");

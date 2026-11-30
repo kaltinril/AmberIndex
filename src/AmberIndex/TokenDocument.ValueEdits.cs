@@ -104,25 +104,20 @@ public sealed partial class TokenDocument
             var formatting = valueJson.IndexOfAny(['\r', '\n']) >= 0 ? DocumentFormatting.Infer(current.Source) : null;
             var newline = formatting?.ForInsertion(token!.Span.Start).Newline ?? "\n";
             var unit = formatting?.Profile.IndentUnit ?? string.Empty;
-            var problem = JsonText.TryReadRawValue(valueJson, newline, unit, strict, out var layout, out var kind, out var decoded);
+            var problem = JsonText.TryReadRawValue(valueJson, newline, unit, strict, out var layout, out _, out _);
             if (RawTextRefusal(problem, path) is { } invalid)
             {
                 return Refuse(current, invalid.Kind, path, invalid.Message, offset);
             }
 
             var text = JsonText.Utf8(JsonText.Indented(layout, newline, MemberWriter.LineIndent(current.Source, value.KeySpan.Start)));
-            var declared = TypeDetermination.DeclaringNode(token!)?.TypeMember?.Text;
-            if (LiteralProblem(path, declared, text, kind, decoded) is { } mismatch)
-            {
-                return Refuse(current, mismatch.Kind, path, mismatch.Message, offset);
-            }
 
             if (current.Source.AsSpan(value.ValueSpan.Start, value.ValueSpan.Length).SequenceEqual(text))
             {
                 return TokenEditResult.Success;
             }
 
-            return Apply(path, current, [new Splice(value.ValueSpan, text)], edited => VerifyValueEdit(current, edited, path, offset));
+            return Apply(path, current, [new Splice(value.ValueSpan, text)], edited => VerifyValueEdit(current, edited, path, offset), resolves: true);
         }
     }
 
@@ -221,7 +216,7 @@ public sealed partial class TokenDocument
                 return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The alias set on '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.", offset);
             }
 
-            return Apply(path, current, [new Splice(value.ValueSpan, JsonText.Utf8(quoted))], edited => VerifyValueEdit(current, edited, path, offset));
+            return Apply(path, current, [new Splice(value.ValueSpan, JsonText.Utf8(quoted))], edited => VerifyValueEdit(current, edited, path, offset), resolves: true);
         }
     }
 
@@ -234,24 +229,37 @@ public sealed partial class TokenDocument
         _ => null,
     };
 
-    // A literal value must fit a number token: a JSON number within double range. Only number is resolved in v1, so no other
-    // type is checked; an alias is checked after the edit, by resolution.
-    private static (TokenErrorKind Kind, string Message)? LiteralProblem(string path, string? declaredType, byte[] text, RawValueKind kind, string? decoded)
+    // A literal value must fit the type the token has after the edit, as resolution types it (its own $type, else the
+    // nearest group's after $extends, spec 6.7.3): only number is resolved in v1, so only a number token is checked, for a
+    // JSON number within double range. A whole-value reference takes its target's type and is checked by resolution.
+    private static (TokenErrorKind Kind, string Message)? LiteralProblem(string path, ResolvedToken token)
     {
-        if (declaredType != NumberType
-            || (kind == RawValueKind.String && decoded is not null && AliasSyntax.Parse(decoded, out _, out _) != CurlyReferenceKind.NotAReference))
+        if (token.Type != NumberType || token.Node.ValueMember is not { } value || IsWholeReference(token))
         {
             return null;
         }
 
-        if (kind != RawValueKind.Number)
+        if (value.ValueKind != RawValueKind.Number)
         {
             return (TokenErrorKind.TypeMismatch, $"The token '{path}' is a number token, so its value must be a JSON number.");
         }
 
-        return JsonNumber.TryParseDouble(text, out _)
+        return JsonNumber.TryParseDouble(token.Node.Raw(value).Utf8.Span, out _)
             ? null
             : (TokenErrorKind.NumberOutOfRange, $"The number set on '{path}' is beyond the range of a double.");
+    }
+
+    private static bool IsWholeReference(ResolvedToken token)
+    {
+        foreach (var site in token.References)
+        {
+            if (site.Pointer.Length == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // T03.3.2: a value edit must not leave the edited token with a broken alias, must not break a token that resolved before
@@ -286,20 +294,22 @@ public sealed partial class TokenDocument
             }
         }
 
-        return DanglingValueAlias(edited, after, token.Node, path) is { } dangling ? Refusal(current, dangling.Kind, path, dangling.Message, offset) : null;
+        var problem = LiteralProblem(path, token) ?? DanglingValueAlias(after, token, path);
+        return problem is { } issue ? Refusal(current, issue.Kind, path, issue.Message, offset) : null;
     }
 
     // The resolver reports no error for an alias inside an object or array value, and records one only where the value's
-    // type parses (F02.4); every such alias that names no token is refused here, whatever the type.
-    private static (TokenErrorKind Kind, string Message)? DanglingValueAlias(DocumentState version, ResolvedTokens resolved, ObjectNode token, string path)
+    // type parses (F02.4); every such alias that names no token is refused here, at the positions ValueAliases reads for
+    // the token's type (matrix A18). Pointers are checked by resolution, which reports a dangling one.
+    private static (TokenErrorKind Kind, string Message)? DanglingValueAlias(ResolvedTokens resolved, ResolvedToken token, string path)
     {
-        if (token.ValueMember is not { } value)
+        if (token.Node.ValueMember is not { } value)
         {
             return null;
         }
 
         var targets = new List<TokenPath>();
-        ValueAliases.Collect(version.Source, value, targets);
+        ValueAliases.Collect(token.Node, value, token.Type, targets, pointers: null);
         foreach (var target in targets)
         {
             if (resolved.TryGet(target, out _))

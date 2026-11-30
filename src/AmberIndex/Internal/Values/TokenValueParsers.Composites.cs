@@ -74,6 +74,45 @@ internal static partial class TokenValueParsers
     public static bool TryParseTypography(RawTokenValue raw, out TokenTypography value, out ValueParseError error, out IReadOnlyList<ValueReference> references) =>
         TryParseComposite<TokenTypography>(raw, TypographyAt, out value, out error, out references);
 
+    /// <summary>
+    /// Returns every reference a composite type's parser meets at a position where the type allows one (matrix A18),
+    /// whatever else is wrong with the value; empty for a type that is not composite. The writer's dangling-alias checks
+    /// use it, since the <c>TryParse</c> methods list references only when they are the value's one problem.
+    /// </summary>
+    internal static IReadOnlyList<ValueReference> ReferencePositions(RawTokenValue raw, string type) => type switch
+    {
+        "strokeStyle" => Positions<TokenStrokeStyle>(raw, StrokeStyleAt),
+        "border" => Positions<TokenBorder>(raw, BorderAt),
+        "transition" => Positions<TokenTransition>(raw, TransitionAt),
+        "shadow" => Positions<TokenShadow>(raw, ShadowAt),
+        "gradient" => Positions<TokenGradient>(raw, GradientAt),
+        "typography" => Positions<TokenTypography>(raw, TypographyAt),
+        _ => NoReferences,
+    };
+
+    // Runs one composite parser for the references it meets; every sub-value is visited whatever the others hold.
+    private static IReadOnlyList<ValueReference> Positions<T>(RawTokenValue raw, SubValueParser<T> parse)
+        where T : struct
+    {
+        List<ValueReference>? found = null;
+        try
+        {
+            var utf8 = raw.Utf8.Span;
+            if (TryStart(utf8, out var reader, out _))
+            {
+                var start = (int)reader.TokenStartIndex;
+                reader.Skip();
+                parse(utf8.Slice(start, (int)reader.BytesConsumed - start), start, Position.Root, ref found, out _);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // An undecodable string ends the parse; the references met before it are kept.
+        }
+
+        return found ?? NoReferences;
+    }
+
     // The never-throw shell every composite shares. references is non-empty exactly when error is UnresolvedReference.
     private static bool TryParseComposite<T>(RawTokenValue raw, SubValueParser<T> parse, out T value, out ValueParseError error, out IReadOnlyList<ValueReference> references)
         where T : struct

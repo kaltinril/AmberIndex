@@ -263,17 +263,20 @@ public sealed class AddEditTests
         EditAssert.Refused(document, d => d.AddToken("a", "number", "1", null), document.Errors[0].Kind).ShouldBeSameAs(document.Errors[0]);
     }
 
+    // A raw type reads every braced string inside its value as an alias; a composite type only those at its parser's alias
+    // positions (matrix A18), such as a border's color, even when another sub-value is invalid.
     [Theory]
-    [InlineData("\"\\ud800\"", TokenErrorKind.InvalidUtf8)]
-    [InlineData("{\"\\udc00x\": 1}", TokenErrorKind.InvalidUtf8)]
-    [InlineData("{\"x\": \"{nope}\"}", TokenErrorKind.MissingAliasTarget)]
-    [InlineData("{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
-    public void Value_that_would_add_an_error_or_a_dangling_alias_is_refused(string value, TokenErrorKind kind)
+    [InlineData("border", "\"\\ud800\"", TokenErrorKind.InvalidUtf8)]
+    [InlineData("custom", "\"\\ud800\"", TokenErrorKind.InvalidUtf8)]
+    [InlineData("custom", "{\"\\udc00x\": 1}", TokenErrorKind.InvalidUtf8)]
+    [InlineData("custom", "{\"x\": \"{nope}\"}", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("border", "{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("custom", "{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
+    public void Value_that_would_add_an_error_or_a_dangling_alias_is_refused(string type, string value, TokenErrorKind kind)
     {
         var document = TokenDocument.Load("{\"c\": {\"$type\": \"color\", \"$value\": \"#fff\"}}");
 
-        EditAssert.Refused(document, d => d.AddToken("d", "border", value, null), kind).Path.ShouldBe("d");
-        EditAssert.Refused(document, d => d.AddToken("e", "custom", value, null), kind).Path.ShouldBe("e");
+        EditAssert.Refused(document, d => d.AddToken("d", type, value, null), kind).Path.ShouldBe("d");
     }
 
     [Theory]

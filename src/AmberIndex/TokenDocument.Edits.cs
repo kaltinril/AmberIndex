@@ -20,9 +20,9 @@ public sealed partial class TokenDocument
     /// has the path (<see cref="TokenErrorKind.PathNotFound"/>), when the path is written more than once
     /// (<see cref="TokenErrorKind.DuplicateKey"/>), when the token is not a <c>number</c> token or takes its value
     /// from a <c>$ref</c> pointer (<see cref="TokenErrorKind.TypeMismatch"/>), when it would have no type after the edit
-    /// (<see cref="TokenErrorKind.MissingType"/>), when its value is an alias that gives no type (the kind of the error the
-    /// alias chain stops at: <see cref="TokenErrorKind.CircularAlias"/>, <see cref="TokenErrorKind.MissingAliasTarget"/>,
-    /// <see cref="TokenErrorKind.AliasToGroup"/>, <see cref="TokenErrorKind.InvalidAliasSyntax"/>, or
+    /// (<see cref="TokenErrorKind.MissingType"/>), when its value is an alias or a <c>$ref</c> object that gives no type
+    /// (the kind of the error the reference chain stops at, such as <see cref="TokenErrorKind.CircularAlias"/>,
+    /// <see cref="TokenErrorKind.MissingAliasTarget"/>, <see cref="TokenErrorKind.MissingPointerTarget"/> or
     /// <see cref="TokenErrorKind.MissingType"/>), when <paramref name="value"/> is NaN or an infinity
     /// (<see cref="TokenErrorKind.NumberOutOfRange"/>), or, with the document's own load error, when the document could
     /// not be read.
@@ -36,7 +36,8 @@ public sealed partial class TokenDocument
     /// </para>
     /// <para>
     /// The token must be a <c>number</c> token both now and after the edit. Now, its type is its own <c>$type</c>, else,
-    /// when its value is an alias, the type of the token the alias chain ends at, else the nearest group's (spec 5.2.2).
+    /// when its value is an alias or a <c>$ref</c> to a whole token, that token's type, else the nearest group's (spec
+    /// 5.2.2).
     /// After the edit its value is a literal, so its type is its own <c>$type</c>, else the nearest group's.
     /// </para>
     /// <para>
@@ -174,46 +175,49 @@ public sealed partial class TokenDocument
         return null;
     }
 
-    // The token must be a number token before the edit and after it. Before: its type as type determination resolves it,
-    // its own $type, else its alias target's, else the nearest group's (spec 5.2.2, matrix A05). After: its value is a
-    // literal, so its own $type, else the nearest group's. A type that comes through a group's $extends (spec 6.4.2, matrix
-    // A12) is not followed yet (F02.6), so such a token is refused as having no type.
+    // The token must be a number token before the edit and after it, typed as type determination types it in the merged
+    // view. Before: its own $type, else its reference target's, else the nearest group's (spec 5.2.2, matrix A05). After:
+    // its value is a literal, so its own $type, else the nearest group's after $extends (spec 6.7.3, matrix A12).
     private static TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value, bool strict)
     {
         var offset = value.ValueSpan.Start;
-        var declaring = TypeDetermination.DeclaringNode(token);
-        if (ExtendingGroup(token, declaring) is { } extending)
+
+        // A token's own $type decides before and after the edit alike, so the document is not resolved for it.
+        if (token.TypeMember is { } own)
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' would come through the $extends of '{extending.Path}', which edits do not follow yet.", offset);
+            return own.Text is null
+                ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{path}' is not a string, so the token has no type for a number.", offset)
+                : own.Text != NumberType ? NotANumber(current, path, offset) : null;
         }
 
-        if (declaring is null)
-        {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
-        }
-
-        if (declaring.TypeMember!.Text is not { } literalType)
-        {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
-        }
-
-        if (literalType != NumberType)
-        {
-            return NotANumber(current, path, offset);
-        }
-
-        if (token.TypeMember is not null || value.Text is null)
-        {
-            return null;
-        }
-
-        // The current value may be an alias, whose target's type is the token's type now.
         var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
         if (!resolved.TryGet(path, out var now))
         {
             return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
         }
 
+        var literalType = now.NearestGroupType().Type;
+        if (literalType is null)
+        {
+            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+        }
+
+        if (literalType.Text is null)
+        {
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
+        }
+
+        if (literalType.Text != NumberType)
+        {
+            return NotANumber(current, path, offset);
+        }
+
+        if (value.Text is null && value.ValueKind != RawValueKind.Object)
+        {
+            return null;
+        }
+
+        // The current value may be an alias or a $ref object (matrix A05), whose target's type is the token's type now.
         if (now.Type is null)
         {
             var cause = now.BrokenBy!;
@@ -221,33 +225,11 @@ public sealed partial class TokenDocument
             {
                 if (error.Path == cause.Path && error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.DependsOnBrokenToken)
                 {
-                    return Refusal(current, error.Kind, path, $"The token '{path}' takes its type from its alias, which gives none: {error.Message}", offset);
+                    return Refusal(current, error.Kind, path, $"The token '{path}' takes its type from its reference, which gives none: {error.Message}", offset);
                 }
             }
 
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{path}' takes its type from its alias, and '{cause.Path}' has no type.", offset);
-        }
-
-        // The token whose $type decides, at the end of the untyped part of the chain.
-        var decider = now;
-        while (decider.TypeSource == TypeSource.Reference)
-        {
-            decider = decider.Target!;
-        }
-
-        if (decider.TypeSource == TypeSource.Group)
-        {
-            // Matrix A05: a $ref token's pointer target types it before its group does, and pointers are not followed yet
-            // (F02.5), so the group's $type is not its type.
-            if (decider.Node.Kind == NodeKind.Reference)
-            {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $ref of '{decider.Path}', which edits do not follow yet.", offset);
-            }
-
-            if (ExtendingGroup(decider.Node, TypeDetermination.DeclaringNode(decider.Node)) is { } through)
-            {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $extends of '{through.Path}', which edits do not follow yet.", offset);
-            }
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{path}' takes its type from its reference, and '{cause.Path}' has no type.", offset);
         }
 
         return now.Type != NumberType ? NotANumber(current, path, offset) : null;
@@ -255,20 +237,6 @@ public sealed partial class TokenDocument
 
     private static TokenError NotANumber(DocumentState current, string path, int offset) =>
         Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", offset);
-
-    // The first group with $extends between a token and the object whose $type types it (the root when none does).
-    private static ObjectNode? ExtendingGroup(ObjectNode token, ObjectNode? declaring)
-    {
-        for (var node = token; node is not null && node != declaring; node = node.Parent)
-        {
-            if (node.ExtendsMember is not null)
-            {
-                return node;
-            }
-        }
-
-        return null;
-    }
 
     // Whether the current number text already says what the new text says. Integer text against integer text compares
     // digits, since neighbouring integers beyond 2^53 read as one double; otherwise both must read as the same double, bit
@@ -336,8 +304,10 @@ public sealed partial class TokenDocument
         new(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
 
     // Applies the splices as the next version, unless the edited text no longer reads as a document, reading it finds more
-    // errors than the current version holds, or verify, given the edited version, returns a refusal.
-    private TokenEditResult Apply(string? path, DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify)
+    // errors than the current version holds, verify, given the edited version, returns a refusal, or, for an edit that
+    // can change resolution (resolves), resolving it finds more errors. The others never resolve the document, which can
+    // cost much more than the edit (a large $extends merge).
+    private TokenEditResult Apply(string? path, DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify, bool resolves = false)
     {
         var edited = TextSplice.Replace(current.Source, splices);
 
@@ -360,6 +330,13 @@ public sealed partial class TokenDocument
         if (verify?.Invoke(next) is { } refusal)
         {
             return TokenEditResult.Refused(refusal);
+        }
+
+        // The same backstop for resolution: no edit adds a type or reference error (a pointer or $extends left naming
+        // nothing, a reference that no longer fits), whatever the edit's own checks covered.
+        if (resolves && FirstNewError(ResolvedOf(current).Errors, ResolvedOf(next).Errors) is { } broken)
+        {
+            return TokenEditResult.Refused(new TokenError(broken.Kind, TokenErrorSeverity.Error, path, $"The edit would add an error to the resolved tokens: {broken.Message}", line: 0, column: 0));
         }
 
         state = next;
