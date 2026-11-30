@@ -1,3 +1,18 @@
 #nullable enable
 AmberIndex.AmberIndexInfo
 static AmberIndex.AmberIndexInfo.PackageId.get -> string!
+AmberIndex.RawTokenValue
+AmberIndex.RawTokenValue.RawTokenValue() -> void
+AmberIndex.RawTokenValue.GetRawText() -> string!
+AmberIndex.RawTokenValue.Kind.get -> AmberIndex.RawValueKind
+AmberIndex.RawTokenValue.Type.get -> string?
+AmberIndex.RawTokenValue.Utf8.get -> System.ReadOnlyMemory<byte>
+override AmberIndex.RawTokenValue.ToString() -> string!
+AmberIndex.RawValueKind
+AmberIndex.RawValueKind.Array = 1 -> AmberIndex.RawValueKind
+AmberIndex.RawValueKind.False = 5 -> AmberIndex.RawValueKind
+AmberIndex.RawValueKind.Null = 6 -> AmberIndex.RawValueKind
+AmberIndex.RawValueKind.Number = 3 -> AmberIndex.RawValueKind
+AmberIndex.RawValueKind.Object = 0 -> AmberIndex.RawValueKind
+AmberIndex.RawValueKind.String = 2 -> AmberIndex.RawValueKind
+AmberIndex.RawValueKind.True = 4 -> AmberIndex.RawValueKind
