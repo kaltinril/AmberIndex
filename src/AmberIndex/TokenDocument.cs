@@ -68,15 +68,7 @@ public sealed class TokenDocument
             throw new ArgumentException("The stream does not support reading.", nameof(utf8Json));
         }
 
-        using var buffer = new MemoryStream();
-        var chunk = new byte[16384];
-        int read;
-        while ((read = utf8Json.Read(chunk, 0, chunk.Length)) > 0)
-        {
-            buffer.Write(chunk, 0, read);
-        }
-
-        return FromSource(buffer.ToArray(), options);
+        return FromSource(Internal.Utf8Source.ReadAll(utf8Json), options);
     }
 
     /// <summary>Loads a token file from a JSON string, with the default options.</summary>
