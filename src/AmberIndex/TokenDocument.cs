@@ -12,8 +12,9 @@ public sealed class TokenDocument
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly UTF8Encoding ReplacingUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
 
-    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root)
+    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root, bool isStrict)
     {
+        IsStrict = isStrict;
         Source = source;
         Errors = Array.AsReadOnly(errors);
         Root = root;
@@ -28,6 +29,9 @@ public sealed class TokenDocument
 
     // The exact input bytes, BOM included, in an exact-size array that is never mutated after construction.
     internal ReadOnlyMemory<byte> Source { get; }
+
+    // Whether the document was loaded with TokenLoadOptions.Strict, which sets the severity of its findings.
+    internal bool IsStrict { get; }
 
     // The root group, or null when the document could not be read (no partial tree, object model section 2).
     internal ObjectNode? Root { get; }
@@ -174,7 +178,7 @@ public sealed class TokenDocument
         {
             var source = ReplacingUtf8.GetBytes(json);
             var byteOffset = ReplacingUtf8.GetByteCount(json.Substring(0, IndexOfUnpairedSurrogate(json)));
-            return new TokenDocument(source, [DocumentReader.UnpairedSurrogate(source, byteOffset)], root: null);
+            return new TokenDocument(source, [DocumentReader.UnpairedSurrogate(source, byteOffset)], root: null, options.Strict);
         }
     }
 
@@ -201,7 +205,7 @@ public sealed class TokenDocument
     private static TokenDocument FromSource(byte[] source, TokenLoadOptions options)
     {
         var (errors, root) = DocumentReader.Read(source, options.Strict);
-        return new TokenDocument(source, errors, root);
+        return new TokenDocument(source, errors, root, options.Strict);
     }
 
     private static int IndexOfUnpairedSurrogate(string text)

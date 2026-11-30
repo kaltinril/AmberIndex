@@ -513,8 +513,12 @@ public sealed class TreeErrorKindTests
         PathsShouldBeAddressable(document);
     }
 
+    // Also checks the node a path reaches is the one the finding came from (QA N-c): the finding's position lies between
+    // the key that holds that node (findings about an object sit there) and its closing brace.
     internal static void PathsShouldBeAddressable(TokenDocument document)
     {
+        var source = document.Source.ToArray();
+        var contentStart = source.Length >= 3 && source[0] == 0xEF && source[1] == 0xBB && source[2] == 0xBF ? 3 : 0;
         foreach (var error in document.Errors)
         {
             if (error.Path is null || error.Kind == TokenErrorKind.InvalidRootToken)
@@ -522,13 +526,21 @@ public sealed class TreeErrorKindTests
                 continue;
             }
 
-            document.FindNode(error.Path).ShouldNotBeNull($"{error.Kind} at '{error.Path}'");
+            var node = document.FindNode(error.Path).ShouldNotBeNull($"{error.Kind} at '{error.Path}'");
+            var first = TextPosition.FromOffset(source, contentStart, node.Holder?.KeySpan.Start ?? node.Span.Start);
+            var last = TextPosition.FromOffset(source, contentStart, node.Span.End - 1);
+            var at = (error.Line, error.Column);
+            (Compare(first, at) <= 0 && Compare(at, last) <= 0).ShouldBeTrue(
+                $"{error.Kind} at '{error.Path}' {at} lies outside that node, {first} to {last}");
             if (error.Kind is TokenErrorKind.InvalidMember or TokenErrorKind.UnknownProperty)
             {
                 document.GetExtraMembers(error.Path).ShouldNotBeEmpty($"{error.Kind} at '{error.Path}'");
             }
         }
     }
+
+    private static int Compare((int Line, int Column) a, (int Line, int Column) b) =>
+        a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column);
 
     private static TokenDocument Load(string json, bool strict) =>
         TokenDocument.Load(json, new TokenLoadOptions { Strict = strict });

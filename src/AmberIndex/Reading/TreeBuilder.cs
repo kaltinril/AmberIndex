@@ -215,12 +215,23 @@ internal sealed class TreeBuilder
                 break;
 
             // Alias detection reads every whole $value string unescaped (object model section 3), so one that cannot be
-            // unescaped is reported here, once.
-            case Value when reader.ValueIsEscaped && !TryGetString(ref reader, out _):
-                errors.Add(TokenErrorKind.InvalidUtf8, offset, node.Path, SurrogateMessage);
+            // unescaped is reported here, once. Only a string wholly in braces can be an alias, so only that one is kept.
+            case Value when reader.ValueIsEscaped || IsBraced(reader.ValueSpan):
+                if (!TryGetString(ref reader, out var value))
+                {
+                    errors.Add(TokenErrorKind.InvalidUtf8, offset, node.Path, SurrogateMessage);
+                }
+                else if (value.Length >= 2 && value[0] == '{' && value[value.Length - 1] == '}')
+                {
+                    member.Text = value;
+                }
+
                 break;
         }
     }
+
+    private static bool IsBraced(ReadOnlySpan<byte> text) =>
+        text.Length >= 2 && text[0] == (byte)'{' && text[text.Length - 1] == (byte)'}';
 
     private void Push(ObjectNode? node, Member? holder, ObjectNode owner, bool isObject)
     {
@@ -361,6 +372,7 @@ internal sealed class TreeBuilder
             }
         }
 
+        CheckPropertyKind(node, node.TypeMember, RawValueKind.String, "$type must be a JSON string naming a DTCG type (spec 5.2.2).");
         CheckPropertyKind(node, node.DescriptionMember, RawValueKind.String, "$description must be a JSON string (spec 5.2.1).");
         CheckPropertyKind(node, node.ExtensionsMember, RawValueKind.Object, "$extensions must be a JSON object (spec 5.2.3).");
         if (node.DeprecatedMember is { ValueKind: not (RawValueKind.True or RawValueKind.False or RawValueKind.String) } deprecated)

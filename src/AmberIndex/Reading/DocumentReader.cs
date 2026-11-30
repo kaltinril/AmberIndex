@@ -338,7 +338,7 @@ internal static class DocumentReader
         return null;
     }
 
-    private static bool HasUtf8Bom(byte[] source) =>
+    internal static bool HasUtf8Bom(byte[] source) =>
         source.Length >= 3 && source[0] == 0xEF && source[1] == 0xBB && source[2] == 0xBF;
 
     private static bool IsJsonWhitespace(ReadOnlySpan<byte> content)

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using AmberIndex.Reading;
@@ -38,9 +39,45 @@ public sealed class TreeBuilderWorkTests
             tree.Add(ref reader, (int)reader.TokenStartIndex);
         }
 
+        errors.ToErrors(source, contentStart: 0);
         errors.DemotionVisits.ShouldBeLessThanOrEqualTo(10L * Repeats);
         var document = TokenDocument.Load(source);
         document.Errors.Count.ShouldBe(expectedErrors);
         document.Errors.ShouldNotContain(e => e.Path == null);
+    }
+
+    // Raw content nested in raw content (QA N-a): every level is a name no path can hold, so each object is raw content
+    // of its parent. Each finding is still looked at once, at the outermost raw object, never once per level above it.
+    [Fact]
+    public void Nested_raw_objects_look_at_each_finding_once()
+    {
+        const int Levels = 60;
+        var json = new StringBuilder("{");
+        for (var level = 0; level < Levels; level++)
+        {
+            json.Append("\"n.").Append(level.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\": {");
+        }
+
+        for (var i = 0; i < Repeats; i++)
+        {
+            json.Append(i == 0 ? string.Empty : ", ").Append("\"x\": 1");
+        }
+
+        var source = Encoding.UTF8.GetBytes(json.Append('}', Levels + 1).ToString());
+
+        var errors = new ErrorCollector(strict: false);
+        var tree = new TreeBuilder(source, contentStart: 0, errors);
+        var reader = new Utf8JsonReader(source, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip });
+        while (reader.Read())
+        {
+            tree.Add(ref reader, (int)reader.TokenStartIndex);
+        }
+
+        errors.ToErrors(source, contentStart: 0);
+        errors.DemotionVisits.ShouldBeLessThanOrEqualTo(errors.Count);
+        var document = TokenDocument.Load(source);
+        document.Errors.Count(e => e.Kind == TokenErrorKind.DuplicateKey && e.Path == string.Empty).ShouldBe(Repeats - 1);
+        document.Errors.Count(e => e.Kind == TokenErrorKind.InvalidName && e.Path == string.Empty).ShouldBe(1);
+        document.Errors.Count.ShouldBe(Repeats);
     }
 }

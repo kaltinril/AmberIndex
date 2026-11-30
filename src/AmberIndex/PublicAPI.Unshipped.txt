@@ -299,3 +299,5 @@ static AmberIndex.TokenMember.operator ==(AmberIndex.TokenMember left, AmberInde
 AmberIndex.TokenMemberKind
 AmberIndex.TokenMemberKind.Note = 1 -> AmberIndex.TokenMemberKind
 AmberIndex.TokenMemberKind.UnknownProperty = 0 -> AmberIndex.TokenMemberKind
+AmberIndex.TokenErrorKind.MissingType = 16 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.UnknownType = 17 -> AmberIndex.TokenErrorKind

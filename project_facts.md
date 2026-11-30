@@ -118,6 +118,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Solution | `AmberIndex.slnx` |
 | Shared build settings, version, package pins | `Directory.Build.props`, `Directory.Packages.props`, `global.json` |
 | Core library | `src/AmberIndex/` |
+| Reader (loader, tree builder, error collector) and resolver (type determination, alias chains; internal until `TokenSet`) | `src/AmberIndex/Reading/`, `src/AmberIndex/Resolving/` |
 | Tests | `tests/AmberIndex.Tests/` |
 | Byte-exact fixtures (embedded; `-text` in `.gitattributes`) and the `Fixture` helper | `tests/AmberIndex.Tests/Fixtures/`, `tests/AmberIndex.Tests/Support/Fixture.cs` |
 | Corpus-drift guard: SHA-256 manifest of every non-vendored fixture, its reader and comparison, its test, and the script that records new fixtures | `tests/AmberIndex.Tests/Fixtures/fixtures.sha256`, `tests/AmberIndex.Tests/Support/FixtureManifest.cs`, `tests/AmberIndex.Tests/RoundTrip/CorpusDriftTests.cs`, `eng/Update-FixtureManifest.ps1` |

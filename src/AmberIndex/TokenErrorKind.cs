@@ -99,9 +99,26 @@ public enum TokenErrorKind
     UnknownProperty,
 
     /// <summary>
-    /// A DTCG property has the wrong JSON kind: <c>$description</c> not a string (spec 5.2.1), <c>$deprecated</c>
-    /// not <c>true</c>, <c>false</c> or a string (spec 5.2.4), or <c>$extensions</c> not an object (spec 5.2.3).
-    /// The property is kept as written, and the token's value is still read. Always an error.
+    /// A DTCG property has the wrong JSON kind: <c>$description</c> not a string (spec 5.2.1), <c>$type</c> not a
+    /// string (spec 5.2.2), <c>$deprecated</c> not <c>true</c>, <c>false</c> or a string (spec 5.2.4), or
+    /// <c>$extensions</c> not an object (spec 5.2.3). The property is kept as written. The token's value is still read,
+    /// except after a <c>$type</c> that is not a string: that token has no type, and the tokens of a group whose nearest
+    /// <c>$type</c> it is are reported as <see cref="MissingType"/>. Always an error.
     /// </summary>
     InvalidPropertyValue,
+
+    /// <summary>
+    /// No type can be determined for a token: it has no <c>$type</c>, its value is not a reference, and no group above it
+    /// has a <c>$type</c>, or the nearest one is not a string (spec 5.2.2, 8). The type is never guessed from the value.
+    /// Always an error.
+    /// </summary>
+    MissingType,
+
+    /// <summary>
+    /// A token's type is not one the DTCG format defines (spec 8, 9), such as the non-standard <c>boolean</c> and
+    /// <c>string</c> or a vendor type; type names are case-sensitive. The token is kept and read as raw JSON. Reported
+    /// where the token's own or inherited <c>$type</c> names it; a warning, or an error under
+    /// <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    UnknownType,
 }
