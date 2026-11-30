@@ -1,0 +1,136 @@
+// T01.7.3: APIs the core (src/AmberIndex) must not call. Calling one is error RS0030 (AmberIndex.globalconfig).
+// Format: documentation comment ID, then ";" and the message shown in the diagnostic. There is no wildcard
+// for overloads, so every overload is listed; an entry for an overload a target lacks (the span and UTF-8
+// overloads on netstandard2.0) simply matches nothing there. Keep "//" out of messages: it starts a comment.
+//
+// Reasons:
+//   D-08    Number text is parsed and formatted only by the internal JsonNumber
+//           (src/AmberIndex/Internal/Numbers), one implementation on every target. The BCL and
+//           System.Text.Json number code differs between net10.0 and the netstandard2.0 asset
+//           (G15 or G17 output, pre-.NET Core 3.0 parsing, culture), and it is a test oracle only.
+//   NOREFL  No reflection-based serialization (CLAUDE.md): read with Utf8JsonReader or JsonDocument.
+//   AOT     Native AOT, trimming and Unity IL2CPP: no runtime code generation, no lookup by type name.
+//   EOL     Line endings come from the file, never from the machine; the writer copies the neighbours'.
+// An exception needs the owner's agreement and a #pragma warning disable RS0030 with the reason beside it.
+
+// ---- NOREFL: reflection-based JSON serialization ----
+T:System.Text.Json.JsonSerializer;NOREFL: no reflection-based serialization in the core; read with Utf8JsonReader or JsonDocument, write by editing text spans (T01.7.3)
+T:System.Text.Json.Serialization.JsonSerializerContext;NOREFL: no JsonSerializerContext in the core; read with Utf8JsonReader or JsonDocument (T01.7.3)
+
+// ---- AOT: runtime code generation ----
+N:System.Reflection.Emit;AOT: System.Reflection.Emit does not run under Native AOT or Unity IL2CPP (T01.7.3)
+T:System.Reflection.Emit.DynamicMethod;AOT: System.Reflection.Emit does not run under Native AOT or Unity IL2CPP (T01.7.3)
+T:System.Reflection.Emit.ILGenerator;AOT: System.Reflection.Emit does not run under Native AOT or Unity IL2CPP (T01.7.3)
+T:System.Reflection.Emit.AssemblyBuilder;AOT: System.Reflection.Emit does not run under Native AOT or Unity IL2CPP (T01.7.3)
+T:System.Reflection.Emit.ModuleBuilder;AOT: System.Reflection.Emit does not run under Native AOT or Unity IL2CPP (T01.7.3)
+T:System.Reflection.Emit.TypeBuilder;AOT: System.Reflection.Emit does not run under Native AOT or Unity IL2CPP (T01.7.3)
+T:System.Reflection.Emit.MethodBuilder;AOT: System.Reflection.Emit does not run under Native AOT or Unity IL2CPP (T01.7.3)
+M:System.Linq.Expressions.LambdaExpression.Compile;AOT: compiled expressions need runtime code generation (interpreted, or missing, under Native AOT and Unity IL2CPP) (T01.7.3)
+M:System.Linq.Expressions.LambdaExpression.Compile(System.Boolean);AOT: compiled expressions need runtime code generation (interpreted, or missing, under Native AOT and Unity IL2CPP) (T01.7.3)
+M:System.Linq.Expressions.Expression`1.Compile;AOT: compiled expressions need runtime code generation (interpreted, or missing, under Native AOT and Unity IL2CPP) (T01.7.3)
+M:System.Linq.Expressions.Expression`1.Compile(System.Boolean);AOT: compiled expressions need runtime code generation (interpreted, or missing, under Native AOT and Unity IL2CPP) (T01.7.3)
+
+// ---- AOT: lookup and creation by runtime type ----
+M:System.Type.GetType(System.String);AOT: a type looked up by name may be trimmed or stripped; reference the type directly (T01.7.3)
+M:System.Type.GetType(System.String,System.Boolean);AOT: a type looked up by name may be trimmed or stripped; reference the type directly (T01.7.3)
+M:System.Type.GetType(System.String,System.Boolean,System.Boolean);AOT: a type looked up by name may be trimmed or stripped; reference the type directly (T01.7.3)
+M:System.Type.GetType(System.String,System.Func{System.Reflection.AssemblyName,System.Reflection.Assembly},System.Func{System.Reflection.Assembly,System.String,System.Boolean,System.Type});AOT: a type looked up by name may be trimmed or stripped; reference the type directly (T01.7.3)
+M:System.Type.GetType(System.String,System.Func{System.Reflection.AssemblyName,System.Reflection.Assembly},System.Func{System.Reflection.Assembly,System.String,System.Boolean,System.Type},System.Boolean);AOT: a type looked up by name may be trimmed or stripped; reference the type directly (T01.7.3)
+M:System.Type.GetType(System.String,System.Func{System.Reflection.AssemblyName,System.Reflection.Assembly},System.Func{System.Reflection.Assembly,System.String,System.Boolean,System.Type},System.Boolean,System.Boolean);AOT: a type looked up by name may be trimmed or stripped; reference the type directly (T01.7.3)
+M:System.Activator.CreateInstance(System.Type);AOT: creating an instance of a runtime Type may hit a trimmed or stripped constructor; construct the type directly (T01.7.3)
+M:System.Activator.CreateInstance(System.Type,System.Boolean);AOT: creating an instance of a runtime Type may hit a trimmed or stripped constructor; construct the type directly (T01.7.3)
+M:System.Activator.CreateInstance(System.Type,System.Object[]);AOT: creating an instance of a runtime Type may hit a trimmed or stripped constructor; construct the type directly (T01.7.3)
+M:System.Activator.CreateInstance(System.Type,System.Object[],System.Object[]);AOT: creating an instance of a runtime Type may hit a trimmed or stripped constructor; construct the type directly (T01.7.3)
+M:System.Activator.CreateInstance(System.Type,System.Reflection.BindingFlags,System.Reflection.Binder,System.Object[],System.Globalization.CultureInfo);AOT: creating an instance of a runtime Type may hit a trimmed or stripped constructor; construct the type directly (T01.7.3)
+M:System.Activator.CreateInstance(System.Type,System.Reflection.BindingFlags,System.Reflection.Binder,System.Object[],System.Globalization.CultureInfo,System.Object[]);AOT: creating an instance of a runtime Type may hit a trimmed or stripped constructor; construct the type directly (T01.7.3)
+M:System.Enum.GetValues(System.Type);AOT: Enum.GetValues(Type) needs dynamic code under Native AOT (IL3050); use a switch-based helper or a static array of values (T01.7.3)
+
+// ---- EOL: machine line endings ----
+P:System.Environment.NewLine;EOL: line endings come from the token file, never from the machine; copy the neighbouring line ending (T01.7.3)
+M:System.Text.StringBuilder.AppendLine;EOL: AppendLine writes Environment.NewLine; append the file's own line ending (T01.7.3)
+M:System.Text.StringBuilder.AppendLine(System.String);EOL: AppendLine writes Environment.NewLine; append the file's own line ending (T01.7.3)
+M:System.Text.StringBuilder.AppendLine(System.Text.StringBuilder.AppendInterpolatedStringHandler@);EOL: AppendLine writes Environment.NewLine; append the file's own line ending (T01.7.3)
+M:System.Text.StringBuilder.AppendLine(System.IFormatProvider,System.Text.StringBuilder.AppendInterpolatedStringHandler@);EOL: AppendLine writes Environment.NewLine; append the file's own line ending (T01.7.3)
+M:System.IO.TextReader.ReadLine;EOL: ReadLine drops the line ending, so the file's own ending cannot be kept; work on the UTF-8 bytes (T01.7.3)
+
+// ---- D-08: System.Text.Json number APIs ----
+M:System.Text.Json.Utf8JsonReader.GetDouble;D-08: Utf8JsonReader number parsing differs by target; parse the token's ValueSpan with the internal JsonNumber
+M:System.Text.Json.Utf8JsonReader.TryGetDouble(System.Double@);D-08: Utf8JsonReader number parsing differs by target; parse the token's ValueSpan with the internal JsonNumber
+M:System.Text.Json.Utf8JsonReader.GetSingle;D-08: Utf8JsonReader number parsing differs by target; parse the token's ValueSpan with the internal JsonNumber
+M:System.Text.Json.Utf8JsonReader.TryGetSingle(System.Single@);D-08: Utf8JsonReader number parsing differs by target; parse the token's ValueSpan with the internal JsonNumber
+M:System.Text.Json.JsonElement.GetDouble;D-08: JsonElement number parsing differs by target; parse the raw text with the internal JsonNumber
+M:System.Text.Json.JsonElement.TryGetDouble(System.Double@);D-08: JsonElement number parsing differs by target; parse the raw text with the internal JsonNumber
+M:System.Text.Json.JsonElement.GetSingle;D-08: JsonElement number parsing differs by target; parse the raw text with the internal JsonNumber
+M:System.Text.Json.JsonElement.TryGetSingle(System.Single@);D-08: JsonElement number parsing differs by target; parse the raw text with the internal JsonNumber
+M:System.Text.Json.Utf8JsonWriter.WriteNumberValue(System.Double);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumberValue(System.Single);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumber(System.String,System.Double);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumber(System.String,System.Single);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumber(System.Text.Json.JsonEncodedText,System.Double);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumber(System.Text.Json.JsonEncodedText,System.Single);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumber(System.ReadOnlySpan{System.Char},System.Double);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumber(System.ReadOnlySpan{System.Char},System.Single);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumber(System.ReadOnlySpan{System.Byte},System.Double);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+M:System.Text.Json.Utf8JsonWriter.WriteNumber(System.ReadOnlySpan{System.Byte},System.Single);D-08: Utf8JsonWriter writes G17 on netstandard2.0 and shortest on net10.0; format with the internal JsonNumber and write it with WriteRawValue
+
+// ---- D-08: BCL double parsing ----
+M:System.Double.Parse(System.String);D-08: double.Parse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.Parse(System.String,System.Globalization.NumberStyles);D-08: double.Parse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.Parse(System.String,System.IFormatProvider);D-08: double.Parse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider);D-08: double.Parse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.Parse(System.ReadOnlySpan{System.Char},System.IFormatProvider);D-08: double.Parse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.Parse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider);D-08: double.Parse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.Parse(System.ReadOnlySpan{System.Byte},System.IFormatProvider);D-08: double.Parse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider);D-08: double.Parse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.String,System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.String,System.IFormatProvider,System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.ReadOnlySpan{System.Char},System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider,System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.ReadOnlySpan{System.Byte},System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.ReadOnlySpan{System.Byte},System.IFormatProvider,System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+M:System.Double.TryParse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider,System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
+
+// ---- D-08: BCL float parsing ----
+M:System.Single.Parse(System.String);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.Parse(System.String,System.Globalization.NumberStyles);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.Parse(System.String,System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.Parse(System.ReadOnlySpan{System.Char},System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.Parse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.Parse(System.ReadOnlySpan{System.Byte},System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.String,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.String,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+
+// ---- D-08: BCL double and float formatting ----
+M:System.Double.ToString;D-08: double.ToString gives 15 digits on .NET Framework and shortest on net10.0, and uses the culture; format with the internal JsonNumber
+M:System.Double.ToString(System.String);D-08: double.ToString gives 15 digits on .NET Framework and shortest on net10.0, and uses the culture; format with the internal JsonNumber
+M:System.Double.ToString(System.IFormatProvider);D-08: double.ToString gives 15 digits on .NET Framework and shortest on net10.0, and uses the culture; format with the internal JsonNumber
+M:System.Double.ToString(System.String,System.IFormatProvider);D-08: double.ToString gives 15 digits on .NET Framework and shortest on net10.0, and uses the culture; format with the internal JsonNumber
+M:System.Double.TryFormat(System.Span{System.Char},System.Int32@,System.ReadOnlySpan{System.Char},System.IFormatProvider);D-08: double formatting differs by target; format with the internal JsonNumber
+M:System.Double.TryFormat(System.Span{System.Byte},System.Int32@,System.ReadOnlySpan{System.Char},System.IFormatProvider);D-08: double formatting differs by target; format with the internal JsonNumber
+M:System.Single.ToString;D-08: float.ToString differs between .NET Framework and net10.0, and uses the culture; format with the internal JsonNumber
+M:System.Single.ToString(System.String);D-08: float.ToString differs between .NET Framework and net10.0, and uses the culture; format with the internal JsonNumber
+M:System.Single.ToString(System.IFormatProvider);D-08: float.ToString differs between .NET Framework and net10.0, and uses the culture; format with the internal JsonNumber
+M:System.Single.ToString(System.String,System.IFormatProvider);D-08: float.ToString differs between .NET Framework and net10.0, and uses the culture; format with the internal JsonNumber
+M:System.Single.TryFormat(System.Span{System.Char},System.Int32@,System.ReadOnlySpan{System.Char},System.IFormatProvider);D-08: float formatting differs by target; format with the internal JsonNumber
+M:System.Single.TryFormat(System.Span{System.Byte},System.Int32@,System.ReadOnlySpan{System.Char},System.IFormatProvider);D-08: float formatting differs by target; format with the internal JsonNumber
+
+// ---- D-08: Convert routes to the same BCL number code ----
+M:System.Convert.ToDouble(System.String);D-08: Convert.ToDouble(string) is double.Parse; parse number text with the internal JsonNumber
+M:System.Convert.ToDouble(System.String,System.IFormatProvider);D-08: Convert.ToDouble(string) is double.Parse; parse number text with the internal JsonNumber
+M:System.Convert.ToSingle(System.String);D-08: Convert.ToSingle(string) is float.Parse; parse with the internal JsonNumber and round its double to float
+M:System.Convert.ToSingle(System.String,System.IFormatProvider);D-08: Convert.ToSingle(string) is float.Parse; parse with the internal JsonNumber and round its double to float
+M:System.Convert.ToString(System.Double);D-08: Convert.ToString(double) is double.ToString; format with the internal JsonNumber
+M:System.Convert.ToString(System.Double,System.IFormatProvider);D-08: Convert.ToString(double) is double.ToString; format with the internal JsonNumber
+M:System.Convert.ToString(System.Single);D-08: Convert.ToString(float) is float.ToString; format with the internal JsonNumber
+M:System.Convert.ToString(System.Single,System.IFormatProvider);D-08: Convert.ToString(float) is float.ToString; format with the internal JsonNumber

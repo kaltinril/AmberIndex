@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MIT licence (`LICENSE`).
 - Solution scaffold: `AmberIndex.slnx`, the core project (`netstandard2.0;net10.0`), tests on `net10.0` and a `net48` `netstandard2.0` host, byte-exact fixture pipeline, Native AOT smoke project and CI workflow.
+- Core package metadata (tags, package README, symbols package, package validation) and build gates: banned-API list (`BannedSymbols.txt`), public API tracking (`PublicAPI.*.txt`), culture and string-comparison analyzers as errors, and internal `netstandard2.0` polyfills.
 
 ### Changed
 

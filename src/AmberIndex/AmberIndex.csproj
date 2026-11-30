@@ -26,25 +26,56 @@
     <PackageReference Include="System.Text.Json" />
   </ItemGroup>
 
+  <!--
+    Build-only analyzers (versions in Directory.Packages.props). PrivateAssets="all" keeps them out of
+    the package's dependency groups, which must stay exactly System.Text.Json on netstandard2.0 and
+    empty on net10.0. Their rules, and CA1305/CA1307/CA1309/CA1310, are errors through
+    AmberIndex.globalconfig, which only this project includes.
+      - BannedApiAnalyzers (T01.7.3, RS0030): BannedSymbols.txt lists APIs the core must not call
+        (reflection serialization, Reflection.Emit, target-dependent number and newline APIs).
+      - PublicApiAnalyzers (T01.3.5, RS0016/RS0017): every public API change must be recorded in
+        PublicAPI.Unshipped.txt. The API is the same on every target, so one pair of files serves both.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="BannedSymbols.txt" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+    <GlobalAnalyzerConfigFiles Include="AmberIndex.globalconfig" />
+  </ItemGroup>
+
   <PropertyGroup Label="Package">
     <IsPackable>true</IsPackable>
     <PackageId>AmberIndex</PackageId>
     <Description>Reads, resolves, writes and hot-reloads DTCG design token files (Format Module 2025.10), keeping every file byte-identical except for the text an edit changes.</Description>
-    <!-- TODO(T01.5.1): tags are not decided yet. -->
-    <PackageTags>dtcg;design-tokens;tokens</PackageTags>
+    <PackageTags>dtcg;design-tokens;tokens;json;gamedev;unity;aot</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <!-- Placeholder: whether this repository URL is permanent is an open owner question (phase 01, question 17). -->
+    <!-- Permanent (project_decisions.md): package metadata, SourceLink and Trusted Publishing all use it. -->
     <PackageProjectUrl>https://github.com/kaltinril/AmberIndex</PackageProjectUrl>
     <RepositoryUrl>https://github.com/kaltinril/AmberIndex</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <!-- TODO(T01.5.1): the icon is AmberIndex-icon.svg, but NuGet needs a PNG; add PackageIcon once the PNG render exists. -->
-    <!-- TODO(T01.5.1): the package README is not written yet; the repository README uses relative links and an SVG that do not render on nuget.org. -->
+    <!-- A short README for nuget.org; the repository README uses relative links and an SVG that nuget.org does not render. -->
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>AmberIndex-icon.png</PackageIcon>
 
-    <!-- SourceLink is built into the .NET 8+ SDK; no package reference is needed. -->
+    <!-- SourceLink is built into the .NET 8+ SDK; no package reference is needed. Deterministic and ContinuousIntegrationBuild are set in Directory.Build.props. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+
+    <!--
+      F16.2: pack validates the package (for example that the net10.0 asset keeps every netstandard2.0
+      API). No baseline version yet because nothing has shipped; set PackageValidationBaselineVersion
+      once 0.1 is on nuget.org.
+    -->
+    <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="..\..\AmberIndex-icon.png" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
 
 </Project>
