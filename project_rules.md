@@ -79,6 +79,7 @@ How to work on this project. One short rule per line. These OVERRIDE default beh
 
 ## Working Style
 
+- Problems found in upstream projects (Gum, KNI, System.Text.Json, the DTCG spec, Terrazzo and others) go into [upstream_outstanding_issues.md](upstream_outstanding_issues.md), never straight to the upstream tracker. Nothing in that file is reported upstream until the owner says so; a session that finds a new one adds an entry and tells the coordinator or the owner.
 - Direct, no-fluff answers. The owner pushes back on assertions that aren't argued: give the reasoning, not the conclusion alone.
 - Stay in scope: review, validate and doc requests don't authorize implementation; don't let prior-turn momentum widen a bounded task.
 - Debug then ask: trace the path once and form a hypothesis; if the cause isn't clear, ask what the owner observes rather than re-running static analysis. Scope debug agents narrowly (one file, one theory).
