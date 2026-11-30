@@ -15,7 +15,9 @@ public enum TokenErrorKind
 
     /// <summary>
     /// The input bytes are not well-formed UTF-8, or a string input holds an unpaired surrogate that has no
-    /// UTF-8 form.
+    /// UTF-8 form; either makes the whole document unreadable. Also a name or string value written with an escaped
+    /// unpaired surrogate (<c>"\ud800"</c>), which is valid JSON text but not Unicode text; that error carries the
+    /// path of the token or group it is in, and the rest of the document still loads.
     /// </summary>
     InvalidUtf8,
 
@@ -30,4 +32,68 @@ public enum TokenErrorKind
 
     /// <summary>Objects and arrays are nested more than 64 levels deep.</summary>
     NestingTooDeep,
+
+    /// <summary>
+    /// An object holds the same member name more than once, compared after unescaping. Every occurrence is kept as
+    /// written and the last one is used; each earlier occurrence is reported at the one that replaces it. A warning,
+    /// or an error under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    DuplicateKey,
+
+    /// <summary>
+    /// A token or group name contains <c>{</c>, <c>}</c> or <c>.</c> (spec 5.1.1). The member is kept, but no path
+    /// reaches it or anything inside it.
+    /// </summary>
+    InvalidName,
+
+    /// <summary>
+    /// Two token or group names in one object differ only by case. Both load as separate tokens (spec 5.1); always a
+    /// warning, even under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    CaseOnlyNameCollision,
+
+    /// <summary>
+    /// A token or group is named with the empty string: legal JSON, but no alias or dot path can reach it. Always a
+    /// warning.
+    /// </summary>
+    EmptyName,
+
+    /// <summary>
+    /// A token (an object with <c>$value</c>, or a <c>$ref</c> object) also holds a child token or group (spec 6.1).
+    /// The children are kept but not listed.
+    /// </summary>
+    ValueAndChildren,
+
+    /// <summary>
+    /// A <c>$root</c> member that is not a token with a value, or that holds child tokens or groups (spec 6.2), or a
+    /// <c>$value</c> on the document's root object, which is a group.
+    /// </summary>
+    InvalidRootToken,
+
+    /// <summary>
+    /// A group with no tokens or groups looks like a token missing its <c>$value</c>: it has <c>$type</c>, or members
+    /// named <c>value</c> or <c>type</c> (spec 6.5). Always a warning.
+    /// </summary>
+    IncompleteToken,
+
+    /// <summary>
+    /// A member without a <c>$</c> whose value is not an object, such as a <c>"comment"</c>, in a group or a token. It
+    /// is kept as written; notes belong in <c>$description</c> and tool data in <c>$extensions</c>. A warning, or an
+    /// error under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    InvalidMember,
+
+    /// <summary>
+    /// A <c>$</c>-prefixed member that is not a DTCG property for its position (spec 5.1.1), kept as written and
+    /// never read as a token or group. <c>$schema</c> on the document's root object is accepted silently. A warning,
+    /// or an error under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    UnknownProperty,
+
+    /// <summary>
+    /// A DTCG property has the wrong JSON kind: <c>$description</c> not a string (spec 5.2.1), <c>$deprecated</c>
+    /// not <c>true</c>, <c>false</c> or a string (spec 5.2.4), or <c>$extensions</c> not an object (spec 5.2.3).
+    /// The property is kept as written, and the token's value is still read.
+    /// </summary>
+    InvalidPropertyValue,
 }

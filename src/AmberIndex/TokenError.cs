@@ -23,12 +23,16 @@ public sealed class TokenError
     public TokenErrorSeverity Severity { get; }
 
     /// <summary>
-    /// Gets the dot path of the token or group the problem belongs to, or <see langword="null"/> for a problem
-    /// with the document as a whole, such as malformed JSON.
+    /// Gets the dot path of the token or group the problem belongs to, the empty string for the document's root
+    /// object (the top-level group), or <see langword="null"/> for a problem with the document as a whole, such as
+    /// malformed JSON.
     /// </summary>
     public string? Path { get; }
 
-    /// <summary>Gets a description of the cause. It never quotes the file's content.</summary>
+    /// <summary>
+    /// Gets a description of the cause. It may name the token, group or member involved, but never quotes a value
+    /// from the file.
+    /// </summary>
     public string Message { get; }
 
     /// <summary>Gets the 1-based line of the problem, or 0 when it has no position in the file.</summary>

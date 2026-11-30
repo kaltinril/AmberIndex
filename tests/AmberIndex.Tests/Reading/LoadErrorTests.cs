@@ -243,7 +243,8 @@ public sealed class LoadErrorTests
 
         var document = Load(input, strict: true);
 
-        document.Errors.ShouldBeEmpty();
+        // "a" is a note member (D-03), reported with its group's path; nothing is wrong with the document or its text.
+        document.Errors.ShouldNotContain(e => e.Path == null || e.Kind == TokenErrorKind.InvalidUtf8);
         document.Source.ToArray().ShouldBe(input);
     }
 
@@ -348,7 +349,9 @@ public sealed class LoadErrorTests
 
         var document = Load(input, strict: true);
 
-        document.Errors.ShouldBeEmpty();
+        // "a" is a note member (D-03), reported with its group's path; nothing is wrong with the document.
+        document.Errors.ShouldNotContain(e => e.Path == null);
+        document.Root.ShouldNotBeNull();
         document.Source.ToArray().ShouldBe(input);
     }
 

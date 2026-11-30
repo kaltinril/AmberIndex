@@ -257,9 +257,11 @@ public sealed class LoaderMutationTests
         var lenient = TokenDocument.Load(input, Lenient);
         var strict = TokenDocument.Load(input, Strict);
 
-        lenient.Errors.ShouldBeEmpty();
-        strict.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.StrictJsonViolation);
-        string.Join(" ", strict.Errors.Select(e => $"{e.Line}:{e.Column}")).ShouldBe(strictPositions, "Strict positions");
+        // A scalar member such as "a": 1 is also a note member (D-03), which the tree reports in both modes.
+        lenient.Errors.ShouldNotContain(e => e.Kind == TokenErrorKind.StrictJsonViolation);
+        lenient.Errors.ShouldNotContain(e => e.Path == null);
+        var violations = strict.Errors.Where(e => e.Kind == TokenErrorKind.StrictJsonViolation);
+        string.Join(" ", violations.Select(e => $"{e.Line}:{e.Column}")).ShouldBe(strictPositions, "Strict positions");
     }
 
     // Every property of one byte input; returns whether it loads (no document-level error).
@@ -425,7 +427,13 @@ public sealed class LoaderMutationTests
             var match = unmatched.FindIndex(s =>
                 s.Kind == error.Kind && s.Line == error.Line && s.Column == error.Column && s.Path == error.Path
                 && (s.Severity == error.Severity || s.Severity == TokenErrorSeverity.Error));
-            match.ShouldBeGreaterThanOrEqualTo(0, $"lenient {Describe(error)} has no Strict counterpart in [{string.Join("; ", Describe(strict))}]");
+            // The message joins every Strict error, so it is built only on a mismatch; built for every error, it would
+            // allocate quadratically in the number of findings and trip the harness's allocation budget.
+            if (match < 0)
+            {
+                throw new ShouldAssertException($"lenient {Describe(error)} has no Strict counterpart in [{string.Join("; ", Describe(strict))}]");
+            }
+
             unmatched.RemoveAt(match);
         }
 
@@ -468,8 +476,10 @@ public sealed class LoaderMutationTests
         }
     }
 
+    // A document-level error has no path (phase-02-read.md Decisions); an InvalidUtf8 for an escaped unpaired surrogate
+    // in one name or string carries its token's or group's path and leaves the document readable.
     private static TokenError? DocumentError(IReadOnlyList<TokenError> errors) =>
-        errors.FirstOrDefault(error => Array.IndexOf(DocumentKinds, error.Kind) >= 0);
+        errors.FirstOrDefault(error => error.Path is null && Array.IndexOf(DocumentKinds, error.Kind) >= 0);
 
     private static void ShouldKeep(TokenDocument document, byte[] expected, string route) =>
         FirstDifference(document.Source.Span, expected).ShouldBe(-1, $"{route}: the first kept byte that differs from the {expected.Length} expected bytes (kept {document.Source.Length})");

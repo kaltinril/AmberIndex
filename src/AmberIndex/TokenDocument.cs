@@ -12,10 +12,11 @@ public sealed class TokenDocument
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly UTF8Encoding ReplacingUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
 
-    private TokenDocument(byte[] source, TokenError[] errors)
+    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root)
     {
         Source = source;
         Errors = Array.AsReadOnly(errors);
+        Root = root;
     }
 
     /// <summary>Gets the problems found while loading, in source order. Empty when there are none.</summary>
@@ -27,6 +28,72 @@ public sealed class TokenDocument
 
     // The exact input bytes, BOM included, in an exact-size array that is never mutated after construction.
     internal ReadOnlyMemory<byte> Source { get; }
+
+    // The root group, or null when the document could not be read (no partial tree, object model section 2).
+    internal ObjectNode? Root { get; }
+
+    /// <summary>
+    /// Returns the members of a token or group that are not part of the DTCG structure: unknown <c>$</c>
+    /// properties and notes (plain members whose value is not an object), each exactly as written.
+    /// </summary>
+    /// <param name="path">
+    /// The dot path of the token or group, such as <c>Enemy.Speed</c>; the empty string for the document's root
+    /// object.
+    /// </param>
+    /// <returns>
+    /// The members in source order; for a name used more than once, only its last occurrence, which is the one
+    /// read. Empty when there are none. The root object's <c>$schema</c> is included as an unknown property.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">
+    /// No token or group has that path, including when the document could not be read.
+    /// </exception>
+    /// <remarks>
+    /// Each such member is also reported in <see cref="Errors"/>, as <see cref="TokenErrorKind.UnknownProperty"/>
+    /// or <see cref="TokenErrorKind.InvalidMember"/>, except the root object's <c>$schema</c>.
+    /// </remarks>
+    public IReadOnlyList<TokenMember> GetExtraMembers(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var node = FindNode(path) ?? throw new KeyNotFoundException($"No token or group has the path '{path}'.");
+        var extra = new List<TokenMember>();
+        foreach (var member in node.Members)
+        {
+            if (member.SupersededBy is not null)
+            {
+                continue;
+            }
+
+            if (member.Role is MemberRole.UnknownProperty or MemberRole.NoteMember)
+            {
+                var kind = member.Role == MemberRole.NoteMember ? TokenMemberKind.Note : TokenMemberKind.UnknownProperty;
+                extra.Add(new TokenMember(member.Name, kind, node.Raw(member)));
+            }
+        }
+
+        return extra.ToArray();
+    }
+
+    // Walks the tree one name at a time; names never contain a period (spec 5.1.1), so splitting is exact.
+    internal ObjectNode? FindNode(string path)
+    {
+        if (Root is null || path.Length == 0)
+        {
+            return Root;
+        }
+
+        var node = Root;
+        foreach (var name in path.Split('.'))
+        {
+            node = node.FindChild(name);
+            if (node is null)
+            {
+                return null;
+            }
+        }
+
+        return node.IsAddressable ? node : null;
+    }
 
     /// <summary>Loads a token file from a stream of UTF-8 JSON, with the default options.</summary>
     /// <param name="utf8Json">The stream, read from its current position to its end without seeking, so non-seekable streams work. It is not disposed.</param>
@@ -115,7 +182,7 @@ public sealed class TokenDocument
         {
             var source = ReplacingUtf8.GetBytes(json);
             var byteOffset = ReplacingUtf8.GetByteCount(json.Substring(0, IndexOfUnpairedSurrogate(json)));
-            return new TokenDocument(source, [DocumentReader.UnpairedSurrogate(source, byteOffset)]);
+            return new TokenDocument(source, [DocumentReader.UnpairedSurrogate(source, byteOffset)], root: null);
         }
     }
 
@@ -139,8 +206,11 @@ public sealed class TokenDocument
         return FromSource(utf8Json.ToArray(), options);
     }
 
-    private static TokenDocument FromSource(byte[] source, TokenLoadOptions options) =>
-        new(source, DocumentReader.Read(source, options.Strict));
+    private static TokenDocument FromSource(byte[] source, TokenLoadOptions options)
+    {
+        var (errors, root) = DocumentReader.Read(source, options.Strict);
+        return new TokenDocument(source, errors, root);
+    }
 
     private static int IndexOfUnpairedSurrogate(string text)
     {

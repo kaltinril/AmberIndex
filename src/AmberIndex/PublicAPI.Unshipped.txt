@@ -275,3 +275,22 @@ static AmberIndex.TokenDocument.Load(System.ReadOnlySpan<byte> utf8Json) -> Ambe
 static AmberIndex.TokenDocument.Load(System.ReadOnlySpan<byte> utf8Json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDocument.Load(string! json) -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDocument.Load(string! json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
+AmberIndex.TokenDocument.GetExtraMembers(string! path) -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenMember>!
+AmberIndex.TokenErrorKind.CaseOnlyNameCollision = 8 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.DuplicateKey = 6 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.EmptyName = 9 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.IncompleteToken = 12 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.InvalidMember = 13 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.InvalidName = 7 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.InvalidPropertyValue = 15 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.InvalidRootToken = 11 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.UnknownProperty = 14 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.ValueAndChildren = 10 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenMember
+AmberIndex.TokenMember.Kind.get -> AmberIndex.TokenMemberKind
+AmberIndex.TokenMember.Name.get -> string!
+AmberIndex.TokenMember.TokenMember() -> void
+AmberIndex.TokenMember.Value.get -> AmberIndex.RawTokenValue
+AmberIndex.TokenMemberKind
+AmberIndex.TokenMemberKind.Note = 1 -> AmberIndex.TokenMemberKind
+AmberIndex.TokenMemberKind.UnknownProperty = 0 -> AmberIndex.TokenMemberKind

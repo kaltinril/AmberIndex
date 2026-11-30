@@ -1,13 +1,12 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 
 namespace AmberIndex.Reading;
 
 /// <summary>
-/// Checks a document's source bytes: encoding, UTF-8 well-formedness and JSON syntax, in one
-/// <see cref="Utf8JsonReader"/> pass over the bytes after any BOM.
+/// Reads a document's source bytes: checks encoding, UTF-8 well-formedness and JSON syntax, and builds the document
+/// tree, in one <see cref="Utf8JsonReader"/> pass over the bytes after any BOM.
 /// </summary>
 internal static class DocumentReader
 {
@@ -17,12 +16,13 @@ internal static class DocumentReader
     private const string CommentMessage = "A comment is not standard JSON.";
     private const string TrailingCommaMessage = "A trailing comma is not standard JSON.";
 
-    public static TokenError[] Read(byte[] source, bool strict)
+    /// <summary>Returns the findings in source order, and the root group; the root is null when the document cannot be read.</summary>
+    public static (TokenError[] Errors, ObjectNode? Root) Read(byte[] source, bool strict)
     {
         var unsupported = UnsupportedEncodingName(source);
         if (unsupported is not null)
         {
-            return [Fatal(TokenErrorKind.UnsupportedEncoding, $"The file is encoded as {unsupported}; token files must be UTF-8.", line: 1, column: 1)];
+            return ([Fatal(TokenErrorKind.UnsupportedEncoding, $"The file is encoded as {unsupported}; token files must be UTF-8.", line: 1, column: 1)], null);
         }
 
         // Utf8JsonReader rejects a BOM, so it reads only the bytes after it; every offset stays relative to source.
@@ -31,7 +31,7 @@ internal static class DocumentReader
         var invalid = Utf8Validator.IndexOfInvalid(source);
         if (invalid >= 0)
         {
-            return [Fatal(TokenErrorKind.InvalidUtf8, "The file is not valid UTF-8.", source, contentStart, invalid)];
+            return ([Fatal(TokenErrorKind.InvalidUtf8, "The file is not valid UTF-8.", source, contentStart, invalid)], null);
         }
 
         var content = new ReadOnlySpan<byte>(source, contentStart, source.Length - contentStart);
@@ -39,7 +39,7 @@ internal static class DocumentReader
         // The reader throws for input with no tokens at all; that is a missing root, not malformed JSON.
         if (IsJsonWhitespace(content))
         {
-            return [MissingRootValue()];
+            return ([MissingRootValue()], null);
         }
 
         return Parse(source, contentStart, strict);
@@ -49,10 +49,11 @@ internal static class DocumentReader
     public static TokenError UnpairedSurrogate(byte[] source, int byteOffset) =>
         Fatal(TokenErrorKind.InvalidUtf8, "The text contains an unpaired surrogate, which has no UTF-8 form.", source, HasUtf8Bom(source) ? 3 : 0, byteOffset);
 
-    private static TokenError[] Parse(byte[] source, int contentStart, bool strict)
+    private static (TokenError[] Errors, ObjectNode? Root) Parse(byte[] source, int contentStart, bool strict)
     {
         var content = new ReadOnlySpan<byte>(source, contentStart, source.Length - contentStart);
-        var violations = strict ? new List<(int Offset, string Message)>() : null;
+        var errors = new ErrorCollector(strict);
+        var tree = new TreeBuilder(source, contentStart, errors);
 
         // The reader's own limit sits one above ours, so the depth check below, not a JsonException, reports it.
         var reader = new Utf8JsonReader(content, new JsonReaderOptions
@@ -74,7 +75,11 @@ internal static class DocumentReader
                 var start = (int)reader.TokenStartIndex;
                 if (reader.TokenType == JsonTokenType.Comment)
                 {
-                    violations?.Add((start, CommentMessage));
+                    if (strict)
+                    {
+                        errors.Add(TokenErrorKind.StrictJsonViolation, contentStart + start, path: null, CommentMessage);
+                    }
+
                     commentInGap = true;
                     continue;
                 }
@@ -86,7 +91,7 @@ internal static class DocumentReader
                     var misplaced = MisplacedOffset(content, previous, previousInContainer, previousEnd, start, reader.TokenType);
                     if (misplaced >= 0)
                     {
-                        return [Fatal(TokenErrorKind.MalformedJson, "The text is not valid JSON at this position.", source, contentStart, contentStart + misplaced)];
+                        return ([Fatal(TokenErrorKind.MalformedJson, "The text is not valid JSON at this position.", source, contentStart, contentStart + misplaced)], null);
                     }
 
                     commentInGap = false;
@@ -98,19 +103,19 @@ internal static class DocumentReader
                     case JsonTokenType.StartArray:
                         if (reader.CurrentDepth >= MaxDepth)
                         {
-                            return [Fatal(TokenErrorKind.NestingTooDeep, "Objects and arrays are nested more than " + MaxDepth.ToString(CultureInfo.InvariantCulture) + " levels deep.", source, contentStart, contentStart + start)];
+                            return ([Fatal(TokenErrorKind.NestingTooDeep, "Objects and arrays are nested more than " + MaxDepth.ToString(CultureInfo.InvariantCulture) + " levels deep.", source, contentStart, contentStart + start)], null);
                         }
 
                         break;
 
                     case JsonTokenType.EndObject:
                     case JsonTokenType.EndArray:
-                        if (violations is not null)
+                        if (strict)
                         {
                             var comma = IndexOfCommaInGap(content, previousEnd, start);
                             if (comma >= 0)
                             {
-                                violations.Add((comma, TrailingCommaMessage));
+                                errors.Add(TokenErrorKind.StrictJsonViolation, contentStart + comma, path: null, TrailingCommaMessage);
                             }
                         }
 
@@ -122,9 +127,11 @@ internal static class DocumentReader
                     rootSeen = true;
                     if (reader.TokenType != JsonTokenType.StartObject)
                     {
-                        return [Fatal(TokenErrorKind.MalformedJson, "The root value is not a JSON object; a token file's root must be an object.", source, contentStart, contentStart + start)];
+                        return ([Fatal(TokenErrorKind.MalformedJson, "The root value is not a JSON object; a token file's root must be an object.", source, contentStart, contentStart + start)], null);
                     }
                 }
+
+                tree.Add(ref reader, start);
 
                 previous = reader.TokenType;
                 previousInContainer = reader.CurrentDepth > 0;
@@ -159,30 +166,17 @@ internal static class DocumentReader
             var message = offset >= content.Length
                 ? "The JSON ends before the document is complete."
                 : "The text is not valid JSON at this position.";
-            return [Fatal(TokenErrorKind.MalformedJson, message, source, contentStart, contentStart + offset)];
+            return ([Fatal(TokenErrorKind.MalformedJson, message, source, contentStart, contentStart + offset)], null);
         }
 
         if (!rootSeen)
         {
-            return [MissingRootValue()];
+            return ([MissingRootValue()], null);
         }
 
-        if (violations is null || violations.Count == 0)
-        {
-            return [];
-        }
-
-        // A trailing comma is found at its closing bracket, after any comment that follows it.
-        violations.Sort((a, b) => a.Offset.CompareTo(b.Offset));
-        var errors = new TokenError[violations.Count];
-        var position = new TextPosition(source, contentStart);
-        for (var i = 0; i < errors.Length; i++)
-        {
-            var (line, column) = position.MoveTo(contentStart + violations[i].Offset);
-            errors[i] = new TokenError(TokenErrorKind.StrictJsonViolation, TokenErrorSeverity.Error, path: null, violations[i].Message, line, column);
-        }
-
-        return errors;
+        // Findings come out of order (a trailing comma is found at its closing bracket, an object's member findings when
+        // it closes); the collector sorts them.
+        return (errors.ToErrors(source, contentStart), tree.Root);
     }
 
     // Spans end at TokenStartIndex plus the value length (plus the quotes of strings and names), never at

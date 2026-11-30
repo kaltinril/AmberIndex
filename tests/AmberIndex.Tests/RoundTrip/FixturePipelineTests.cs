@@ -81,7 +81,7 @@ public sealed class FixturePipelineTests
 
     [Theory]
     [MemberData(nameof(AllFixtures))]
-    public void Every_fixture_loads_without_errors_and_keeps_its_exact_bytes(string name)
+    public void Every_fixture_loads_without_a_document_error_and_keeps_its_exact_bytes(string name)
     {
         var expected = Fixture.ReadBytes(name);
 
@@ -91,7 +91,10 @@ public sealed class FixturePipelineTests
             document = TokenDocument.Load(stream);
         }
 
-        document.Errors.ShouldNotContain(e => e.Severity == TokenErrorSeverity.Error);
+        // Content findings (the DTCG suite's negative fixtures have them) carry a path; only a document that cannot be read
+        // has an error without one in lenient mode.
+        document.Errors.ShouldNotContain(e => e.Path == null);
+        document.Root.ShouldNotBeNull();
         document.Source.ToArray().ShouldBe(expected);
     }
 

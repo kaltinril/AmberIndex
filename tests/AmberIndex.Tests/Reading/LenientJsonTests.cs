@@ -90,12 +90,13 @@ public sealed class LenientJsonTests
     {
         var input = Bytes.Utf8("{\"a\": 12 // c\r,}");
 
-        TokenDocument.Load(input).Errors.ShouldBeEmpty();
+        TokenDocument.Load(input).Errors.ShouldNotContain(e => e.Kind == TokenErrorKind.StrictJsonViolation);
         var strict = LoadStrict(input);
 
         ShouldHaveViolations(strict, (1, 10), (2, 1));
-        strict.Errors[0].Message.ShouldContain("comment", Case.Sensitive);
-        strict.Errors[1].Message.ShouldContain("trailing comma", Case.Sensitive);
+        var violations = Violations(strict);
+        violations[0].Message.ShouldContain("comment", Case.Sensitive);
+        violations[1].Message.ShouldContain("trailing comma", Case.Sensitive);
         strict.Source.ToArray().ShouldBe(input);
     }
 
@@ -159,9 +160,16 @@ public sealed class LenientJsonTests
     private static TokenDocument LoadStrict(byte[] input) =>
         TokenDocument.Load(input, new TokenLoadOptions { Strict = true });
 
+    // Only the comment and trailing-comma findings; a scalar member such as "a": 1 is also a note member (D-03),
+    // which the tree reports with its group's path.
     private static void ShouldHaveViolations(TokenDocument document, params (int Line, int Column)[] expected)
     {
-        document.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.StrictJsonViolation && e.Severity == TokenErrorSeverity.Error && e.Path == null);
-        document.Errors.Select(e => (e.Line, e.Column)).ToArray().ShouldBe(expected);
+        document.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.StrictJsonViolation || e.Path != null);
+        var violations = Violations(document);
+        violations.ShouldAllBe(e => e.Severity == TokenErrorSeverity.Error && e.Path == null);
+        violations.Select(e => (e.Line, e.Column)).ToArray().ShouldBe(expected);
     }
+
+    private static TokenError[] Violations(TokenDocument document) =>
+        document.Errors.Where(e => e.Kind == TokenErrorKind.StrictJsonViolation).ToArray();
 }
