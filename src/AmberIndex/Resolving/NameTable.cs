@@ -6,7 +6,7 @@ namespace AmberIndex.Resolving;
 /// <summary>
 /// The children of one group by name, looked up by a string or by a slice of a dot path, so a query walks a path one name
 /// at a time without building a substring or a full-path key (T02.8.3; a full-path map would copy every ancestor's name
-/// into every key, T13.2.4). Ordinal, case-sensitive, identical on every target.
+/// into every key, T13.2.4). Ordinal and case-sensitive on every target.
 /// </summary>
 internal sealed class NameTable<T>
     where T : class
@@ -17,6 +17,9 @@ internal sealed class NameTable<T>
 
     public int Count => count;
 
+    // Entries looked at by Find and Set, so a test can hold lookups to constant work per name on hostile names.
+    internal long Probes { get; private set; }
+
     public T? Find(string name) => Find(name.AsSpan());
 
     public T? Find(ReadOnlySpan<char> name)
@@ -24,6 +27,7 @@ internal sealed class NameTable<T>
         var hash = Hash(name);
         for (var i = buckets[hash & (buckets.Length - 1)] - 1; i >= 0; i = entries[i].Next)
         {
+            Probes++;
             if (entries[i].Hash == hash && name.SequenceEqual(entries[i].Key.AsSpan()))
             {
                 return entries[i].Value;
@@ -39,6 +43,7 @@ internal sealed class NameTable<T>
         var hash = Hash(name.AsSpan());
         for (var i = buckets[hash & (buckets.Length - 1)] - 1; i >= 0; i = entries[i].Next)
         {
+            Probes++;
             if (entries[i].Hash == hash && string.Equals(entries[i].Key, name, StringComparison.Ordinal))
             {
                 entries[i].Value = value;
@@ -57,17 +62,31 @@ internal sealed class NameTable<T>
         count++;
     }
 
-    // FNV-1a over the UTF-16 code units: deterministic, and the same for a string and for a slice holding the same text.
+    // Names come from untrusted files, so the hash is randomized per process and its low bits, which pick the bucket,
+    // depend on every bit (QA on PR #39, S1): names built to collide in an unseeded hash would make every lookup linear.
+    // The same for a string and for a slice holding the same text.
+#if NET
+    private static int Hash(ReadOnlySpan<char> name) => string.GetHashCode(name, StringComparison.Ordinal) & 0x7FFFFFFF;
+#else
+    private static readonly uint Seed = (uint)Guid.NewGuid().GetHashCode();
+
+    // FNV-1a from a random offset, then MurmurHash3's fmix32 finalizer, which mixes the high bits into the low ones.
     private static int Hash(ReadOnlySpan<char> name)
     {
-        var hash = 2166136261u;
+        var hash = 2166136261u ^ Seed;
         foreach (var c in name)
         {
             hash = (hash ^ c) * 16777619u;
         }
 
+        hash ^= hash >> 16;
+        hash *= 0x85EBCA6Bu;
+        hash ^= hash >> 13;
+        hash *= 0xC2B2AE35u;
+        hash ^= hash >> 16;
         return (int)(hash & 0x7FFFFFFF);
     }
+#endif
 
     private void Grow()
     {
