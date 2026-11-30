@@ -21,3 +21,21 @@ override AmberIndex.RawTokenValue.Equals(object? obj) -> bool
 override AmberIndex.RawTokenValue.GetHashCode() -> int
 static AmberIndex.RawTokenValue.operator ==(AmberIndex.RawTokenValue left, AmberIndex.RawTokenValue right) -> bool
 static AmberIndex.RawTokenValue.operator !=(AmberIndex.RawTokenValue left, AmberIndex.RawTokenValue right) -> bool
+AmberIndex.TokenPath
+AmberIndex.TokenPath.Equals(AmberIndex.TokenPath other) -> bool
+AmberIndex.TokenPath.GetSegments() -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.TokenPath.SegmentEnumerator
+AmberIndex.TokenPath.SegmentEnumerator.Current.get -> System.ReadOnlySpan<char>
+AmberIndex.TokenPath.SegmentEnumerator.GetEnumerator() -> AmberIndex.TokenPath.SegmentEnumerator
+AmberIndex.TokenPath.SegmentEnumerator.MoveNext() -> bool
+AmberIndex.TokenPath.SegmentEnumerator.SegmentEnumerator() -> void
+AmberIndex.TokenPath.Segments.get -> AmberIndex.TokenPath.SegmentEnumerator
+AmberIndex.TokenPath.Text.get -> string!
+AmberIndex.TokenPath.TokenPath() -> void
+override AmberIndex.TokenPath.Equals(object? obj) -> bool
+override AmberIndex.TokenPath.GetHashCode() -> int
+override AmberIndex.TokenPath.ToString() -> string!
+static AmberIndex.TokenPath.TryParse(string! dotted, out AmberIndex.TokenPath path) -> bool
+static AmberIndex.TokenPath.TryParseAlias(string! decodedJsonString, out AmberIndex.TokenPath path) -> bool
+static AmberIndex.TokenPath.operator !=(AmberIndex.TokenPath left, AmberIndex.TokenPath right) -> bool
+static AmberIndex.TokenPath.operator ==(AmberIndex.TokenPath left, AmberIndex.TokenPath right) -> bool

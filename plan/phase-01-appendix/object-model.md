@@ -117,8 +117,8 @@ Because no name may contain `.` (spec 5.1.1), the dotted text is a unique encodi
 
 **Parse rules.**
 
-- Dot path: split on `.`; every segment non-empty; no segment contains `{` or `}`; a segment starting with `$` is allowed only if it is exactly `$root` and is the last segment (a `$root` token has no children).
-- Alias text: applied to the *decoded* JSON string, so `"{a\u002Eb}"` is `{a.b}`. A `$value` string is an alias exactly when it starts with `{`, ends with `}` and is longer than 2; the inside is parsed as a dot path, literally, with no trimming, because names may contain spaces (spec 7.4.6, `{brand colors.primary}`). `{}`, `{a..b}` and `{a{b}` are invalid alias syntax (spec 7.4.5). A string with braces elsewhere (`"use {x} here"`) is a literal, not an alias.
+- Dot path: split on `.`; every segment non-empty; no segment contains `{` or `}`; a segment starting with `$` is allowed only if it is exactly `$root` and is the last segment (a `$root` token has no children). A one-segment `$root` path is accepted, because the document root is a group (A20) and so may hold a `$root` token.
+- Alias text: applied to the *decoded* JSON string, so `"{a\u002Eb}"` is `{a.b}`. A `$value` string is an alias exactly when it starts with `{`, ends with `}` and is at least 2 characters; the inside is parsed as a dot path, literally, with no trimming, because names may contain spaces (spec 7.4.6, `{brand colors.primary}`). `{}`, `{a..b}` and `{a{b}` are invalid alias syntax (spec 7.4.5). A string with braces elsewhere (`"use {x} here"`) is a literal, not an alias.
 - `$extends` accepts `{group.path}` (a group target, an explicit exception to 7.1.1) or a same-document pointer string `"#/group/path"` (spec 6.4.5, "same reference formats"; A10), and must resolve to a group (spec 6.4).
 
 **Invalid-name rules (spec 5.1.1).** A child name (a non-`$` key whose value is an object) must not contain `{`, `}` or `.`. `$`-prefixed keys are never names (section 1), so "MUST NOT begin with the `$` character" is enforced by classification: `"$foo": {"$value": 1}` is an unknown property, not a token named `$foo`. An empty name is valid JSON but cannot be written as a path, so it gets an `EmptyName` warning (A16).
@@ -134,6 +134,23 @@ Because no name may contain `.` (spec 5.1.1), the dotted text is a unique encodi
 | `#/colors` (a group) | no token path | `PointerTargetNotToken` (Decided (Q24); A07) |
 
 A `ReferenceSite` stores the target `TokenPath` plus the tail, so `{a.b}` and `#/a/b/$value` are the same edge in one dependency graph, and cycle detection covers both syntaxes and mixed cycles (spec 6.7.4, T02.5.3). Pointers are evaluated against the **merged** view of the layer stack (Resolver §6.2 says the merged result behaves as one source; §6.3 resolves aliases after the merge).
+
+**Syntax results to error kinds.** The internal parsers (`TokenPath.IsValidName`, `AliasSyntax`, `JsonPointer`) report a `PathSyntaxError`, and `JsonPointer.ToTarget` a target kind; the tree builder and resolver map them to section 5's kinds by context, as below. A curly-brace string is checked only where a reference counts (A18) and in `$extends`; an `$extends` string that is not wholly braced is read as a pointer, as A10 says ("syntax as A06"); an `$extends` value that is not a string is `InvalidPropertyValue`.
+
+| `PathSyntaxError` | Curly alias (`{...}` in a value or in `$extends`) | `$ref` or `$extends` pointer string | Member name |
+|---|---|---|---|
+| `Empty` | `{}`: `InvalidAliasSyntax` | `""`: `InvalidPointer` | (not reported) |
+| `EmptySegment`, `InvalidCharacter`, `LeadingDollar`, `MisplacedRoot` | `InvalidAliasSyntax` | (only as an `Unaddressable` target, below) | `EmptySegment` and `MisplacedRoot` do not occur; `InvalidCharacter`: `InvalidName`; `LeadingDollar` does not occur, because a `$` key is a property (`UnknownProperty`, A09) |
+| `EmptyName` | (does not occur) | (does not occur) | `EmptyName` (Advisory) |
+| `MissingPointerPrefix` (`#a`), `WholeDocumentPointer` (`#`), `InvalidPointerEscape` | (does not occur) | `InvalidPointer` | (does not occur) |
+| `ExternalReference` (anything not starting with `#`, `/a` included) | (does not occur) | `ExternalReference` | (does not occur) |
+
+| Target kind | `$ref` (a value reference) | `$extends` |
+|---|---|---|
+| `Node` (`#/a/b`) | token: its value; group or non-token data: `PointerTargetNotToken`; absent: `MissingPointerTarget` | group: the target; token: `ExtendsTargetNotGroup`; absent: `MissingExtendsTarget` |
+| `Value` (`#/a/b/$value`, plus a tail) | the token's value, walked through the tail; absent: `MissingPointerTarget` | `ExtendsTargetNotGroup` |
+| `Metadata` (`#/a/b/$type`) | `PointerTargetNotToken` | `ExtendsTargetNotGroup` |
+| `Unaddressable` (`#/tok/x.y`, `#/a//b`, `#/a/$root/b`) | walk the valid prefix (`tok`, `a`, `a.$root`) as far as it exists: reaching a token is `PointerTargetNotToken`, otherwise `MissingPointerTarget` | the same walk: reaching a token is `ExtendsTargetNotGroup`, otherwise `MissingExtendsTarget` |
 
 **Allocation-free lookup (T02.8.3).** The snapshot (section 6) holds a `Dictionary<string, int>` from canonical path to slot, built with `StringComparer.Ordinal`. `GetSingle("Enemy.Speed")` is one `TryGetValue` (ordinal hashing of a string allocates nothing on any target) plus an array read: no splitting, no `TokenPath` construction, identical on `netstandard2.0`. No `GetAlternateLookup` (.NET 9 and later) and no `FrozenDictionary`, so every target runs the same code. The `TokenPath` overloads pass `Text` to the same lookup. Handles skip the dictionary entirely (section 6).
 
@@ -216,7 +233,7 @@ The design doc and `CLAUDE.md` define `TokenError` as path, kind and message. Th
 | `UnknownType` | `$type` not a spec type (Terrazzo `boolean`, vendor types); kept raw, listed, readable | V | spec 5.2.2, 8; Decided (D-06); A29 |
 | `TypeMismatch` | Value shape wrong for a resolved type (a `number` with a string value); `$value: null` for any type; alias or pointer target of another type; under `Strict` only, cheap checks on official raw types (JSON kind, enumerated keywords such as `fontWeight` names) | E | spec 8, 8.7, 7.4.5; Resolver §6.3; A22; Decided (Q26) |
 | `NumberOutOfRange` | A `number` lexeme with no finite `double` (`1e400`); an implementation limit, not a spec error | E | A30; T02.7.1 |
-| `InvalidAliasSyntax` | `{}`, `{a..b}`, a whole-brace string with another `{` or `}` | E | spec 7.4.5; A16 |
+| `InvalidAliasSyntax` | `{}`, `{a..b}`, a whole-brace string with another `{` or `}`, a `$` segment other than a final `$root` (`{a.$value}`), `$root` before a child (`{a.$root.b}`) | E | spec 7.4.5, 5.1.1, 6.2; A16 |
 | `MissingAliasTarget` | `{a.b}` names no token, or names non-token data | E | spec 7.4.5; A17 |
 | `AliasToGroup` | `{a}` names a group; for a group with `$root`, the message suggests `{a.$root}` | E | spec 7.1.1, 6.2 (Example 10); A15 |
 | `CircularAlias` | Cycle in the one value-reference graph (`{}` and `$ref` edges); one error per token in the cycle, naming it | E | spec 7.2.3, 6.7.4; A26, A28 |
