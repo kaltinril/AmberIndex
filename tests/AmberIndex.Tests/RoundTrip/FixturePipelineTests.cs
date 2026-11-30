@@ -1,5 +1,3 @@
-using System;
-using System.Security.Cryptography;
 using AmberIndex.Tests.Support;
 using Shouldly;
 using Xunit;
@@ -10,6 +8,8 @@ namespace AmberIndex.Tests.RoundTrip;
 /// Proves the fixture pipeline delivers the committed bytes unchanged (no line-ending conversion by git,
 /// no BOM added or stripped by the build) on every test target. The round-trip tests compare saved output
 /// against these bytes, so a pipeline that altered them would make every round-trip result meaningless.
+/// The exact bytes of every fixture are pinned by <see cref="CorpusDriftTests"/> (its SHA-256 manifest) and
+/// <see cref="VendoredFixtureTests"/> (upstream blob ids); these tests pin the shapes the names promise.
 /// </summary>
 public sealed class FixturePipelineTests
 {
@@ -18,17 +18,6 @@ public sealed class FixturePipelineTests
 
     private const byte Cr = 0x0D;
     private const byte Lf = 0x0A;
-
-    [Theory]
-    [InlineData(LfFixture, 281, "A9150D2DE2263865261948DF3B6B81EA31A763A27FD134CE25C7E8547BA8D6BE")]
-    [InlineData(CrlfBomFixture, 295, "D529CF6ADA4DDC24E4416A0C550CB5C430C22B07940471ECE5753604AA6264A0")]
-    public void Embedded_fixture_is_byte_identical_to_the_committed_file(string name, int expectedLength, string expectedSha256)
-    {
-        var bytes = Fixture.ReadBytes(name);
-
-        bytes.Length.ShouldBe(expectedLength);
-        Sha256Hex(bytes).ShouldBe(expectedSha256);
-    }
 
     [Fact]
     public void Lf_fixture_has_no_cr_no_bom_and_a_final_newline()
@@ -60,11 +49,12 @@ public sealed class FixturePipelineTests
     }
 
     [Fact]
-    public void Fixture_names_are_relative_slash_separated_and_exclude_the_readme()
+    public void Fixture_names_are_relative_slash_separated_and_exclude_the_readme_and_the_manifest()
     {
         Fixture.Names.ShouldContain(LfFixture);
         Fixture.Names.ShouldContain(CrlfBomFixture);
         Fixture.Names.ShouldNotContain("README.md");
+        Fixture.Names.ShouldNotContain(FixtureManifest.ResourceName);
         Fixture.Names.ShouldAllBe(name => name.IndexOf('\\') < 0);
     }
 
@@ -97,10 +87,4 @@ public sealed class FixturePipelineTests
 
     private static bool StartsWithUtf8Bom(byte[] bytes) =>
         bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-
-    private static string Sha256Hex(byte[] bytes)
-    {
-        using var sha256 = SHA256.Create();
-        return BitConverter.ToString(sha256.ComputeHash(bytes)).Replace("-", string.Empty);
-    }
 }

@@ -23,6 +23,7 @@ You are a test engineer for **AmberIndex**, a .NET DTCG design token library. It
 ## Fixtures
 
 - Fixtures live under `tests/AmberIndex.Tests/Fixtures/` and are byte-exact; `.gitattributes` marks them `-text`. **Never re-save a fixture in an editor or formatter**, and never normalize its line endings. Create CRLF fixtures deliberately (for example write bytes from a script) and check them with `git ls-files --eol`.
+- A new non-vendored fixture fails the corpus-drift guard (`RoundTrip/CorpusDriftTests.cs`) until its SHA-256 is recorded: run `pwsh eng/Update-FixtureManifest.ps1` and keep `Fixtures/fixtures.sha256` with the fixture. Never pass `-AcceptChanges` to silence a fixture you did not mean to change.
 - Prefer real-world token files (from Terrazzo examples, the AnimationEditor, Gum) over hand-made ones; record each fixture's origin and licence next to it.
 
 ## Process

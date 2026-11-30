@@ -90,6 +90,11 @@ dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release
 dotnet pack src/AmberIndex/AmberIndex.csproj -c Release -o artifacts/pack-check
 pwsh eng/Test-PackageDependencies.ps1 artifacts/pack-check
 
+# Record a new fixture's SHA-256 in tests/AmberIndex.Tests/Fixtures/fixtures.sha256 (the corpus-drift guard fails,
+# naming the fixture, until you do; commit the manifest with the fixture). It refuses to record a CHANGED or removed
+# fixture unless you add -AcceptChanges; check git diff first, since that is the drift the guard exists to catch.
+pwsh eng/Update-FixtureManifest.ps1
+
 # Docs site (docfx local tool; output in docs/_site; any warning, including a broken link, fails it)
 dotnet tool restore && dotnet docfx docs/docfx.json --warningsAsErrors
 ```
