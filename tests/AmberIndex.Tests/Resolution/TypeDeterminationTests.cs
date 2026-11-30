@@ -41,7 +41,7 @@ public sealed class TypeDeterminationTests
     public void Spec_6_3_GroupTypeAppliesToNestedGroups_and_the_nearer_group_wins()
     {
         var resolved = Resolve(
-            "{\"$type\": \"color\", \"g\": {\"$type\": \"number\", \"h\": {\"$type\": \"duration\", \"t\": {\"$value\": {}}}, \"u\": {\"$value\": 1}}, \"v\": {\"$value\": \"x\"}}");
+            "{\"$type\": \"color\", \"g\": {\"$type\": \"number\", \"h\": {\"$type\": \"duration\", \"t\": {\"$value\": {\"value\": 1, \"unit\": \"ms\"}}}, \"u\": {\"$value\": 1}}, \"v\": {\"$value\": {}}}");
 
         resolved.Tokens.Select(t => (t.Path, t.Type)).ShouldBe([("g.h.t", "duration"), ("g.u", "number"), ("v", "color")]);
         resolved.Errors.ShouldBeEmpty();
@@ -129,8 +129,8 @@ public sealed class TypeDeterminationTests
     private static (string?, AmberIndex.Reading.ObjectNode?) Nearest(ResolvedTokens resolved, string path)
     {
         resolved.TryGet(path, out var token).ShouldBeTrue(path);
-        var (type, declarer) = token.NearestGroupType();
-        return (type?.Text, declarer);
+        var found = token.NearestGroupType();
+        return (found?.Member.Text, found?.Node);
     }
 
     [Theory]

@@ -60,6 +60,43 @@ public sealed class LongNameAmplificationTests
 #endif
     }
 
+    // T02.8.3: a token set merges and looks up by name, one group at a time, so two layers over a long-named group with many
+    // children, and their listing, cost work linear in the files; no path is built until it is read.
+    [Fact]
+    public void A_token_set_over_a_long_named_group_allocates_linearly()
+    {
+        var input = Encoding.UTF8.GetBytes(LongGroup());
+        var overlay = new StringBuilder("{\"").Append(LongName).Append("\": {");
+        for (var i = 0; i < Count; i += 2)
+        {
+            overlay.Append(i == 0 ? string.Empty : ", ").Append("\"c").Append(i).Append("\": {\"$value\": 2}");
+        }
+
+        var over = Encoding.UTF8.GetBytes(overlay.Append("}}").ToString());
+        Layered(input, over).GetTokens().Count.ShouldBe(Count + 2);
+
+        // Fresh documents: paths a node has built are kept.
+        var first = TokenDocument.Load(input);
+        var second = TokenDocument.Load(over);
+#if NET
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var set = new TokenSet();
+        set.AddLayer(first);
+        set.AddLayer(second);
+        var listed = set.GetTokens().Count;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        set.Errors.ShouldBeEmpty();
+        listed.ShouldBe(Count + 2);
+        set.GetDouble(LongName + ".c0").ShouldBe(2);
+        set.GetDouble(LongName + ".c1").ShouldBe(1);
+        set.GetDouble("alias").ShouldBe(2);
+        allocated.ShouldBeLessThan(Budget((2 * input.Length) + over.Length), $"{allocated} bytes for {input.Length} + {over.Length} bytes of input");
+#else
+        Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
+#endif
+    }
+
     // QA S1: every dependent names the broken token, so they share one message; each error's own path says which it is.
     [Fact]
     public void Dependents_of_a_broken_token_with_a_long_name_share_one_message()
@@ -163,6 +200,17 @@ public sealed class LongNameAmplificationTests
         }
 
         return json.Append("}, \"alias\": {\"$value\": \"{").Append(LongName).Append(".c0}\"}}").ToString();
+    }
+
+    private static TokenSet Layered(params byte[][] layers)
+    {
+        var set = new TokenSet();
+        foreach (var layer in layers)
+        {
+            set.AddLayer(TokenDocument.Load(layer));
+        }
+
+        return set;
     }
 
     // The input, a copy of it and a fixed allowance; an amplified path costs the name length per child, 20 MB and more.

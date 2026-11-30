@@ -66,7 +66,7 @@ public sealed class RawValueEditTests
     [InlineData(" true ", "true")]
     [InlineData("\n\t[1, 2]\r\n", "[1, 2]")]
     [InlineData("\"{not an alias\"", "\"{not an alias\"")]
-    [InlineData("null", "null")]
+    [InlineData("\r\n\"text\" ", "\"text\"")]
     public void Raw_value_is_written_without_surrounding_whitespace(string json, string written)
     {
         var document = TokenDocument.Load("{\"f\": {\"$type\": \"boolean\", \"$value\": false}}");
@@ -74,6 +74,17 @@ public sealed class RawValueEditTests
         document.SetRawValue("f", json).Error.ShouldBeNull();
 
         document.ToString().ShouldBe("{\"f\": {\"$type\": \"boolean\", \"$value\": " + written + "}}");
+    }
+
+    // Conformance matrix A22 (decided): a $value of null fits no type, a non-standard one included, so the edit would break
+    // the token and is refused. Whether a vendor or non-standard type should keep null raw is an owner question (N4,
+    // phase-02-read.md, Open questions).
+    [Fact]
+    public void Null_on_a_non_standard_token_is_refused_by_A22()
+    {
+        var document = TokenDocument.Load("{\"f\": {\"$type\": \"boolean\", \"$value\": false}}");
+
+        EditAssert.Refused(document, d => d.SetRawValue("f", "null"), TokenErrorKind.TypeMismatch).Path.ShouldBe("f");
     }
 
     [Theory]

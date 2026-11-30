@@ -26,11 +26,13 @@ internal sealed class ResolvedToken : Resolvable
 {
     private string? path;
 
-    internal ResolvedToken(ObjectNode node, EffectiveGroup group, string name)
+    internal ResolvedToken(ObjectNode node, int layer, EffectiveGroup group, string name)
     {
         Node = node;
+        Layer = layer;
         Group = group;
         Name = name;
+        IsInherited = group.Local?.Find(name)?.Token != node;
     }
 
     /// <summary>
@@ -39,13 +41,16 @@ internal sealed class ResolvedToken : Resolvable
     /// </summary>
     public ObjectNode Node { get; }
 
+    /// <summary>Gets the layer whose document holds <see cref="Node"/>.</summary>
+    public int Layer { get; }
+
     /// <summary>Gets the group of the merged view the token sits in.</summary>
     public EffectiveGroup Group { get; }
 
     public string Name { get; }
 
     /// <summary>Gets whether the token exists here only by inheritance (spec 6.4.2).</summary>
-    public bool IsInherited => Node.Parent != Group.Local;
+    public bool IsInherited { get; }
 
     /// <summary>Gets the dot path in the merged view, built on first use: a written token's own path, else its group's plus its name.</summary>
     public string Path
@@ -74,17 +79,17 @@ internal sealed class ResolvedToken : Resolvable
     /// 6.7.3; matrix A12), and the written group it is on; nulls when none has one. The type the token takes when its
     /// value is a literal and it has no <c>$type</c> of its own.
     /// </summary>
-    public (Member? Type, ObjectNode? Declarer) NearestGroupType()
+    public LayerMember? NearestGroupType()
     {
         for (var group = Group; group is not null; group = group.Parent)
         {
-            if (group.TypeMember is { } type)
+            if (group.Type is { } type)
             {
-                return (type, group.TypeDeclarer);
+                return type;
             }
         }
 
-        return (null, null);
+        return null;
     }
 
     /// <summary>Gets the determined type as written, or null when none could be determined.</summary>
@@ -118,6 +123,12 @@ internal sealed class ResolvedToken : Resolvable
     /// inside it for a <c>$ref</c> into a value (spec 7.3), with <see cref="Type"/>; null when the token is broken.
     /// </summary>
     public RawTokenValue? Value { get; internal set; }
+
+    /// <summary>Gets what the value resolves to: <see cref="TokenValueKind.Number"/> for a <c>number</c>, else raw.</summary>
+    public TokenValueKind Kind { get; internal set; }
+
+    /// <summary>Gets the resolved number when <see cref="Kind"/> is <see cref="TokenValueKind.Number"/>.</summary>
+    public double Number { get; internal set; }
 
     /// <summary>
     /// Gets the token whose own error this token's error comes from: itself when the error is its own, the first token
@@ -173,7 +184,27 @@ internal sealed class ResolvedToken : Resolvable
     // The message every token depending on this one reports, built once.
     internal string? DependentMessage { get; set; }
 
+    // A token set's value from the previous state, carried forward while this token is broken (object model section 6).
+    internal GoodValue? LastGood { get; set; }
+
     internal override string Describe => Path;
+}
+
+/// <summary>A resolved value a token set keeps for a token that a later state breaks: its last good value.</summary>
+internal sealed class GoodValue
+{
+    public GoodValue(TokenValueKind kind, double number, RawTokenValue raw)
+    {
+        Kind = kind;
+        Number = number;
+        Raw = raw;
+    }
+
+    public TokenValueKind Kind { get; }
+
+    public double Number { get; }
+
+    public RawTokenValue Raw { get; }
 }
 
 /// <summary>Where a value is written: a span inside the <c>$value</c> of <see cref="Holder"/>.</summary>
@@ -231,17 +262,21 @@ internal abstract class Resolvable
 /// </summary>
 internal sealed class ValueSite : Resolvable
 {
-    internal ValueSite(string text, bool isAlias, TokenPath aliasTarget, int at, ObjectNode holder)
+    internal ValueSite(string text, bool isAlias, TokenPath aliasTarget, int at, ObjectNode holder, int layer)
     {
         Text = text;
         IsAlias = isAlias;
         AliasTarget = aliasTarget;
         ReferenceAt = at;
         Holder = holder;
+        Layer = layer;
     }
 
     /// <summary>Gets the written token whose value holds this reference.</summary>
     public ObjectNode Holder { get; }
+
+    /// <summary>Gets the layer whose document holds <see cref="Holder"/>.</summary>
+    public int Layer { get; }
 
     /// <summary>Gets the pointer string, or the alias text.</summary>
     public string Text { get; }
@@ -264,15 +299,19 @@ internal sealed class ValueSite : Resolvable
 /// <summary>Why a value site resolves to nothing; each token whose walk meets it reports this at its own path.</summary>
 internal sealed class SiteFailure
 {
-    private SiteFailure(TokenErrorKind kind, int at, string message, ResolvedToken? cause)
+    private SiteFailure(TokenErrorKind kind, int layer, int at, string message, ResolvedToken? cause)
     {
         Kind = kind;
+        Layer = layer;
         At = at;
         Message = message;
         Cause = cause;
     }
 
     public TokenErrorKind Kind { get; }
+
+    /// <summary>Gets the layer whose text <see cref="At"/> counts in.</summary>
+    public int Layer { get; }
 
     public int At { get; }
 
@@ -281,9 +320,9 @@ internal sealed class SiteFailure
     /// <summary>Gets the broken token the site depends on, or null when the site's own reference fails.</summary>
     public ResolvedToken? Cause { get; }
 
-    public static SiteFailure Own(TokenErrorKind kind, int at, string message) => new(kind, at, message, null);
+    public static SiteFailure Own(TokenErrorKind kind, int layer, int at, string message) => new(kind, layer, at, message, null);
 
-    public static SiteFailure DependsOn(ResolvedToken cause) => new(TokenErrorKind.DependsOnBrokenToken, 0, string.Empty, cause);
+    public static SiteFailure DependsOn(ResolvedToken cause) => new(TokenErrorKind.DependsOnBrokenToken, 0, 0, string.Empty, cause);
 }
 
 /// <summary>A reference written in a token's value: a curly-brace alias or a <c>$ref</c> pointer (object model section 1, <c>ReferenceSite</c>).</summary>

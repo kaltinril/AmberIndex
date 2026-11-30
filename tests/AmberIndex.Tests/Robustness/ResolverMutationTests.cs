@@ -66,9 +66,6 @@ public sealed class ResolverMutationTests
             var errorPaths = new HashSet<string?>(first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             var pathLimit = first.Errors.Any(e => e.Kind == TokenErrorKind.ExtendsTooLarge);
             var loadErrorPaths = new HashSet<string?>(lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
-            var loadBreakPaths = new HashSet<string?>(
-                lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error && e.Kind is TokenErrorKind.RefAndValue or TokenErrorKind.InvalidUtf8).Select(e => e.Path),
-                StringComparer.Ordinal);
             foreach (var token in first.Tokens)
             {
                 var (skip, end, type) = oracle?.Resolve(token.Path) ?? (true, null, null);
@@ -81,16 +78,15 @@ public sealed class ResolverMutationTests
                 aliases += token.Target is null ? 0 : 1;
                 broken += token.IsBroken ? 1 : 0;
                 resolvedTokens += token.IsBroken ? 0 : 1;
-                // A broken token reports a resolution error at its path, except one the load reports there (its own $type
-                // not a string, $ref beside $value, an escaped unpaired surrogate; the resolver breaks those without a
-                // second report) and an inherited copy past the path limit (ExtendsTooLarge says so once). A token that is
-                // not broken names no cause and reports no error.
+                // A broken token reports a resolution error at its path, except one with a problem of its own the load reports
+                // there (its own $type not a string, $ref beside $value, children beside $value, an escaped unpaired
+                // surrogate; the resolver breaks those without a second report) and an inherited copy past the path limit
+                // (ExtendsTooLarge says so once). A token that is not broken names no cause and reports no error.
                 if (token.IsBroken)
                 {
                     token.BrokenBy.ShouldNotBeNull(token.Path);
                     (errorPaths.Contains(token.Path)
-                        || (token.BrokenBy == token && token.Node.TypeMember is { Text: null } && loadErrorPaths.Contains(token.Path))
-                        || (token.BrokenBy == token && loadBreakPaths.Contains(token.Path))
+                        || (token.BrokenBy == token && loadErrorPaths.Contains(token.Path))
                         || (token.IsInherited && pathLimit))
                         .ShouldBeTrue($"{token.Path}: a broken token reports an error at its path");
                 }
@@ -203,7 +199,7 @@ public sealed class ResolverMutationTests
                 }
 
                 var node = Token(current)!;
-                if (node.TypeMember is { Text: null })
+                if (node.TypeMember is { Text: null } || HoldsChildren(node))
                 {
                     return null;
                 }
@@ -211,7 +207,7 @@ public sealed class ResolverMutationTests
                 switch (Reference(node, out var target))
                 {
                     case Shape.Literal:
-                        return Type(current, new HashSet<string>(StringComparer.Ordinal)) is null ? null : current;
+                        return Type(current, new HashSet<string>(StringComparer.Ordinal)) is { } type && Fits(node, type) ? current : null;
                     case Shape.IntoValue:
                         skipped = true;
                         return null;
@@ -266,6 +262,23 @@ public sealed class ResolverMutationTests
 
             return null;
         }
+
+        // Spec 8.7 and matrix A22, A30: no type takes null, and a number is a JSON number with a finite double.
+        private static bool Fits(ObjectNode node, string type)
+        {
+            var value = node.ValueMember!;
+            if (value.ValueKind == RawValueKind.Null)
+            {
+                return false;
+            }
+
+            return type != "number"
+                || (value.ValueKind == RawValueKind.Number && AmberIndex.Internal.Numbers.JsonNumber.TryParseDouble(node.Raw(value.ValueSpan, value.ValueKind, null).Utf8.Span, out _));
+        }
+
+        private static bool HoldsChildren(ObjectNode node) =>
+            node.Members.Any(m => m.SupersededBy is null && m.Node is not null
+                && m.Role is MemberRole.ChildGroup or MemberRole.ChildToken or MemberRole.ChildRefObject);
 
         private ObjectNode? Token(string path) =>
             tokens.TryGet(path, out _) && document.FindNode(path) is { Kind: not NodeKind.Group } node ? node : null;

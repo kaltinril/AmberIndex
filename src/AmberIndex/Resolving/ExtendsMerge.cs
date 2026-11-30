@@ -36,24 +36,24 @@ internal sealed class ExtendsMerge
     // A cycle's message names this many of its groups, then how many more.
     private const int CycleNamesShown = 10;
 
-    private readonly ObjectNode root;
-    private readonly ErrorCollector errors;
-    private readonly Dictionary<ObjectNode, ObjectNode> targets = [];
-    private readonly Dictionary<ObjectNode, EffectiveGroup> standalone = [];
+    private readonly WrittenGroup root;
+    private readonly LayerErrors errors;
+    private readonly Dictionary<WrittenGroup, WrittenGroup> targets = [];
+    private readonly Dictionary<WrittenGroup, EffectiveGroup> standalone = [];
     private readonly List<EffectiveGroup> pending = [];
-    private readonly List<(ObjectNode Group, TokenPath Path, int At)> missing = [];
+    private readonly List<(WrittenGroup Group, TokenPath Path, LayerMember At)> missing = [];
     private long remaining;
     private long limit;
     private bool exceeded;
 
-    private ExtendsMerge(ObjectNode root, ErrorCollector errors)
+    private ExtendsMerge(WrittenGroup root, LayerErrors errors)
     {
         this.root = root;
         this.errors = errors;
     }
 
     /// <summary>Resolves every <c>$extends</c>, reports what fails, and returns the merge with its root group.</summary>
-    public static ExtendsMerge Prepare(ObjectNode root, ErrorCollector errors, out EffectiveGroup top)
+    public static ExtendsMerge Prepare(WrittenGroup root, LayerErrors errors, out EffectiveGroup top)
     {
         var merge = new ExtendsMerge(root, errors);
         var groups = merge.WrittenGroups(out var written);
@@ -104,46 +104,21 @@ internal sealed class ExtendsMerge
         }
     }
 
-    // A token, group or $root child a path reaches: the last of its name, an addressable name.
-    private static bool IsChild(Member member) =>
-        member.SupersededBy is null
-        && member.Node is { HasUnaddressableName: false }
-        && member.Role is MemberRole.ChildGroup or MemberRole.ChildToken or MemberRole.ChildRefObject or MemberRole.RootToken;
-
     private void MaterializeOne(EffectiveGroup group)
     {
         group.IsMaterialized = true;
-        if (group.Local?.TypeMember is { } own)
-        {
-            group.TypeMember = own;
-            group.TypeDeclarer = group.Local;
-        }
-        else
-        {
-            foreach (var basis in group.Bases)
-            {
-                if (basis.TypeMember is not null)
-                {
-                    group.TypeMember = basis.TypeMember;
-                    group.TypeDeclarer = basis.TypeDeclarer;
-                    break;
-                }
-            }
-        }
+        group.Type = Inherit(group.Local?.Type, group, g => g.Type);
+        group.Description = Inherit(group.Local?.Description, group, g => g.Description);
+        group.Deprecated = Inherit(group.Local?.Deprecated, group, g => g.Deprecated);
+        group.Extensions = Inherit(group.Local?.Extensions, group, g => g.Extensions);
 
         if (group.Local is { } local)
         {
-            foreach (var member in local.Members)
+            foreach (var child in local.Children)
             {
-                if (!IsChild(member) || group.Contains(member.Name))
-                {
-                    continue;
-                }
-
-                var child = member.Node!;
-                group.Add(child.Kind == NodeKind.Group
-                    ? new EffectiveEntry(member.Name, null, new EffectiveGroup(child, BasesOf(child, group.Bases, member.Name), group, member.Name, group.Listed))
-                    : new EffectiveEntry(member.Name, child, null));
+                group.Add(child.Group is { } written
+                    ? new EffectiveEntry(child.Name, null, 0, new EffectiveGroup(written, BasesOf(written, group.Bases, child.Name), group, child.Name, group.Listed))
+                    : new EffectiveEntry(child.Name, child.Token, child.Layer, null));
             }
         }
 
@@ -173,19 +148,38 @@ internal sealed class ExtendsMerge
                         }
                     }
 
-                    group.Add(new EffectiveEntry(entry.Name, null, new EffectiveGroup(null, bases, group, entry.Name, group.Listed)));
+                    group.Add(new EffectiveEntry(entry.Name, null, 0, new EffectiveGroup(null, bases, group, entry.Name, group.Listed)));
                 }
                 else
                 {
-                    group.Add(new EffectiveEntry(entry.Name, entry.TokenNode, null));
+                    group.Add(new EffectiveEntry(entry.Name, entry.TokenNode, entry.TokenLayer, null));
                 }
             }
         }
     }
 
+    // A group property: the group's own, merged across layers, else the first one a base has (spec 6.4.2).
+    private static LayerMember? Inherit(LayerMember? own, EffectiveGroup group, Func<EffectiveGroup, LayerMember?> property)
+    {
+        if (own is not null)
+        {
+            return own;
+        }
+
+        foreach (var basis in group.Bases)
+        {
+            if (property(basis) is { } inherited)
+            {
+                return inherited;
+            }
+        }
+
+        return null;
+    }
+
     // A written group's bases: its own target's standalone content first, then the same-named group of each base of the
     // group around it (spec 6.4.3, nested groups merge by path).
-    private List<EffectiveGroup> BasesOf(ObjectNode local, List<EffectiveGroup> parentBases, string name)
+    private List<EffectiveGroup> BasesOf(WrittenGroup local, List<EffectiveGroup> parentBases, string name)
     {
         var bases = new List<EffectiveGroup>();
         if (targets.TryGetValue(local, out var target))
@@ -206,14 +200,14 @@ internal sealed class ExtendsMerge
 
     // A target's standalone content, built once per written group. A chain of targets is built from its far end, without
     // recursion.
-    private EffectiveGroup Standalone(ObjectNode group)
+    private EffectiveGroup Standalone(WrittenGroup group)
     {
         if (standalone.TryGetValue(group, out var built))
         {
             return built;
         }
 
-        var chain = new List<ObjectNode>();
+        var chain = new List<WrittenGroup>();
         for (var node = group; node is not null && !standalone.ContainsKey(node); node = targets.TryGetValue(node, out var next) ? next : null)
         {
             chain.Add(node);
@@ -223,7 +217,7 @@ internal sealed class ExtendsMerge
         {
             var node = chain[i];
             var bases = targets.TryGetValue(node, out var next) ? new List<EffectiveGroup> { standalone[next] } : [];
-            standalone[node] = new EffectiveGroup(node, bases, parent: null, node.Holder?.Name ?? string.Empty, listed: false);
+            standalone[node] = new EffectiveGroup(node, bases, parent: null, node.Name, listed: false);
         }
 
         return standalone[group];
@@ -242,7 +236,7 @@ internal sealed class ExtendsMerge
         }
 
         exceeded = true;
-        errors.Add(TokenErrorKind.ExtendsTooLarge, root.Span.Start, null,
+        errors.Add(root.Layer, TokenErrorKind.ExtendsTooLarge, root.Last.Span.Start, null,
             "The $extends in this document would merge more than " + limit.ToString(CultureInfo.InvariantCulture)
             + " inherited tokens and groups, so inheriting stopped there and some inherited paths are missing (groups that extend groups holding extending groups multiply the merge at every level).");
         return false;
@@ -260,37 +254,31 @@ internal sealed class ExtendsMerge
         }
 
         exceeded = true;
-        errors.Add(TokenErrorKind.ExtendsTooLarge, root.Span.Start, null,
+        errors.Add(root.Layer, TokenErrorKind.ExtendsTooLarge, root.Last.Span.Start, null,
             "Problems at tokens inherited through $extends would name more path text than the file allows (every inherited copy has its own path, and a long group name above many copies multiplies it), so problems at further inherited paths are not listed; each one's defining token, where it is written, is still checked.");
     }
 
-    // Every addressable written group, in document order, and how many tokens and groups the file writes.
-    private List<ObjectNode> WrittenGroups(out long written)
+    // Every group of the merged written tree, in document order, and how many tokens and groups it holds.
+    private List<WrittenGroup> WrittenGroups(out long written)
     {
-        var groups = new List<ObjectNode> { root };
+        var groups = new List<WrittenGroup> { root };
         written = 1;
-        var open = new List<(ObjectNode Group, int Next)> { (root, 0) };
+        var open = new List<(WrittenGroup Group, int Next)> { (root, 0) };
         while (open.Count > 0)
         {
             var (group, next) = open[open.Count - 1];
-            if (next == group.Members.Count)
+            if (next == group.Children.Count)
             {
                 open.RemoveAt(open.Count - 1);
                 continue;
             }
 
             open[open.Count - 1] = (group, next + 1);
-            var member = group.Members[next];
-            if (!IsChild(member))
-            {
-                continue;
-            }
-
             written++;
-            if (member.Node!.Kind == NodeKind.Group)
+            if (group.Children[next].Group is { } child)
             {
-                groups.Add(member.Node);
-                open.Add((member.Node, 0));
+                groups.Add(child);
+                open.Add((child, 0));
             }
         }
 
@@ -299,21 +287,21 @@ internal sealed class ExtendsMerge
 
     // Matrix A10: a curly-brace group path, or a same-document pointer string; anything that is not wholly in braces is read
     // as a pointer. A non-string $extends is reported at load.
-    private void ResolveTarget(ObjectNode group)
+    private void ResolveTarget(WrittenGroup group)
     {
-        if (group.ExtendsMember is not { ValueKind: RawValueKind.String, Text: { } text } member)
+        if (group.Extends is not { Member: { ValueKind: RawValueKind.String, Text: { } text } } extends)
         {
             return;
         }
 
-        var at = member.ValueSpan.Start;
+        var at = extends;
         switch (AliasSyntax.Parse(text, out var path, out _))
         {
             case CurlyReferenceKind.Reference:
                 Target(group, Lookup(path), at, path);
                 return;
             case CurlyReferenceKind.Invalid:
-                errors.Add(TokenErrorKind.InvalidAliasSyntax, at, group.Path,
+                Add(at, TokenErrorKind.InvalidAliasSyntax, group,
                     "This group's $extends is written in braces but is not a valid group path (spec 6.4.5); the group inherits nothing.");
                 return;
         }
@@ -324,12 +312,12 @@ internal sealed class ExtendsMerge
             {
                 // Matrix A10 reads a string not wholly in braces as a pointer; a plain dot path most likely lost its braces.
                 var hint = TokenPath.TryParse(text, out _) ? $" To name the group, write it in braces: {{{text}}}." : string.Empty;
-                errors.Add(TokenErrorKind.ExternalReference, at, group.Path,
+                Add(at, TokenErrorKind.ExternalReference, group,
                     $"This group's $extends names another file or a URL; only {{group.path}} and same-document pointers (#/...) are read, and nothing is ever opened (spec 6.4.5).{hint}");
             }
             else
             {
-                errors.Add(TokenErrorKind.InvalidPointer, at, group.Path,
+                Add(at, TokenErrorKind.InvalidPointer, group,
                     "This group's $extends is not a valid JSON Pointer: it must start with #/, and ~ may only be followed by 0 or 1 (RFC 6901; spec 6.4.5).");
             }
 
@@ -348,7 +336,7 @@ internal sealed class ExtendsMerge
                 return;
             default:
                 // Walk what a path can spell: reaching a token is "not a group", anything else is missing (object model 3).
-                if (!string.IsNullOrEmpty(pointer.Prefix.Text) && Lookup(pointer.Prefix) is { Kind: not NodeKind.Group })
+                if (!string.IsNullOrEmpty(pointer.Prefix.Text) && Lookup(pointer.Prefix) is { Token: not null })
                 {
                     NotGroup(group, at);
                 }
@@ -361,16 +349,16 @@ internal sealed class ExtendsMerge
         }
     }
 
-    private void Target(ObjectNode group, ObjectNode? found, int at, TokenPath path)
+    private void Target(WrittenGroup group, WrittenChild? found, LayerMember at, TokenPath path)
     {
         if (found is null)
         {
             // Reported once the merged view exists, which says whether the path exists only by inheritance.
             missing.Add((group, path, at));
         }
-        else if (found.Kind == NodeKind.Group)
+        else if (found.Group is { } target)
         {
-            targets[group] = found;
+            targets[group] = target;
         }
         else
         {
@@ -378,8 +366,11 @@ internal sealed class ExtendsMerge
         }
     }
 
-    private void NotGroup(ObjectNode group, int at) =>
-        errors.Add(TokenErrorKind.ExtendsTargetNotGroup, at, group.Path,
+    private void Add(LayerMember at, TokenErrorKind kind, WrittenGroup group, string message) =>
+        errors.Add(at.Layer, kind, at.Member.ValueSpan.Start, group.Path, message);
+
+    private void NotGroup(WrittenGroup group, LayerMember at) =>
+        Add(at, TokenErrorKind.ExtendsTargetNotGroup, group,
             "This group's $extends names a token or a token's property, not a group (spec 6.4); the group inherits nothing.");
 
     /// <summary>
@@ -391,33 +382,41 @@ internal sealed class ExtendsMerge
         foreach (var (group, path, at) in missing)
         {
             var inherited = !string.IsNullOrEmpty(path.Text) && TokenResolver.Navigate(top, path)?.Group is not null;
-            errors.Add(TokenErrorKind.MissingExtendsTarget, at, group.Path, inherited
+            Add(at, TokenErrorKind.MissingExtendsTarget, group, inherited
                 ? "This group's $extends names a group that exists only by inheritance; a target must be a group written in the file (spec 6.4.6). The group inherits nothing."
                 : "This group's $extends names no group (spec 6.4.6); the group inherits nothing.");
         }
     }
 
-    // The written, addressable object at a path, by name; a missing name or a path through a token finds nothing.
-    private ObjectNode? Lookup(TokenPath path)
+    // What the merged written tree has at a path, by name; a missing name or a path through a token finds nothing.
+    private WrittenChild? Lookup(TokenPath path)
     {
-        var node = root;
+        var group = root;
+        WrittenChild? found = null;
         foreach (var segment in path.Segments)
         {
-            node = node.FindChild(segment.ToString());
-            if (node is null)
+            if (group is null)
             {
                 return null;
             }
+
+            found = group.Find(segment);
+            if (found is null)
+            {
+                return null;
+            }
+
+            group = found.Group;
         }
 
-        return node != root && node.IsAddressable ? node : null;
+        return found;
     }
 
     // Matrix A14: a group depends on its target and on the groups it contains. Every group in a cycle of that graph is
     // reported and its $extends ignored, so the merge always ends. Tarjan's algorithm, with an explicit stack.
-    private void BreakCycles(List<ObjectNode> groups)
+    private void BreakCycles(List<WrittenGroup> groups)
     {
-        var ids = new Dictionary<ObjectNode, int>(groups.Count);
+        var ids = new Dictionary<WrittenGroup, int>(groups.Count);
         for (var i = 0; i < groups.Count; i++)
         {
             ids[groups[i]] = i;
@@ -427,11 +426,11 @@ internal sealed class ExtendsMerge
         for (var i = 0; i < groups.Count; i++)
         {
             var list = edges[i] = [];
-            foreach (var member in groups[i].Members)
+            foreach (var child in groups[i].Children)
             {
-                if (IsChild(member) && member.Node!.Kind == NodeKind.Group)
+                if (child.Group is { } group)
                 {
-                    list.Add(ids[member.Node]);
+                    list.Add(ids[group]);
                 }
             }
 
@@ -488,7 +487,7 @@ internal sealed class ExtendsMerge
 
                 if (low[v] == index[v])
                 {
-                    var component = new List<ObjectNode>();
+                    var component = new List<WrittenGroup>();
                     int w;
                     do
                     {
@@ -516,7 +515,7 @@ internal sealed class ExtendsMerge
         }
     }
 
-    private void ReportCycle(List<ObjectNode> component, Dictionary<ObjectNode, int> ids)
+    private void ReportCycle(List<WrittenGroup> component, Dictionary<WrittenGroup, int> ids)
     {
         component.Sort((a, b) => ids[a].CompareTo(ids[b]));
         var names = new StringBuilder("The groups ");
@@ -531,23 +530,21 @@ internal sealed class ExtendsMerge
         }
 
         var message = names.Append(" inherit from each other in a circle, through $extends and the groups that contain them (spec 6.4.4); each $extends that closes it is ignored.").ToString();
-        var members = new HashSet<ObjectNode>(component);
+        var members = new HashSet<WrittenGroup>(component);
         foreach (var group in component)
         {
             // Only a target inside the cycle closes it; a group in the cycle by containment keeps a target outside it, and
             // is reported at its name.
-            int at;
             if (targets.TryGetValue(group, out var target) && members.Contains(target))
             {
                 targets.Remove(group);
-                at = group.ExtendsMember!.ValueSpan.Start;
+                Add(group.Extends!.Value, TokenErrorKind.CircularExtends, group, message);
             }
             else
             {
-                at = group.Holder?.KeySpan.Start ?? group.Span.Start;
+                var last = group.Last;
+                errors.Add(group.Layer, TokenErrorKind.CircularExtends, last.Holder?.KeySpan.Start ?? last.Span.Start, group.Path, message);
             }
-
-            errors.Add(TokenErrorKind.CircularExtends, at, group.Path, message);
         }
     }
 }
