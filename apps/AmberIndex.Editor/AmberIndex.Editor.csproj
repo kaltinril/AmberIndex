@@ -4,7 +4,24 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>AmberIndex.Editor</RootNamespace>
+    <!--
+      Runs the trim and AOT analyzers on every build, with warnings as errors, so a reflection-based Gum API
+      (a string binding, DisplayMemberPath) fails `dotnet build` instead of waiting for the AOT publish (F04.9).
+    -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+
+  <!--
+    gumcli codegen always writes StandardElements.Generated.cs (it has no option to skip it). Its module
+    initializer reads the Standard Elements with XmlSerializer (IL2026, IL3050: not trim or AOT safe) and
+    registers them as a fallback for code-only games that never load a project. The editor loads
+    GumProject.gumj, and Gum's ObjectFinder consults the loaded project's Standard Elements first, so the
+    fallback is never used. The file stays committed exactly as generated, so regenerating leaves no diff, but
+    it is not compiled. See apps/README.md and upstream_outstanding_issues.md.
+  -->
+  <ItemGroup>
+    <Compile Remove="StandardElements.Generated.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="nkast.Xna.Framework" />

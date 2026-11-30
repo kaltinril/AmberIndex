@@ -23,7 +23,32 @@ dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --
 ```
 
 CI: `.github/workflows/editor.yml` runs `gumcli check`, builds the solution, and publishes the desktop head with
-Native AOT on win-x64 and linux-x64, reporting trim and AOT warnings without failing on them yet.
+Native AOT on win-x64, linux-x64 and osx-arm64, failing on any new trim or AOT warning (see below).
+
+## Native AOT (desktop head)
+
+The desktop csproj sets `PublishAot`, so a publish needs only the runtime identifier. The shared project sets
+`IsAotCompatible`, so the trim and AOT analyzers fail a plain `dotnet build` on a reflection-based Gum API in our
+code (a string binding, `DisplayMemberPath`). Follow Gum's AOT rules: `.gumj` only, lambda bindings, a
+`VisualTemplate` instead of `DisplayMemberPath`, text `.fnt` fonts, no generic components.
+
+```bash
+# Windows in Git Bash: the native linker is found through vswhere.
+export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"
+dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -r win-x64 \
+  -o artifacts/editor-aot | tee publish.log
+bash apps/aot-warning-gate.sh publish.log
+```
+
+Use `-r linux-x64` or `-r osx-arm64` on those systems. Publish from a clean `obj/` when checking warnings: a native
+compile that MSBuild finds up to date prints none.
+
+`aot-warning-gate.sh` fails on any IL2xxx or IL3xxx warning not listed in `aot-known-warnings.txt`. That list
+holds only warnings inside Gum, KNI and their dependencies that do not affect the editor (each entry says why) and
+that no documented mechanism can suppress one by one; each is recorded in `upstream_outstanding_issues.md` and
+still printed in the log and the job summary. Never add our own code to it: fix the warning instead. While
+publishing, the desktop head logs warnings as warnings (the repository otherwise makes them errors) so the gate
+sees all of them.
 
 ## Generated code is committed
 
@@ -38,3 +63,9 @@ dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj
 
 Keep the `Gum.KNI` version in `Directory.Packages.props` equal to the gumcli version, since codegen output follows
 the Gum version. The non-generated `*.cs` partials next to them are ours to edit.
+
+`StandardElements.Generated.cs` is committed but **not compiled** (`<Compile Remove>` in
+`AmberIndex.Editor.csproj`). gumcli always writes it and has no option to skip it; its module initializer reads
+fallback Standard Elements with `XmlSerializer` (IL2026, IL3050 under Native AOT) for code-only games that never
+load a project. The editor loads `GumProject.gumj`, whose Standard Elements Gum consults first, so the fallback is
+never used. Regenerating rewrites the file unchanged and the exclusion stays; do not hand-edit it.

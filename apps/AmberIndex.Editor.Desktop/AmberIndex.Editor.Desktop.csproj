@@ -11,6 +11,25 @@
     <KniPlatform>DesktopGL</KniPlatform>
   </PropertyGroup>
 
+  <!--
+    Native AOT (F04.9). Set here rather than with -p:PublishAot=true on the command line, which would also
+    apply to the shared project; `dotnet publish -r <rid>` is enough. TrimmerSingleWarn=false reports each
+    trim and AOT warning from package assemblies separately instead of one IL2104/IL3053 per assembly, so
+    apps/aot-warning-gate.sh can tell a known upstream warning from a new one (aot-known-warnings.txt).
+
+    The repository's TreatWarningsAsErrors and MSBuildTreatWarningsAsErrors make MSBuild log every warning of
+    a project, the AOT compiler's included, as an error (either property alone does it), so a publish would
+    stop at the known upstream warnings. While `dotnet publish` runs, this project turns both off so every
+    warning reaches the log and the gate decides. `dotnet build` of this project, and the shared project
+    (trim and AOT analyzers on, see its csproj) in every build and publish, keep warnings as errors.
+  -->
+  <PropertyGroup>
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <TreatWarningsAsErrors Condition="'$(_IsPublishing)' == 'true'">false</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors Condition="'$(_IsPublishing)' == 'true'">false</MSBuildTreatWarningsAsErrors>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="nkast.Kni.Platform.SDL2.GL" />
   </ItemGroup>
