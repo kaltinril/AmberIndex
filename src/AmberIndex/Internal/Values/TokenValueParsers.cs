@@ -8,18 +8,21 @@ using AmberIndex.Internal.Numbers;
 namespace AmberIndex.Internal.Values;
 
 /// <summary>
-/// Parses the exact raw text of a single-value type (spec 8.1 to 8.6) into its typed value. Comments and trailing
-/// commas are accepted (D-03); numbers go through <see cref="JsonNumber"/> (D-08). Parsers never throw: a problem
-/// is a <see cref="ValueParseError"/>, and on failure <c>value</c> is <c>default</c>. A successful parse may still
-/// carry a warning (<see cref="ValueParseError.LegacyStringForm"/>, <see cref="ValueParseError.InvalidHex"/>).
+/// Parses the exact raw text of a value into its typed value: the single-value types (spec 8.1 to 8.6) here, the
+/// composite types (9.3 to 9.8) in <c>TokenValueParsers.Composites.cs</c>. Comments and trailing commas are accepted
+/// (D-03); numbers go through <see cref="JsonNumber"/> (D-08). Parsers never throw: a problem is a
+/// <see cref="ValueParseError"/>, and on failure <c>value</c> is <c>default</c>. A successful parse may still carry a
+/// warning (<see cref="ValueParseError.LegacyStringForm"/>, <see cref="ValueParseError.InvalidHex"/>,
+/// <see cref="ValueParseError.UnknownMember"/>).
 /// </summary>
 /// <remarks>
 /// References are not followed here. A whole-value alias or a <c>$ref</c> object gives
 /// <see cref="ValueParseError.UnresolvedReference"/>, so the resolver substitutes it first; a curly-brace string at an
-/// inner position gives <see cref="ValueParseError.ReferenceNotAllowed"/> (matrix A18). Members other than the
-/// type's own are ignored; they stay in the raw text.
+/// inner position of a single-value type gives <see cref="ValueParseError.ReferenceNotAllowed"/> (matrix A18).
+/// Members other than a single-value type's own are ignored; they stay in the raw text. The composite parsers also
+/// list each reference they find as a <see cref="ValueReference"/>, and warn about members their type does not define.
 /// </remarks>
-internal static class TokenValueParsers
+internal static partial class TokenValueParsers
 {
     // MaxDepth stays the reader default (64), which must match the depth limit the document loader reads with: a
     // value nested deeper than this parser allows, inside a file the loader accepted, would come back MalformedJson.
@@ -49,7 +52,7 @@ internal static class TokenValueParsers
     {
         try
         {
-            return ParseDimension(raw, out value, out error);
+            return ParseDimension(raw.Utf8.Span, out value, out error);
         }
         catch (InvalidOperationException)
         {
@@ -58,10 +61,10 @@ internal static class TokenValueParsers
         }
     }
 
-    private static bool ParseDimension(RawTokenValue raw, out TokenDimension value, out ValueParseError error)
+    private static bool ParseDimension(ReadOnlySpan<byte> utf8, out TokenDimension value, out ValueParseError error)
     {
         value = default;
-        if (!TryStart(raw, out var reader, out error) || !TryReadMeasure(ref reader, isDuration: false, out var amount, out var unit, out error))
+        if (!TryStart(utf8, out var reader, out error) || !TryReadMeasure(ref reader, isDuration: false, out var amount, out var unit, out error))
         {
             return false;
         }
@@ -75,7 +78,7 @@ internal static class TokenValueParsers
     {
         try
         {
-            return ParseDuration(raw, out value, out error);
+            return ParseDuration(raw.Utf8.Span, out value, out error);
         }
         catch (InvalidOperationException)
         {
@@ -84,10 +87,10 @@ internal static class TokenValueParsers
         }
     }
 
-    private static bool ParseDuration(RawTokenValue raw, out TokenDuration value, out ValueParseError error)
+    private static bool ParseDuration(ReadOnlySpan<byte> utf8, out TokenDuration value, out ValueParseError error)
     {
         value = default;
-        if (!TryStart(raw, out var reader, out error) || !TryReadMeasure(ref reader, isDuration: true, out var amount, out var unit, out error))
+        if (!TryStart(utf8, out var reader, out error) || !TryReadMeasure(ref reader, isDuration: true, out var amount, out var unit, out error))
         {
             return false;
         }
@@ -105,7 +108,7 @@ internal static class TokenValueParsers
     {
         try
         {
-            return ParseColor(raw, out value, out error);
+            return ParseColor(raw.Utf8.Span, out value, out error);
         }
         catch (InvalidOperationException)
         {
@@ -114,10 +117,10 @@ internal static class TokenValueParsers
         }
     }
 
-    private static bool ParseColor(RawTokenValue raw, out TokenColor value, out ValueParseError error)
+    private static bool ParseColor(ReadOnlySpan<byte> utf8, out TokenColor value, out ValueParseError error)
     {
         value = default;
-        if (!TryStart(raw, out var reader, out error))
+        if (!TryStart(utf8, out var reader, out error))
         {
             return false;
         }
@@ -209,7 +212,7 @@ internal static class TokenValueParsers
     {
         try
         {
-            return ParseFontWeight(raw, out value, out error);
+            return ParseFontWeight(raw.Utf8.Span, out value, out error);
         }
         catch (InvalidOperationException)
         {
@@ -218,10 +221,10 @@ internal static class TokenValueParsers
         }
     }
 
-    private static bool ParseFontWeight(RawTokenValue raw, out TokenFontWeight value, out ValueParseError error)
+    private static bool ParseFontWeight(ReadOnlySpan<byte> utf8, out TokenFontWeight value, out ValueParseError error)
     {
         value = default;
-        if (!TryStart(raw, out var reader, out error))
+        if (!TryStart(utf8, out var reader, out error))
         {
             return false;
         }
@@ -264,7 +267,7 @@ internal static class TokenValueParsers
     {
         try
         {
-            return ParseFontFamily(raw, out value, out error);
+            return ParseFontFamily(raw.Utf8.Span, out value, out error);
         }
         catch (InvalidOperationException)
         {
@@ -273,10 +276,10 @@ internal static class TokenValueParsers
         }
     }
 
-    private static bool ParseFontFamily(RawTokenValue raw, out TokenFontFamily value, out ValueParseError error)
+    private static bool ParseFontFamily(ReadOnlySpan<byte> utf8, out TokenFontFamily value, out ValueParseError error)
     {
         value = default;
-        if (!TryStart(raw, out var reader, out error))
+        if (!TryStart(utf8, out var reader, out error))
         {
             return false;
         }
@@ -335,7 +338,7 @@ internal static class TokenValueParsers
     {
         try
         {
-            return ParseCubicBezier(raw, out value, out error);
+            return ParseCubicBezier(raw.Utf8.Span, out value, out error);
         }
         catch (InvalidOperationException)
         {
@@ -344,10 +347,10 @@ internal static class TokenValueParsers
         }
     }
 
-    private static bool ParseCubicBezier(RawTokenValue raw, out TokenCubicBezier value, out ValueParseError error)
+    private static bool ParseCubicBezier(ReadOnlySpan<byte> utf8, out TokenCubicBezier value, out ValueParseError error)
     {
         value = default;
-        if (!TryStart(raw, out var reader, out error))
+        if (!TryStart(utf8, out var reader, out error))
         {
             return false;
         }
@@ -400,9 +403,8 @@ internal static class TokenValueParsers
 
     // Checks the whole value first, so every later read is of well-formed JSON whose strings all decode, and a problem
     // gives one answer however far into the value it lies. Leaves the reader on the value's first token.
-    private static bool TryStart(RawTokenValue raw, out Utf8JsonReader reader, out ValueParseError error)
+    private static bool TryStart(ReadOnlySpan<byte> utf8, out Utf8JsonReader reader, out ValueParseError error)
     {
-        var utf8 = raw.Utf8.Span;
         reader = new Utf8JsonReader(utf8, Lenient);
         error = utf8.IsEmpty ? ValueParseError.MalformedJson : CheckValue(utf8);
         if (error != ValueParseError.None)

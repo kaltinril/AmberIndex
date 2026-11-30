@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `TokenPath`: a token's dotted path (`color.accent.$root`) with ordinal, case-sensitive equality, allocation-free segment enumeration, and parsing from dot paths and `{a.b}` alias text under the DTCG 2025.10 name rules.
 - Docs site skeleton (`docs/`, docfx): a landing page and an API reference generated from the XML doc comments, built in CI with docfx warnings (including broken links between pages) as errors.
 - Value types for the single-value DTCG types, with internal parsers from a token's raw value (not yet reachable from a token set): `TokenDimension` (`px`, `rem`, `ToPixels`), `TokenDuration` (`ms`, `s`, `ToTimeSpan`), `TokenColor` (every Color Module color space, `none` components, alpha, hex fallback), `TokenFontWeight`, `TokenFontFamily` and `TokenCubicBezier`.
+- Value types for the composite DTCG types, with internal parsers that reuse the single-value parsers and list each reference inside a value for the resolver (not yet reachable from a token set): `TokenStrokeStyle` (keyword or dash pattern and line cap), `TokenBorder`, `TokenTransition`, `TokenShadow` (one or more `TokenShadowItem`s, with `inset`), `TokenGradient` (`TokenGradientStop`s, positions clamped to [0, 1]) and `TokenTypography`.
 
 ### Changed
 

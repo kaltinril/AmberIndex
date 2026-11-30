@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using AmberIndex.Internal.Values;
 using AmberIndex.Tests.Support;
 using Shouldly;
@@ -17,8 +16,6 @@ namespace AmberIndex.Tests.Conformance;
 /// </summary>
 public sealed class SingleValueTypeSuiteTests
 {
-    private const string FormatFolder = VendoredFixtures.DtcgTestSuiteFolder + "tests/2025.10/format/";
-
     private static readonly string[] TypeFolders = ["colors", "cubicBezier", "dimensions", "durations", "fontFamily", "fontWeight"];
 
     // Every negative fixture the conformance matrix assigns to Phase 10 that a single-value parser can judge alone:
@@ -69,7 +66,7 @@ public sealed class SingleValueTypeSuiteTests
         ["negative/references/duration-curly-brace-in-subvalue.json"] = ("invalid-duration", nameof(ValueParseError.ReferenceNotAllowed)),
     };
 
-    private static readonly IReadOnlyList<(string Input, bool Positive)> Manifest = LoadManifest();
+    private static readonly IReadOnlyList<(string Input, bool Positive)> Manifest = DtcgFormatSuite.Manifest;
 
     public static TheoryData<string> TypeFolderPositives { get; } =
         new(Manifest.Where(test => test.Positive && InTypeFolder(test.Input)).Select(test => test.Input));
@@ -147,27 +144,8 @@ public sealed class SingleValueTypeSuiteTests
     }
 
     private static List<FixtureValue> SingleValueTokens(string input) =>
-        RawValues.FromFixture(FormatFolder + input).Where(value => value.Type is "dimension" or "duration" or "color" or "fontWeight" or "fontFamily" or "cubicBezier").ToList();
+        RawValues.FromFixture(DtcgFormatSuite.Folder + input).Where(value => value.Type is "dimension" or "duration" or "color" or "fontWeight" or "fontFamily" or "cubicBezier").ToList();
 
     private static bool InTypeFolder(string input) =>
         TypeFolders.Any(folder => input.StartsWith("positive/" + folder + "/", StringComparison.Ordinal) || input.StartsWith("negative/" + folder + "/", StringComparison.Ordinal));
-
-    private static List<(string Input, bool Positive)> LoadManifest()
-    {
-        using var document = JsonDocument.Parse(Fixture.ReadBytes(FormatFolder + "manifest.json"));
-        var tests = new List<(string, bool)>();
-        foreach (var test in document.RootElement.GetProperty("tests").EnumerateArray())
-        {
-            var kind = test.GetProperty("type").GetString();
-            var positive = kind switch
-            {
-                "PositiveEvaluationTest" => true,
-                "NegativeEvaluationTest" => false,
-                _ => throw new InvalidOperationException($"Unknown manifest test type '{kind}'."),
-            };
-            tests.Add((test.GetProperty("input").GetString()!, positive));
-        }
-
-        return tests;
-    }
 }
