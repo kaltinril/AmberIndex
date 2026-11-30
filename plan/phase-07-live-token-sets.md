@@ -84,6 +84,7 @@
 
 - Chose to diff resolved snapshots, not text, because the design doc requires that "a file change that alters no resolved value raises nothing".
 - A `$description`-only change raises no value event; tools that care (the editor) observe document edits directly.
+- `SetLayers` (T07.4.2) must build one snapshot for the whole new stack, never call `AddLayer` per document: each `AddLayer` re-resolves every layer (F02.8), and a pointer step that fails checks every layer's written group for data (`WrittenGroup.HasData`), so adding layers one at a time costs quadratic work in the layer count (QA on PR #39, N5).
 - A handle whose path a reload removes keeps its last good value and reports an error until the path returns (public API draft, accessor table).
 - Handle identity and event order follow the public API draft (F01.3): a handle is a cached reference to one path, and within one write the set-wide event fires before the per-handle events, each carrying the snapshot `Generation`.
 

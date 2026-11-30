@@ -127,10 +127,12 @@ public enum TokenErrorKind
     /// <summary>
     /// A value does not fit its token's resolved type: a <c>number</c> token whose value is not a number (spec 8.7), a
     /// <c>$value</c> of <c>null</c> for any type, or an alias or pointer whose token has its own <c>$type</c> and whose
-    /// target has another type (spec 7.4.5; types are compared by name, for every type); under
-    /// <see cref="TokenLoadOptions.Strict"/>, also the cheap checks on official types kept raw (their JSON kind and
-    /// enumerated keywords). The token has no value. Always an error. An edit is refused with this kind when the value
-    /// does not fit the token's type, and when it sets a value on a token whose value comes from a <c>$ref</c> pointer.
+    /// target has another type (spec 7.4.5; types are compared by name, for every type). The token has no value, and the
+    /// finding is always an error. Also the cheap checks on official types kept raw until their values are resolved (their
+    /// JSON kind, the value and unit of a <c>dimension</c> or <c>duration</c>, and enumerated keywords such as the
+    /// <c>fontWeight</c> names): those are a warning, or an error under <see cref="TokenLoadOptions.Strict"/>, and the
+    /// token keeps its raw value. An edit is refused with this kind when the value does not fit the token's type, and
+    /// when it sets a value on a token whose value comes from a <c>$ref</c> pointer.
     /// </summary>
     TypeMismatch,
 

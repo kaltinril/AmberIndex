@@ -45,6 +45,7 @@ public sealed partial class TokenDocument
     /// <c>1.5</c>, but not <c>-0</c> and <c>0</c>), the edit is applied without changing any text, so
     /// <see cref="Version"/> stays the same.
     /// </para>
+    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
     /// </remarks>
     public TokenEditResult SetValue(string path, double value)
     {
@@ -65,6 +66,7 @@ public sealed partial class TokenDocument
     /// <remarks>
     /// Layout, typing and the unchanged-value rule are those of <see cref="SetValue(string, double)"/>, applied to the text
     /// this overload writes: <c>0.1</c> stays as it is, and <c>0.10000000149011612</c> becomes <c>0.1</c>.
+    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
     /// </remarks>
     public TokenEditResult SetValue(string path, float value)
     {
@@ -78,7 +80,7 @@ public sealed partial class TokenDocument
     /// <param name="value">The new value.</param>
     /// <returns>The result, as for <see cref="SetValue(string, double)"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <remarks>Typing and the unchanged-value rule are those of <see cref="SetValue(string, long)"/>.</remarks>
+    /// <remarks>Typing and the unchanged-value rule are those of <see cref="SetValue(string, long)"/>.<para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para></remarks>
     public TokenEditResult SetValue(string path, int value) => SetValue(path, (long)value);
 
     /// <summary>Sets a <c>number</c> token's value to an integer, written as plain decimal digits, every digit kept.</summary>
@@ -91,6 +93,7 @@ public sealed partial class TokenDocument
     /// unchanged only when its digits are the new digits, so <c>9007199254740992</c> becomes <c>9007199254740993</c> even
     /// though both read as the same <see cref="double"/>; other number text (<c>1e3</c>, <c>-0</c> aside) follows the
     /// <see cref="SetValue(string, double)"/> rule.
+    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
     /// </remarks>
     public TokenEditResult SetValue(string path, long value)
     {
@@ -214,7 +217,7 @@ public sealed partial class TokenDocument
             return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
         }
 
-        var literalType = now.NearestGroupType().Type;
+        var literalType = now.NearestGroupType()?.Member;
         if (literalType is null)
         {
             return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);

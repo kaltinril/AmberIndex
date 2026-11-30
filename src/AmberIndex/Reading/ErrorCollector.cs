@@ -30,6 +30,14 @@ internal sealed class ErrorCollector
         findings.Add(new Finding(kind, offset, path, message, relatedOffset: -1, messageAfter: null));
 
     /// <summary>
+    /// Records a finding of the Violation class whatever its kind's own class: a warning, an error under
+    /// <see cref="TokenLoadOptions.Strict"/>. For <see cref="TokenErrorKind.TypeMismatch"/> from the cheap checks on
+    /// official types kept raw (T02.7.3; project_decisions.md, Diagnostics and Strict).
+    /// </summary>
+    public void AddViolation(TokenErrorKind kind, int offset, string? path, string message) =>
+        findings.Add(new Finding(kind, offset, path, message, relatedOffset: -1, messageAfter: null, violation: true));
+
+    /// <summary>
     /// Records a finding whose message names another position: the message is <paramref name="messageBefore"/>,
     /// then "line L, column C" of <paramref name="relatedOffset"/>, then <paramref name="messageAfter"/>.
     /// </summary>
@@ -119,7 +127,8 @@ internal sealed class ErrorCollector
                     + ", column " + columns[related].ToString(CultureInfo.InvariantCulture) + finding.MessageAfter;
             }
 
-            errors[i] = new TokenError(finding.Kind, Severity(finding.Kind), finding.Path, message, lines[at], columns[at]);
+            var severity = finding.Violation ? Violation() : Severity(finding.Kind);
+            errors[i] = new TokenError(finding.Kind, severity, finding.Path, message, lines[at], columns[at]);
         }
 
         return errors;
@@ -173,7 +182,7 @@ internal sealed class ErrorCollector
     {
         // Violations: outside the spec but recoverable.
         TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidMember or TokenErrorKind.UnknownProperty or TokenErrorKind.UnknownType =>
-            strict ? TokenErrorSeverity.Error : TokenErrorSeverity.Warning,
+            Violation(),
 
         // Advisories: spec-valid but questionable, never an error, not even under Strict (A08).
         TokenErrorKind.CaseOnlyNameCollision or TokenErrorKind.EmptyName or TokenErrorKind.IncompleteToken =>
@@ -201,11 +210,14 @@ internal sealed class ErrorCollector
         public int Order { get; }
     }
 
+    private TokenErrorSeverity Violation() => strict ? TokenErrorSeverity.Error : TokenErrorSeverity.Warning;
+
     private readonly struct Finding
     {
-        public Finding(TokenErrorKind kind, int offset, string? path, string message, int relatedOffset, string? messageAfter, bool dropped = false)
+        public Finding(TokenErrorKind kind, int offset, string? path, string message, int relatedOffset, string? messageAfter, bool dropped = false, bool violation = false)
         {
             Dropped = dropped;
+            Violation = violation;
             Kind = kind;
             Offset = offset;
             Path = path;
@@ -228,6 +240,8 @@ internal sealed class ErrorCollector
 
         public bool Dropped { get; }
 
-        public Finding With(string? path, bool isDropped) => new(Kind, Offset, path, Message, RelatedOffset, MessageAfter, isDropped);
+        public bool Violation { get; }
+
+        public Finding With(string? path, bool isDropped) => new(Kind, Offset, path, Message, RelatedOffset, MessageAfter, isDropped, Violation);
     }
 }

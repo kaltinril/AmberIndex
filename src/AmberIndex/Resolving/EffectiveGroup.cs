@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using AmberIndex.Reading;
@@ -6,16 +7,16 @@ namespace AmberIndex.Resolving;
 
 /// <summary>
 /// A group of the merged view (spec 6.4.2; object model section 1, "<c>$extends</c> merged view"): its own written group,
-/// if any, plus the groups it inherits from, in precedence order. Its children are its own tokens and groups in document
-/// order, then the inherited ones it does not define itself (matrix A24).
+/// merged across layers, if any, plus the groups it inherits from, in precedence order. Its children are its own tokens
+/// and groups in listing order, then the inherited ones it does not define itself (matrix A24).
 /// </summary>
 internal sealed class EffectiveGroup
 {
     private readonly List<EffectiveEntry> children = [];
-    private readonly Dictionary<string, EffectiveEntry> byName = new(System.StringComparer.Ordinal);
+    private readonly NameTable<EffectiveEntry> byName = new();
     private string? path;
 
-    internal EffectiveGroup(ObjectNode? local, List<EffectiveGroup> bases, EffectiveGroup? parent, string name, bool listed)
+    internal EffectiveGroup(WrittenGroup? local, List<EffectiveGroup> bases, EffectiveGroup? parent, string name, bool listed)
     {
         Local = local;
         Bases = bases;
@@ -31,8 +32,8 @@ internal sealed class EffectiveGroup
     /// <summary>Gets the length of <see cref="Path"/>, known without building it.</summary>
     public int PathLength { get; }
 
-    /// <summary>Gets the written group at this place, or null for a group that exists only by inheritance.</summary>
-    public ObjectNode? Local { get; }
+    /// <summary>Gets the written group at this place, merged across layers, or null for one that exists only by inheritance.</summary>
+    public WrittenGroup? Local { get; }
 
     /// <summary>Gets the groups this one inherits from, the first winning (its own <c>$extends</c> target first).</summary>
     public List<EffectiveGroup> Bases { get; }
@@ -45,10 +46,24 @@ internal sealed class EffectiveGroup
     public bool IsMaterialized { get; internal set; }
 
     /// <summary>Gets the <c>$type</c> that applies here: the group's own, else the first one inherited (spec 6.4.2).</summary>
-    public Member? TypeMember { get; internal set; }
+    public LayerMember? Type { get; internal set; }
+
+    /// <summary>Gets the group's own <c>$description</c>, else the first one inherited.</summary>
+    public LayerMember? Description { get; internal set; }
+
+    /// <summary>Gets the group's own <c>$deprecated</c>, else the first one inherited.</summary>
+    public LayerMember? Deprecated { get; internal set; }
+
+    /// <summary>Gets the group's own <c>$extensions</c>, else the first one inherited.</summary>
+    public LayerMember? Extensions { get; internal set; }
+
+    public Member? TypeMember => Type?.Member;
 
     /// <summary>Gets the written group whose <c>$type</c> <see cref="TypeMember"/> is.</summary>
-    public ObjectNode? TypeDeclarer { get; internal set; }
+    public ObjectNode? TypeDeclarer => Type?.Node;
+
+    /// <summary>Gets the layer that defines the group: its own latest, else that of the group it first inherits from.</summary>
+    public int Layer => Local?.Layer ?? (Bases.Count > 0 ? Bases[0].Layer : 0);
 
     public IReadOnlyList<EffectiveEntry> Children => children;
 
@@ -74,24 +89,27 @@ internal sealed class EffectiveGroup
         }
     }
 
-    public EffectiveEntry? Find(string name) => byName.TryGetValue(name, out var entry) ? entry : null;
+    public EffectiveEntry? Find(string name) => byName.Find(name);
 
-    internal bool Contains(string name) => byName.ContainsKey(name);
+    public EffectiveEntry? Find(ReadOnlySpan<char> name) => byName.Find(name);
+
+    internal bool Contains(string name) => byName.Find(name) is not null;
 
     internal void Add(EffectiveEntry entry)
     {
         children.Add(entry);
-        byName.Add(entry.Name, entry);
+        byName.Set(entry.Name, entry);
     }
 }
 
 /// <summary>One child of an <see cref="EffectiveGroup"/>: a token, by the written token that defines it, or a group.</summary>
 internal sealed class EffectiveEntry
 {
-    internal EffectiveEntry(string name, ObjectNode? tokenNode, EffectiveGroup? group)
+    internal EffectiveEntry(string name, ObjectNode? tokenNode, int tokenLayer, EffectiveGroup? group)
     {
         Name = name;
         TokenNode = tokenNode;
+        TokenLayer = tokenLayer;
         Group = group;
     }
 
@@ -99,6 +117,9 @@ internal sealed class EffectiveEntry
 
     /// <summary>Gets the written token (or reference object) that defines this token; null for a group.</summary>
     public ObjectNode? TokenNode { get; }
+
+    /// <summary>Gets the layer whose document holds <see cref="TokenNode"/>.</summary>
+    public int TokenLayer { get; }
 
     public EffectiveGroup? Group { get; }
 
