@@ -26,7 +26,8 @@ public enum TokenErrorKind
 
     /// <summary>
     /// A <c>//</c> or <c>/* */</c> comment or a trailing comma, which standard JSON does not allow. The text is
-    /// always accepted and kept; it is reported only when <see cref="TokenLoadOptions.Strict"/> is set.
+    /// always accepted and kept; it is reported only when <see cref="TokenLoadOptions.Strict"/> is set, with the path
+    /// of the token or group it sits in (none before or after the root object).
     /// </summary>
     StrictJsonViolation,
 

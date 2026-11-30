@@ -33,11 +33,11 @@ public sealed class LenientJsonTests
     }
 
     [Theory]
-    [InlineData(LineComment, 2, 3)]
-    [InlineData(BlockComment, 2, 29)]
-    [InlineData(ObjectTrailingComma, 2, 48)]
-    [InlineData(ArrayTrailingComma, 1, 58)]
-    public void Strict_mode_reports_one_StrictJsonViolation_error_and_keeps_the_bytes(string json, int line, int column)
+    [InlineData(LineComment, "", 2, 3)]
+    [InlineData(BlockComment, "Speed", 2, 29)]
+    [InlineData(ObjectTrailingComma, "", 2, 48)]
+    [InlineData(ArrayTrailingComma, "Ease", 1, 58)]
+    public void Strict_mode_reports_one_StrictJsonViolation_error_and_keeps_the_bytes(string json, string path, int line, int column)
     {
         var input = Bytes.Utf8(json);
 
@@ -46,11 +46,27 @@ public sealed class LenientJsonTests
         var error = document.Errors.ShouldHaveSingleItem();
         error.Kind.ShouldBe(TokenErrorKind.StrictJsonViolation);
         error.Severity.ShouldBe(TokenErrorSeverity.Error);
-        error.Path.ShouldBeNull();
+        error.Path.ShouldBe(path);
         error.Line.ShouldBe(line, "line");
         error.Column.ShouldBe(column, "column");
         error.Message.ShouldNotBeNullOrWhiteSpace();
         document.Source.ToArray().ShouldBe(input);
+    }
+
+    // The enclosing token or group's path where one exists (phase-02-read.md Decisions, F02.1); none outside the root.
+    [Fact]
+    public void Strict_violation_carries_the_path_of_the_innermost_enclosing_token_or_group()
+    {
+        var document = LoadStrict(Bytes.Utf8(
+            "// before\n{\"g\": {\"h\": {/* c */}, \"t\": {\"$type\": \"shadow\", \"$value\": {\"x\": [1, /* c */ 2]}}}}\n/* after */"));
+
+        Violations(document).Select(e => (e.Path, e.Line, e.Column)).ShouldBe(
+        [
+            ((string?)null, 1, 1),
+            ("g.h", 2, 14),
+            ("g.t", 2, 69),
+            (null, 3, 1),
+        ]);
     }
 
     [Fact]
@@ -166,7 +182,7 @@ public sealed class LenientJsonTests
     {
         document.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.StrictJsonViolation || e.Path != null);
         var violations = Violations(document);
-        violations.ShouldAllBe(e => e.Severity == TokenErrorSeverity.Error && e.Path == null);
+        violations.ShouldAllBe(e => e.Severity == TokenErrorSeverity.Error);
         violations.Select(e => (e.Line, e.Column)).ToArray().ShouldBe(expected);
     }
 

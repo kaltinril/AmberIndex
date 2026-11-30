@@ -77,7 +77,7 @@ internal static class DocumentReader
                 {
                     if (strict)
                     {
-                        errors.Add(TokenErrorKind.StrictJsonViolation, contentStart + start, path: null, CommentMessage);
+                        errors.Add(TokenErrorKind.StrictJsonViolation, contentStart + start, tree.EnclosingPath, CommentMessage);
                     }
 
                     commentInGap = true;
@@ -115,7 +115,7 @@ internal static class DocumentReader
                             var comma = IndexOfCommaInGap(content, previousEnd, start);
                             if (comma >= 0)
                             {
-                                errors.Add(TokenErrorKind.StrictJsonViolation, contentStart + comma, path: null, TrailingCommaMessage);
+                                errors.Add(TokenErrorKind.StrictJsonViolation, contentStart + comma, tree.EnclosingPath, TrailingCommaMessage);
                             }
                         }
 

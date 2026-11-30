@@ -3,9 +3,10 @@ namespace AmberIndex.Reading;
 /// <summary>One member of a group, token or reference object, located by spans over the document's source.</summary>
 internal sealed class Member
 {
-    internal Member(string name, bool isNameDecoded, TextSpan keySpan)
+    internal Member(string name, string key, bool isNameDecoded, TextSpan keySpan)
     {
         Name = name;
+        Key = key;
         IsNameDecoded = isNameDecoded;
         KeySpan = keySpan;
     }
@@ -17,6 +18,12 @@ internal sealed class Member
     /// escaped source text without the quotes.
     /// </summary>
     public string Name { get; }
+
+    /// <summary>
+    /// Gets the name that duplicates are found by (D-07): <see cref="Name"/>, except that a name with an escaped unpaired
+    /// surrogate keeps that surrogate as a lone UTF-16 code unit, so it never equals a decodable name.
+    /// </summary>
+    public string Key { get; }
 
     /// <summary>Gets whether <see cref="Name"/> is the unescaped name, which is false only for an escaped unpaired surrogate.</summary>
     public bool IsNameDecoded { get; }

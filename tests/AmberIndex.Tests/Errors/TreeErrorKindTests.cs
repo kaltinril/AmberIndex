@@ -325,6 +325,45 @@ public sealed class TreeErrorKindTests
         ShouldReportOne(json, TokenErrorKind.InvalidUtf8, path, line: 1, column, Error, Error);
     }
 
+    // D-07 compares names after unescaping, and both spellings unescape to the same lone U+D800.
+    [Fact]
+    public void Two_spellings_of_one_escaped_unpaired_surrogate_name_are_duplicates()
+    {
+        const string Json = "{\"\\ud800\": {}, \"\\uD800\": {}}";
+
+        foreach (var strict in new[] { false, true })
+        {
+            var duplicate = strict ? Error : Warning;
+            Load(Json, strict).Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(
+            [
+                (TokenErrorKind.InvalidUtf8, Error, (string?)"", 1, 2),
+                (TokenErrorKind.InvalidUtf8, Error, "", 1, 16),
+                (TokenErrorKind.DuplicateKey, duplicate, "", 1, 16),
+            ]);
+        }
+    }
+
+    // A $root in a token is raw content of that token, so what is still reported inside it belongs to the token.
+    [Fact]
+    public void Findings_kept_inside_a_root_member_of_a_token_carry_the_tokens_path()
+    {
+        const string Json = "{\"t\": {\"$value\": 1, \"$type\": \"number\", \"$root\": {/* c */ \"x\": 1, \"x\": 2}}}";
+        var comment = Json.IndexOf("/*", StringComparison.Ordinal) + 1;
+        var duplicate = Json.LastIndexOf("\"x\"", StringComparison.Ordinal) + 1;
+
+        Load(Json, strict: false).Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe(
+        [
+            (TokenErrorKind.UnknownProperty, (string?)"t", 1, 40),
+            (TokenErrorKind.DuplicateKey, "t", 1, duplicate),
+        ]);
+        Load(Json, strict: true).Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe(
+        [
+            (TokenErrorKind.UnknownProperty, (string?)"t", 1, 40),
+            (TokenErrorKind.StrictJsonViolation, "t", 1, comment),
+            (TokenErrorKind.DuplicateKey, "t", 1, duplicate),
+        ]);
+    }
+
     [Fact]
     public void Errors_found_out_of_order_are_listed_in_source_order()
     {
@@ -333,7 +372,7 @@ public sealed class TreeErrorKindTests
             var document = Load("{\n  \"comment\": \"x\" /* c */,\n  \"g\": {\"$foo\": 1}\n}", strict);
 
             var expected = strict
-                ? new[] { (TokenErrorKind.InvalidMember, (string?)"", 2, 3), (TokenErrorKind.StrictJsonViolation, null, 2, 18), (TokenErrorKind.UnknownProperty, "g", 3, 9) }
+                ? new[] { (TokenErrorKind.InvalidMember, (string?)"", 2, 3), (TokenErrorKind.StrictJsonViolation, "", 2, 18), (TokenErrorKind.UnknownProperty, "g", 3, 9) }
                 : [(TokenErrorKind.InvalidMember, "", 2, 3), (TokenErrorKind.UnknownProperty, "g", 3, 9)];
             document.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe(expected);
         }

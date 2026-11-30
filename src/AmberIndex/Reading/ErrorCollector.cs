@@ -32,15 +32,27 @@ internal sealed class ErrorCollector
     public void Add(TokenErrorKind kind, int offset, string? path, string messageBefore, int relatedOffset, string messageAfter) =>
         findings.Add(new Finding(kind, offset, path, messageBefore, relatedOffset, messageAfter));
 
-    /// <summary>Drops the findings recorded since <paramref name="since"/> inside the span that <paramref name="drop"/> selects.</summary>
-    public void RemoveSince(int since, Predicate<TokenErrorKind> drop, TextSpan span)
+    /// <summary>
+    /// For the findings recorded since <paramref name="since"/> inside <paramref name="span"/>: drops those whose kind
+    /// <paramref name="drop"/> selects and gives the rest <paramref name="path"/>.
+    /// </summary>
+    public void MoveToOwner(int since, Predicate<TokenErrorKind> drop, TextSpan span, string path)
     {
         for (var i = findings.Count - 1; i >= since; i--)
         {
             var finding = findings[i];
-            if (finding.Offset >= span.Start && finding.Offset < span.End && drop(finding.Kind))
+            if (finding.Offset < span.Start || finding.Offset >= span.End)
+            {
+                continue;
+            }
+
+            if (drop(finding.Kind))
             {
                 findings.RemoveAt(i);
+            }
+            else
+            {
+                findings[i] = new Finding(finding.Kind, finding.Offset, path, finding.Message, finding.RelatedOffset, finding.MessageAfter);
             }
         }
     }

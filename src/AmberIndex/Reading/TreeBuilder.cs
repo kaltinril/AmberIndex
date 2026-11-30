@@ -27,7 +27,7 @@ internal sealed class TreeBuilder
         "This string holds an escaped unpaired surrogate (\\uD800 to \\uDFFF without its pair), which is not valid Unicode text.";
 
     private static readonly Predicate<TokenErrorKind> NotFoundInRawContent =
-        kind => kind is not (TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidUtf8);
+        kind => kind is not (TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidUtf8 or TokenErrorKind.StrictJsonViolation);
 
     private readonly byte[] source;
     private readonly int contentStart;
@@ -48,6 +48,11 @@ internal sealed class TreeBuilder
     }
 
     public ObjectNode? Root { get; private set; }
+
+    /// <summary>
+    /// Gets the path of the innermost token or group around the reader's position, or null outside the root object.
+    /// </summary>
+    public string? EnclosingPath => depth == 0 ? null : Top.Owner.Path;
 
     /// <summary>Takes the reader's current token; <paramref name="start"/> is its offset in the content after any BOM.</summary>
     public void Add(ref Utf8JsonReader reader, int start)
@@ -82,18 +87,21 @@ internal sealed class TreeBuilder
         var keySpan = new TextSpan(offset, reader.ValueSpan.Length + 2);
         var frame = Top;
         var decoded = TryGetString(ref reader, out var name);
+        var key = name;
         if (!decoded)
         {
             errors.Add(TokenErrorKind.InvalidUtf8, offset, frame.Owner.Path, SurrogateMessage);
             name = Encoding.UTF8.GetString(source, keySpan.Start + 1, keySpan.Length - 2);
+            key = UnescapeKeepingSurrogates(source, keySpan.Start + 1, keySpan.End - 1);
         }
 
         if (frame.Node is { } node)
         {
-            var member = new Member(name, decoded, keySpan);
+            var member = new Member(name, key, decoded, keySpan);
             if (node.Add(member) is { } earlier)
             {
                 earlier.SupersededBy = member;
+                member.Supersedes = earlier;
                 ReportDuplicate(node, name, offset, earlier.KeySpan.Start);
             }
 
@@ -103,12 +111,12 @@ internal sealed class TreeBuilder
         {
             // An object inside a value: only duplicates are checked (D-07 applies to every object).
             var names = frame.ValueNames!;
-            if (names.TryGetValue(name, out var earlierOffset))
+            if (names.TryGetValue(key, out var earlierOffset))
             {
                 ReportDuplicate(frame.Owner, name, offset, earlierOffset);
             }
 
-            names[name] = offset;
+            names[key] = offset;
         }
     }
 
@@ -287,10 +295,10 @@ internal sealed class TreeBuilder
             member.Role = RoleOf(node, member);
             if (member.Role == MemberRole.UnknownProperty && member.Node is not null)
             {
-                // A $root in a token is not a property of a token: its object is raw content, not a token, so only the
-                // findings raw content gets are kept.
+                // A $root in a token is not a property of a token: its object is raw content of this node, not a token,
+                // so only the findings raw content gets are kept, and they belong to this node.
                 member.Node = null;
-                errors.RemoveSince(errorsAtOpen, NotFoundInRawContent, member.WholeSpan);
+                errors.MoveToOwner(errorsAtOpen, NotFoundInRawContent, member.WholeSpan, node.Path);
             }
 
             var effective = member.SupersededBy is null;
@@ -426,6 +434,53 @@ internal sealed class TreeBuilder
         NodeKind.Reference => "reference token",
         _ => "group",
     };
+
+    // The reader has already checked every escape; each \uXXXX becomes its UTF-16 code unit, paired or not.
+    private static string UnescapeKeepingSurrogates(byte[] source, int start, int end)
+    {
+        var text = new StringBuilder(end - start);
+        var i = start;
+        while (i < end)
+        {
+            var backslash = Array.IndexOf(source, (byte)'\\', i, end - i);
+            var runEnd = backslash < 0 ? end : backslash;
+            text.Append(Encoding.UTF8.GetString(source, i, runEnd - i));
+            if (backslash < 0)
+            {
+                break;
+            }
+
+            var escape = source[backslash + 1];
+            if (escape == (byte)'u')
+            {
+                var unit = 0;
+                for (var digit = backslash + 2; digit < backslash + 6; digit++)
+                {
+                    unit = (unit << 4) | HexValue(source[digit]);
+                }
+
+                text.Append((char)unit);
+                i = backslash + 6;
+            }
+            else
+            {
+                text.Append(escape switch
+                {
+                    (byte)'b' => '\b',
+                    (byte)'f' => '\f',
+                    (byte)'n' => '\n',
+                    (byte)'r' => '\r',
+                    (byte)'t' => '\t',
+                    _ => (char)escape,
+                });
+                i = backslash + 2;
+            }
+        }
+
+        return text.ToString();
+    }
+
+    private static int HexValue(byte digit) => digit <= (byte)'9' ? digit - '0' : (digit | 0x20) - 'a' + 10;
 
     // Utf8JsonReader throws InvalidOperationException for an escaped unpaired surrogate ("\ud800"): valid JSON
     // grammar, already past the UTF-8 check, but no text. A load never throws, so that becomes a finding.

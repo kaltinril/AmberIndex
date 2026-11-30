@@ -19,11 +19,12 @@ internal enum NodeKind
 /// <summary>A token's or group's own <c>$deprecated</c>, or the one it inherits (spec 5.2.4, 6.3.1).</summary>
 internal readonly struct DeprecationInfo
 {
-    public DeprecationInfo(bool isDeprecated, string? reason, Member origin)
+    public DeprecationInfo(bool isDeprecated, string? reason, Member origin, string originPath)
     {
         IsDeprecated = isDeprecated;
         Reason = reason;
         Origin = origin;
+        OriginPath = originPath;
     }
 
     public bool IsDeprecated { get; }
@@ -137,9 +138,9 @@ internal sealed class ObjectNode
     public DeprecationInfo OwnDeprecation => DeprecatedMember is { } member
         ? member.ValueKind switch
         {
-            RawValueKind.True => new DeprecationInfo(true, null, member),
-            RawValueKind.False => new DeprecationInfo(false, null, member),
-            RawValueKind.String => new DeprecationInfo(true, member.Text, member),
+            RawValueKind.True => new DeprecationInfo(true, null, member, Path),
+            RawValueKind.False => new DeprecationInfo(false, null, member, Path),
+            RawValueKind.String => new DeprecationInfo(true, member.Text, member, Path),
             _ => default,
         }
         : default;
@@ -174,12 +175,12 @@ internal sealed class ObjectNode
             ? node
             : null;
 
-    /// <summary>Adds a member in source order; returns the earlier member with the same name, if any.</summary>
+    /// <summary>Adds a member in source order; returns the earlier member with the same key, if any.</summary>
     internal Member? Add(Member member)
     {
         members.Add(member);
-        lastByName.TryGetValue(member.Name, out var earlier);
-        lastByName[member.Name] = member;
+        lastByName.TryGetValue(member.Key, out var earlier);
+        lastByName[member.Key] = member;
         return earlier;
     }
 
