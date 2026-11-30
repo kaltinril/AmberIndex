@@ -10,6 +10,12 @@ internal static class Utf8Source
     private const int MaxLength = 0x7FFFFFC7;
     private const int InitialCapacity = 16384;
 
+    // The largest remaining length trusted to size the buffer up front. A stream claiming more (a large token file, or a
+    // stream that over-reports, say 10 KB claiming 1.5 GB) starts on the growing path instead, so a wrong claim can never
+    // cost a huge allocation (an out-of-memory risk on browser-wasm and mobile). 64 MB is far beyond any token file seen
+    // (50,000 tokens is about 3.8 MB), so a correct length below it still costs one allocation.
+    private const int MaxUpFrontLength = 64 * 1024 * 1024;
+
     /// <summary>
     /// Reads from the stream's current position until a read returns zero, without seeking, and returns exactly the
     /// bytes read. A seekable stream's remaining length sizes the buffer, so a correct length costs one allocation of the
@@ -51,25 +57,28 @@ internal static class Utf8Source
         }
     }
 
-    // Null when the stream cannot say: not seekable, Length or Position refused, or beyond the largest array.
+    // Null when the stream cannot say or is not trusted: not seekable, a getter that throws, or above MaxUpFrontLength.
+    // Loading never needed CanSeek, Length or Position, so whatever they throw (IOException, ObjectDisposedException,
+    // NotSupportedException, ...) only means the length is unknown; Read alone decides the bytes and its exceptions
+    // propagate.
     private static int? RemainingLength(Stream stream)
     {
-        if (!stream.CanSeek)
-        {
-            return null;
-        }
-
         long remaining;
         try
         {
+            if (!stream.CanSeek)
+            {
+                return null;
+            }
+
             remaining = stream.Length - stream.Position;
         }
-        catch (NotSupportedException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             return null;
         }
 
-        return remaining <= 0 ? 0 : remaining <= MaxLength ? (int)remaining : null;
+        return remaining <= 0 ? 0 : remaining <= MaxUpFrontLength ? (int)remaining : null;
     }
 
     // Reads until the buffer is full or a read returns zero; returns the new length.

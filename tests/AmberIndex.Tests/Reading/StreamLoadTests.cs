@@ -39,6 +39,11 @@ public sealed class StreamLoadTests
         ("Length beyond the largest array", content => new SeekableTestStream(content, lengthError: 1L << 40)),
         ("CanSeek but Length throws", content => new SeekableTestStream(content, lengthThrows: true)),
         ("CanSeek but Position throws", content => AtPosition(new SeekableTestStream(Bytes.Concat(Prefix, content), positionThrows: true))),
+        ("Length throws IOException", content => new SeekableTestStream(content, lengthThrows: true, getterFailure: message => new IOException(message))),
+        ("Position throws InvalidOperationException", content => AtPosition(new SeekableTestStream(Bytes.Concat(Prefix, content), positionThrows: true, getterFailure: message => new InvalidOperationException(message)))),
+        ("Length throws ObjectDisposedException", content => new SeekableTestStream(content, lengthThrows: true, getterFailure: message => new ObjectDisposedException(message))),
+        ("growing while read, a third visible at first", content => new GrowingStream(content, content.Length / 3, revealPerRead: 7)),
+        ("growing while read, nothing visible at first", content => new GrowingStream(content, 0, revealPerRead: 4096)),
     ];
 
     private static readonly Lazy<IReadOnlyList<NamedBytes>> LazyContents = new(LoadContents);
@@ -145,6 +150,54 @@ public sealed class StreamLoadTests
 #else
         Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
 #endif
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Stream_stops_at_the_first_read_that_returns_zero(bool canSeek)
+    {
+        var failures = new List<string>();
+
+        foreach (var content in LazyContents.Value)
+        {
+            var pauseAt = content.Bytes.Length / 2;
+            var expected = ReferenceStreamRead.ReadAll(new PausingStream(content.Bytes, pauseAt, canSeek));
+
+            var document = TokenDocument.Load(new PausingStream(content.Bytes, pauseAt, canSeek));
+
+            var kept = document.Source.ToArray();
+            if (!expected.SequenceEqual(content.Bytes.Take(pauseAt)) || !kept.SequenceEqual(expected))
+            {
+                failures.Add($"{content.Name}: kept {kept.Length} bytes, reference {expected.Length}, expected {pauseAt}");
+            }
+        }
+
+        failures.ShouldBeEmpty();
+    }
+
+    // A stream that claims far more than it holds must not cost the claim: a claim above the up-front cap (64 MB) starts
+    // on the growing path, which allocates about the content.
+    [Fact]
+    public void Stream_claiming_far_more_than_it_holds_loads_exactly_without_allocating_the_claim()
+    {
+        var content = Bytes.Utf8("{\"a\": { \"$value\": 1, \"$type\": \"number\" }" + new string(' ', 10 * 1024) + "}");
+        const long claimed = 1536L * 1024 * 1024;
+
+#if NET
+        TokenDocument.Load(new MemoryStream(content, writable: false)).Errors.ShouldBeEmpty();
+        var stream = new SeekableTestStream(content, lengthError: claimed - content.Length);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var document = TokenDocument.Load(stream);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.ShouldBeLessThan(1024L * 1024, $"stream of {content.Length} bytes claiming {claimed}");
+#else
+        var document = TokenDocument.Load(new SeekableTestStream(content, lengthError: claimed - content.Length));
+#endif
+        document.Errors.ShouldBeEmpty();
+        document.Source.ToArray().ShouldBe(content);
     }
 
     // Loads one stream, reads the twin with the oracle, and returns what differs, or null.
