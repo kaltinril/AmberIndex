@@ -146,7 +146,9 @@ public sealed class StreamLoadTests
         fromStream.Source.ToArray().ShouldBe(content);
         fromSpan.Source.Length.ShouldBe(content.Length);
         streamAllocated.ShouldBeLessThan(content.Length * 11L / 10 + 16384, $"stream load of {content.Length} bytes");
-        streamAllocated.ShouldBeLessThanOrEqualTo(spanAllocated + 1024, $"stream load against the span load ({spanAllocated} bytes)");
+        // GetAllocatedBytesForCurrentThread is not byte-exact: it can count in allocation-context quanta (about 8 KB), so
+        // the comparison allows two quanta. The old growing buffer cost several times the content, far outside this.
+        streamAllocated.ShouldBeLessThanOrEqualTo(spanAllocated + 16384, $"stream load against the span load ({spanAllocated} bytes)");
 #else
         Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
 #endif
