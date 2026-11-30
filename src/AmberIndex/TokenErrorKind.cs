@@ -111,9 +111,8 @@ public enum TokenErrorKind
     /// A token has no type: no <c>$type</c> of its own, no whole-value alias or <c>$ref</c> whose target has a type, and
     /// no <c>$type</c> on a group above it, or the nearest one is not a string (spec 5.2.2, 6.3, 8), including a type
     /// found only on an ancestor of an <c>$extends</c> target (conformance matrix A12). A type is never guessed from the
-    /// value. Always an error. An edit is refused with this kind when the token would have no type after it, when its alias
-    /// chain ends at a token with no type, or, until type determination follows <c>$ref</c> and <c>$extends</c>, when its
-    /// current type depends on a <c>$ref</c> token or a group's <c>$extends</c>.
+    /// value. Always an error. An edit is refused with this kind when the token would have no type after it, or when its
+    /// reference chain ends at a token with no type.
     /// </summary>
     MissingType,
 
@@ -145,13 +144,16 @@ public enum TokenErrorKind
     /// <summary>
     /// A value is written wholly in braces but is not a valid alias (spec 7.4.5): <c>{}</c>, an empty segment
     /// (<c>{a..b}</c>), a brace inside (<c>{a{b}</c>), or a <c>$</c> segment other than a final <c>$root</c>
-    /// (<c>{a.$value}</c>). The token has no value. Always an error.
+    /// (<c>{a.$value}</c>). The token has no value. Also reported at a group whose <c>$extends</c> is written so; that
+    /// group inherits nothing. Always an error.
     /// </summary>
     InvalidAliasSyntax,
 
     /// <summary>
     /// An alias names no token: nothing has that path, or it names a member that is not a token, such as a note or an
-    /// array index (spec 7.1.1, 7.4.5, 7.5.2). Reported at the alias. The token has no value. Always an error.
+    /// array index (spec 7.1.1, 7.4.5, 7.5.2). Reported at the alias, including an alias inside a composite value that a
+    /// <c>$ref</c> pointer walks through, reported at the token that holds the pointer. The token has no value. Always an
+    /// error.
     /// </summary>
     MissingAliasTarget,
 
@@ -162,10 +164,79 @@ public enum TokenErrorKind
     AliasToGroup,
 
     /// <summary>
-    /// A token's alias chain leads back to itself (spec 7.2.3). Reported at every token in the cycle, each message
-    /// naming the whole cycle; none of them has a value. Always an error.
+    /// A token's chain of references, curly-brace aliases and <c>$ref</c> pointers alike, leads back to itself (spec
+    /// 7.2.3, 6.7.4). Reported at every token in the cycle, each message naming the cycle's first ten tokens or references
+    /// and how many more; none of them has a value. A <c>{"$ref"}</c> written inside a token's value that is part of a
+    /// cycle makes that token circular too, with no value, at the first such reference in its value, whether or not
+    /// anything walks into it; tokens that reference such a token, or walk into the loop, are
+    /// <see cref="DependsOnBrokenToken"/>. Always an error.
     /// </summary>
     CircularAlias,
+
+    /// <summary>
+    /// A <c>$ref</c> is not a valid same-document JSON Pointer (spec 7.1.2, 7.4.5): it lacks the <c>#/</c> prefix, is
+    /// <c>#</c> alone or empty, or has a <c>~</c> not followed by <c>0</c> or <c>1</c> (RFC 6901). The token has no
+    /// value. Also reported at a group whose <c>$extends</c> is such a pointer; that group inherits nothing. Always an
+    /// error.
+    /// </summary>
+    InvalidPointer,
+
+    /// <summary>
+    /// A <c>$ref</c> points at something that is not a token or a location in a token's value: a group, a property such as
+    /// <c>$type</c> or <c>$description</c>, or other data (conformance matrix A07). The token has no value. Always an
+    /// error.
+    /// </summary>
+    PointerTargetNotToken,
+
+    /// <summary>
+    /// An object has both <c>$value</c> and <c>$ref</c> (conformance matrix A07); both are kept as written, and the token
+    /// has no value. Always an error.
+    /// </summary>
+    RefAndValue,
+
+    /// <summary>
+    /// A <c>$ref</c> points at a location that does not exist: no token at that path, or no member or array index at that
+    /// place in its value (spec 7.2.1, 7.4.5). The token has no value. Always an error.
+    /// </summary>
+    MissingPointerTarget,
+
+    /// <summary>
+    /// A <c>$ref</c> names another file or a URL. Only same-document pointers (<c>#/...</c>) are read; nothing is ever
+    /// opened or fetched, and the text is kept as written (conformance matrix A06). The token has no value. Also reported
+    /// at a group whose <c>$extends</c> is not a same-document reference, including a group path written without braces,
+    /// which is read as a pointer (matrix A10); that group inherits nothing. Always an error.
+    /// </summary>
+    ExternalReference,
+
+    /// <summary>
+    /// A group's <c>$extends</c> names no written group: nothing has that path, or only an inherited group does (a target
+    /// must be written in the file; spec 6.4.6). The group keeps its own content and inherits nothing. Always an error.
+    /// </summary>
+    MissingExtendsTarget,
+
+    /// <summary>
+    /// A group's <c>$extends</c> names a token or a token's property rather than a group (spec 6.4: "$extends MUST NOT
+    /// reference a token"). The group keeps its own content and inherits nothing. Always an error.
+    /// </summary>
+    ExtendsTargetNotGroup,
+
+    /// <summary>
+    /// Groups inherit from each other in a circle: through <c>$extends</c>, or by extending a group that contains them
+    /// (spec 6.4.4, 6.7.4; conformance matrix A14). Reported at every group in the cycle, each message naming up to ten
+    /// of them: at its <c>$extends</c> when that names a group in the cycle, which is then ignored, and otherwise at its
+    /// name, keeping an <c>$extends</c> to a group outside the cycle. Each keeps its own content. Always an error.
+    /// </summary>
+    CircularExtends,
+
+    /// <summary>
+    /// The document's <c>$extends</c> would expand past a limit that grows with the size of the document: more inherited
+    /// tokens and groups than the cap, since groups that extend groups that themselves hold extending groups can double the
+    /// merged result at every level (inheriting stops there, so some inherited paths are missing, which ones following
+    /// document order); or problems at inherited tokens naming more path text than the file allows, since every inherited
+    /// copy has its own path (problems at further inherited paths are then not listed). Reported once, for the whole
+    /// document. Always an error.
+    /// </summary>
+    ExtendsTooLarge,
 
     /// <summary>
     /// A token's alias leads to a token in error, or into a circular chain without being part of it, so it has no value

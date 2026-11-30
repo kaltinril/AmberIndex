@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
 using AmberIndex.Tests.Support;
@@ -36,6 +37,7 @@ public sealed class ResolverMutationTests
     public void Mutants_resolve_like_a_naive_chain_follower_without_throwing(ulong seed)
     {
         var aliases = 0;
+        var compared = 0;
         var broken = 0;
         var resolvedTokens = 0;
         var result = MutationHarness.Run(seed, MutationHarness.CasesPerSeed(CasesPerSeed), Draw, input =>
@@ -53,29 +55,40 @@ public sealed class ResolverMutationTests
             strict.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe(first.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)), "Strict");
             strict.Tokens.Select(Describe).ShouldBe(first.Tokens.Select(Describe), "Strict");
 
-            var oracle = new NaiveResolver(lenient, first);
+            // The naive route reads written paths only; $extends (inherited paths, types from a target) is left to the unit
+            // tests, so a document using it is compared on its own invariants alone.
+            var oracle = UsesExtends(lenient.Root) ? null : new NaiveResolver(lenient, first);
             var errorPaths = new HashSet<string?>(first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
+            var pathLimit = first.Errors.Any(e => e.Kind == TokenErrorKind.ExtendsTooLarge);
             var loadErrorPaths = new HashSet<string?>(lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             foreach (var token in first.Tokens)
             {
-                var (end, type) = oracle.Resolve(token.Path);
-                (token.ValueToken?.Path, token.Type).ShouldBe((end, type), token.Path);
+                var (skip, end, type) = oracle?.Resolve(token.Path) ?? (true, null, null);
+                if (!skip)
+                {
+                    (token.ValueToken?.Path, token.Type).ShouldBe((end, type), token.Path);
+                    compared++;
+                }
+
                 aliases += token.Target is null ? 0 : 1;
                 broken += token.IsBroken ? 1 : 0;
                 resolvedTokens += token.IsBroken ? 0 : 1;
                 // A broken token reports a resolution error at its path, except one whose own $type is not a string, which
-                // the load reports there; a token that is not broken reports none, and names no cause.
+                // the load reports there, and an inherited copy past the path limit (ExtendsTooLarge says so once). A token
+                // that is not broken names no cause and reports no error.
                 if (token.IsBroken)
                 {
                     token.BrokenBy.ShouldNotBeNull(token.Path);
                     (errorPaths.Contains(token.Path)
-                        || (token.BrokenBy == token && token.Node.TypeMember is { Text: null } && loadErrorPaths.Contains(token.Path)))
+                        || (token.BrokenBy == token && token.Node.TypeMember is { Text: null } && loadErrorPaths.Contains(token.Path))
+                        || (token.IsInherited && pathLimit))
                         .ShouldBeTrue($"{token.Path}: a broken token reports an error at its path");
                 }
                 else
                 {
                     token.BrokenBy.ShouldBeNull(token.Path);
-                    errorPaths.ShouldNotContain(token.Path, $"{token.Path}: a token with a value reports no error");
+                    first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error && e.Path == token.Path)
+                        .ShouldBeEmpty($"{token.Path}: a token with a value reports no error");
                 }
             }
 
@@ -86,7 +99,32 @@ public sealed class ResolverMutationTests
             () => result.Accepted.ShouldBeGreaterThan(result.Cases / 10, "mutants that load"),
             () => aliases.ShouldBeGreaterThan(result.Cases / 10, "aliases that name a token"),
             () => broken.ShouldBeGreaterThan(result.Cases / 10, "broken tokens"),
-            () => resolvedTokens.ShouldBeGreaterThan(result.Cases / 2, "resolved tokens"));
+            () => resolvedTokens.ShouldBeGreaterThan(result.Cases / 2, "resolved tokens"),
+            () => compared.ShouldBeGreaterThan(result.Cases, "tokens compared with the naive route"));
+    }
+
+    private static bool UsesExtends(ObjectNode root)
+    {
+        var open = new Stack<ObjectNode>();
+        open.Push(root);
+        while (open.Count > 0)
+        {
+            var group = open.Pop();
+            if (group.ExtendsMember is not null)
+            {
+                return true;
+            }
+
+            foreach (var member in group.Members)
+            {
+                if (member.Node is { Kind: NodeKind.Group } child)
+                {
+                    open.Push(child);
+                }
+            }
+        }
+
+        return false;
     }
 
     private static MutationCase<byte[]> Draw(Mutator mutator)
@@ -106,11 +144,16 @@ public sealed class ResolverMutationTests
     private static string Describe(ResolvedTokens resolved) =>
         string.Join("\n", resolved.Tokens.Select(Describe)) + "\n" + string.Join("\n", resolved.Errors.Select(e => $"{e.Kind} {e.Severity} {e.Path} {e.Line}:{e.Column} {e.Message}"));
 
-    // Re-walks every chain from scratch, recursing through FindNode, with no memo: quadratic, but small inputs only.
+    // Re-walks every chain from scratch, recursing through FindNode, with no memo: quadratic, but small inputs only. It
+    // follows aliases and pointers to a whole token ($ref objects read with JsonDocument); a chain through a pointer into a
+    // value is left to the unit tests, so such a token is skipped.
     private sealed class NaiveResolver
     {
+        private static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 128 };
+
         private readonly TokenDocument document;
         private readonly ResolvedTokens tokens;
+        private bool skipped;
 
         public NaiveResolver(TokenDocument document, ResolvedTokens tokens)
         {
@@ -118,8 +161,25 @@ public sealed class ResolverMutationTests
             this.tokens = tokens;
         }
 
-        // The path of the token whose $value the chain ends at (null when broken), and the token's type.
-        public (string? End, string? Type) Resolve(string path) => (End(path), Type(path, new HashSet<string>(StringComparer.Ordinal)));
+        private enum Shape
+        {
+            Literal,
+            Reference,
+            Malformed,
+            Unresolvable,
+            RefAndValue,
+            IntoValue,
+        }
+
+        // The path of the token whose $value the chain ends at (null when broken), and the token's type; Skip when the
+        // chain uses a pointer into a value.
+        public (bool Skip, string? End, string? Type) Resolve(string path)
+        {
+            skipped = false;
+            var end = End(path);
+            var type = Type(path, new HashSet<string>(StringComparer.Ordinal));
+            return (skipped, end, type);
+        }
 
         private string? End(string path)
         {
@@ -138,28 +198,29 @@ public sealed class ResolverMutationTests
                     return null;
                 }
 
-                var alias = Alias(node, out var invalid);
-                if (invalid)
+                switch (Reference(node, out var target))
                 {
-                    return null;
-                }
+                    case Shape.Literal:
+                        return Type(current, new HashSet<string>(StringComparer.Ordinal)) is null ? null : current;
+                    case Shape.IntoValue:
+                        skipped = true;
+                        return null;
+                    case Shape.Reference:
+                        if (Token(target!) is null)
+                        {
+                            return null;
+                        }
 
-                if (alias is null)
-                {
-                    return Type(current, new HashSet<string>(StringComparer.Ordinal)) is null ? null : current;
-                }
+                        if (node.TypeMember is { Text: { } own } && !string.Equals(own, Type(target!, new HashSet<string>(StringComparer.Ordinal)), StringComparison.Ordinal))
+                        {
+                            return null;
+                        }
 
-                if (Token(alias) is null)
-                {
-                    return null;
+                        current = target!;
+                        break;
+                    default:
+                        return null;
                 }
-
-                if (node.TypeMember is { Text: { } own } && !string.Equals(own, Type(alias, new HashSet<string>(StringComparer.Ordinal)), StringComparison.Ordinal))
-                {
-                    return null;
-                }
-
-                current = alias;
             }
         }
 
@@ -175,14 +236,16 @@ public sealed class ResolverMutationTests
                 return own.Text;
             }
 
-            // Malformed braces name no target, so the token is typed like one with a literal value.
-            var alias = Alias(node, out _);
-            if (alias is not null)
+            switch (Reference(node, out var target))
             {
-                return Token(alias) is null ? null : Type(alias, seen);
+                case Shape.Reference:
+                    return Token(target!) is null ? null : Type(target!, seen);
+                case Shape.Unresolvable:
+                    return null;
             }
 
-            // The nearest group's $type, found here without TypeDetermination, so that rule is checked too.
+            // A literal, malformed references (which name no target) and a pointer into a value (which supplies no type)
+            // take the nearest group's $type, found here without TypeDetermination, so that rule is checked too.
             for (var group = node.Parent; group is not null; group = group.Parent)
             {
                 if (group.TypeMember is { } type)
@@ -197,24 +260,63 @@ public sealed class ResolverMutationTests
         private ObjectNode? Token(string path) =>
             tokens.TryGet(path, out _) && document.FindNode(path) is { Kind: not NodeKind.Group } node ? node : null;
 
-        private static string? Alias(ObjectNode node, out bool invalid)
+        private static Shape Reference(ObjectNode node, out string? target)
         {
-            invalid = false;
-            if (node.ValueMember is not { ValueKind: RawValueKind.String, Text: { } text })
+            target = null;
+            if (node.Kind == NodeKind.Reference)
             {
-                return null;
+                return node.RefText is { } refText ? Pointer(refText, out target) : Shape.Unresolvable;
             }
 
-            switch (AliasSyntax.Parse(text, out var path, out _))
+            if (node.RefMember is not null)
             {
-                case CurlyReferenceKind.Reference:
-                    return path.Text;
-                case CurlyReferenceKind.Invalid:
-                    invalid = true;
-                    return null;
-                default:
-                    return null;
+                return Shape.RefAndValue;
             }
+
+            var value = node.ValueMember!;
+            if (value is { ValueKind: RawValueKind.String, Text: { } text })
+            {
+                switch (AliasSyntax.Parse(text, out var path, out _))
+                {
+                    case CurlyReferenceKind.Reference:
+                        target = path.Text;
+                        return Shape.Reference;
+                    case CurlyReferenceKind.Invalid:
+                        return Shape.Malformed;
+                }
+
+                return Shape.Literal;
+            }
+
+            if (value.ValueKind == RawValueKind.Object)
+            {
+                using var json = JsonDocument.Parse(node.RawValue!.Value.Utf8, Lenient);
+                var members = json.RootElement.EnumerateObject().ToArray();
+                if (members.Length == 1 && members[0].Name == "$ref" && members[0].Value.ValueKind == JsonValueKind.String)
+                {
+                    return Pointer(members[0].Value.GetString()!, out target);
+                }
+            }
+
+            return Shape.Literal;
+        }
+
+        private static Shape Pointer(string pointer, out string? target)
+        {
+            target = null;
+            if (!JsonPointer.TryParse(pointer, out var segments, out var error))
+            {
+                return error == PathSyntaxError.ExternalReference ? Shape.Unresolvable : Shape.Malformed;
+            }
+
+            var named = JsonPointer.ToTarget(segments);
+            if (named.Kind == JsonPointerTargetKind.Node || (named.Kind == JsonPointerTargetKind.Value && named.Tail.Count == 0))
+            {
+                target = named.Path.Text;
+                return Shape.Reference;
+            }
+
+            return named.Kind == JsonPointerTargetKind.Value ? Shape.IntoValue : Shape.Unresolvable;
         }
     }
 }

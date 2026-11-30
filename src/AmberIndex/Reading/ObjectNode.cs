@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace AmberIndex.Reading;
 
@@ -51,7 +52,8 @@ internal sealed class ObjectNode
 
     // Built on first use and kept: a path repeats every ancestor's name, so building it for every node would copy a long
     // group name once per node under it (Phase 13, the long-name class). Only nodes something reports on, or looks up by
-    // path, pay for theirs.
+    // path, pay for theirs. Read and written through Volatile: readers on other threads may build it at once, and on a weak
+    // memory model (Mono or IL2CPP on ARM) a plain write could publish the reference before the string's characters.
     private string? path;
 
     internal ObjectNode(byte[] source, ObjectNode? parent, Member? holder, int start)
@@ -65,7 +67,7 @@ internal sealed class ObjectNode
     public NodeKind Kind { get; internal set; }
 
     /// <summary>Gets the dot path: names joined with periods, the empty string for the document root.</summary>
-    public string Path => path ?? BuildPath();
+    public string Path => Volatile.Read(ref path) ?? BuildPath();
 
     public ObjectNode? Parent { get; }
 
@@ -199,21 +201,31 @@ internal sealed class ObjectNode
     {
         var below = new List<ObjectNode>();
         var node = this;
-        while (node.path is null && node.Parent is not null)
+        while (Volatile.Read(ref node.path) is null && node.Parent is not null)
         {
             below.Add(node);
             node = node.Parent;
         }
 
-        var built = node.path ??= string.Empty;
+        var built = Volatile.Read(ref node.path) ?? string.Empty;
+        if (node.Parent is null)
+        {
+            Volatile.Write(ref node.path, built);
+        }
+
         for (var i = below.Count - 1; i >= 0; i--)
         {
             var name = below[i].Holder!.Name;
-            built = below[i].path = built.Length == 0 ? name : built + "." + name;
+            built = built.Length == 0 ? name : built + "." + name;
+            Volatile.Write(ref below[i].path, built);
         }
 
         return built;
     }
+
+    internal RawTokenValue Raw(TextSpan span, RawValueKind kind, string? type) => new(source, span.Start, span.Length, kind, type);
+
+    internal ReadOnlySpan<byte> Bytes(TextSpan span) => new(source, span.Start, span.Length);
 
     internal RawTokenValue Raw(Member member) =>
         new(source, member.ValueSpan.Start, member.ValueSpan.Length, member.ValueKind, type: null);
