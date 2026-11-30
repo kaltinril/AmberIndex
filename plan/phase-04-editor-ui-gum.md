@@ -1,6 +1,6 @@
 # Phase 04: Minimal token editor UI with Gum and gumcli
 
-> **Status**: Planning
+> **Status**: In Progress
 
 **Goal:** A designer or developer opens a DTCG token file in a small standalone AmberIndex editor that runs as a Native AOT desktop app on Windows, Linux and macOS and as a WebAssembly app in a browser, browses its tokens as a tree, views each token, edits values safely and saves. Advanced features come later in Phase 19 (editor UI expansion).
 
@@ -57,11 +57,11 @@ Minimal viable editor first; everything advanced is Phase 19 (editor UI expansio
 
 ### F04.2 Project scaffold with gumcli
 
-- [ ] T04.2.1 Write the failing test first (platforms): a CI step runs `gumcli check apps/AmberIndex.Editor/Content/GumProject/<name>.gumj --json` and fails on a non-zero exit. **Accept:** red before the project exists.
-- [ ] T04.2.2 Scaffold with `gumcli new AmberIndex.Editor.Desktop --platform kni` using a `.gumj` project and the Forms template; move shared code and the Gum project into `apps/AmberIndex.Editor` (shared UI) following the `KniGumFromFileCommon` layout. **Accept:** `dotnet run` opens an empty window; `gumcli check` exits 0.
-- [ ] T04.2.3 Run `gumcli codegen-init` and `gumcli codegen` for the Gum project's screens and components; commit the generated code or generate in the build (decide). **Accept:** decision recorded; build is green from a clean clone.
-- [ ] T04.2.4 Add `apps/AmberIndex.Editor.Web` as a KNI BlazorGL head copied from `Samples\KniGumFromFile\KniGumFromFile.BlazorGL\`, referencing the shared UI project. **Accept:** `dotnet run` serves the editor in a browser showing the same empty screen.
-- [ ] T04.2.5 Pin the KNI and Gum package versions in `Directory.Packages.props`, separate from the core package (the core stays dependency-free). **Accept:** core package dependency list unchanged.
+- [x] T04.2.1 Write the failing test first (platforms): a CI step runs `gumcli check apps/AmberIndex.Editor/Content/GumProject/<name>.gumj --json` and fails on a non-zero exit. **Accept:** red before the project exists. Done: `.github/workflows/editor.yml` runs `gumcli check --json` (seen red with exit 2 before the project existed, green after) and builds `apps/AmberIndex.Editor.slnx`.
+- [x] T04.2.2 Scaffold with `gumcli new AmberIndex.Editor.Desktop --platform kni` using a `.gumj` project and the Forms template; move shared code and the Gum project into `apps/AmberIndex.Editor` (shared UI) following the `KniGumFromFileCommon` layout. **Accept:** `dotnet run` opens an empty window; `gumcli check` exits 0. Done: shared UI in `apps/AmberIndex.Editor`, desktop head `apps/AmberIndex.Editor.Desktop` (net10.0, KNI 4.3 DesktopGL) opens its window; the released gumcli has no `edit` command, so the empty `MainScreen` was written by hand and validated with `gumcli check` and `gumcli resave`.
+- [x] T04.2.3 Run `gumcli codegen-init` and `gumcli codegen` for the Gum project's screens and components; commit the generated code or generate in the build (decide). **Accept:** decision recorded; build is green from a clean clone. Decided: generated code is committed, so a clean clone builds without gumcli; regenerate commands in `apps/README.md`; keep `Gum.KNI` equal to the gumcli version.
+- [ ] T04.2.4 Add `apps/AmberIndex.Editor.Web` as a KNI BlazorGL head copied from `Samples\KniGumFromFile\KniGumFromFile.BlazorGL\`, referencing the shared UI project. **Accept:** `dotnet run` serves the editor in a browser showing the same empty screen. **Blocked upstream:** the head builds and serves (HTTP 200) but crashes at startup inside KNI's browser layer on net10.0: KNI 4.2 (nkast.Wasm 8.0.11) needs the `Module` global that .NET 9+ removed; KNI 4.3 (nkast.Wasm 10.0.3) calls `nkCanvasGLContext.BufferSubData1`, which its own `CanvasGLContext.10.0.3.js` does not define. Waits for a fixed nkast.Wasm/KNI release.
+- [x] T04.2.5 Pin the KNI and Gum package versions in `Directory.Packages.props`, separate from the core package (the core stays dependency-free). **Accept:** core package dependency list unchanged. Done: pinned in `apps/Directory.Packages.props` (KNI 4.3.9001, Gum.KNI 2026.11.2.1, gumcli 2026.11.2.1 as a local tool); the root props are not imported, so the core dependency list is unchanged.
 
 ### F04.3 Loading files
 
@@ -110,14 +110,15 @@ Minimal viable editor first; everything advanced is Phase 19 (editor UI expansio
 
 ## Decisions
 
+- Use a Gum project (`.gumj` plus committed `gumcli codegen` output), not a code-only UI, so `gumcli check` and `screenshot` can validate it in CI.
+- KNI 4.3 DesktopGL runs on `net10.0` (verified); BlazorGL on `net10.0` is blocked upstream (T04.2.4). No head stays on `net8.0`.
+- Pin KNI 4.3.9001, not the 4.2.9001 gumcli scaffolds, because 4.2 can never run in the browser on net10.0 while 4.3 is one upstream fix away and Gum's own source uses 4.3; the stable `Gum.KNI` 2026.11.2.1 was built against 4.2, so untested Gum paths may still mismatch (watch in F04.3 onward).
 - Chose to start with a minimal editor (load, browse, view, edit values, save) and move every advanced feature to Phase 19, because the owner wants to start simple and expand later. Moved, with their Phase 19 homes: T04.1.3 undo and redo (F19.1); the layer-stack parts of T04.3.1 and T04.3.3 drag and drop (F19.2); the search and filter parts of T04.4.1 and T04.4.3 (F19.3); the "used by", alias-chain and overridden-by-layer parts of T04.4.1, and T04.4.4 (F19.4); the rich-preview parts of T04.5.1, T04.5.3 and T04.6.4 (F19.5); the alias picker, description, add, rename, move and delete parts of T04.6.1, T04.6.3, and the multi-layer part of T04.7.1 (F19.6); F04.8 external changes (F19.7); T04.10.1 visual regression (F19.8).
 - Chose KNI over the other gumcli platforms because it is the only Gum backend with both a gumcli-scaffolded desktop head and a working browser head in the Gum repo (`Samples\KniGumFromFile\KniGumFromFile.BlazorGL`), which keeps one backend for all three operating systems and the web.
 - Chose a separate, UI-free editor-core library so the editing logic is unit tested without a window and can be reused by Phase 19 and the Avalonia panel (Phase 11).
 
 ## Open questions
 
-- [ ] Gum project (`.gumj` plus `gumcli codegen`) or code-only Gum UI (as KernSmith's UI is)? A project lets `gumcli check` and `screenshot` validate it; code-only is simpler to review. Recommendation: `.gumj` project for screens and components, code for dynamic lists.
-- [ ] KNI's templates target `net8.0`. Does KNI 4.3 run on `net10.0` for both DesktopGL and BlazorGL? A head that must stay on `net8.0` consumes the core's `netstandard2.0` asset (the core targets `netstandard2.0;net10.0`, D-01), which carries no `IsAotCompatible` annotations, so the Native AOT desktop build would rest on that asset. Needs a spike before F04.2.
 - [ ] Where is the web build hosted (GitHub Pages under the docs site from Phase 15)? Recommendation: yes, next to the docs.
 - [ ] Should the editor ship as a `dotnet tool` too? Recommendation: no; AOT zips and the web build are enough.
 - [ ] Is a Gum `TreeView` worth upstreaming to Gum Forms (benefits Gum users too), or kept local? Needs Victor's view.

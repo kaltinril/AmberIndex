@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Scaffolded by "gumcli new AmberIndex.Editor.Desktop -p kni", then moved onto the shared UI project. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- WinExe in Release so no console window opens behind the editor; Debug keeps Exe for console output. -->
+    <OutputType Condition="'$(Configuration)' == 'Release'">WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <RootNamespace>AmberIndex.Editor.Desktop</RootNamespace>
+    <KniPlatform>DesktopGL</KniPlatform>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="nkast.Kni.Platform.SDL2.GL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AmberIndex.Editor/AmberIndex.Editor.csproj" />
+  </ItemGroup>
+
+  <!-- Gum loads the project from Content/ at runtime, next to the executable. -->
+  <ItemGroup>
+    <None Include="../AmberIndex.Editor/Content/**" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
