@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Core package metadata (tags, package README, symbols package, package validation) and build gates: banned-API list (`BannedSymbols.txt`), public API tracking (`PublicAPI.*.txt`), culture and string-comparison analyzers as errors, and internal `netstandard2.0` polyfills.
 - CI: Native AOT smoke on `osx-arm64` as well as `win-x64` and `linux-x64`, a trimmed `browser-wasm` publish smoke, and a check that the package depends only on `System.Text.Json` (on `netstandard2.0`).
 - Round-trip corpus: the DTCG test suite's Format Module 2025.10 fixtures and selected Terrazzo real-world token files, vendored byte for byte from pinned upstream commits, with tests that check every file against its upstream git blob id.
+- Internal number parser and formatter used identically on every target (D-08): correctly rounded parsing straight to `double` or `float`, and shortest round-trip formatting in the ECMAScript `Number::toString` layout.
 
 ### Changed
 
