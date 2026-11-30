@@ -50,6 +50,12 @@ public sealed partial class TokenDocument
     /// </summary>
     public int Version => state.Version;
 
+    /// <summary>
+    /// Gets a copy of the options the document was loaded with; a new copy on every read, so changing it does not change
+    /// the document.
+    /// </summary>
+    public TokenLoadOptions Options => new() { Strict = strict };
+
     // The exact current bytes, BOM included, in an exact-size array that is never mutated after construction.
     internal ReadOnlyMemory<byte> Source => state.Source;
 

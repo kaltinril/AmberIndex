@@ -1,10 +1,18 @@
+using System;
+using System.Globalization;
+using System.Text;
+
 namespace AmberIndex;
 
 /// <summary>
 /// One problem found in token content. Problems in a file are reported as <see cref="TokenError"/> values,
 /// never thrown as exceptions.
 /// </summary>
-public sealed class TokenError
+/// <remarks>
+/// Two errors are equal when every member is: kind, severity, path, message, line, column, layer, and the same
+/// <see cref="Document"/> instance. So two lists can be compared to tell whether anything changed.
+/// </remarks>
+public sealed class TokenError : IEquatable<TokenError>
 {
     internal TokenError(TokenErrorKind kind, TokenErrorSeverity severity, string? path, string message, int line, int column)
     {
@@ -76,4 +84,46 @@ public sealed class TokenError
     /// </summary>
     /// <remarks>A UTF-8 byte order mark at the start of the file is not counted.</remarks>
     public int Column { get; }
+
+    /// <summary>Returns whether <paramref name="other"/> has the same kind, severity, path, message, position, layer and document.</summary>
+    /// <param name="other">The error to compare with.</param>
+    public bool Equals(TokenError? other) =>
+        other is not null
+        && Kind == other.Kind
+        && Severity == other.Severity
+        && string.Equals(Path, other.Path, StringComparison.Ordinal)
+        && string.Equals(Message, other.Message, StringComparison.Ordinal)
+        && Line == other.Line
+        && Column == other.Column
+        && LayerIndex == other.LayerIndex
+        && ReferenceEquals(Document, other.Document);
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => Equals(obj as TokenError);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(
+        Kind, Path is null ? 0 : StringComparer.Ordinal.GetHashCode(Path), StringComparer.Ordinal.GetHashCode(Message), Line, Column, LayerIndex);
+
+    /// <summary>
+    /// Returns the kind, severity, where the problem is (its path, the root group or the document; its line and column; its
+    /// layer in a token set) and the message, such as <c>MissingType (Error) at 't', line 2, column 3, layer 0: ...</c>.
+    /// </summary>
+    public override string ToString()
+    {
+        var text = new StringBuilder(TokenErrorNames.Of(Kind)).Append(" (").Append(TokenErrorNames.Of(Severity)).Append(") at ");
+        text.Append(Path is null ? "the document" : Path.Length == 0 ? "the root group" : "'" + Path + "'");
+        if (Line > 0)
+        {
+            text.Append(", line ").Append(Line.ToString(CultureInfo.InvariantCulture))
+                .Append(", column ").Append(Column.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (LayerIndex is { } layer)
+        {
+            text.Append(", layer ").Append(layer.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return text.Append(": ").Append(Message).ToString();
+    }
 }
