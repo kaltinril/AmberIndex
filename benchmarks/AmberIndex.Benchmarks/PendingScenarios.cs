@@ -7,4 +7,3 @@
 // TODO T14.1.1: TokenSet.ApplyPendingChanges() with nothing pending (Phase 07).
 // TODO T14.1.1: TokenDocument.Load plus resolve at 100, 5,000 and 50,000 tokens, in LoadBenchmarks (Phase 02).
 // TODO T14.1.1: Reload with one changed value, SetValue on a large file, and Save (Phases 03 and 07).
-// TODO F14.1: TokenPath parse and equality, once TokenPath is on main.

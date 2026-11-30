@@ -27,7 +27,7 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 - **Mean** is the time per operation. The number benchmarks run over 4,096 inputs per call with `OperationsPerInvoke`, so their Mean is the time per number; the mixes are described in `Numbers/NumberMixes.cs`.
 - **Error** is half the 99.9% confidence interval and **StdDev** the spread. With `--job short` (3 iterations) Error is often larger than the differences you care about; use the default job for numbers you record or compare.
 - **Allocated** is managed bytes allocated per operation (`MemoryDiagnoser` is on for every class); `-` means zero. **Gen0** is collections per 1,000 operations.
-- **Ratio** compares with the `Baseline = true` method of the same class. `LoadBenchmarks` uses a plain `JsonDocument` parse of the same bytes as its baseline, the floor AmberIndex's load is measured against.
+- **Ratio** compares with the `Baseline = true` method of the same class. `TokenPathLookupBenchmarks` uses the same lookup keyed by plain strings; `LoadBenchmarks` uses a plain `JsonDocument` parse of the same bytes as its baseline, the floor AmberIndex's load is measured against.
 - A number means nothing without its machine: record every result with the BenchmarkDotNet header (CPU, OS, runtime, JIT) and the date, as below.
 
 ## Scenarios
@@ -37,13 +37,15 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 | `JsonNumberParseBenchmarks` | D-08 `TryParseDouble`/`TryParseSingle` over three mixes: short decimals, long and hard cases, every number in the GitHub Primer fixture |
 | `JsonNumberFormatBenchmarks` | D-08 `FormatDouble`/`FormatSingle` over the same mixes |
 | `RawTokenValueBenchmarks` | `RawTokenValue` construction (classifying and known-kind), `Kind`, `GetRawText`, for a number, an alias and a color object |
+| `TokenPathBenchmarks` | `TokenPath.TryParse` and `TryParseAlias` (2 and 8 segments), segment enumeration, `OrdinalComparer` equality and hash code |
+| `TokenPathLookupBenchmarks` | A hit lookup in a 5,000-entry `Dictionary<TokenPath, int>` (`OrdinalComparer`, the synthetic generator's paths), against a `Dictionary<string, int>` baseline |
 | `LoadBenchmarks` | Synthetic files of 100, 5,000 and 50,000 tokens (`Support/SyntheticTokenFile.cs`, seeded SplitMix64); only the `JsonDocument` reference until the reader is on main |
 
-Scenarios that wait for library code are listed in `AmberIndex.Benchmarks/PendingScenarios.cs` (TODO T14.1.1, TODO F14.1). `LoadBenchmarks` checks the synthetic generator in its `[GlobalSetup]` (a golden 12-token file, determinism, valid JSON, exact token count, aliases only to earlier tokens) and fails the run if it changed.
+Scenarios that wait for library code are listed in `AmberIndex.Benchmarks/PendingScenarios.cs` (TODO T14.1.1). `LoadBenchmarks` checks the synthetic generator in its `[GlobalSetup]` (a golden 12-token file, determinism, valid JSON, exact token count, aliases only to earlier tokens) and fails the run if it changed.
 
 ## Baseline (AMD Ryzen 7 5800X, 2026-11-29)
 
-Number benchmarks only, `--job short` (3 warmup and 3 measured iterations), so treat the Error column seriously; this proves the harness works rather than fixing a regression baseline.
+Number and `TokenPath` benchmarks, `--job short` (3 warmup and 3 measured iterations), so treat the Error column seriously; this proves the harness works rather than fixing a regression baseline.
 
 ```
 BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.9974)
@@ -73,7 +75,27 @@ Job=ShortRun  IterationCount=3  LaunchCount=1  WarmupCount=3
 | FormatDouble | Primer | 1,180.5 ns |   898.0 ns |  49.22 ns | 0.1011 |    1716 B |
 | FormatSingle | Primer |   236.4 ns |   344.4 ns |  18.88 ns | 0.0122 |     206 B |
 
-The same benchmarks on the `netstandard2.0` asset (same machine and date):
+`TokenPath` (net10.0, same header). The lookup Mean is per lookup (`OperationsPerInvoke` = 5,000); lookup keys are separate string instances, so equality compares characters.
+
+| Method                     | Length | Mean      | Error     | StdDev    | Gen0   | Allocated |
+|--------------------------- |------- |----------:|----------:|----------:|-------:|----------:|
+| TryParse                   | Short  | 16.439 ns | 14.998 ns | 0.8221 ns |      - |         - |
+| TryParseAlias              | Short  | 24.521 ns | 22.658 ns | 1.2420 ns | 0.0029 |      48 B |
+| EnumerateSegments          | Short  |  7.978 ns | 28.481 ns | 1.5611 ns |      - |         - |
+| OrdinalComparerEquals      | Short  |  3.673 ns |  5.328 ns | 0.2920 ns |      - |         - |
+| OrdinalComparerGetHashCode | Short  |  7.355 ns | 13.036 ns | 0.7145 ns |      - |         - |
+| TryParse                   | Long   | 61.892 ns | 41.687 ns | 2.2850 ns |      - |         - |
+| TryParseAlias              | Long   | 76.877 ns | 40.927 ns | 2.2433 ns | 0.0081 |     136 B |
+| EnumerateSegments          | Long   | 43.916 ns | 26.782 ns | 1.4680 ns |      - |         - |
+| OrdinalComparerEquals      | Long   |  4.508 ns |  9.067 ns | 0.4970 ns |      - |         - |
+| OrdinalComparerGetHashCode | Long   | 33.255 ns | 10.254 ns | 0.5621 ns |      - |         - |
+
+| Method                    | Mean     | Error    | StdDev   | Ratio | RatioSD | Allocated | Alloc Ratio |
+|-------------------------- |---------:|---------:|---------:|------:|--------:|----------:|------------:|
+| StringDictionaryLookup    | 11.47 ns | 13.98 ns | 0.766 ns |  1.00 |    0.08 |         - |          NA |
+| TokenPathDictionaryLookup | 16.38 ns | 15.28 ns | 0.838 ns |  1.43 |    0.10 |         - |          NA |
+
+The number benchmarks on the `netstandard2.0` asset (same machine and date):
 
 ```
   [Host]   : .NET Framework 4.8 (4.8.10008.0), X64 RyuJIT VectorSize=256

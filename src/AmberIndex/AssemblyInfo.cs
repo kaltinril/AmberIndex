@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
 
-// Tests assert on the kept source bytes, which have no public accessor until saving exists.
+// Tests and benchmarks use internals (kept source bytes, the number code) that have no public accessor.
 [assembly: InternalsVisibleTo("AmberIndex.Tests")]
 [assembly: InternalsVisibleTo("AmberIndex.Benchmarks")]
