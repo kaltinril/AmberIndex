@@ -109,6 +109,36 @@ public sealed class ReferenceEditTests
         document.AddGroup("x.u").Error.ShouldBeNull();
     }
 
+    // QA V1: under Strict, a number written over an array keeps the inherited copy x.t typed by x's $type, whose cheap
+    // shape check then rejects the number; any non-number old value goes through resolution.
+    [Theory]
+    [InlineData("[0,0,1,1]", "cubicBezier")]
+    [InlineData("[\"Arial\"]", "fontFamily")]
+    public void A_number_over_a_value_an_extending_group_types_otherwise_is_checked_under_Strict(string value, string type)
+    {
+        var json = "{\"base\":{\"$type\":\"number\",\"t\":{\"$value\":" + value + "}},\"x\":{\"$type\":\"" + type + "\",\"$extends\":\"{base}\"}}";
+        var document = TokenDocument.Load(json, new TokenLoadOptions { Strict = true });
+
+        var error = EditAssert.Refused(document, d => d.SetValue("base.t", 5), TokenErrorKind.TypeMismatch);
+
+        error.Path.ShouldBe("base.t");
+        TokenDocument.Load(json).SetValue("base.t", 5).Error.ShouldBeNull("lenient: the shape check is a warning");
+    }
+
+    // QA V2: a group added where an alias or pointer names a missing token turns that error into one of another kind (a
+    // group is no token), with or without an unrelated $extends in the document.
+    [Theory]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$value\":\"{g}\"}", "", TokenErrorKind.AliasToGroup)]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$value\":\"{g}\"}", ",\"b\":{\"t\":" + Number + "},\"e\":{\"$extends\":\"{b}\"}", TokenErrorKind.AliasToGroup)]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$ref\":\"#/g\"}", "", TokenErrorKind.PointerTargetNotToken)]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$ref\":\"#/g\"}", ",\"b\":{\"t\":" + Number + "},\"e\":{\"$extends\":\"{b}\"}", TokenErrorKind.PointerTargetNotToken)]
+    public void Group_added_where_a_reference_names_a_missing_token_is_refused(string referrer, string extends, TokenErrorKind kind)
+    {
+        var document = TokenDocument.Load("{" + referrer + extends + "}");
+
+        EditAssert.Refused(document, d => d.AddGroup("g"), kind).Path.ShouldBe("g");
+    }
+
     // QA F1: under $extends, a number written over an alias or a $ref retypes the inherited copies (x.t takes x's color
     // once its value is a literal), so r, which names x.t with its own number $type, would stop resolving.
     [Theory]

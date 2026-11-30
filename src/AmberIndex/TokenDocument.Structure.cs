@@ -404,10 +404,9 @@ public sealed partial class TokenDocument
 
             var text = layout.Member(quoted.GetRange(depth, quoted.Count - depth), members);
             var splice = MemberWriter.Insert(current.Source, group, position, layout.Format, text);
-            // An empty group changes resolution only where $extends merges groups by path (a local group replacing an
-            // inherited token); without one in the document, adding it never resolves.
-            var resolves = token is not null || HasExtends(current.Root);
-            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves, structural: true);
+            // Every add resolves: a new group can turn an alias or pointer that named a missing token into one that names a
+            // group, and, where $extends merges groups by path, replace an inherited token.
+            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves: true, structural: true);
         }
     }
 

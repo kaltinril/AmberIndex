@@ -146,10 +146,12 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Success;
             }
 
-            // A number over an alias or a $ref retypes the inherited copies of the token where $extends gives their group
-            // another $type, which can break a reference to a copy; only then is the document resolved and the tokens paired
-            // by path. A number over a number changes no type and never resolves (a slider moved every frame).
-            if ((value.Text is not null || value.ValueKind == RawValueKind.Object) && HasExtends(current.Root!))
+            // A number over anything but a number changes how the token's inherited copies are typed and checked where
+            // $extends gives their group another $type (an alias or $ref retypes them; under Strict, an extending group's
+            // shape check meets the new number), which can break a reference to a copy or add an error at it; only then is
+            // the document resolved and the tokens paired by path. A number over a number changes neither and never
+            // resolves (a slider moved every frame).
+            if (value.ValueKind != RawValueKind.Number && HasExtends(current.Root!))
             {
                 return Apply(path, current, [new Splice(span, text)], edited => VerifyValueEdit(current, edited, path, span.Start), resolves: true);
             }
