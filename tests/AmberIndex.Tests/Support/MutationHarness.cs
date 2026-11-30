@@ -22,9 +22,10 @@ namespace AmberIndex.Tests.Support;
 /// Bounded work is checked two ways. On net10.0 the bytes a case allocates are counted, a deterministic measure, and
 /// must stay under <see cref="AllocationBudget"/>, which is linear in the input: quadratic work over a 64 KiB mutant
 /// allocates gigabytes. On every target each case must also finish within <see cref="CaseTimeBudget"/>, a loose
-/// wall-clock guard several hundred times the normal cost of a case (microseconds to a few milliseconds), so a busy CI
-/// machine cannot trip it but a quadratic or exponential path over a large mutant does. A true hang is caught by the CI
-/// job's own timeout.
+/// wall-clock guard several hundred times the normal cost of a case (microseconds to a few milliseconds). A case over it
+/// is re-run once on the same input and fails only if the re-run is over it too, with both timings: JIT warm-up or a
+/// busy machine can stall one run, but a quadratic or exponential path over a large mutant is slow every time. The
+/// allocation is measured on the first run only. A true hang is caught by the CI job's own timeout.
 /// </para>
 /// </remarks>
 internal static class MutationHarness
@@ -88,7 +89,15 @@ internal static class MutationHarness
     /// own case seed, and fails with every problem found. <paramref name="check"/> throws to report a broken property
     /// and returns whether the code under test accepted the input, so the caller can prove the run was not vacuous.
     /// </summary>
-    public static MutationResult Run<T>(ulong seed, int cases, Func<Mutator, MutationCase<T>> draw, Func<T, bool> check)
+    public static MutationResult Run<T>(ulong seed, int cases, Func<Mutator, MutationCase<T>> draw, Func<T, bool> check) =>
+        Run(seed, cases, draw, check, StartStopwatch);
+
+    /// <summary>
+    /// Runs like <see cref="Run{T}(ulong, int, Func{Mutator, MutationCase{T}}, Func{T, bool})"/>, timing each run of
+    /// <paramref name="check"/> with <paramref name="startClock"/>, which starts a clock and returns its elapsed-time reader.
+    /// </summary>
+    internal static MutationResult Run<T>(
+        ulong seed, int cases, Func<Mutator, MutationCase<T>> draw, Func<T, bool> check, Func<Func<TimeSpan>> startClock)
     {
         var runSeed = seed ^ ExtraSeed();
         var failures = new List<string>();
@@ -102,7 +111,7 @@ internal static class MutationHarness
             var drawn = draw(new Mutator(caseSeed));
             string? problem = null;
             var allocatedBefore = AllocatedBytes();
-            var stopwatch = Stopwatch.StartNew();
+            var elapsed = startClock();
             try
             {
                 if (check(drawn.Input))
@@ -112,14 +121,30 @@ internal static class MutationHarness
             }
             catch (Exception exception)
             {
-                problem = exception.GetType().FullName + ": " + exception.Message + Environment.NewLine + FirstFrames(exception);
+                problem = Describe(exception);
             }
 
-            stopwatch.Stop();
+            var took = elapsed();
             var allocated = AllocatedBytes() - allocatedBefore;
-            if (problem is null && stopwatch.Elapsed > CaseTimeBudget)
+            if (problem is null && took > CaseTimeBudget)
             {
-                problem = $"took {stopwatch.Elapsed.TotalMilliseconds:F0} ms, over the {CaseTimeBudget.TotalMilliseconds:F0} ms budget";
+                var firstTook = took;
+                var rerun = startClock();
+                try
+                {
+                    check(drawn.Input);
+                }
+                catch (Exception exception)
+                {
+                    problem = $"re-run after taking {firstTook.TotalMilliseconds:F0} ms threw " + Describe(exception);
+                }
+
+                took = rerun();
+                if (problem is null && took > CaseTimeBudget)
+                {
+                    problem = $"took {firstTook.TotalMilliseconds:F0} ms, then {took.TotalMilliseconds:F0} ms on a re-run, "
+                        + $"both over the {CaseTimeBudget.TotalMilliseconds:F0} ms budget";
+                }
             }
 
             if (problem is null && allocated > AllocationBudget(drawn.Size))
@@ -127,9 +152,9 @@ internal static class MutationHarness
                 problem = $"allocated {allocated} bytes, over the budget of {AllocationBudget(drawn.Size)} for {drawn.Size} elements";
             }
 
-            if (stopwatch.Elapsed > slowest)
+            if (took > slowest)
             {
-                slowest = stopwatch.Elapsed;
+                slowest = took;
                 slowestCase = index;
             }
 
@@ -197,8 +222,17 @@ internal static class MutationHarness
         return text.Append('"').ToString();
     }
 
+    private static Func<TimeSpan> StartStopwatch()
+    {
+        var stopwatch = Stopwatch.StartNew();
+        return () => stopwatch.Elapsed;
+    }
+
     private static string Truncate(string shown) =>
         shown.Length <= MaxShownLength ? shown : shown.Substring(0, MaxShownLength) + $"... ({shown.Length} characters shown in full by a replay)";
+
+    private static string Describe(Exception exception) =>
+        exception.GetType().FullName + ": " + exception.Message + Environment.NewLine + FirstFrames(exception);
 
     private static string FirstFrames(Exception exception)
     {
