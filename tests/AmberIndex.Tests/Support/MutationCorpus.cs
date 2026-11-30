@@ -13,8 +13,8 @@ namespace AmberIndex.Tests.Support;
 /// lacks (huge numbers, deep nesting, non-ASCII names, every reference form). Built once, read-only afterwards.
 /// </summary>
 /// <remarks>
-/// <see cref="Files"/> is the whole-file corpus the document loader's mutation test (T13.3.1) feeds to
-/// <c>TokenDocument.Load</c> once the loader exists; today the <see cref="RawTokenValue"/> tests slice it.
+/// <see cref="Files"/> is the whole-file corpus the document loader's mutation test (<c>LoaderMutationTests</c>,
+/// T13.3.1) feeds to <c>TokenDocument.Load</c>; the <see cref="RawTokenValue"/> tests slice it.
 /// </remarks>
 internal static class MutationCorpus
 {
