@@ -44,6 +44,7 @@ Work arrives from a previous session you did not see. Two obligations, both non-
 | Path | Purpose |
 |------|---------|
 | `design-token-library.md` | **The design doc**: purpose, requirements, DTCG coverage, API sketch, writer rules, migration, testing |
+| `upstream_outstanding_issues.md` | Problems found in upstream projects, **held until the owner says to report them** |
 | `plan/` | **Phase plans**: conventions in [plan/README.md](plan/README.md), index in [plan/master-plan.md](plan/master-plan.md); finished phases archived in `plan/done/` |
 | `.claude/` | Agents, skills, commands, shared settings |
 | `AmberIndex.svg`, `AmberIndex-icon.svg` | Logo and icon |
