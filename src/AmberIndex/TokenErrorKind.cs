@@ -151,8 +151,7 @@ public enum TokenErrorKind
 
     /// <summary>
     /// An alias names no token: nothing has that path, or it names a member that is not a token, such as a note or an
-    /// array index (spec 7.1.1, 7.4.5, 7.5.2). Reported at the alias. The token has no value. Always an error. An edit
-    /// is refused with this kind when the token's type depends on such an alias.
+    /// array index (spec 7.1.1, 7.4.5, 7.5.2). Reported at the alias. The token has no value. Always an error.
     /// </summary>
     MissingAliasTarget,
 
@@ -164,8 +163,7 @@ public enum TokenErrorKind
 
     /// <summary>
     /// A token's alias chain leads back to itself (spec 7.2.3). Reported at every token in the cycle, each message
-    /// naming the whole cycle; none of them has a value. Always an error. An edit is refused with this kind when the
-    /// token's type depends on such a cycle.
+    /// naming the whole cycle; none of them has a value. Always an error.
     /// </summary>
     CircularAlias,
 

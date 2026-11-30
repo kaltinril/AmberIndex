@@ -30,6 +30,21 @@ public sealed class AliasErrorKindTests
         Resolved(resolved, "a");
     }
 
+    // Spec 5.2.2 takes the target's type only "if the token's value is a reference"; malformed braces name no target, so
+    // the token is typed like one with a literal value, and is still in error. With no type, nothing more is reported.
+    [Fact]
+    public void Malformed_alias_is_typed_like_a_literal_and_stays_broken()
+    {
+        const string Json = "{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{a..b}\"}}, \"u\": {\"$value\": \"{}\"}}";
+
+        var resolved = ShouldReport(Json,
+            (TokenErrorKind.InvalidAliasSyntax, "g.t", ValueColumn(Json, "t")),
+            (TokenErrorKind.InvalidAliasSyntax, "u", ValueColumn(Json, "u")));
+        Broken(resolved, "g.t").Type.ShouldBe("number");
+        Get(resolved, "g.t").TypeSource.ShouldBe(TypeSource.Group);
+        Broken(resolved, "u").Type.ShouldBeNull();
+    }
+
     [Fact]
     public void Spec_7_4_5_MissingAliasTargetIsReported()
     {

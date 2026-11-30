@@ -161,12 +161,8 @@ public sealed class ResolverMutationTests
                 return own.Text;
             }
 
-            var alias = Alias(node, out var invalid);
-            if (invalid)
-            {
-                return null;
-            }
-
+            // Malformed braces name no target, so the token is typed like one with a literal value.
+            var alias = Alias(node, out _);
             if (alias is not null)
             {
                 return Token(alias) is null ? null : Type(alias, seen);

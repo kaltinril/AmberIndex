@@ -260,6 +260,7 @@ internal static class TokenResolver
             var at = value.ValueSpan.Start;
             if (kind == CurlyReferenceKind.Invalid)
             {
+                token.HasMalformedAlias = true;
                 errors.Add(TokenErrorKind.InvalidAliasSyntax, at, token.Path,
                     $"The value of '{token.Path}' is written in braces but is not a valid alias: a dot path of token names, with no empty name, no brace inside, and no name starting with $ except a final $root (spec 7.4.5).");
             }
@@ -324,7 +325,17 @@ internal static class TokenResolver
             token.Visit = Finished;
             if (token.HasBrokenAlias)
             {
-                SetOwnType(token);
+                // Spec 5.2.2 takes the target's type only "if the token's value is a reference"; malformed braces name no
+                // target, so that token is typed like one with a literal value. Either way it has no value.
+                if (token.HasMalformedAlias && token.Node.TypeMember is null)
+                {
+                    SetGroupType(token, reportMissing: false);
+                }
+                else
+                {
+                    SetOwnType(token);
+                }
+
                 Break(token, token);
                 return;
             }
@@ -337,7 +348,7 @@ internal static class TokenResolver
                 }
                 else
                 {
-                    SetGroupType(token);
+                    SetGroupType(token, reportMissing: true);
                 }
 
                 if (!token.IsBroken)
@@ -405,12 +416,17 @@ internal static class TokenResolver
             ReportUnknownType(token, own);
         }
 
-        private void SetGroupType(ResolvedToken token)
+        private void SetGroupType(ResolvedToken token, bool reportMissing)
         {
             var key = token.Node.Holder!.KeySpan.Start;
             if (TypeDetermination.DeclaringNode(token.Node) is not { } group)
             {
                 Break(token, token);
+                if (!reportMissing)
+                {
+                    return;
+                }
+
                 errors.Add(TokenErrorKind.MissingType, key, token.Path,
                     $"No type can be determined for '{token.Path}': it has no $type, its value is not an alias, and no group above it has a $type (spec 5.2.2). A type is never guessed from the value.");
                 return;
@@ -420,6 +436,11 @@ internal static class TokenResolver
             if (member.Text is null)
             {
                 Break(token, token);
+                if (!reportMissing)
+                {
+                    return;
+                }
+
                 errors.Add(TokenErrorKind.MissingType, key, token.Path,
                     $"The nearest $type above '{token.Path}', on {GroupName(group)}, is not a string, so the token has no type (spec 5.2.2).");
                 return;

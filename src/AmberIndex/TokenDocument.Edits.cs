@@ -1,8 +1,7 @@
 using System;
-using System.Collections.Generic;
-using System.Text.Json;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
+using AmberIndex.Resolving;
 using AmberIndex.Writing;
 
 namespace AmberIndex;
@@ -11,22 +10,6 @@ public sealed partial class TokenDocument
 {
     private const string NumberType = "number";
 
-    // Where a token's type comes from, as far as an edit can tell without the resolver.
-    private enum TypeSource
-    {
-        // A string $type decides.
-        Found,
-
-        // The deciding $type is not a string.
-        NotString,
-
-        // No $type on the token or any group above it.
-        None,
-
-        // A group's $extends, an alias cycle, a missing or non-token alias target, or a $ref target would decide it.
-        Undetermined,
-    }
-
     /// <summary>Sets a <c>number</c> token's value, replacing only the text of its <c>$value</c>.</summary>
     /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Case-sensitive.</param>
     /// <param name="value">The new value, written as the shortest text that reads back as the same <see cref="double"/>.</param>
@@ -34,8 +17,11 @@ public sealed partial class TokenDocument
     /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused when no token
     /// has the path (<see cref="TokenErrorKind.PathNotFound"/>), when the path is written more than once
     /// (<see cref="TokenErrorKind.DuplicateKey"/>), when the token is not a <c>number</c> token or takes its value
-    /// from a <c>$ref</c> pointer (<see cref="TokenErrorKind.TypeMismatch"/>), when its type cannot be determined or it
-    /// would have none (<see cref="TokenErrorKind.MissingType"/>), when <paramref name="value"/> is NaN or an infinity
+    /// from a <c>$ref</c> pointer (<see cref="TokenErrorKind.TypeMismatch"/>), when it would have no type after the edit
+    /// (<see cref="TokenErrorKind.MissingType"/>), when its value is an alias that gives no type (the kind of the error the
+    /// alias chain stops at: <see cref="TokenErrorKind.CircularAlias"/>, <see cref="TokenErrorKind.MissingAliasTarget"/>,
+    /// <see cref="TokenErrorKind.AliasToGroup"/>, <see cref="TokenErrorKind.InvalidAliasSyntax"/>, or
+    /// <see cref="TokenErrorKind.MissingType"/>), when <paramref name="value"/> is NaN or an infinity
     /// (<see cref="TokenErrorKind.NumberOutOfRange"/>), or, with the document's own load error, when the document could
     /// not be read.
     /// </returns>
@@ -137,7 +123,7 @@ public sealed partial class TokenDocument
         {
             var current = state;
             var refusal = FindValue(current, path, out var token, out var value)
-                ?? CheckNumberType(current, path, token!, value!);
+                ?? CheckNumberType(current, path, token!, value!, strict);
             if (refusal is not null)
             {
                 return TokenEditResult.Refused(refusal);
@@ -201,126 +187,88 @@ public sealed partial class TokenDocument
         return null;
     }
 
-    // The token must be a number token before the edit and after it. Before: its own $type, else its alias target's type,
-    // else the nearest group's (spec 5.2.2, matrix A05). After: its value is a literal, so its own $type, else the nearest
-    // group's. INTERIM: this walks aliases and groups without the resolver. F02.3 and F02.4 type determination replaces it,
-    // and with it the MissingType refusals for an alias cycle, a missing or non-token target, a $ref target and an
-    // $extends group, which stand in for the findings Phase 02 will report (CircularAlias, MissingAliasTarget and others).
-    private static TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value)
+    // The token must be a number token before the edit and after it. Before: its type as type determination resolves it,
+    // its own $type, else its alias target's, else the nearest group's (spec 5.2.2, matrix A05). After: its value is a
+    // literal, so its own $type, else the nearest group's. A type that comes through a group's $extends (spec 6.4.2, matrix
+    // A12) is not followed yet (F02.6), so such a token is refused as having no type.
+    private static TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value, bool strict)
     {
         var offset = value.ValueSpan.Start;
-        var after = GroupType(token, out var literalType);
-        if (after != TypeSource.Found || literalType != NumberType)
+        var declaring = TypeDetermination.DeclaringNode(token);
+        if (ExtendingGroup(token, declaring) is { } extending)
         {
-            return TypeRefusal(current, path, after, offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' would come through the $extends of '{extending.Path}', which edits do not follow yet.", offset);
         }
 
-        if (token.TypeMember is null && IsWholeValueAlias(current.Source, value, out _))
+        if (declaring is null)
         {
-            var before = AliasChainType(current, token, out var aliasType);
-            if (before != TypeSource.Found || aliasType != NumberType)
+            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+        }
+
+        if (declaring.TypeMember!.Text is not { } literalType)
+        {
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
+        }
+
+        if (literalType != NumberType)
+        {
+            return NotANumber(current, path, offset);
+        }
+
+        if (token.TypeMember is not null || value.Text is null)
+        {
+            return null;
+        }
+
+        // The current value may be an alias, whose target's type is the token's type now.
+        var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
+        resolved.TryGet(path, out var now);
+        if (now.Type is null)
+        {
+            var cause = now.BrokenBy!;
+            foreach (var error in resolved.Errors)
             {
-                return TypeRefusal(current, path, before, offset);
+                if (error.Path == cause.Path && error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.DependsOnBrokenToken)
+                {
+                    return Refusal(current, error.Kind, path, $"The token '{path}' takes its type from its alias, which gives none: {error.Message}", offset);
+                }
+            }
+
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{path}' takes its type from its alias, and '{cause.Path}' has no type.", offset);
+        }
+
+        if (now.Type != NumberType)
+        {
+            return NotANumber(current, path, offset);
+        }
+
+        // The token whose $type decides, at the end of the untyped part of the chain.
+        var decider = now;
+        while (decider.TypeSource == TypeSource.Reference)
+        {
+            decider = decider.Target!;
+        }
+
+        return decider.TypeSource == TypeSource.Group && ExtendingGroup(decider.Node, TypeDetermination.DeclaringNode(decider.Node)) is { } through
+            ? Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $extends of '{through.Path}', which edits do not follow yet.", offset)
+            : null;
+    }
+
+    private static TokenError NotANumber(DocumentState current, string path, int offset) =>
+        Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", offset);
+
+    // The first group with $extends between a token and the object whose $type types it (the root when none does).
+    private static ObjectNode? ExtendingGroup(ObjectNode token, ObjectNode? declaring)
+    {
+        for (var node = token; node is not null && node != declaring; node = node.Parent)
+        {
+            if (node.ExtendsMember is not null)
+            {
+                return node;
             }
         }
 
         return null;
-    }
-
-    private static TokenError TypeRefusal(DocumentState current, string path, TypeSource source, int offset) => source switch
-    {
-        TypeSource.Found => Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", offset),
-        TypeSource.NotString => Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset),
-        TypeSource.None => Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset),
-        _ => Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' depends on an alias cycle, a missing alias target, a $ref or an $extends, which edits cannot follow yet.", offset),
-    };
-
-    // The type of the token an alias chain ends at, starting from a token whose value is a whole-value alias.
-    private static TypeSource AliasChainType(DocumentState current, ObjectNode token, out string? type)
-    {
-        type = null;
-        var visited = new HashSet<ObjectNode>();
-        for (var node = token; visited.Add(node);)
-        {
-            if (node.TypeMember is not null)
-            {
-                return GroupType(node, out type);
-            }
-
-            if (node.Kind == NodeKind.Reference)
-            {
-                return TypeSource.Undetermined;
-            }
-
-            if (!IsWholeValueAlias(current.Source, node.ValueMember!, out var target))
-            {
-                return GroupType(node, out type);
-            }
-
-            var next = FindNode(current.Root, target);
-            if (next is null || next.Kind == NodeKind.Group)
-            {
-                return TypeSource.Undetermined;
-            }
-
-            node = next;
-        }
-
-        return TypeSource.Undetermined;
-    }
-
-    // A node's own $type, else the nearest group's (spec 6.3). A group's $extends can supply its $type (spec 6.4.2, matrix
-    // A12) and edits do not resolve $extends (F02.6), so a group with $extends and no $type of its own leaves it undetermined.
-    private static TypeSource GroupType(ObjectNode token, out string? type)
-    {
-        type = null;
-        for (var node = token; node is not null; node = node.Parent)
-        {
-            if (node.TypeMember is { } member)
-            {
-                type = member.Text;
-                return type is null ? TypeSource.NotString : TypeSource.Found;
-            }
-
-            if (node.ExtendsMember is not null)
-            {
-                return TypeSource.Undetermined;
-            }
-        }
-
-        return TypeSource.None;
-    }
-
-    // Whether a $value is a string that is wholly one well-formed curly-brace reference (spec 7.1.1). Malformed braces name
-    // no target, so such a token is typed as if its value were plain text.
-    private static bool IsWholeValueAlias(byte[] source, Member value, out string target)
-    {
-        target = string.Empty;
-        if (value.ValueKind != RawValueKind.String)
-        {
-            return false;
-        }
-
-        var reader = new Utf8JsonReader(source.AsSpan(value.ValueSpan.Start, value.ValueSpan.Length));
-        reader.Read();
-        string text;
-        try
-        {
-            text = reader.GetString()!;
-        }
-        catch (InvalidOperationException)
-        {
-            // An escaped unpaired surrogate has no string form, so it names no target.
-            return false;
-        }
-
-        if (AliasSyntax.Parse(text, out var path, out _) != CurlyReferenceKind.Reference)
-        {
-            return false;
-        }
-
-        target = path.Text;
-        return true;
     }
 
     // Whether the current number text already says what the new text says. Integer text against integer text compares

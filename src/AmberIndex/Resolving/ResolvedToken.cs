@@ -77,6 +77,9 @@ internal sealed class ResolvedToken
 
     // Whether the whole value is written as an alias that names no token, so the chain stops here broken.
     internal bool HasBrokenAlias { get; set; }
+
+    // Whether that alias is malformed (spec 7.4.5), so it names no target at all.
+    internal bool HasMalformedAlias { get; set; }
 }
 
 /// <summary>A curly-brace alias written inside a token's <c>$value</c> (object model section 1, <c>ReferenceSite</c>).</summary>
