@@ -124,6 +124,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Vendored external fixtures (DTCG test suite Format 2025.10, Terrazzo real-world files; licence and provenance in each folder's `README.md`) and their upstream blob-id table | `tests/AmberIndex.Tests/Fixtures/dtcg-test-suite/`, `tests/AmberIndex.Tests/Fixtures/terrazzo/`, `tests/AmberIndex.Tests/Support/VendoredFixtures.cs` |
 | Test folders by category (round trip, resolution, errors, edits, events, platform, conformance, numbers, robustness) | `tests/AmberIndex.Tests/<Category>/`; convention in `project_rules.md`, Testing |
 | Mutation-test engine, seed corpus and harness (F13.3), and the seeded generator they and the number tests share | `tests/AmberIndex.Tests/Support/Mutator.cs`, `MutationCorpus.cs`, `MutationHarness.cs`, `SplitMix64.cs` |
+| Editor core (Phase 04: view models and the `IFileAccess` abstraction, `net10.0`, no UI or platform code) and its editor unit tests | `src/AmberIndex.Editor.Core/`, `tests/AmberIndex.Editor.Core.Tests/` |
 | Native AOT smoke | `tests/AmberIndex.AotSmoke/` |
 | browser-wasm publish smoke (not in the `.slnx`) | `tests/AmberIndex.WasmSmoke/` |
 | Benchmarks (BenchmarkDotNet, in the `.slnx`, skipped by `dotnet test`; run commands and recorded results in its README) | `benchmarks/AmberIndex.Benchmarks/`, `benchmarks/README.md` |
