@@ -98,6 +98,40 @@ public sealed class LongNameAmplificationTests
         RetainedMessageCharacters(resolved.Errors).ShouldBeLessThan(12L * (NameLength + 10));
     }
 
+    // QA S1: each inherited copy of a token under a long-named group has its own path, so the $extends limit counts the
+    // characters of those paths as well as the copies, and stops the merge before they outgrow the file.
+    [Fact]
+    public void Inherited_copies_under_a_long_named_group_stop_at_the_merge_limit()
+    {
+        var json = new StringBuilder("{\"base\": {");
+        for (var i = 0; i < 64; i++)
+        {
+            json.Append(i == 0 ? string.Empty : ", ").Append("\"t").Append(i).Append("\": {\"$value\": 1}");
+        }
+
+        json.Append("}, \"").Append(LongName).Append("\": {");
+        for (var i = 0; i < 200; i++)
+        {
+            json.Append(i == 0 ? string.Empty : ", ").Append("\"g").Append(i).Append("\": {\"$extends\": \"{base}\"}");
+        }
+
+        var input = Encoding.UTF8.GetBytes(json.Append("}}").ToString());
+        TokenResolver.Resolve(TokenDocument.Load(input));
+        var document = TokenDocument.Load(input);
+
+#if NET
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var resolved = TokenResolver.Resolve(document);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.ShouldBeLessThan((64L * input.Length) + (32L << 20), $"{allocated} bytes for {input.Length} bytes of input");
+#else
+        var resolved = TokenResolver.Resolve(document);
+#endif
+        resolved.Errors.Count(e => e.Kind == TokenErrorKind.ExtendsTooLarge).ShouldBe(1);
+        RetainedMessageCharacters(resolved.Errors).ShouldBeLessThan(4L * input.Length);
+    }
+
     private static string LongGroup()
     {
         var json = new StringBuilder("{\"").Append(LongName).Append("\": {\"$type\": \"number\"");

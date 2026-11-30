@@ -22,7 +22,7 @@ internal enum TypeSource
 }
 
 /// <summary>One token of a resolved document: its determined type and how it resolves.</summary>
-internal sealed class ResolvedToken
+internal sealed class ResolvedToken : Resolvable
 {
     private string? path;
 
@@ -135,11 +135,6 @@ internal sealed class ResolvedToken
     /// </summary>
     public IReadOnlyList<ReferenceSite> References { get; internal set; } = [];
 
-    // The resolver's walk: 0 not visited, 1 on the walk's stack, 2 finished; and the position on that stack.
-    internal int Visit { get; set; }
-
-    internal int WalkIndex { get; set; }
-
     // Whether the token's own reference fails (malformed, missing, not a token, another file), reported at the token, so
     // its chain stops here broken.
     internal bool HasBrokenReference { get; set; }
@@ -152,33 +147,26 @@ internal sealed class ResolvedToken
     // $value), whose type is then the token's type when it has none of its own (matrix A05).
     internal bool IsWholeReference { get; set; }
 
-    // Where the token's own reference text starts, for the findings about it.
-    internal int ReferenceAt { get; set; }
+    // The TypeMismatch message every token whose reference names this one reports, built once.
+    internal string? MismatchMessage { get; set; }
 
-    // While resolving: the token whose value comes next, the pointer segments still to walk inside a value (the next one
-    // on top), and where the walk is.
-    internal ResolvedToken? Need { get; set; }
-
-    internal Stack<string>? Remaining { get; set; }
-
-    internal ValueLocation? Location { get; set; }
+    // The composite sub-value aliases of this token's value by where they start, for a pointer walk landing on one.
+    internal Dictionary<int, ReferenceSite>? CurlySites { get; set; }
 
     // The message every token depending on this one reports, built once.
     internal string? DependentMessage { get; set; }
+
+    internal override string Describe => Path;
 }
 
-/// <summary>
-/// Where a value is written: inside the <c>$value</c> of <see cref="Holder"/>, at <see cref="Pointer"/> from that value
-/// (<c>""</c> for the whole value; member names and array indices joined with <c>/</c>, unescaped).
-/// </summary>
+/// <summary>Where a value is written: a span inside the <c>$value</c> of <see cref="Holder"/>.</summary>
 internal sealed class ValueLocation
 {
-    public ValueLocation(ResolvedToken holder, TextSpan span, RawValueKind kind, string pointer)
+    public ValueLocation(ResolvedToken holder, TextSpan span, RawValueKind kind)
     {
         Holder = holder;
         Span = span;
         Kind = kind;
-        Pointer = pointer;
     }
 
     public ResolvedToken Holder { get; }
@@ -186,8 +174,87 @@ internal sealed class ValueLocation
     public TextSpan Span { get; }
 
     public RawValueKind Kind { get; }
+}
 
-    public string Pointer { get; }
+/// <summary>
+/// What the reference walk keeps for a token or a value site while it resolves (object model section 3: tokens and the
+/// references written inside values are the nodes of one reference graph).
+/// </summary>
+internal abstract class Resolvable
+{
+    // 0 not visited, 1 on the walk's stack, 2 finished; and the position on that stack.
+    internal int Visit { get; set; }
+
+    internal int WalkIndex { get; set; }
+
+    // Where the reference text starts, for the findings about it.
+    internal int ReferenceAt { get; set; }
+
+    // While resolving: the token or site whose value comes next, the pointer segments to walk inside a value and the next
+    // one's index, and where the walk is.
+    internal Resolvable? Need { get; set; }
+
+    internal IReadOnlyList<string>? Segments { get; set; }
+
+    internal int Next { get; set; }
+
+    internal ValueLocation? Location { get; set; }
+
+    /// <summary>Gets how a cycle message names this node.</summary>
+    internal abstract string Describe { get; }
+}
+
+/// <summary>
+/// A reference written inside a value, met by a pointer walk: a <c>{"$ref"}</c> object anywhere (spec 7.3), or an alias
+/// where a composite lets one stand (matrix A18). Resolved once, wherever it is met from, so a walk that comes back to it
+/// is a cycle and a repeat visit costs nothing.
+/// </summary>
+internal sealed class ValueSite : Resolvable
+{
+    internal ValueSite(string text, bool isAlias, TokenPath aliasTarget, int at)
+    {
+        Text = text;
+        IsAlias = isAlias;
+        AliasTarget = aliasTarget;
+        ReferenceAt = at;
+    }
+
+    /// <summary>Gets the pointer string, or the alias text.</summary>
+    public string Text { get; }
+
+    public bool IsAlias { get; }
+
+    public TokenPath AliasTarget { get; }
+
+    /// <summary>Gets why the site resolves to nothing, or null when it resolves or is still resolving.</summary>
+    internal SiteFailure? Failure { get; set; }
+
+    internal override string Describe => "'" + Text + "'";
+}
+
+/// <summary>Why a value site resolves to nothing; each token whose walk meets it reports this at its own path.</summary>
+internal sealed class SiteFailure
+{
+    private SiteFailure(TokenErrorKind kind, int at, string message, ResolvedToken? cause)
+    {
+        Kind = kind;
+        At = at;
+        Message = message;
+        Cause = cause;
+    }
+
+    public TokenErrorKind Kind { get; }
+
+    public int At { get; }
+
+    public string Message { get; }
+
+    /// <summary>Gets the broken token the site depends on, or null when the site's own reference fails.</summary>
+    public ResolvedToken? Cause { get; }
+
+    public static SiteFailure Own(TokenErrorKind kind, int at, string message) => new(kind, at, message, null);
+
+    public static SiteFailure DependsOn(ResolvedToken cause) => new(TokenErrorKind.DependsOnBrokenToken, 0, string.Empty, cause);
 }
 
 /// <summary>A reference written in a token's value: a curly-brace alias or a <c>$ref</c> pointer (object model section 1, <c>ReferenceSite</c>).</summary>

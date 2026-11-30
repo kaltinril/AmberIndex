@@ -15,13 +15,21 @@ internal sealed class EffectiveGroup
     private readonly Dictionary<string, EffectiveEntry> byName = new(System.StringComparer.Ordinal);
     private string? path;
 
-    internal EffectiveGroup(ObjectNode? local, List<EffectiveGroup> bases, EffectiveGroup? parent, string name)
+    internal EffectiveGroup(ObjectNode? local, List<EffectiveGroup> bases, EffectiveGroup? parent, string name, bool listed)
     {
         Local = local;
         Bases = bases;
         Parent = parent;
         Name = name;
+        Listed = listed;
+        PathLength = parent is null ? 0 : parent.PathLength + (parent.PathLength == 0 ? 0 : 1) + name.Length;
     }
+
+    /// <summary>Gets whether the group is in the document's merged view, not a standalone <c>$extends</c> target.</summary>
+    public bool Listed { get; }
+
+    /// <summary>Gets the length of <see cref="Path"/>, known without building it.</summary>
+    public int PathLength { get; }
 
     /// <summary>Gets the written group at this place, or null for a group that exists only by inheritance.</summary>
     public ObjectNode? Local { get; }

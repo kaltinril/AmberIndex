@@ -94,10 +94,10 @@ public sealed class PointerErrorKindTests
     public void Spec_6_7_4_MixedAliasAndRefCycleIsReported() => ShouldBeCycle(
         """{"a": {"$value": "{b}"}, "b": {"$ref": "#/c"}, "c": {"$value": {"$ref": "#/a/$value"}}}""", "a -> b -> c -> a", "a", "b", "c");
 
-    // A pointer into a value that leads back to its own token: the walk inside the value meets a reference to it.
+    // A pointer into a value that leads back to its own token: the walk meets a reference to it, a node of the same graph.
     [Fact]
     public void A_pointer_walk_that_meets_a_reference_back_is_circular() => ShouldBeCycle(
-        """{"a": {"$type": "number", "$ref": "#/b/$value/x"}, "b": {"$type": "shadow", "$value": {"x": {"$ref": "#/a/$value"}}}}""", "a -> a", "a");
+        """{"a": {"$type": "number", "$ref": "#/b/$value/x"}, "b": {"$type": "shadow", "$value": {"x": {"$ref": "#/a/$value"}}}}""", "a -> '#/a/$value' -> a", "a");
 
     [Fact]
     public void A_token_whose_pointer_leads_to_a_broken_token_depends_on_it()

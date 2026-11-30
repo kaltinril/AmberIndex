@@ -471,6 +471,38 @@ public sealed class NumberEditTests
         Should.Throw<ArgumentNullException>(() => document.SetValue(null!, 1L)).ParamName.ShouldBe("path");
     }
 
+    // QA S2: a token with its own $type is typed by it alone, so the edit does not resolve the document (here 2,000 groups
+    // each extending a 2,000-token base, expanded to the merge limit on every resolve).
+    [Fact]
+    public void An_edit_to_an_own_typed_token_does_not_resolve_the_document()
+    {
+        var json = new System.Text.StringBuilder("{\"base\": {\"$type\": \"number\"");
+        for (var i = 0; i < 2000; i++)
+        {
+            json.Append(", \"t").Append(i).Append("\": {\"$value\": 1}");
+        }
+
+        json.Append("}, \"own\": {\"$type\": \"number\", \"$value\": 1}");
+        for (var i = 0; i < 2000; i++)
+        {
+            json.Append(", \"e").Append(i).Append("\": {\"$extends\": \"{base}\"}");
+        }
+
+        var text = json.Append('}').ToString();
+        TokenDocument.Load(text).SetValue("own", 2).Applied.ShouldBeTrue();
+        var document = TokenDocument.Load(text);
+
+#if NET
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        document.SetValue("own", 3).Applied.ShouldBeTrue();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.ShouldBeLessThan((64L * text.Length) + (4L << 20), $"{allocated} bytes for a {text.Length}-character file");
+#else
+        Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
+#endif
+    }
+
     private static string[] Describe(IReadOnlyList<TokenError> errors) =>
         errors.Select(e => $"{e.Kind} {e.Severity} {e.Path} {e.Line}:{e.Column}").ToArray();
 

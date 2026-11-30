@@ -194,13 +194,22 @@ public sealed partial class TokenDocument
     private static TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value, bool strict)
     {
         var offset = value.ValueSpan.Start;
+
+        // A token's own $type decides before and after the edit alike, so the document is not resolved for it.
+        if (token.TypeMember is { } own)
+        {
+            return own.Text is null
+                ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{path}' is not a string, so the token has no type for a number.", offset)
+                : own.Text != NumberType ? NotANumber(current, path, offset) : null;
+        }
+
         var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
         if (!resolved.TryGet(path, out var now))
         {
             return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
         }
 
-        var literalType = token.TypeMember ?? now.NearestGroupType().Type;
+        var literalType = now.NearestGroupType().Type;
         if (literalType is null)
         {
             return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
@@ -216,7 +225,7 @@ public sealed partial class TokenDocument
             return NotANumber(current, path, offset);
         }
 
-        if (token.TypeMember is not null || (value.Text is null && value.ValueKind != RawValueKind.Object))
+        if (value.Text is null && value.ValueKind != RawValueKind.Object)
         {
             return null;
         }

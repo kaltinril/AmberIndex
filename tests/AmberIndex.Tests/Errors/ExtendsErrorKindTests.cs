@@ -65,11 +65,11 @@ public sealed class ExtendsErrorKindTests
 
         var resolved = TypeDeterminationTests.Resolve(Json);
 
-        resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe(
+        resolved.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(
         [
-            (TokenErrorKind.CircularExtends, (string?)"a", Column(Json, "\"{b}\"")),
-            (TokenErrorKind.CircularExtends, "b", Column(Json, "\"{c}\"")),
-            (TokenErrorKind.CircularExtends, "c", Column(Json, "\"{a}\"")),
+            (TokenErrorKind.CircularExtends, TokenErrorSeverity.Error, (string?)"a", 1, Column(Json, "\"{b}\"")),
+            (TokenErrorKind.CircularExtends, TokenErrorSeverity.Error, "b", 1, Column(Json, "\"{c}\"")),
+            (TokenErrorKind.CircularExtends, TokenErrorSeverity.Error, "c", 1, Column(Json, "\"{a}\"")),
         ]);
         resolved.Errors.ShouldAllBe(e => e.Message.Contains("'a'") && e.Message.Contains("'b'") && e.Message.Contains("'c'"));
         resolved.TryGet("a.x", out _).ShouldBeTrue();
@@ -86,11 +86,52 @@ public sealed class ExtendsErrorKindTests
 
         var resolved = TypeDeterminationTests.Resolve(Json);
 
-        resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe(
+        resolved.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(
         [
-            (TokenErrorKind.CircularExtends, (string?)"button", Column(Json, "\"button\"")),
-            (TokenErrorKind.CircularExtends, "button.secondary", Column(Json, "\"{button}\"")),
+            (TokenErrorKind.CircularExtends, TokenErrorSeverity.Error, (string?)"button", 1, Column(Json, "\"button\"")),
+            (TokenErrorKind.CircularExtends, TokenErrorSeverity.Error, "button.secondary", 1, Column(Json, "\"{button}\"")),
         ]);
+    }
+
+    // QA S4: a group in a cycle only because it contains one keeps its own $extends to a group outside the cycle; only the
+    // targets inside the cycle are dropped, and the group is reported at its name.
+    [Fact]
+    public void A_group_in_a_cycle_by_containment_keeps_its_target_outside_the_cycle()
+    {
+        const string Json = """{"$type": "number", "base": {"k": {"$value": 1}}, "g": {"$extends": "{base}", "sub": {"$extends": "{g}"}}}""";
+
+        var resolved = TypeDeterminationTests.Resolve(Json);
+
+        resolved.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(
+        [
+            (TokenErrorKind.CircularExtends, TokenErrorSeverity.Error, (string?)"g", 1, Column(Json, "\"g\"")),
+            (TokenErrorKind.CircularExtends, TokenErrorSeverity.Error, "g.sub", 1, Column(Json, "\"{g}\"")),
+        ]);
+        resolved.TryGet("g.k", out var k).ShouldBeTrue();
+        k.Node.Path.ShouldBe("base.k");
+        resolved.TryGet("g.sub.k", out _).ShouldBeFalse();
+    }
+
+    // A target is a written group; one that exists only by inheritance is named as such.
+    [Fact]
+    public void A_target_that_exists_only_by_inheritance_says_so()
+    {
+        const string Json = """{"$type": "number", "base": {"inner": {"x": {"$value": 1}}}, "mid": {"$extends": "{base}"}, "ext": {"$extends": "{mid.inner}"}}""";
+
+        var resolved = TypeDeterminationTests.Resolve(Json);
+
+        resolved.Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenErrorKind.MissingExtendsTarget, (string?)"ext")]);
+        resolved.Errors[0].Message.ShouldContain("only by inheritance", Case.Sensitive);
+    }
+
+    // A group path written without braces is read as a pointer to another file (matrix A10); the message says how to fix it.
+    [Fact]
+    public void A_group_path_without_braces_hints_at_the_braces()
+    {
+        var resolved = TypeDeterminationTests.Resolve(Head + "\"grp\"}}");
+
+        resolved.Errors.Select(e => e.Kind).ShouldBe([TokenErrorKind.ExternalReference]);
+        resolved.Errors[0].Message.ShouldContain("{grp}", Case.Sensitive);
     }
 
     // Phase 13: a long cycle is found without recursion, and its groups share one message naming ten of them.
@@ -116,7 +157,8 @@ public sealed class ExtendsErrorKindTests
     {
         const string Json = """{"a": {"$extends": "{a}"}}""";
 
-        TypeDeterminationTests.Resolve(Json).Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenErrorKind.CircularExtends, (string?)"a")]);
+        TypeDeterminationTests.Resolve(Json).Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column))
+            .ShouldBe([(TokenErrorKind.CircularExtends, TokenErrorSeverity.Error, (string?)"a", 1, Column(Json, "\"{a}\""))]);
     }
 
     // T13.1.1 (pulled forward): groups that extend groups that each hold two extending groups double the merged tokens per
@@ -133,7 +175,8 @@ public sealed class ExtendsErrorKindTests
 
         var resolved = TypeDeterminationTests.Resolve(json.Append('}').ToString());
 
-        resolved.Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenErrorKind.ExtendsTooLarge, (string?)null)]);
+        resolved.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column))
+            .ShouldBe([(TokenErrorKind.ExtendsTooLarge, TokenErrorSeverity.Error, (string?)null, 1, 1)]);
         resolved.Tokens.Count.ShouldBeLessThan(200_000);
     }
 

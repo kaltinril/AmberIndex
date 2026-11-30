@@ -87,8 +87,9 @@ internal static class TokenResolver
         EffectiveGroup? top = null;
         if (root is not null)
         {
-            var merge = ExtendsMerge.Prepare(root, errors, out top);
+            var merge = ExtendsMerge.Prepare(root, source.Length, errors, out top);
             Collect(top, merge, tokens);
+            merge.ReportMissingTargets(top);
             var walker = new Walker(new ResolvedTokens(top, tokens, []), errors);
             foreach (var token in tokens)
             {
@@ -180,59 +181,6 @@ internal static class TokenResolver
         }
     }
 
-    // RFC 6901: one step into an object member (the last of its name, D-07) or an array index ("0", or digits with no
-    // leading zero; "-" names nothing to read).
-    private static bool TryStep(ReadOnlySpan<byte> utf8, int offset, string segment, out TextSpan span, out RawValueKind kind)
-    {
-        span = default;
-        kind = default;
-        var reader = new Utf8JsonReader(utf8, ValueReading);
-        try
-        {
-            reader.Read();
-            var found = false;
-            if (reader.TokenType == JsonTokenType.StartObject)
-            {
-                while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
-                {
-                    var matches = reader.GetString() == segment;
-                    reader.Read();
-                    if (matches)
-                    {
-                        found = true;
-                        Locate(ref reader, offset, out span, out kind);
-                    }
-
-                    reader.Skip();
-                }
-
-                return found;
-            }
-
-            if (reader.TokenType != JsonTokenType.StartArray || !TryParseIndex(segment, out var index))
-            {
-                return false;
-            }
-
-            for (var i = 0; reader.Read() && reader.TokenType != JsonTokenType.EndArray; i++)
-            {
-                if (i == index)
-                {
-                    Locate(ref reader, offset, out span, out kind);
-                    return true;
-                }
-
-                reader.Skip();
-            }
-
-            return false;
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
     private static void Locate(ref Utf8JsonReader reader, int offset, out TextSpan span, out RawValueKind kind)
     {
         var start = offset + (int)reader.TokenStartIndex;
@@ -261,6 +209,7 @@ internal static class TokenResolver
         }
     }
 
+    // RFC 6901: "0", or digits with no leading zero; "-" names nothing to read.
     private static bool TryParseIndex(string segment, out int index)
     {
         index = 0;
@@ -305,11 +254,38 @@ internal static class TokenResolver
         return true;
     }
 
+    /// <summary>The members (the last of each name, D-07) or elements of one object or array, read once.</summary>
+    private sealed class ContainerIndex
+    {
+        public Dictionary<string, (TextSpan Span, RawValueKind Kind)>? Members { get; set; }
+
+        public List<(TextSpan Span, RawValueKind Kind)>? Elements { get; set; }
+    }
+
     private sealed class Walker
     {
+        private const string MissingLocation = "This $ref points at a location that does not exist (spec 7.4.5).";
+        private const string NotToken = "This $ref points at a group, a property or other data, not a token or a place in a token's value (spec 7.1.2).";
+        private const string External = "This $ref names another file or a URL; only same-document pointers (#/...) are read, and nothing is ever opened (spec 7.4.1).";
+        private const string BadPointer = "This $ref is not a valid JSON Pointer: it must start with #/, and ~ may only be followed by 0 or 1 (RFC 6901; spec 7.1.2).";
+        private const string BadAlias = "This value is written in braces but is not a valid alias: a dot path of token names, with no empty name, no brace inside, and no name starting with $ except a final $root (spec 7.4.5).";
+        private const string NoType = "No type can be determined for this token: it has no $type, its value names no token whose type it takes, and no group above it has a $type (spec 5.2.2). A type is never guessed from the value.";
+        private const string UnknownTypeMessage = "This token's type is not one the DTCG format defines (spec 8), so other tools may reject the file; the token is kept as raw JSON.";
+
         private readonly ResolvedTokens resolved;
         private readonly ErrorCollector errors;
-        private readonly List<ResolvedToken> stack = [];
+        private readonly List<Resolvable> stack = [];
+
+        // Value sites by where they start, so each is resolved once ({"$ref"} objects; null where an object is no site),
+        // and containers by where they start, so each is read once however many pointers step into it.
+        private readonly Dictionary<int, ValueSite?> refSites = [];
+        private readonly Dictionary<int, ValueSite> aliasSites = [];
+        private readonly Dictionary<int, ContainerIndex> containers = [];
+
+        // Messages that quote text from the file, by where that text starts and the kind: inherited copies of a token share
+        // its defining text, so they share the message (the long-name rule, T13.2.4).
+        private readonly Dictionary<long, string> messages = [];
+        private readonly Dictionary<ObjectNode, string> groupTypeMessages = [];
 
         public Walker(ResolvedTokens resolved, ErrorCollector errors)
         {
@@ -322,12 +298,19 @@ internal static class TokenResolver
             Push(start);
             while (stack.Count > 0)
             {
-                var token = stack[stack.Count - 1];
-                var need = Advance(token);
+                var top = stack[stack.Count - 1];
+                var need = Advance(top);
                 if (need is null)
                 {
                     stack.RemoveAt(stack.Count - 1);
-                    Finish(token);
+                    if (top is ResolvedToken token)
+                    {
+                        Finish(token);
+                    }
+                    else
+                    {
+                        top.Visit = Finished;
+                    }
                 }
                 else if (need.Visit == OnStack)
                 {
@@ -340,12 +323,19 @@ internal static class TokenResolver
             }
         }
 
-        private void Push(ResolvedToken token)
+        private void Push(Resolvable node)
         {
-            token.Visit = OnStack;
-            token.WalkIndex = stack.Count;
-            stack.Add(token);
-            Begin(token);
+            node.Visit = OnStack;
+            node.WalkIndex = stack.Count;
+            stack.Add(node);
+            if (node is ResolvedToken token)
+            {
+                Begin(token);
+            }
+            else
+            {
+                Begin((ValueSite)node);
+            }
         }
 
         // Reads the token's own whole-value reference, if any, and reports one that names nothing.
@@ -358,7 +348,7 @@ internal static class TokenResolver
                 token.ReferenceAt = member.ValueSpan.Start;
                 if (member.Text is { } pointer)
                 {
-                    Refer(token, pointer, member.ValueSpan.Start, [], whole: true);
+                    Refer(token, pointer, member.ValueSpan.Start);
                 }
                 else
                 {
@@ -380,17 +370,46 @@ internal static class TokenResolver
             token.ReferenceAt = value.ValueSpan.Start;
             if (value is { ValueKind: RawValueKind.String, Text: { } text })
             {
-                Alias(token, text, value.ValueSpan.Start, whole: true);
+                Alias(token, text, value.ValueSpan.Start);
             }
             else if (value.ValueKind == RawValueKind.Object && TryReadRefObject(node.Bytes(value.ValueSpan), value.ValueSpan.Start, out var pointer, out var at))
             {
                 token.ReferenceAt = at.Start;
-                Refer(token, pointer, at.Start, [], whole: true);
+                Refer(token, pointer, at.Start);
             }
         }
 
+        // A site resolves like a whole-value reference, but its failures are kept for the tokens whose walks meet it.
+        private void Begin(ValueSite site)
+        {
+            if (site.IsAlias)
+            {
+                if (resolved.TryGet(site.AliasTarget, out var target))
+                {
+                    site.Need = target;
+                }
+                else
+                {
+                    site.Failure = SiteFailure.Own(TokenErrorKind.MissingAliasTarget, site.ReferenceAt,
+                        Cached(site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"This $ref leads to an alias naming '{site.AliasTarget.Text}', which is not a token in the document (spec 7.4.5)."));
+                }
+
+                return;
+            }
+
+            var (named, segments, kind, message) = Point(site.Text);
+            if (named is null)
+            {
+                site.Failure = SiteFailure.Own(kind, site.ReferenceAt, message);
+                return;
+            }
+
+            site.Need = named;
+            site.Segments = segments;
+        }
+
         // A curly-brace alias: the token now needs its target. A malformed one, or one naming no token, is reported here.
-        private void Alias(ResolvedToken token, string text, int at, bool whole)
+        private void Alias(ResolvedToken token, string text, int at)
         {
             var kind = AliasSyntax.Parse(text, out var path, out _);
             if (kind == CurlyReferenceKind.NotAReference)
@@ -400,90 +419,64 @@ internal static class TokenResolver
 
             if (kind == CurlyReferenceKind.Reference && resolved.TryGet(path, out var target))
             {
-                Need(token, target, whole);
+                token.Target = target;
+                token.IsWholeReference = true;
+                token.Need = target;
                 return;
             }
 
             if (kind == CurlyReferenceKind.Invalid)
             {
                 token.HasMalformedReference = true;
-                BrokenReference(token, TokenErrorKind.InvalidAliasSyntax, at,
-                    $"The value of '{token.Path}' is written in braces but is not a valid alias: a dot path of token names, with no empty name, no brace inside, and no name starting with $ except a final $root (spec 7.4.5).");
+                BrokenReference(token, TokenErrorKind.InvalidAliasSyntax, at, BadAlias);
             }
             else if (resolved.FindGroup(path) is { } group)
             {
-                var root = group.Find("$root")?.Token is not null ? $" To alias its root token, write {{{path.Text}.$root}} (spec 6.2)." : string.Empty;
-                BrokenReference(token, TokenErrorKind.AliasToGroup, at,
-                    $"The alias in '{token.Path}' names the group '{path.Text}'; an alias can only name a token (spec 7.1.1).{root}");
+                BrokenReference(token, TokenErrorKind.AliasToGroup, at, Cached(at, TokenErrorKind.AliasToGroup, () =>
+                {
+                    var root = group.Find("$root")?.Token is not null ? $" To alias its root token, write {{{path.Text}.$root}} (spec 6.2)." : string.Empty;
+                    return $"This alias names the group '{path.Text}'; an alias can only name a token (spec 7.1.1).{root}";
+                }));
             }
             else
             {
-                BrokenReference(token, TokenErrorKind.MissingAliasTarget, at,
-                    $"The alias in '{token.Path}' names '{path.Text}', which is not a token in the document (spec 7.4.5).");
+                BrokenReference(token, TokenErrorKind.MissingAliasTarget, at, Cached(at, TokenErrorKind.MissingAliasTarget,
+                    () => $"This alias names '{path.Text}', which is not a token in the document (spec 7.4.5)."));
             }
         }
 
-        // A $ref pointer: the token now needs the token it names, then walks the rest of the pointer in that token's
-        // value, before the segments it had left (after).
-        private void Refer(ResolvedToken token, string pointer, int at, IEnumerable<string> after, bool whole)
+        // A $ref pointer: the token now needs the token it names, then walks the rest of the pointer in that token's value.
+        private void Refer(ResolvedToken token, string pointer, int at)
+        {
+            var (named, segments, kind, message) = Point(pointer);
+            if (named is null)
+            {
+                token.HasMalformedReference = kind == TokenErrorKind.InvalidPointer;
+                BrokenReference(token, kind, at, message);
+                return;
+            }
+
+            token.Target = named;
+            token.IsWholeReference = segments.Count == 0;
+            token.Need = named;
+            token.Segments = segments;
+        }
+
+        // What a pointer names: the token it starts from and the segments after it, or why it names nothing.
+        private (ResolvedToken? Token, IReadOnlyList<string> Segments, TokenErrorKind Kind, string Message) Point(string pointer)
         {
             if (!JsonPointer.TryParse(pointer, out var segments, out var syntax))
             {
-                if (syntax == PathSyntaxError.ExternalReference)
-                {
-                    BrokenReference(token, TokenErrorKind.ExternalReference, at,
-                        $"The $ref in '{token.Path}' names another file or a URL; only same-document pointers (#/...) are read, and nothing is ever opened (spec 7.4.1).");
-                }
-                else
-                {
-                    token.HasMalformedReference = true;
-                    BrokenReference(token, TokenErrorKind.InvalidPointer, at,
-                        $"The $ref in '{token.Path}' is not a valid JSON Pointer: it must start with #/, and ~ may only be followed by 0 or 1 (RFC 6901; spec 7.1.2).");
-                }
-
-                return;
+                return syntax == PathSyntaxError.ExternalReference
+                    ? (null, [], TokenErrorKind.ExternalReference, External)
+                    : (null, [], TokenErrorKind.InvalidPointer, BadPointer);
             }
 
             var target = JsonPointer.ToTarget(segments);
             var (named, problem) = Find(target);
-            if (named is null)
-            {
-                var message = problem == TokenErrorKind.MissingPointerTarget
-                    ? $"The $ref in '{token.Path}' points at a location that does not exist (spec 7.4.5)."
-                    : $"The $ref in '{token.Path}' points at a group, a property or other data, not a token or a place in a token's value (spec 7.1.2).";
-                BrokenReference(token, problem, at, message);
-                return;
-            }
-
-            var remaining = token.Remaining ??= new Stack<string>();
-            var restore = new List<string>(after);
-            for (var i = restore.Count - 1; i >= 0; i--)
-            {
-                remaining.Push(restore[i]);
-            }
-
-            for (var i = target.Tail.Count - 1; i >= 0; i--)
-            {
-                remaining.Push(target.Tail[i]);
-            }
-
-            Need(token, named, whole && target.Tail.Count == 0);
-        }
-
-        private static void Need(ResolvedToken token, ResolvedToken target, bool whole)
-        {
-            if (whole)
-            {
-                token.Target = target;
-                token.IsWholeReference = true;
-            }
-            else
-            {
-                token.Target ??= target;
-            }
-
-            token.Need = target;
-            token.Location = null;
+            return named is null
+                ? (null, [], problem, problem == TokenErrorKind.MissingPointerTarget ? MissingLocation : NotToken)
+                : (named, target.Tail, default, string.Empty);
         }
 
         // What a pointer names in the merged view, by object model section 3: a token (its value, read whole or walked by the
@@ -557,121 +550,260 @@ internal static class TokenResolver
             return false;
         }
 
-        // Moves the token's resolution on as far as it can go: returns the token it waits on, or null when it is done.
-        private ResolvedToken? Advance(ResolvedToken token)
+        // Moves a token's or site's resolution on as far as it can go: returns what it waits on, or null when it is done.
+        // A node walks its own pointer segments once, by index, so a long pointer costs its length.
+        private Resolvable? Advance(Resolvable node)
         {
             while (true)
             {
-                if (token.HasBrokenReference || (token.IsBroken && token.BrokenBy == token))
+                if (Stopped(node))
                 {
                     return null;
                 }
 
-                if (token.Need is { } need)
+                if (node.Need is { } need)
                 {
                     if (need.Visit != Finished)
                     {
                         return need;
                     }
 
-                    if (need.IsBroken)
+                    if (Failed(need))
                     {
-                        Depend(token, need.BrokenBy!);
+                        Propagate(node, need);
                         return null;
                     }
 
-                    token.Location = need.Location;
-                    token.Need = null;
+                    node.Location = need.Location;
+                    node.Need = null;
                 }
 
-                if (token.Location is null)
+                if (node.Location is null)
                 {
-                    var value = token.Node.ValueMember!;
-                    token.Location = new ValueLocation(token, value.ValueSpan, value.ValueKind, string.Empty);
+                    if (node is ResolvedToken token)
+                    {
+                        var value = token.Node.ValueMember!;
+                        token.Location = new ValueLocation(token, value.ValueSpan, value.ValueKind);
+                    }
+
                     return null;
                 }
 
-                if (token.Remaining is not { Count: > 0 } remaining)
+                if (node.Segments is not { } segments || node.Next >= segments.Count)
                 {
                     return null;
                 }
 
-                var segment = remaining.Pop();
-                var at = token.Location;
-                var holder = at.Holder.Node;
-                if (!TryStep(holder.Bytes(at.Span), at.Span.Start, segment, out var span, out var kind))
+                var at = node.Location;
+                if (!TryStep(at, segments[node.Next++], out var span, out var kind))
                 {
-                    BrokenReference(token, TokenErrorKind.MissingPointerTarget, token.ReferenceAt,
-                        $"The $ref in '{token.Path}' points at a location that does not exist (spec 7.4.5).");
+                    Fail(node, TokenErrorKind.MissingPointerTarget, node.ReferenceAt, MissingLocation);
                     return null;
                 }
 
-                var pointer = at.Pointer + "/" + segment;
-                token.Location = new ValueLocation(at.Holder, span, kind, pointer);
-                FollowReferenceAt(token, holder, span, kind, pointer, at.Holder);
+                var landing = new ValueLocation(at.Holder, span, kind);
+                if (SiteAt(landing) is { } site)
+                {
+                    node.Need = site;
+                    node.Location = null;
+                }
+                else
+                {
+                    node.Location = landing;
+                }
             }
         }
 
-        // Spec 7.3: a pointer walk follows a reference it lands on: a {"$ref"} object anywhere, or an alias where the
-        // holder's composite type lets one stand (matrix A18, as its parser lists them).
-        private void FollowReferenceAt(ResolvedToken token, ObjectNode holder, TextSpan span, RawValueKind kind, string pointer, ResolvedToken holderToken)
+        private static bool Stopped(Resolvable node) => node switch
         {
-            var after = token.Remaining!.ToArray();
-            if (kind == RawValueKind.Object && TryReadRefObject(holder.Bytes(span), span.Start, out var inner, out var innerAt))
+            ResolvedToken token => token.HasBrokenReference || (token.IsBroken && token.BrokenBy == token),
+            ValueSite site => site.Failure is not null,
+            _ => false,
+        };
+
+        private static bool Failed(Resolvable node) => node switch
+        {
+            ResolvedToken token => token.IsBroken,
+            ValueSite site => site.Failure is not null,
+            _ => false,
+        };
+
+        // A node whose walk needs a broken token or a failed site: a token reports it at its own path, a site keeps it.
+        private void Propagate(Resolvable node, Resolvable need)
+        {
+            var failure = need is ResolvedToken broken ? SiteFailure.DependsOn(broken.BrokenBy!) : ((ValueSite)need).Failure!;
+            node.Need = null;
+            if (node is ValueSite site)
             {
-                token.Remaining.Clear();
-                Refer(token, inner, innerAt.Start, after, whole: false);
-                return;
+                site.Failure = failure;
+            }
+            else if (failure.Cause is { } cause)
+            {
+                Depend((ResolvedToken)node, cause);
+            }
+            else
+            {
+                BrokenReference((ResolvedToken)node, failure.Kind, failure.At, failure.Message);
+            }
+        }
+
+        private void Fail(Resolvable node, TokenErrorKind kind, int at, string message)
+        {
+            if (node is ValueSite site)
+            {
+                site.Failure = SiteFailure.Own(kind, at, message);
+            }
+            else
+            {
+                BrokenReference((ResolvedToken)node, kind, at, message);
+            }
+        }
+
+        // RFC 6901: one step into an object member (the last of its name, D-07) or an array index. Each container is read
+        // once, on the first step into it.
+        private bool TryStep(ValueLocation at, string segment, out TextSpan span, out RawValueKind kind)
+        {
+            span = default;
+            kind = default;
+            if (at.Kind is not (RawValueKind.Object or RawValueKind.Array))
+            {
+                return false;
             }
 
-            if (kind != RawValueKind.String)
+            if (!containers.TryGetValue(at.Span.Start, out var index))
             {
-                return;
+                index = Read(at.Holder.Node.Bytes(at.Span), at.Span.Start, at.Kind);
+                containers[at.Span.Start] = index;
             }
 
-            foreach (var site in holderToken.References)
+            if (index.Members is { } members)
             {
-                if (site.Syntax == ValueReferenceSyntax.Curly && site.Span.Start == span.Start && string.Equals(site.Pointer, pointer, StringComparison.Ordinal))
+                if (members.TryGetValue(segment, out var member))
                 {
-                    token.Remaining.Clear();
-                    foreach (var segment in Reversed(after))
+                    (span, kind) = member;
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (TryParseIndex(segment, out var i) && i < index.Elements!.Count)
+            {
+                (span, kind) = index.Elements[i];
+                return true;
+            }
+
+            return false;
+        }
+
+        private static ContainerIndex Read(ReadOnlySpan<byte> utf8, int offset, RawValueKind kind)
+        {
+            var index = new ContainerIndex();
+            var reader = new Utf8JsonReader(utf8, ValueReading);
+            reader.Read();
+            if (kind == RawValueKind.Object)
+            {
+                var members = index.Members = new Dictionary<string, (TextSpan, RawValueKind)>(StringComparer.Ordinal);
+                while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    string? name;
+                    try
                     {
-                        token.Remaining.Push(segment);
+                        name = reader.GetString();
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // An escaped unpaired surrogate names nothing a pointer can spell.
+                        name = null;
                     }
 
-                    if (resolved.TryGet(site.Target, out var target))
+                    reader.Read();
+                    if (name is not null)
                     {
-                        Need(token, target, whole: false);
-                    }
-                    else
-                    {
-                        BrokenReference(token, TokenErrorKind.MissingAliasTarget, token.ReferenceAt,
-                            $"The $ref in '{token.Path}' leads to an alias naming '{site.Target.Text}', which is not a token in the document (spec 7.4.5).");
+                        Locate(ref reader, offset, out var span, out var memberKind);
+                        members[name] = (span, memberKind);
                     }
 
-                    return;
+                    reader.Skip();
+                }
+
+                return index;
+            }
+
+            var elements = index.Elements = [];
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                Locate(ref reader, offset, out var span, out var elementKind);
+                elements.Add((span, elementKind));
+                reader.Skip();
+            }
+
+            return index;
+        }
+
+        // Spec 7.3: a pointer walk follows a reference it lands on: a {"$ref"} object anywhere (matrix A07 (2)), or an alias
+        // where the holder's composite type lets one stand (matrix A18, as its parser lists them). Each is one site, met
+        // from anywhere.
+        private ValueSite? SiteAt(ValueLocation landing)
+        {
+            var start = landing.Span.Start;
+            if (landing.Kind == RawValueKind.Object)
+            {
+                if (!refSites.TryGetValue(start, out var site))
+                {
+                    site = TryReadRefObject(landing.Holder.Node.Bytes(landing.Span), start, out var pointer, out var at)
+                        ? new ValueSite(pointer, isAlias: false, default, at.Start)
+                        : null;
+                    refSites[start] = site;
+                }
+
+                return site;
+            }
+
+            if (landing.Kind == RawValueKind.String && CurlySites(landing.Holder).TryGetValue(start, out var reference))
+            {
+                if (!aliasSites.TryGetValue(start, out var site))
+                {
+                    site = new ValueSite("{" + reference.Target.Text + "}", isAlias: true, reference.Target, start);
+                    aliasSites[start] = site;
+                }
+
+                return site;
+            }
+
+            return null;
+        }
+
+        private static Dictionary<int, ReferenceSite> CurlySites(ResolvedToken holder)
+        {
+            if (holder.CurlySites is { } built)
+            {
+                return built;
+            }
+
+            built = [];
+            foreach (var reference in holder.References)
+            {
+                if (reference.Syntax == ValueReferenceSyntax.Curly && reference.Pointer.Length > 0)
+                {
+                    built[reference.Span.Start] = reference;
                 }
             }
+
+            holder.CurlySites = built;
+            return built;
         }
 
-        private static IEnumerable<string> Reversed(string[] items)
-        {
-            for (var i = items.Length - 1; i >= 0; i--)
-            {
-                yield return items[i];
-            }
-        }
-
-        // Spec 7.2.3: every token in the cycle is reported, each message naming the cycle. One message is shared, so a
-        // cycle of n tokens costs memory linear in n.
+        // Spec 7.2.3: every token in the cycle is reported, each message naming the cycle (its first ten nodes, then how
+        // many more). One message is shared, so a cycle of n nodes costs memory linear in n. A cycle of value sites alone
+        // breaks the tokens whose walks enter it, each reported as circular at the site where the cycle closes.
         private void FinishCycle(int cycleStart)
         {
-            var entry = stack[cycleStart];
             var length = stack.Count - cycleStart;
             var cycle = new StringBuilder("The reference chain ");
             for (var i = cycleStart; i < stack.Count && i - cycleStart < CycleNamesShown; i++)
             {
-                cycle.Append(stack[i].Path).Append(" -> ");
+                cycle.Append(stack[i].Describe).Append(" -> ");
             }
 
             if (length > CycleNamesShown)
@@ -679,12 +811,30 @@ internal static class TokenResolver
                 cycle.Append("... (").Append((length - CycleNamesShown).ToString(CultureInfo.InvariantCulture)).Append(" more) -> ");
             }
 
-            var message = cycle.Append(entry.Path).Append(" is circular, so none of its tokens has a value (spec 7.2.3).").ToString();
+            var message = cycle.Append(stack[cycleStart].Describe).Append(" is circular, so none of its tokens has a value (spec 7.2.3).").ToString();
+
+            ResolvedToken? entry = null;
+            for (var i = cycleStart; i < stack.Count && entry is null; i++)
+            {
+                entry = stack[i] as ResolvedToken;
+            }
+
+            var tokens = new List<ResolvedToken>();
             for (var i = cycleStart; i < stack.Count; i++)
             {
-                var token = stack[i];
-                token.Visit = Finished;
-                token.Need = null;
+                var node = stack[i];
+                node.Visit = Finished;
+                node.Need = null;
+                if (node is ValueSite site)
+                {
+                    site.Failure = entry is not null
+                        ? SiteFailure.DependsOn(entry)
+                        : SiteFailure.Own(TokenErrorKind.CircularAlias, stack[cycleStart].ReferenceAt, message);
+                    continue;
+                }
+
+                var token = (ResolvedToken)node;
+                tokens.Add(token);
                 SetOwnType(token);
                 token.IsBroken = true;
                 token.IsInCycle = true;
@@ -696,14 +846,12 @@ internal static class TokenResolver
 
             // An untyped token takes the resolved type of the token its whole value names (spec 5.2.2), so types flow
             // backwards round the cycle from its typed tokens; two rounds reach every token.
-            for (var step = 0; step < 2 * length; step++)
+            for (var step = 0; step < 2 * tokens.Count; step++)
             {
-                var index = length - 1 - (step % length);
-                var token = stack[cycleStart + index];
-                var next = stack[cycleStart + ((index + 1) % length)];
-                if (token.IsWholeReference && token.Node.TypeMember is null && token.Type is null && next.Type is not null)
+                var token = tokens[tokens.Count - 1 - (step % tokens.Count)];
+                if (token.IsWholeReference && token.Node.TypeMember is null && token.Type is null && token.Target is { Type: { } type } next)
                 {
-                    token.Type = next.Type;
+                    token.Type = type;
                     token.TypeMember = next.TypeMember;
                     token.TypeSource = TypeSource.Reference;
                 }
@@ -742,8 +890,11 @@ internal static class TokenResolver
                 && !string.Equals(token.Type, token.Target!.Type, StringComparison.Ordinal))
             {
                 Break(token, token);
-                errors.Add(TokenErrorKind.TypeMismatch, token.ReferenceAt, token.Path,
-                    $"The $type of '{token.Path}' differs from the type of the token its reference names, '{token.Target.Path}' (spec 7.4.5).");
+
+                // One message per target: many tokens may name one long-named target.
+                var named = token.Target;
+                named.MismatchMessage ??= $"This token's $type differs from the type of the token its reference names, '{named.Path}' (spec 7.4.5).";
+                errors.Add(TokenErrorKind.TypeMismatch, token.ReferenceAt, token.Path, named.MismatchMessage);
             }
 
             if (!token.IsBroken)
@@ -758,7 +909,7 @@ internal static class TokenResolver
                 token.Value = null;
             }
 
-            token.Remaining = null;
+            token.Segments = null;
             RecordReferences(token);
         }
 
@@ -781,6 +932,18 @@ internal static class TokenResolver
             token.Need = null;
             Break(token, token);
             errors.Add(kind, at, token.Path, message);
+        }
+
+        private string Cached(int at, TokenErrorKind kind, Func<string> build)
+        {
+            var key = ((long)at << 8) | (long)kind;
+            if (!messages.TryGetValue(key, out var message))
+            {
+                message = build();
+                messages[key] = message;
+            }
+
+            return message;
         }
 
         // The token's own $type; one that is not a string is reported where it is written (InvalidPropertyValue, at load)
@@ -813,8 +976,7 @@ internal static class TokenResolver
                 Break(token, token);
                 if (reportMissing)
                 {
-                    errors.Add(TokenErrorKind.MissingType, key, token.Path,
-                        $"No type can be determined for '{token.Path}': it has no $type, its value names no token whose type it takes, and no group above it has a $type (spec 5.2.2). A type is never guessed from the value.");
+                    errors.Add(TokenErrorKind.MissingType, key, token.Path, NoType);
                 }
 
                 return;
@@ -825,8 +987,13 @@ internal static class TokenResolver
                 Break(token, token);
                 if (reportMissing)
                 {
-                    errors.Add(TokenErrorKind.MissingType, key, token.Path,
-                        $"The nearest $type above '{token.Path}', on {GroupName(group!)}, is not a string, so the token has no type (spec 5.2.2).");
+                    if (!groupTypeMessages.TryGetValue(group!, out var message))
+                    {
+                        message = $"The nearest $type above this token, on {GroupName(group!)}, is not a string, so the token has no type (spec 5.2.2).";
+                        groupTypeMessages[group!] = message;
+                    }
+
+                    errors.Add(TokenErrorKind.MissingType, key, token.Path, message);
                 }
 
                 return;
@@ -844,8 +1011,7 @@ internal static class TokenResolver
         {
             if (!TypeDetermination.IsDefined(type.Text!))
             {
-                errors.Add(TokenErrorKind.UnknownType, type.ValueSpan.Start, token.Path,
-                    $"The type of '{token.Path}' is not one the DTCG format defines (spec 8), so other tools may reject the file; the token is kept as raw JSON.");
+                errors.Add(TokenErrorKind.UnknownType, type.ValueSpan.Start, token.Path, UnknownTypeMessage);
             }
         }
 
