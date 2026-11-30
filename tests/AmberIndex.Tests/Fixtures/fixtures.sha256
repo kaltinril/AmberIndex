@@ -1,5 +1,7 @@
 be5e74956bdcd26da69b9374a6fb7d6349197f4d5682ccf840e93687e8288a81  Edits/set-commented.after.tokens.json
 40f0a149858e2377ba7df3261ca27b89d814c479dcbab793ce1bc4dded52564b  Edits/set-commented.before.tokens.json
+6e7f05420ec87da6fa207736e3a5a5a95dcb4b1fb405f1971dac8490f7d3ad84  Edits/set-cr-only.after.tokens.json
+a521ef32388a62d52cfc110d1fb5dd74dfde21ea9a56ecbb1ce48a2c4d684146  Edits/set-cr-only.before.tokens.json
 c6c0350c4c9337ebc85f90bfaebc80c97674ed563c33b6b8d83294b207fce69e  Edits/set-crlf-bom.after.tokens.json
 c4e0d83e86f8bd713650db4a161c62faa351cd777c49a3c191f3e334059f5ccb  Edits/set-crlf-bom.before.tokens.json
 651362a0918f5338064d2ce01b6d80d32d6180d8253926536f39c2740086ce4e  Edits/set-double-exponent.after.tokens.json
@@ -12,6 +14,8 @@ eb4f962731a742b57c58f5a6024a8190934fc6388d3f8b2ccc46937e8f1062a8  Edits/set-floa
 eb4f962731a742b57c58f5a6024a8190934fc6388d3f8b2ccc46937e8f1062a8  Edits/set-int.before.tokens.json
 21e1bc0b9a00914232a8dde8faf4e067cd527a44166dd8df6991a36531f4eb21  Edits/set-long.after.tokens.json
 eb4f962731a742b57c58f5a6024a8190934fc6388d3f8b2ccc46937e8f1062a8  Edits/set-long.before.tokens.json
+9ee2cabe2d528262df7481ae51014fac8eb38ee6f63ff43fbc1535c002530bdf  Edits/set-mixed-endings.after.tokens.json
+4b31bf164b5ad1a80c7d0781523b6c62503a130f3d780804d283eed00748d47d  Edits/set-mixed-endings.before.tokens.json
 513c801467035e6dd24ee6ec49bd9d5b008a529b453b9395a9fa8ab2f5cd2257  Edits/set-over-alias.after.tokens.json
 4d931f8621736d580f599eef39c890108e9a2e7f28e12ead71f7fb7a340fe16a  Edits/set-over-alias.before.tokens.json
 961387ac6292c58ed7a070fc5d057e273b67471aa633df57b44e4456c65de0cc  Edits/set-root-token.after.tokens.json

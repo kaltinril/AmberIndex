@@ -106,24 +106,34 @@ public enum TokenErrorKind
     InvalidPropertyValue,
 
     /// <summary>
-    /// An edit was refused because the token would have no type after it: neither the token nor any group above it has a
-    /// string <c>$type</c> (spec 5.2.2, 6.3), or a group above it whose type would decide uses <c>$extends</c>, which
-    /// edits do not resolve yet. A type is never guessed.
+    /// A token has no type: no <c>$type</c> of its own, no whole-value alias or <c>$ref</c> whose target has a type, and
+    /// no <c>$type</c> on a group above it (spec 5.2.2, 6.3, 8), including a type found only on an ancestor of an
+    /// <c>$extends</c> target (conformance matrix A12). A type is never guessed. Always an error. An edit is refused
+    /// with this kind when the token would have no type after it, or, until type determination resolves aliases and
+    /// <c>$extends</c>, when its current type depends on an alias cycle, a missing or non-token alias target, a
+    /// <c>$ref</c> target or a group's <c>$extends</c>.
     /// </summary>
     MissingType,
 
     /// <summary>
-    /// An edit was refused because the value does not fit the token's type: a number set on a token whose type is not
-    /// <c>number</c> (spec 8.7), or on a token whose value comes from a <c>$ref</c> pointer.
+    /// A value does not fit its token's resolved type: a <c>number</c> token whose value is not a number (spec 8.7), a
+    /// <c>$value</c> of <c>null</c> for any type, or an alias or pointer whose target has another type; under
+    /// <see cref="TokenLoadOptions.Strict"/>, also the cheap checks on official types kept raw (their JSON kind and
+    /// enumerated keywords). Always an error. An edit is refused with this kind when the value does not fit the token's
+    /// type, and when it sets a value on a token whose value comes from a <c>$ref</c> pointer.
     /// </summary>
     TypeMismatch,
 
-    /// <summary>An edit was refused because the number is NaN or an infinity, which JSON cannot represent (RFC 8259 section 6).</summary>
+    /// <summary>
+    /// A <c>number</c> has no finite <see cref="double"/>: a lexeme such as <c>1e400</c>, an implementation limit rather
+    /// than a spec error (conformance matrix A30). The text is kept as written. Always an error. An edit is refused with
+    /// this kind when the number to write is NaN or an infinity, which JSON cannot represent (RFC 8259 section 6).
+    /// </summary>
     NumberOutOfRange,
 
     /// <summary>
     /// An edit was refused because no token has its path: the path is unknown, empty or malformed, or names a group.
-    /// Paths are case-sensitive dot paths, such as <c>Enemy.Speed</c> or <c>accent.$root</c>.
+    /// Paths are case-sensitive dot paths, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Always an error.
     /// </summary>
     PathNotFound,
 }

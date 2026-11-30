@@ -16,17 +16,19 @@ namespace AmberIndex.Tests.Writing;
 /// </summary>
 public sealed class NumberEditTests
 {
-    private static readonly Dictionary<string, (string Path, Func<TokenDocument, TokenEditResult> Edit)> Pairs = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, (string Path, string Text, Func<TokenDocument, TokenEditResult> Edit)> Pairs = new(StringComparer.Ordinal)
     {
-        ["set-int"] = ("Enemy.Speed", d => d.SetValue("Enemy.Speed", 140)),
-        ["set-double"] = ("Enemy.Spread", d => d.SetValue("Enemy.Spread", 0.35)),
-        ["set-float"] = ("Enemy.Spread", d => d.SetValue("Enemy.Spread", 0.1f)),
-        ["set-long"] = ("Enemy.Speed", d => d.SetValue("Enemy.Speed", 9007199254740993L)),
-        ["set-double-exponent"] = ("Enemy.Spread", d => d.SetValue("Enemy.Spread", 1e21)),
-        ["set-crlf-bom"] = ("water.submersion", d => d.SetValue("water.submersion", 0.5)),
-        ["set-over-alias"] = ("spacing.gap", d => d.SetValue("spacing.gap", 8)),
-        ["set-commented"] = ("Enemy.Speed", d => d.SetValue("Enemy.Speed", 95.5)),
-        ["set-root-token"] = ("accent.$root", d => d.SetValue("accent.$root", -2.5)),
+        ["set-int"] = ("Enemy.Speed", "140", d => d.SetValue("Enemy.Speed", 140)),
+        ["set-double"] = ("Enemy.Spread", "0.35", d => d.SetValue("Enemy.Spread", 0.35)),
+        ["set-float"] = ("Enemy.Spread", "0.1", d => d.SetValue("Enemy.Spread", 0.1f)),
+        ["set-long"] = ("Enemy.Speed", "9007199254740993", d => d.SetValue("Enemy.Speed", 9007199254740993L)),
+        ["set-double-exponent"] = ("Enemy.Spread", "1e+21", d => d.SetValue("Enemy.Spread", 1e21)),
+        ["set-crlf-bom"] = ("water.submersion", "0.5", d => d.SetValue("water.submersion", 0.5)),
+        ["set-cr-only"] = ("zIndex.modal", "150", d => d.SetValue("zIndex.modal", 150)),
+        ["set-mixed-endings"] = ("opacity.faint", "0.25", d => d.SetValue("opacity.faint", 0.25)),
+        ["set-over-alias"] = ("spacing.gap", "8", d => d.SetValue("spacing.gap", 8)),
+        ["set-commented"] = ("Enemy.Speed", "95.5", d => d.SetValue("Enemy.Speed", 95.5)),
+        ["set-root-token"] = ("accent.$root", "-2.5", d => d.SetValue("accent.$root", -2.5)),
     };
 
     public static TheoryData<string> PairNames { get; } = new(Pairs.Keys);
@@ -37,7 +39,7 @@ public sealed class NumberEditTests
     {
         var before = Fixture.ReadBytes("Edits/" + name + ".before.tokens.json");
         var after = Fixture.ReadBytes("Edits/" + name + ".after.tokens.json");
-        var (path, edit) = Pairs[name];
+        var (path, text, edit) = Pairs[name];
 
         foreach (var strict in new[] { false, true })
         {
@@ -51,7 +53,7 @@ public sealed class NumberEditTests
             document.Version.ShouldBe(1);
             var edited = document.ToUtf8Bytes();
             edited.ShouldBe(after, $"Strict = {strict}");
-            EditAssert.ConfinedTo(before, edited, valueSpan.Start, valueSpan.Length, edited.Skip(valueSpan.Start).Take(valueSpan.Length + edited.Length - before.Length).ToArray());
+            EditAssert.ConfinedTo(before, edited, valueSpan.Start, valueSpan.Length, Bytes.Utf8(text));
 
             // The edited document is the document the after file loads as: same tree spans, same findings at the same positions.
             TreeSpans.Check(document);
@@ -143,15 +145,56 @@ public sealed class NumberEditTests
         var document = TokenDocument.Load(Fixture.ReadBytes("numbers-unusual.tokens.json"));
         var bytes = document.ToUtf8Bytes();
 
-        document.SetValue("n.negativeZero", 0.0).Applied.ShouldBeTrue();
-        document.SetValue("n.negativeZero", 0).Applied.ShouldBeTrue();
         document.SetValue("n.e3", 1000).Applied.ShouldBeTrue();
+        document.SetValue("n.zeroPointZero", 0).Applied.ShouldBeTrue();
+        document.SetValue("n.zeroPointZero", -0.0).Applied.ShouldBeTrue();
         document.SetValue("n.E3", 1000L).Applied.ShouldBeTrue();
         document.SetValue("n.onePointFifty", 1.5f).Applied.ShouldBeTrue();
         document.SetValue("n.small", 1e-7).Applied.ShouldBeTrue();
 
         document.ToUtf8Bytes().ShouldBe(bytes);
         document.Version.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("0.1", "0.1", 0)]
+    [InlineData("0.1000000001", "0.1", 1)]
+    [InlineData("0.10000000149011612", "0.1", 1)]
+    public void Float_overload_is_unchanged_only_when_the_new_text_reads_as_the_old_double(string old, string expected, int version)
+    {
+        var document = TokenDocument.Load("{\"a\": {\"$type\": \"number\", \"$value\": " + old + "}}");
+
+        document.SetValue("a", 0.1f).Applied.ShouldBeTrue();
+
+        document.ToString().ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": " + expected + "}}");
+        document.Version.ShouldBe(version);
+    }
+
+    [Fact]
+    public void Negative_zero_is_not_the_same_value_as_zero()
+    {
+        var document = TokenDocument.Load("{\"a\": {\"$type\": \"number\", \"$value\": -0}, \"b\": {\"$type\": \"number\", \"$value\": -0}}");
+
+        document.SetValue("a", 0.0).Applied.ShouldBeTrue();
+        document.SetValue("b", 0).Applied.ShouldBeTrue();
+
+        document.ToString().ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": 0}, \"b\": {\"$type\": \"number\", \"$value\": 0}}");
+        document.Version.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("9007199254740992", 9007199254740993L, "9007199254740993", 1)]
+    [InlineData("9007199254740993", 9007199254740993L, "9007199254740993", 0)]
+    [InlineData("-9223372036854775807", long.MinValue, "-9223372036854775808", 1)]
+    [InlineData("9.007199254740992e15", 9007199254740992L, "9.007199254740992e15", 0)]
+    public void Integer_overloads_compare_integer_text_digit_for_digit(string old, long value, string expected, int version)
+    {
+        var document = TokenDocument.Load("{\"a\": {\"$type\": \"number\", \"$value\": " + old + "}}");
+
+        document.SetValue("a", value).Applied.ShouldBeTrue();
+
+        document.ToString().ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": " + expected + "}}");
+        document.Version.ShouldBe(version);
     }
 
     [Fact]
@@ -249,6 +292,10 @@ public sealed class NumberEditTests
     [InlineData("{\"g\": {\"$type\": \"dimension\", \"t\": {\"$value\": \"{x}\"}}}", "g.t")]
     [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$type\": \"duration\", \"$value\": 1}}}", "g.t")]
     [InlineData("{\"g\": {\"$type\": \"Number\", \"t\": {\"$value\": 1}}}", "g.t")]
+    [InlineData("{\"c\":{\"$type\":\"color\",\"$value\":{\"colorSpace\":\"srgb\",\"components\":[1,0,0]}},\"g\":{\"$type\":\"number\",\"t\":{\"$value\":\"{c}\"}}}", "g.t")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"m\": {\"$value\": \"{c}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}", "g.t")]
+    [InlineData("{\"cs\": {\"$type\": \"color\", \"x\": {\"$value\": {}}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{cs.x}\"}}}", "g.t")]
+    [InlineData("{\"a\": {\"$type\": \"color\", \"$root\": {\"$value\": {}}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{a.$root}\"}}}", "g.t")]
     public void A_number_on_a_token_of_another_type_is_refused(string json, string path)
     {
         var document = TokenDocument.Load(json);
@@ -289,6 +336,36 @@ public sealed class NumberEditTests
         var document = TokenDocument.Load(json);
 
         EditAssert.Refused(document, d => d.SetValue(path, 2), TokenErrorKind.MissingType).Path.ShouldBe(path);
+    }
+
+    [Theory]
+    [InlineData("{\"n\": {\"$type\": \"number\", \"$value\": 1}, \"m\": {\"$value\": \"{n}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}")]
+    [InlineData("{\"ns\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{ns.x}\"}}}")]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.x\"}}}")]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g..x}\"}}}")]
+    public void A_number_is_applied_when_the_alias_it_replaces_resolves_to_number_or_is_not_an_alias(string json)
+    {
+        var document = TokenDocument.Load(json);
+
+        document.SetValue("g.t", 2).Applied.ShouldBeTrue();
+
+        document.FindNode("g.t")!.RawValue!.Value.GetRawText().ShouldBe("2");
+    }
+
+    [Theory]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.t}\"}}}")]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.u}\"}, \"u\": {\"$value\": \"{g.t}\"}}}")]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{nowhere}\"}}}")]
+    [InlineData("{\"grp\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{grp}\"}}}")]
+    [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"r\": {\"$ref\": \"#/a/$value\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{r}\"}}}")]
+    [InlineData("{\"base\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}, \"ext\": {\"$extends\": \"{base}\", \"q\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{ext.q}\"}}}")]
+    public void A_number_is_refused_when_the_type_of_the_alias_it_replaces_cannot_be_followed(string json)
+    {
+        // Interim, until F02.3 and F02.4 determine types: a cycle, a missing or non-token target, a $ref target and a type
+        // that comes through $extends leave the token's current type undetermined; the closest existing kind is MissingType.
+        var document = TokenDocument.Load(json);
+
+        EditAssert.Refused(document, d => d.SetValue("g.t", 2), TokenErrorKind.MissingType).Path.ShouldBe("g.t");
     }
 
     [Fact]

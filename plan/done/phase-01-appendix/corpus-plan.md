@@ -48,9 +48,9 @@ Source: written by AmberIndex as exact bytes (from a script or a hex-aware edito
 | `key-order-unusual.tokens.json` | `$value` before `$type`, `$type` last, metadata between children | exists |
 | `aliases-ref-extends-root.tokens.json` | Alias chains, `$ref` pointers, `$extends`, `$root` tokens | exists |
 | `deep-nesting.tokens.json` | Groups nested close to the default `MaxDepth` (64) | exists |
-| `empty-object.tokens.json` | `{}` with a final newline | planned |
-| `unloadable-comment-before-colon.tokens.json` | `{"a" /*c*/ : 1}`: `MalformedJson` (D-03 caveat), saves its original bytes | planned |
-| `unloadable-line-comment-u2028.tokens.json` | A `//` comment containing U+2028: `MalformedJson`, saves its original bytes | planned |
+| `empty-object.tokens.json` | `{}` with a final newline | planned: `TreeSpanTests` requires every fixture to have at least one member, so it waits for F03.9, whose `Create()` output is this file |
+| `unloadable-comment-before-colon.tokens.json` | `{"a" /*c*/ : 1}`: `MalformedJson` (D-03 caveat), saves its original bytes | covered inline in `RoundTrip/SaveRoundTripTests.cs` (the shared fixture helpers parse every fixture) |
+| `unloadable-line-comment-u2028.tokens.json` | A `//` comment containing U+2028: `MalformedJson`, saves its original bytes | covered inline in `RoundTrip/SaveRoundTripTests.cs` (the shared fixture helpers parse every fixture) |
 
 ## 3. DTCG test suite
 

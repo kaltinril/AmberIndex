@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 using AmberIndex.Reading;
 using AmberIndex.Tests.Support;
 using AmberIndex.Writing;
@@ -37,7 +40,7 @@ public sealed class TextSpliceTests
         var document = TokenDocument.Load(before);
         var span = document.FindNode("Enemy.Speed")!.ValueMember!.ValueSpan;
 
-        var result = document.ReplaceText(span, Bytes.Utf8("\"{Enemy.Spread}\""));
+        var result = document.ReplaceText(0, span, Bytes.Utf8("\"{Enemy.Spread}\""));
 
         result.Applied.ShouldBeTrue();
         document.Version.ShouldBe(1);
@@ -58,7 +61,7 @@ public sealed class TextSpliceTests
         var document = TokenDocument.Load(Fixture.ReadBytes("Edits/set-int.before.tokens.json"));
         var span = document.FindNode("Enemy.Speed")!.ValueMember!.ValueSpan;
 
-        EditAssert.Refused(document, d => d.ReplaceText(span, Bytes.Utf8(replacement)), TokenErrorKind.MalformedJson);
+        EditAssert.Refused(document, d => d.ReplaceText(0, span, Bytes.Utf8(replacement)), TokenErrorKind.MalformedJson);
     }
 
     [Fact]
@@ -67,6 +70,85 @@ public sealed class TextSpliceTests
         var document = TokenDocument.Load("{\"a\": {\"$type\": \"number\", \"$value\": 1}}");
         var span = document.FindNode("a")!.ValueMember!.ValueSpan;
 
-        EditAssert.Refused(document, d => d.ReplaceText(span, Bytes.Utf8(new string('[', 70) + new string(']', 70))), TokenErrorKind.NestingTooDeep);
+        EditAssert.Refused(document, d => d.ReplaceText(0, span, Bytes.Utf8(new string('[', 70) + new string(']', 70))), TokenErrorKind.NestingTooDeep);
     }
+
+    [Fact]
+    public void ReplaceText_with_a_span_from_an_earlier_version_throws_and_changes_nothing()
+    {
+        var document = TokenDocument.Load(Fixture.ReadBytes("Edits/set-int.before.tokens.json"));
+        var span = document.FindNode("Enemy.Spread")!.ValueMember!.ValueSpan;
+        document.SetValue("Enemy.Speed", 1234567).Applied.ShouldBeTrue();
+        var bytes = document.ToUtf8Bytes();
+        var root = document.Root;
+
+        // The span was taken at version 0; the edit to Enemy.Speed moved Enemy.Spread four bytes on.
+        Should.Throw<InvalidOperationException>(() => document.ReplaceText(0, span, Bytes.Utf8("2")));
+
+        document.ToUtf8Bytes().ShouldBe(bytes);
+        document.Root.ShouldBeSameAs(root);
+        document.Version.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_reader_on_another_thread_only_ever_sees_whole_versions()
+    {
+        const int Edits = 300;
+        var template = NumberText(Fixture.ReadBytes("Edits/set-int.before.tokens.json"));
+        var versions = new HashSet<string>(StringComparer.Ordinal) { template };
+        for (var i = 1; i <= Edits; i++)
+        {
+            versions.Add(template.Replace("120", Value(i)));
+        }
+
+        var document = TokenDocument.Load(template);
+        var done = 0;
+        Exception? writerFailure = null;
+        var writer = new Thread(() =>
+        {
+            try
+            {
+                for (var i = 1; i <= Edits; i++)
+                {
+                    if (!document.SetValue("Enemy.Speed", long.Parse(Value(i), System.Globalization.CultureInfo.InvariantCulture)).Applied)
+                    {
+                        throw new InvalidOperationException("edit " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + " was refused");
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                writerFailure = exception;
+            }
+            finally
+            {
+                Volatile.Write(ref done, 1);
+            }
+        });
+
+        writer.Start();
+        var reads = 0;
+        var torn = new List<string>();
+        while (Volatile.Read(ref done) == 0 || reads == 0)
+        {
+            var text = NumberText(document.ToUtf8Bytes());
+            if (!versions.Contains(text))
+            {
+                torn.Add(text);
+            }
+
+            reads++;
+        }
+
+        writer.Join();
+        writerFailure.ShouldBeNull();
+        torn.ShouldBeEmpty();
+        document.Version.ShouldBe(Edits);
+        NumberText(document.ToUtf8Bytes()).ShouldBe(template.Replace("120", Value(Edits)));
+    }
+
+    // Values of different lengths, so a version whose bytes mixed two edits could not match any whole version.
+    private static string Value(int i) => (i * 1009L).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string NumberText(byte[] bytes) => new System.Text.UTF8Encoding(false, true).GetString(bytes);
 }

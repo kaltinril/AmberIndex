@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text.Json;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
 using AmberIndex.Writing;
@@ -9,8 +11,21 @@ public sealed partial class TokenDocument
 {
     private const string NumberType = "number";
 
-    // Whether a number lexeme already holds the value being set, compared the way the value would be read back.
-    private delegate bool HoldsValue(ReadOnlySpan<byte> lexeme);
+    // Where a token's type comes from, as far as an edit can tell without the resolver.
+    private enum TypeSource
+    {
+        // A string $type decides.
+        Found,
+
+        // The deciding $type is not a string.
+        NotString,
+
+        // No $type on the token or any group above it.
+        None,
+
+        // A group's $extends, an alias cycle, a missing or non-token alias target, or a $ref target would decide it.
+        Undetermined,
+    }
 
     /// <summary>Sets a <c>number</c> token's value, replacing only the text of its <c>$value</c>.</summary>
     /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Case-sensitive.</param>
@@ -19,8 +34,8 @@ public sealed partial class TokenDocument
     /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused when no token
     /// has the path (<see cref="TokenErrorKind.PathNotFound"/>), when the path is written more than once
     /// (<see cref="TokenErrorKind.DuplicateKey"/>), when the token is not a <c>number</c> token or takes its value
-    /// from a <c>$ref</c> pointer (<see cref="TokenErrorKind.TypeMismatch"/>), when it would have no type
-    /// (<see cref="TokenErrorKind.MissingType"/>), when <paramref name="value"/> is NaN or an infinity
+    /// from a <c>$ref</c> pointer (<see cref="TokenErrorKind.TypeMismatch"/>), when its type cannot be determined or it
+    /// would have none (<see cref="TokenErrorKind.MissingType"/>), when <paramref name="value"/> is NaN or an infinity
     /// (<see cref="TokenErrorKind.NumberOutOfRange"/>), or, with the document's own load error, when the document could
     /// not be read.
     /// </returns>
@@ -32,16 +47,21 @@ public sealed partial class TokenDocument
     /// <c>-0</c> as <c>0</c>. The text is the same on every target framework.
     /// </para>
     /// <para>
-    /// A token's type is its own <c>$type</c>, else the nearest group's: a value that was an alias is replaced, so the
-    /// alias target's type no longer applies. When the token already holds the value (<c>1.50</c> and <c>1.5</c>), the
-    /// edit is applied without changing any text, so <see cref="Version"/> stays the same.
+    /// The token must be a <c>number</c> token both now and after the edit. Now, its type is its own <c>$type</c>, else,
+    /// when its value is an alias, the type of the token the alias chain ends at, else the nearest group's (spec 5.2.2).
+    /// After the edit its value is a literal, so its type is its own <c>$type</c>, else the nearest group's.
+    /// </para>
+    /// <para>
+    /// When the current text reads as the same <see cref="double"/> as the new text, bit for bit (<c>1.50</c> and
+    /// <c>1.5</c>, but not <c>-0</c> and <c>0</c>), the edit is applied without changing any text, so
+    /// <see cref="Version"/> stays the same.
     /// </para>
     /// </remarks>
     public TokenEditResult SetValue(string path, double value)
     {
         ArgumentNullException.ThrowIfNull(path);
         JsonNumber.TryFormatDoubleUtf8(value, out var text);
-        return SetNumber(path, text, lexeme => JsonNumber.TryParseDouble(lexeme, out var current) && current.Equals(value));
+        return SetNumber(path, text, integer: false);
     }
 
     /// <summary>
@@ -54,14 +74,14 @@ public sealed partial class TokenDocument
     /// <returns>The result, as for <see cref="SetValue(string, double)"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Layout, typing and the unchanged-value rule are those of <see cref="SetValue(string, double)"/>; the current text
-    /// holds the value when it reads as the same <see cref="float"/>.
+    /// Layout, typing and the unchanged-value rule are those of <see cref="SetValue(string, double)"/>, applied to the text
+    /// this overload writes: <c>0.1</c> stays as it is, and <c>0.10000000149011612</c> becomes <c>0.1</c>.
     /// </remarks>
     public TokenEditResult SetValue(string path, float value)
     {
         ArgumentNullException.ThrowIfNull(path);
         JsonNumber.TryFormatSingleUtf8(value, out var text);
-        return SetNumber(path, text, lexeme => JsonNumber.TryParseSingle(lexeme, out var current) && current.Equals(value));
+        return SetNumber(path, text, integer: false);
     }
 
     /// <summary>Sets a <c>number</c> token's value to an integer, written as plain decimal digits (<c>-2147483648</c>).</summary>
@@ -69,7 +89,7 @@ public sealed partial class TokenDocument
     /// <param name="value">The new value.</param>
     /// <returns>The result, as for <see cref="SetValue(string, double)"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <remarks>Typing and the unchanged-value rule are those of <see cref="SetValue(string, double)"/>.</remarks>
+    /// <remarks>Typing and the unchanged-value rule are those of <see cref="SetValue(string, long)"/>.</remarks>
     public TokenEditResult SetValue(string path, int value) => SetValue(path, (long)value);
 
     /// <summary>Sets a <c>number</c> token's value to an integer, written as plain decimal digits, every digit kept.</summary>
@@ -78,30 +98,40 @@ public sealed partial class TokenDocument
     /// <returns>The result, as for <see cref="SetValue(string, double)"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Typing is that of <see cref="SetValue(string, double)"/>. Token values are read as <see cref="double"/>, so the
-    /// current text holds the value when it reads as the same <see cref="double"/> as <paramref name="value"/>; beyond
-    /// 2^53 in magnitude neighbouring integers read the same.
+    /// Typing is that of <see cref="SetValue(string, double)"/>. When the current text is a plain integer, it is
+    /// unchanged only when its digits are the new digits, so <c>9007199254740992</c> becomes <c>9007199254740993</c> even
+    /// though both read as the same <see cref="double"/>; other number text (<c>1e3</c>, <c>-0</c> aside) follows the
+    /// <see cref="SetValue(string, double)"/> rule.
     /// </remarks>
     public TokenEditResult SetValue(string path, long value)
     {
         ArgumentNullException.ThrowIfNull(path);
-        double asDouble = value;
-        return SetNumber(path, JsonNumber.FormatInt64Utf8(value), lexeme => JsonNumber.TryParseDouble(lexeme, out var current) && current.Equals(asDouble));
+        return SetNumber(path, JsonNumber.FormatInt64Utf8(value), integer: true);
     }
 
     /// <summary>
     /// Replaces one span of the current text and applies the result as the next version, or refuses it with the document
-    /// unchanged. Every edit goes through here.
+    /// unchanged. <paramref name="span"/> must come from version <paramref name="expectedVersion"/>.
     /// </summary>
-    internal TokenEditResult ReplaceText(TextSpan span, byte[] replacement)
+    /// <exception cref="InvalidOperationException">
+    /// The document is no longer at <paramref name="expectedVersion"/>, so the span may point at other text. That is a bug
+    /// in the calling code, never a content problem, so it throws rather than being refused.
+    /// </exception>
+    internal TokenEditResult ReplaceText(int expectedVersion, TextSpan span, byte[] replacement)
     {
         lock (editLock)
         {
-            return Apply(state, span, replacement);
+            var current = state;
+            if (current.Version != expectedVersion)
+            {
+                throw new InvalidOperationException("The span was taken from another version of the document.");
+            }
+
+            return Apply(current, span, replacement);
         }
     }
 
-    private TokenEditResult SetNumber(string path, byte[]? text, HoldsValue holdsValue)
+    private TokenEditResult SetNumber(string path, byte[]? text, bool integer)
     {
         lock (editLock)
         {
@@ -119,7 +149,7 @@ public sealed partial class TokenDocument
                 return Refuse(current, TokenErrorKind.NumberOutOfRange, path, $"A number set on '{path}' cannot be NaN or infinite, which JSON cannot represent.", span.Start);
             }
 
-            if (value.ValueKind == RawValueKind.Number && holdsValue(current.Source.AsSpan(span.Start, span.Length)))
+            if (value.ValueKind == RawValueKind.Number && IsUnchanged(current.Source.AsSpan(span.Start, span.Length), text, integer))
             {
                 return TokenEditResult.Success;
             }
@@ -171,32 +201,160 @@ public sealed partial class TokenDocument
         return null;
     }
 
-    // The token's type once its value is a literal number: its own $type, else the nearest group's (spec 5.2.2, 6.3). A
-    // group's $extends can supply its $type (spec 6.4.2, matrix A12), and edits do not resolve $extends yet (F02.6), so a
-    // group with $extends and no $type of its own leaves the type undecided and the edit is refused.
+    // The token must be a number token before the edit and after it. Before: its own $type, else its alias target's type,
+    // else the nearest group's (spec 5.2.2, matrix A05). After: its value is a literal, so its own $type, else the nearest
+    // group's. INTERIM: this walks aliases and groups without the resolver. F02.3 and F02.4 type determination replaces it,
+    // and with it the MissingType refusals for an alias cycle, a missing or non-token target, a $ref target and an
+    // $extends group, which stand in for the findings Phase 02 will report (CircularAlias, MissingAliasTarget and others).
     private static TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value)
     {
+        var offset = value.ValueSpan.Start;
+        var after = GroupType(token, out var literalType);
+        if (after != TypeSource.Found || literalType != NumberType)
+        {
+            return TypeRefusal(current, path, after, offset);
+        }
+
+        if (token.TypeMember is null && IsWholeValueAlias(current.Source, value, out _))
+        {
+            var before = AliasChainType(current, token, out var aliasType);
+            if (before != TypeSource.Found || aliasType != NumberType)
+            {
+                return TypeRefusal(current, path, before, offset);
+            }
+        }
+
+        return null;
+    }
+
+    private static TokenError TypeRefusal(DocumentState current, string path, TypeSource source, int offset) => source switch
+    {
+        TypeSource.Found => Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", offset),
+        TypeSource.NotString => Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset),
+        TypeSource.None => Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset),
+        _ => Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' depends on an alias cycle, a missing alias target, a $ref or an $extends, which edits cannot follow yet.", offset),
+    };
+
+    // The type of the token an alias chain ends at, starting from a token whose value is a whole-value alias.
+    private static TypeSource AliasChainType(DocumentState current, ObjectNode token, out string? type)
+    {
+        type = null;
+        var visited = new HashSet<ObjectNode>();
+        for (var node = token; visited.Add(node);)
+        {
+            if (node.TypeMember is not null)
+            {
+                return GroupType(node, out type);
+            }
+
+            if (node.Kind == NodeKind.Reference)
+            {
+                return TypeSource.Undetermined;
+            }
+
+            if (!IsWholeValueAlias(current.Source, node.ValueMember!, out var target))
+            {
+                return GroupType(node, out type);
+            }
+
+            var next = FindNode(current.Root, target);
+            if (next is null || next.Kind == NodeKind.Group)
+            {
+                return TypeSource.Undetermined;
+            }
+
+            node = next;
+        }
+
+        return TypeSource.Undetermined;
+    }
+
+    // A node's own $type, else the nearest group's (spec 6.3). A group's $extends can supply its $type (spec 6.4.2, matrix
+    // A12) and edits do not resolve $extends (F02.6), so a group with $extends and no $type of its own leaves it undetermined.
+    private static TypeSource GroupType(ObjectNode token, out string? type)
+    {
+        type = null;
         for (var node = token; node is not null; node = node.Parent)
         {
-            if (node.TypeMember is { } type)
+            if (node.TypeMember is { } member)
             {
-                if (type.Text == NumberType)
-                {
-                    return null;
-                }
-
-                return type.Text is null
-                    ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", type.ValueSpan.Start)
-                    : Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", value.ValueSpan.Start);
+                type = member.Text;
+                return type is null ? TypeSource.NotString : TypeSource.Found;
             }
 
             if (node.ExtendsMember is not null)
             {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' would come through the $extends of '{node.Path}', which edits do not resolve yet.", value.ValueSpan.Start);
+                return TypeSource.Undetermined;
             }
         }
 
-        return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", value.ValueSpan.Start);
+        return TypeSource.None;
+    }
+
+    // Whether a $value is a string that is wholly one well-formed curly-brace reference (spec 7.1.1). Malformed braces name
+    // no target, so such a token is typed as if its value were plain text.
+    private static bool IsWholeValueAlias(byte[] source, Member value, out string target)
+    {
+        target = string.Empty;
+        if (value.ValueKind != RawValueKind.String)
+        {
+            return false;
+        }
+
+        var reader = new Utf8JsonReader(source.AsSpan(value.ValueSpan.Start, value.ValueSpan.Length));
+        reader.Read();
+        string text;
+        try
+        {
+            text = reader.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            // An escaped unpaired surrogate has no string form, so it names no target.
+            return false;
+        }
+
+        if (AliasSyntax.Parse(text, out var path, out _) != CurlyReferenceKind.Reference)
+        {
+            return false;
+        }
+
+        target = path.Text;
+        return true;
+    }
+
+    // Whether the current number text already says what the new text says. Integer text against integer text compares
+    // digits, since neighbouring integers beyond 2^53 read as one double; otherwise both must read as the same double, bit
+    // for bit, so -0 and 0 differ.
+    private static bool IsUnchanged(ReadOnlySpan<byte> lexeme, byte[] text, bool integer)
+    {
+        if (integer && IsPlainInteger(lexeme))
+        {
+            return lexeme.SequenceEqual(text);
+        }
+
+        return JsonNumber.TryParseDouble(lexeme, out var old)
+            && JsonNumber.TryParseDouble(text, out var replacement)
+            && BitConverter.DoubleToInt64Bits(old) == BitConverter.DoubleToInt64Bits(replacement);
+    }
+
+    private static bool IsPlainInteger(ReadOnlySpan<byte> lexeme)
+    {
+        var start = lexeme.Length > 0 && lexeme[0] == (byte)'-' ? 1 : 0;
+        if (start == lexeme.Length)
+        {
+            return false;
+        }
+
+        for (var i = start; i < lexeme.Length; i++)
+        {
+            if (lexeme[i] is < (byte)'0' or > (byte)'9')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private TokenEditResult Apply(DocumentState current, TextSpan span, byte[] replacement)
