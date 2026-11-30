@@ -160,6 +160,87 @@ public sealed class PointerErrorKindTests
             [(TokenErrorKind.CircularAlias, (string?)"base.h", at), (TokenErrorKind.CircularAlias, "ext.h", at)]);
     }
 
+    // Matrix A18: a pointer walk follows an alias a composite holds, whether or not its holder has been resolved yet, so the
+    // result does not depend on document order; the holder's type comes from its own or its group's $type.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_pointer_through_a_composite_alias_resolves_in_any_order(bool pointerFirst, bool groupTyped)
+    {
+        var holder = groupTyped
+            ? """ "g": {"$type": "border", "b": {"$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}"""
+            : """ "b": {"$type": "border", "$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}""";
+        var pointer = " \"t\": {\"$type\": \"number\", \"$ref\": \"#/" + (groupTyped ? "g/b" : "b") + "/$value/color/k\"}";
+        const string Target = """ "c": {"$type": "color", "$value": {"k": 9}}""";
+        var json = "{" + (pointerFirst ? pointer + "," + holder : holder + "," + pointer) + "," + Target + "}";
+
+        var resolved = TypeDeterminationTests.Resolve(json);
+
+        resolved.Errors.ShouldBeEmpty();
+        resolved.TryGet("t", out var t).ShouldBeTrue();
+        t.Value!.Value.GetRawText().ShouldBe("9");
+    }
+
+    // Matrix A18 and A26: a loop through an alias a composite holds makes every token holding part of it circular, in any
+    // order; a token walking into it depends on it.
+    [Theory]
+    [InlineData("b", "c", "e")]
+    [InlineData("c", "b", "e")]
+    [InlineData("e", "c", "b")]
+    public void A_loop_through_a_composite_alias_is_circular_in_any_order(string first, string second, string third)
+    {
+        var parts = new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["b"] = """ "b": {"$type": "border", "$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}""",
+            ["c"] = """ "c": {"$type": "color", "$ref": "#/b/$value/color"}""",
+            ["e"] = """ "e": {"$type": "color", "$ref": "#/b/$value/color"}""",
+        };
+        var json = "{" + parts[first] + "," + parts[second] + "," + parts[third] + "}";
+
+        var resolved = TypeDeterminationTests.Resolve(json);
+
+        resolved.Errors.Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path).ShouldBe(
+            [(TokenErrorKind.CircularAlias, (string?)"b"), (TokenErrorKind.CircularAlias, "c"), (TokenErrorKind.DependsOnBrokenToken, "e")]);
+        resolved.Errors.Single(e => e.Path == "b").Column.ShouldBe(At(json, parts["b"], "\"{c}\""));
+        resolved.TryGet("b", out var b).ShouldBeTrue();
+        b.IsBroken.ShouldBeTrue();
+    }
+
+    // A pointer addresses a place in a value, so it needs only that place: it resolves into a token that is broken for its
+    // type, while a whole-value reference to that token depends on its errors.
+    [Fact]
+    public void A_pointer_into_a_value_resolves_even_when_its_token_is_broken()
+    {
+        const string Json = """
+            {"src": {"$type": "border", "$value": {"a": 2}}, "tm": {"$type": "color", "$ref": "#/src"}, "x": {"$value": {"a": 1}},
+             "p1": {"$type": "number", "$ref": "#/tm/$value/a"}, "p2": {"$type": "number", "$ref": "#/x/$value/a"}, "whole": {"$ref": "#/tm"}}
+            """;
+
+        var resolved = TypeDeterminationTests.Resolve(Json);
+
+        resolved.Errors.Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path).ShouldBe(
+            [(TokenErrorKind.TypeMismatch, (string?)"tm"), (TokenErrorKind.DependsOnBrokenToken, "whole"), (TokenErrorKind.MissingType, "x")]);
+        resolved.TryGet("p1", out var p1).ShouldBeTrue();
+        p1.Value!.Value.GetRawText().ShouldBe("2");
+        resolved.TryGet("p2", out var p2).ShouldBeTrue();
+        p2.Value!.Value.GetRawText().ShouldBe("1");
+    }
+
+    // Not covered in Phase 02 (Decisions; Phase 10 composite resolution must detect it): a value whose $ref names the token
+    // holding it, or two values naming each other's tokens, contain themselves. Resolution ends, reporting nothing.
+    [Theory]
+    [InlineData("""{"h": {"$type": "border", "$value": {"x": {"$ref": "#/h"}}}}""")]
+    [InlineData("""{"c": {"$type": "border", "$value": {"a": {"$ref": "#/d"}}}, "d": {"$type": "border", "$value": {"a": {"$ref": "#/c"}}}}""")]
+    public void A_value_containing_its_own_token_ends_and_is_left_to_Phase_10(string json)
+    {
+        var resolved = Support.Guard.Within(20, () => TypeDeterminationTests.Resolve(json));
+
+        resolved.Errors.ShouldBeEmpty();
+        resolved.Tokens.ShouldAllBe(t => !t.IsBroken);
+    }
+
     [Fact]
     public void A_token_whose_pointer_leads_to_a_broken_token_depends_on_it()
     {

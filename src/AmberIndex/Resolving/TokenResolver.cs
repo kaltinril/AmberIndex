@@ -395,7 +395,7 @@ internal static class TokenResolver
             else if (token.WantsFinish)
             {
                 token.Visit = Finishing;
-                token.OwnSites = OwnSites(token.Node);
+                token.OwnSites = OwnSites(token);
             }
             else
             {
@@ -411,7 +411,7 @@ internal static class TokenResolver
             if (node is ResolvedToken { Visit: Located } located)
             {
                 located.Visit = Finishing;
-                located.OwnSites = OwnSites(located.Node);
+                located.OwnSites = OwnSites(located);
                 return;
             }
 
@@ -470,7 +470,28 @@ internal static class TokenResolver
 
         // The {"$ref"} objects written inside a token's value, in source order, read once per defining token. The value's own
         // root, when it is a {"$ref"} object, is the token's whole-value reference, not a site inside it.
-        private List<ValueSite> OwnSites(ObjectNode node)
+        private List<ValueSite> OwnSites(ResolvedToken token)
+        {
+            var sites = RefSitesIn(token.Node);
+            var aliases = CurlySites(token);
+            if (aliases.Count == 0)
+            {
+                return sites;
+            }
+
+            // An alias a composite holds is part of the value's references too (matrix A18), so a loop through one makes its
+            // holder circular. Merged in source order, so the first looping reference is the first in the value.
+            var all = new List<ValueSite>(sites);
+            foreach (var reference in aliases.Values)
+            {
+                all.Add(AliasSite(reference, token.Node));
+            }
+
+            all.Sort((a, b) => a.ReferenceAt.CompareTo(b.ReferenceAt));
+            return all;
+        }
+
+        private List<ValueSite> RefSitesIn(ObjectNode node)
         {
             if (ownSites.TryGetValue(node, out var known))
             {
@@ -949,20 +970,26 @@ internal static class TokenResolver
                 return site;
             }
 
-            if (landing.Kind == RawValueKind.String && CurlySites(landing.Holder).TryGetValue(start, out var reference))
-            {
-                if (!aliasSites.TryGetValue(start, out var site))
-                {
-                    site = new ValueSite("{" + reference.Target.Text + "}", isAlias: true, reference.Target, start, landing.Holder.Node);
-                    aliasSites[start] = site;
-                }
-
-                return site;
-            }
-
-            return null;
+            return landing.Kind == RawValueKind.String && CurlySites(landing.Holder).TryGetValue(start, out var reference)
+                ? AliasSite(reference, landing.Holder.Node)
+                : null;
         }
 
+        private ValueSite AliasSite(ReferenceSite reference, ObjectNode holder)
+        {
+            var start = reference.Span.Start;
+            if (!aliasSites.TryGetValue(start, out var site))
+            {
+                site = new ValueSite("{" + reference.Target.Text + "}", isAlias: true, reference.Target, start, holder);
+                aliasSites[start] = site;
+            }
+
+            return site;
+        }
+
+        // The aliases a holder's composite value lets stand for a sub-value (matrix A18), by where they start. The holder's
+        // value is a literal (a walk only steps into one), so its type is its own $type, else its nearest group's, known
+        // before the holder itself is resolved; so a walk finds them in any document order.
         private static Dictionary<int, ReferenceSite> CurlySites(ResolvedToken holder)
         {
             if (holder.CurlySites is { } built)
@@ -971,9 +998,10 @@ internal static class TokenResolver
             }
 
             built = [];
-            foreach (var reference in holder.References)
+            var type = holder.Node.TypeMember is { } own ? own.Text : holder.NearestGroupType().Type?.Text;
+            foreach (var reference in CompositeReferences(holder.Node, type))
             {
-                if (reference.Syntax == ValueReferenceSyntax.Curly && reference.Pointer.Length > 0)
+                if (reference.Syntax == ValueReferenceSyntax.Curly)
                 {
                     built[reference.Span.Start] = reference;
                 }
@@ -1288,9 +1316,21 @@ internal static class TokenResolver
                 return;
             }
 
+            token.References = CompositeReferences(node, token.Type);
+        }
+
+        // The references a composite value's parser lists for its sub-values (matrix A18 positions), with their spans; empty
+        // for any other type, or when something else is wrong with the value.
+        private static List<ReferenceSite> CompositeReferences(ObjectNode node, string? type)
+        {
+            if (node.ValueMember is not { ValueKind: RawValueKind.Object or RawValueKind.Array } value)
+            {
+                return [];
+            }
+
             var raw = node.RawValue!.Value;
             IReadOnlyList<ValueReference> found;
-            var parsed = token.Type switch
+            var parsed = type switch
             {
                 "strokeStyle" => TokenValueParsers.TryParseStrokeStyle(raw, out _, out _, out found),
                 "border" => TokenValueParsers.TryParseBorder(raw, out _, out _, out found),
@@ -1303,7 +1343,7 @@ internal static class TokenResolver
 
             if (parsed || found.Count == 0)
             {
-                return;
+                return [];
             }
 
             var sites = new List<ReferenceSite>(found.Count);
@@ -1323,7 +1363,7 @@ internal static class TokenResolver
                 }
             }
 
-            token.References = sites;
+            return sites;
         }
 
         // A pointer that names a token, or a place in its value, is recorded under that token's path.
