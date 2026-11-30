@@ -56,12 +56,12 @@ Every edit call either fully applies or leaves the document unchanged (design: "
 
 New entries copy the indentation and line endings of their neighbours (design: "New entries copy the indentation and line endings of their neighbours").
 
-- [ ] T03.4.1 Write the failing tests (edit before/after): infer indent unit and depth, newline style, colon spacing (`"a": 1` vs `"a":1`), and whether the file is compact or expanded, from fixtures of each style; a single-line `{}` group gaining its first child. **Accept:** red.
-- [ ] T03.4.2 Implement a formatting profile computed per document and per insertion point (nearest sibling wins over file default). **Accept:** tests green.
+- [x] T03.4.1 Write the failing tests (edit before/after): infer indent unit and depth, newline style, colon spacing (`"a": 1` vs `"a":1`), and whether the file is compact or expanded, from fixtures of each style; a single-line `{}` group gaining its first child. **Accept:** red. The tests assert the inferred profile, not edited bytes, because no writer exists yet; the byte-level case of a single-line `{}` gaining its first child is carried into T03.5.1.
+- [x] T03.4.2 Implement a formatting profile computed per document and per insertion point (nearest sibling wins over file default). **Accept:** tests green.
 
 ### F03.5 Add tokens and groups
 
-- [ ] T03.5.1 Write the failing tests (edit before/after): add a token with `$type`, `$value` and optional `$description` at the end of a group, at a given position, into an empty group, into a new nested group path (creating intermediate groups), into the root; trailing-comma files keep their style; adding an existing path is refused. **Accept:** red.
+- [ ] T03.5.1 Write the failing tests (edit before/after): add a token with `$type`, `$value` and optional `$description` at the end of a group, at a given position, into an empty group (including a single-line `{}` group in an expanded file, which opens onto its own lines per F03.4), into a new nested group path (creating intermediate groups), into the root; trailing-comma files keep their style; adding an existing path is refused. **Accept:** red.
 - [ ] T03.5.2 Implement add for tokens and groups, writing new member text with `Utf8JsonWriter` fragments formatted by F03.4. **Accept:** tests green; the added text re-parses to the expected model.
 
 ### F03.6 Delete tokens and groups
