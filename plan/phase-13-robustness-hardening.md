@@ -1,6 +1,6 @@
 # Phase 13: Robustness and untrusted-input hardening
 
-> **Status**: Planning
+> **Status**: In Progress
 
 **Goal:** No token file, however malformed, huge or hostile, can crash, hang or exhaust the memory of a game or tool that loads it; every such file produces `TokenError`s within bounded time and memory.
 
@@ -39,7 +39,9 @@
 ### F13.3 Randomized and mutation testing
 
 - [ ] T13.3.1 Add a mutation test that takes every corpus file and applies byte flips, truncations and token-level mutations (fixed seed list in the normal suite, long run as a documented command): loading never throws, untouched round trip of any file that loads stays byte-identical, and edits on loaded mutants keep the Phase 03 invariant. **Accept:** green; the long-run command is registered in CI (scheduled) or the `/release` skill.
-- [ ] T13.3.2 Evaluate a coverage-guided fuzzer (licence-checked) and adopt it only if it finds what the mutation test cannot. **Accept:** decision recorded.
+  - In place: the engine (`Support/Mutator.cs`: bit flips, byte and span insertion, deletion, duplication, truncation, and token-level mutations such as string-for-number swaps, `{`, `[`, an escaped lone surrogate, `$ref`, deep nesting, huge exponents and invalid UTF-8), the corpus (`Support/MutationCorpus.cs`: every embedded fixture, whole and cut into the pieces each parser reads, plus synthetic seeds), the harness (`Support/MutationHarness.cs`) and `Robustness/` tests for every unit the loader will call: `JsonNumber`, `TokenPath`, `AliasSyntax`, `JsonPointer`, `RawTokenValue`'s constructors and every `TokenValueParsers` parser. Each never throws, answers the same twice, stays within its work budget and agrees with an independent route. The long run is in `CLAUDE.md` (Build and Test) and is a `/release` step.
+  - Open, waiting for `TokenDocument` (the loader is not on `main` yet): a `Robustness/` test that feeds `MutationCorpus.Files` mutants to the loader through `MutationHarness.Run` (loading never throws; the untouched round trip of any file that loads is byte-identical), and the Phase 03 edit invariant on loaded mutants.
+- [x] T13.3.2 Evaluate a coverage-guided fuzzer (licence-checked) and adopt it only if it finds what the mutation test cannot. **Accept:** decision recorded.
 
 ### F13.4 Watcher and path handling
 
@@ -56,7 +58,7 @@
 
 ## Decisions
 
-- None yet.
+- No coverage-guided fuzzer for now (T13.3.2); revisit when `TokenDocument` lands, then again after Phase 03 adds edits. The candidate is SharpFuzz (MIT) driving libFuzzer through libfuzzer-dotnet (MIT; libFuzzer itself is Apache-2.0 with the LLVM exception) or AFL++ (Apache-2.0), all acceptable licences (re-check at adoption). Not adopted because: the units on `main` are small, flat parsers whose branches the seeded mutation tests already reach, with independent-route oracles a fuzzer would not add, and a 10-million-case run of those tests found nothing; coverage guidance pays off on deep, stateful code (the tree builder, alias and `$extends` resolution, edits), which does not exist yet; SharpFuzz instruments the assembly and runs only on .NET (Core), so it cannot reach the `netstandard2.0` asset on `net48` that the mutation tests cover; and it needs a separate instrumented project, a native fuzzer toolchain and a CI job outside `dotnet test`, an obligation worth taking on only once there is code for it to find bugs in. It would never be a dependency of the core package.
 
 ## Open questions
 

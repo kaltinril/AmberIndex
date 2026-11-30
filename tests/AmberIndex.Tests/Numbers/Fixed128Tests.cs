@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using AmberIndex.Internal.Numbers;
+using AmberIndex.Tests.Support;
 using Shouldly;
 using Xunit;
 

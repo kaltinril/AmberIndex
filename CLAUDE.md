@@ -75,6 +75,11 @@ dotnet pack src/AmberIndex/AmberIndex.csproj -c Release
 dotnet publish tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj -c Release -r win-x64 -o artifacts/aot-smoke
 artifacts/aot-smoke/AmberIndex.AotSmoke.exe   # must print "AOT smoke OK"
 
+# Long mutation run (F13.3; a /release step, not part of the normal suite). The value is the cases per property
+# test, spread over the fixed seeds (at 1000000, about 4 minutes on net10.0 and 9 on net48). Optionally add
+# AMBERINDEX_MUTATION_SEED=<number> to draw cases no earlier run drew. PowerShell: set $env:AMBERINDEX_MUTATION_ITERATIONS first.
+AMBERINDEX_MUTATION_ITERATIONS=1000000 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --filter-namespace AmberIndex.Tests.Robustness
+
 # Benchmarks (Release; -f net48 measures the netstandard2.0 asset; see benchmarks/README.md)
 dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- --filter '*'
 
