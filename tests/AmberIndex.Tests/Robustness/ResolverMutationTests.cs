@@ -59,6 +59,7 @@ public sealed class ResolverMutationTests
             // tests, so a document using it is compared on its own invariants alone.
             var oracle = UsesExtends(lenient.Root) ? null : new NaiveResolver(lenient, first);
             var errorPaths = new HashSet<string?>(first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
+            var pathLimit = first.Errors.Any(e => e.Kind == TokenErrorKind.ExtendsTooLarge);
             var loadErrorPaths = new HashSet<string?>(lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             foreach (var token in first.Tokens)
             {
@@ -73,18 +74,23 @@ public sealed class ResolverMutationTests
                 broken += token.IsBroken ? 1 : 0;
                 resolvedTokens += token.IsBroken ? 0 : 1;
                 // A broken token reports a resolution error at its path, except one whose own $type is not a string, which
-                // the load reports there; a token that is not broken reports none, and names no cause.
+                // the load reports there, and an inherited copy past the path limit (ExtendsTooLarge says so once). A token
+                // that is not broken names no cause and reports no error, except CircularAlias for a loop of references
+                // written in its value (matrix A26), whose value it keeps.
                 if (token.IsBroken)
                 {
                     token.BrokenBy.ShouldNotBeNull(token.Path);
                     (errorPaths.Contains(token.Path)
-                        || (token.BrokenBy == token && token.Node.TypeMember is { Text: null } && loadErrorPaths.Contains(token.Path)))
+                        || (token.BrokenBy == token && token.Node.TypeMember is { Text: null } && loadErrorPaths.Contains(token.Path))
+                        || (token.IsInherited && pathLimit))
                         .ShouldBeTrue($"{token.Path}: a broken token reports an error at its path");
                 }
                 else
                 {
                     token.BrokenBy.ShouldBeNull(token.Path);
-                    errorPaths.ShouldNotContain(token.Path, $"{token.Path}: a token with a value reports no error");
+                    first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error && e.Path == token.Path
+                            && !(e.Kind == TokenErrorKind.CircularAlias && token.HasLoopInValue))
+                        .ShouldBeEmpty($"{token.Path}: a token with a value reports no error");
                 }
             }
 

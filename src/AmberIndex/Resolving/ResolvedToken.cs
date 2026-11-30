@@ -147,6 +147,15 @@ internal sealed class ResolvedToken : Resolvable
     // $value), whose type is then the token's type when it has none of its own (matrix A05).
     internal bool IsWholeReference { get; set; }
 
+    // The length of an inherited copy's path, known without building it; 0 for a written token, whose path is written.
+    internal int InheritedPathLength => IsInherited ? Group.PathLength + (Group.PathLength == 0 ? 0 : 1) + Name.Length : 0;
+
+    // Whether a finding or message has already paid for building this token's path.
+    internal bool PathCharged { get; set; }
+
+    // Whether a loop of references written in this token's value is reported here (matrix A26: the loop's token).
+    internal bool HasLoopInValue { get; set; }
+
     // The TypeMismatch message every token whose reference names this one reports, built once.
     internal string? MismatchMessage { get; set; }
 
@@ -211,13 +220,17 @@ internal abstract class Resolvable
 /// </summary>
 internal sealed class ValueSite : Resolvable
 {
-    internal ValueSite(string text, bool isAlias, TokenPath aliasTarget, int at)
+    internal ValueSite(string text, bool isAlias, TokenPath aliasTarget, int at, ObjectNode holder)
     {
         Text = text;
         IsAlias = isAlias;
         AliasTarget = aliasTarget;
         ReferenceAt = at;
+        Holder = holder;
     }
+
+    /// <summary>Gets the written token whose value holds this reference.</summary>
+    public ObjectNode Holder { get; }
 
     /// <summary>Gets the pointer string, or the alias text.</summary>
     public string Text { get; }

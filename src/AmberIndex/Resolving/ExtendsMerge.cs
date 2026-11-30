@@ -26,14 +26,12 @@ namespace AmberIndex.Resolving;
 /// </remarks>
 internal sealed class ExtendsMerge
 {
-    // The caps on what inheriting adds: tokens and groups, a fixed allowance plus this many for every written token and
+    // The cap on what inheriting adds: tokens and groups, a fixed allowance plus this many for every written token and
     // group, so a file of n entries merges to about 64n, room for many variants of one base group, and no more however the
-    // groups nest; and the characters of the inherited copies' paths, a fixed allowance plus this many per byte of the file,
-    // since every copy has its own path and a long group name above many copies would otherwise outgrow the file.
+    // groups nest. Inherited copies' paths cost nothing here: they are built on demand, and the resolver limits the ones
+    // its findings build.
     private const long InheritedAllowance = 65_536;
     private const long InheritedPerWritten = 64;
-    private const long PathCharactersAllowance = 1_048_576;
-    private const long PathCharactersPerByte = 64;
 
     // A cycle's message names this many of its groups, then how many more.
     private const int CycleNamesShown = 10;
@@ -46,7 +44,6 @@ internal sealed class ExtendsMerge
     private readonly List<(ObjectNode Group, TokenPath Path, int At)> missing = [];
     private long remaining;
     private long limit;
-    private long characters;
     private bool exceeded;
 
     private ExtendsMerge(ObjectNode root, ErrorCollector errors)
@@ -56,13 +53,12 @@ internal sealed class ExtendsMerge
     }
 
     /// <summary>Resolves every <c>$extends</c>, reports what fails, and returns the merge with its root group.</summary>
-    public static ExtendsMerge Prepare(ObjectNode root, int sourceLength, ErrorCollector errors, out EffectiveGroup top)
+    public static ExtendsMerge Prepare(ObjectNode root, ErrorCollector errors, out EffectiveGroup top)
     {
         var merge = new ExtendsMerge(root, errors);
         var groups = merge.WrittenGroups(out var written);
         merge.limit = InheritedAllowance + (InheritedPerWritten * written);
         merge.remaining = merge.limit;
-        merge.characters = PathCharactersAllowance + (PathCharactersPerByte * sourceLength);
         foreach (var group in groups)
         {
             merge.ResolveTarget(group);
@@ -160,8 +156,7 @@ internal sealed class ExtendsMerge
                     continue;
                 }
 
-                // An inherited copy in the document's merged view has its own path, built when it is listed or reported.
-                if (!Spend(group.Listed ? group.PathLength + 1L + entry.Name.Length : 0))
+                if (!Spend())
                 {
                     return;
                 }
@@ -234,15 +229,14 @@ internal sealed class ExtendsMerge
         return standalone[group];
     }
 
-    private bool Spend(long pathCharacters)
+    private bool Spend()
     {
         if (exceeded)
         {
             return false;
         }
 
-        characters -= pathCharacters;
-        if (--remaining >= 0 && characters >= 0)
+        if (--remaining >= 0)
         {
             return true;
         }
@@ -250,8 +244,24 @@ internal sealed class ExtendsMerge
         exceeded = true;
         errors.Add(TokenErrorKind.ExtendsTooLarge, root.Span.Start, null,
             "The $extends in this document would merge more than " + limit.ToString(CultureInfo.InvariantCulture)
-            + " inherited tokens and groups, or inherited paths longer than the file allows, so inheriting stopped there and some inherited paths are missing (groups that extend groups holding extending groups multiply the merge at every level, and every inherited copy has its own path).");
+            + " inherited tokens and groups, so inheriting stopped there and some inherited paths are missing (groups that extend groups holding extending groups multiply the merge at every level).");
         return false;
+    }
+
+    /// <summary>
+    /// Reports, once, that findings at inherited tokens would build more path text than the file allows; the merge itself
+    /// may be within its cap. Nothing more is reported when the merge already stopped at its cap.
+    /// </summary>
+    public void ReportPathLimit()
+    {
+        if (exceeded)
+        {
+            return;
+        }
+
+        exceeded = true;
+        errors.Add(TokenErrorKind.ExtendsTooLarge, root.Span.Start, null,
+            "Problems at tokens inherited through $extends would name more path text than the file allows (every inherited copy has its own path, and a long group name above many copies multiplies it), so problems at further inherited paths are not listed; each one's defining token, where it is written, is still checked.");
     }
 
     // Every addressable written group, in document order, and how many tokens and groups the file writes.

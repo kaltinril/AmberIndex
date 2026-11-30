@@ -166,9 +166,10 @@ public enum TokenErrorKind
     /// <summary>
     /// A token's chain of references, curly-brace aliases and <c>$ref</c> pointers alike, leads back to itself (spec
     /// 7.2.3, 6.7.4). Reported at every token in the cycle, each message naming the cycle's first ten tokens or references
-    /// and how many more; none of them has a value. A pointer walk that enters a loop of references written inside values,
-    /// with no token in it, is reported at the token it started from, at the reference that closes the loop. Always an
-    /// error.
+    /// and how many more; none of them has a value. A loop of references written inside values, with no token in it, is
+    /// reported at the token whose value holds it (the first in the document when several do), at the loop's first
+    /// reference there; that token keeps its own value, and tokens whose pointers walk into the loop are
+    /// <see cref="DependsOnBrokenToken"/>. Always an error.
     /// </summary>
     CircularAlias,
 
@@ -228,10 +229,11 @@ public enum TokenErrorKind
     CircularExtends,
 
     /// <summary>
-    /// The document's <c>$extends</c> would expand to more inherited tokens and groups, or to longer inherited paths, than
-    /// the limits, which grow with the size of the document: groups that extend groups that themselves hold extending
-    /// groups can double the merged result at every level, and every inherited copy has its own path. Inheriting stops at
-    /// the limit, so some inherited paths are missing (which ones follows document order). Reported once, for the whole
+    /// The document's <c>$extends</c> would expand past a limit that grows with the size of the document: more inherited
+    /// tokens and groups than the cap, since groups that extend groups that themselves hold extending groups can double the
+    /// merged result at every level (inheriting stops there, so some inherited paths are missing, which ones following
+    /// document order); or problems at inherited tokens naming more path text than the file allows, since every inherited
+    /// copy has its own path (problems at further inherited paths are then not listed). Reported once, for the whole
     /// document. Always an error.
     /// </summary>
     ExtendsTooLarge,

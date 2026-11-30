@@ -192,6 +192,34 @@ public sealed class ExtendsResolutionTests
         Get(resolved, "e999.t99").Value!.Value.GetRawText().ShouldBe("99");
     }
 
+    // "Seamless for the consumer": theme variants of one large base, written compactly or pretty-printed, are well within
+    // the merge limits; inherited paths cost nothing until a finding or a listing needs one.
+    [Theory]
+    [InlineData(90, false)]
+    [InlineData(100, true)]
+    public void Many_variants_of_a_large_base_resolve_within_the_limits(int variants, bool indented)
+    {
+        var newline = indented ? "\n      " : string.Empty;
+        var json = new StringBuilder("{\"brand\":{\"base\":{\"$type\":\"number\"");
+        for (var i = 0; i < 2000; i++)
+        {
+            json.Append(',').Append(newline).Append("\"spacing-token-").Append(i.ToString("0000", System.Globalization.CultureInfo.InvariantCulture)).Append("\":{\"$value\":").Append(i).Append('}');
+        }
+
+        json.Append("},\"themes\":{");
+        for (var i = 0; i < variants; i++)
+        {
+            json.Append(i == 0 ? string.Empty : ",").Append(newline).Append("\"variant-").Append(i.ToString("00", System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\":{\"$extends\":\"{brand.base}\"}");
+        }
+
+        var resolved = Resolve(json.Append("}}}").ToString());
+
+        resolved.Errors.ShouldBeEmpty();
+        resolved.Tokens.Count.ShouldBe(2000 * (variants + 1));
+        Get(resolved, "brand.themes.variant-" + (variants - 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture) + ".spacing-token-1999").Type.ShouldBe("number");
+    }
+
     // Spec 6.7.4, Phase 13: a chain of targets is followed without recursion, in either written order.
     [Theory]
     [InlineData(true)]

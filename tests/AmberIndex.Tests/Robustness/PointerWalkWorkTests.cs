@@ -20,21 +20,48 @@ public sealed class PointerWalkWorkTests
     private const int GuardSeconds = 20;
 
     // B1: the walk lands on the reference it is resolving, directly, through another token, or with a growing pointer.
+    // Matrix A26: the loop's token is the one whose value holds it (the first in document order when several do), reported
+    // at the loop's first reference in its value; a token whose walk only enters the loop depends on it.
     [Theory]
-    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""")]
-    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/d/$value/y"}}}, "d": {"$type": "border", "$value": {"y": {"$ref": "#/c/$value/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""")]
-    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/x/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""")]
-    public void A_pointer_walk_that_loops_inside_values_is_circular(string json)
+    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/c/$value/x\"")]
+    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/d/$value/y"}}}, "d": {"$type": "border", "$value": {"y": {"$ref": "#/c/$value/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/d/$value/y\"")]
+    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/x/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/c/$value/x/x\"")]
+    public void A_pointer_walk_that_loops_inside_values_is_reported_at_the_token_holding_the_loop(string json, string loopReference)
     {
         var resolved = Guard.Within(GuardSeconds, () => TypeDeterminationTests.Resolve(json));
 
-        resolved.Errors.Where(e => e.Path == "u").Select(e => (e.Kind, e.Severity))
-            .ShouldBe([(TokenErrorKind.CircularAlias, TokenErrorSeverity.Error)]);
-        resolved.Errors.Where(e => e.Path != "u").ShouldBeEmpty();
+        resolved.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(
+        [
+            (TokenErrorKind.CircularAlias, TokenErrorSeverity.Error, (string?)"c", 1, json.IndexOf(loopReference, StringComparison.Ordinal) + 1),
+            (TokenErrorKind.DependsOnBrokenToken, TokenErrorSeverity.Error, "u", 1, json.LastIndexOf("\"#/c/$value/x\"", StringComparison.Ordinal) + 1),
+        ]);
+        resolved.Errors[1].Message.ShouldContain("'c'", Case.Sensitive);
         resolved.TryGet("u", out var u).ShouldBeTrue();
         u.IsBroken.ShouldBeTrue();
+        u.BrokenBy!.Path.ShouldBe("c");
         resolved.TryGet("c", out var c).ShouldBeTrue();
-        c.IsBroken.ShouldBeFalse();
+        c.Value.ShouldNotBeNull();
+    }
+
+    // Which token enters a loop first must not move the report: the same loop entered from either side, in either order.
+    [Fact]
+    public void A_loop_inside_values_is_reported_the_same_whichever_token_enters_it_first()
+    {
+        const string Holder = """{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/y"}, "y": {"$ref": "#/c/$value/x"}}}""";
+        const string EntersX = """ "u1": {"$type": "number", "$ref": "#/c/$value/x"}""";
+        const string EntersY = """ "u2": {"$type": "number", "$ref": "#/c/$value/y"}""";
+
+        var first = TypeDeterminationTests.Resolve(Holder + "," + EntersX + "," + EntersY + "}");
+        var second = TypeDeterminationTests.Resolve(Holder + "," + EntersY + "," + EntersX + "}");
+
+        var holder = (TokenErrorKind.CircularAlias, (string?)"c", 1, Holder.IndexOf("\"#/c/$value/y\"", StringComparison.Ordinal) + 1);
+        first.Errors.Where(e => e.Path == "c").Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe([holder]);
+        second.Errors.Where(e => e.Path == "c").Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe([holder]);
+        foreach (var resolved in new[] { first, second })
+        {
+            resolved.Errors.Where(e => e.Path != "c").Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path)
+                .ShouldBe([(TokenErrorKind.DependsOnBrokenToken, (string?)"u1"), (TokenErrorKind.DependsOnBrokenToken, "u2")]);
+        }
     }
 
     // B1: SetValue resolves the document, so a looping pointer anywhere must not hang an edit to another token.

@@ -98,10 +98,13 @@ public sealed class LongNameAmplificationTests
         RetainedMessageCharacters(resolved.Errors).ShouldBeLessThan(12L * (NameLength + 10));
     }
 
-    // QA S1: each inherited copy of a token under a long-named group has its own path, so the $extends limit counts the
-    // characters of those paths as well as the copies, and stops the merge before they outgrow the file.
-    [Fact]
-    public void Inherited_copies_under_a_long_named_group_stop_at_the_merge_limit()
+    // QA S1: each inherited copy of a token under a long-named group has its own path, built when a finding names it. The
+    // characters of the paths findings build are limited in proportion to the file, so 25,600 untyped copies under a
+    // 100,000-character name stop at ExtendsTooLarge instead of building 2.5 billion characters of paths.
+    [Theory]
+    [InlineData(10_000, 200)]
+    [InlineData(100_000, 400)]
+    public void Inherited_copies_under_a_long_named_group_stay_within_the_path_limit(int nameLength, int groups)
     {
         var json = new StringBuilder("{\"base\": {");
         for (var i = 0; i < 64; i++)
@@ -109,8 +112,8 @@ public sealed class LongNameAmplificationTests
             json.Append(i == 0 ? string.Empty : ", ").Append("\"t").Append(i).Append("\": {\"$value\": 1}");
         }
 
-        json.Append("}, \"").Append(LongName).Append("\": {");
-        for (var i = 0; i < 200; i++)
+        json.Append("}, \"").Append(new string('n', nameLength)).Append("\": {");
+        for (var i = 0; i < groups; i++)
         {
             json.Append(i == 0 ? string.Empty : ", ").Append("\"g").Append(i).Append("\": {\"$extends\": \"{base}\"}");
         }

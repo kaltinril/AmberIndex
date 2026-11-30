@@ -87,10 +87,10 @@ internal static class TokenResolver
         EffectiveGroup? top = null;
         if (root is not null)
         {
-            var merge = ExtendsMerge.Prepare(root, source.Length, errors, out top);
+            var merge = ExtendsMerge.Prepare(root, errors, out top);
             Collect(top, merge, tokens);
             merge.ReportMissingTargets(top);
-            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors);
+            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors, merge, source.Length);
             foreach (var token in tokens)
             {
                 if (token.Visit == NotVisited)
@@ -272,9 +272,16 @@ internal static class TokenResolver
         private const string NoType = "No type can be determined for this token: it has no $type, its value names no token whose type it takes, and no group above it has a $type (spec 5.2.2). A type is never guessed from the value.";
         private const string UnknownTypeMessage = "This token's type is not one the DTCG format defines (spec 8), so other tools may reject the file; the token is kept as raw JSON.";
 
+        // Findings at inherited tokens build those tokens' paths, so the characters they build are limited: a fixed allowance
+        // plus this many per byte of the file (the long-name rule, T13.2.4).
+        private const long PathCharactersAllowance = 1_048_576;
+        private const long PathCharactersPerByte = 64;
+
         private readonly ResolvedTokens resolved;
         private readonly ErrorCollector errors;
+        private readonly ExtendsMerge merge;
         private readonly List<Resolvable> stack = [];
+        private long pathCharacters;
 
         // Value sites by where they start, so each is resolved once ({"$ref"} objects; null where an object is no site),
         // and containers by where they start, so each is read once however many pointers step into it.
@@ -287,11 +294,43 @@ internal static class TokenResolver
         private readonly Dictionary<long, string> messages = [];
         private readonly Dictionary<ObjectNode, string> groupTypeMessages = [];
 
-        public Walker(ResolvedTokens resolved, ErrorCollector errors)
+        public Walker(ResolvedTokens resolved, ErrorCollector errors, ExtendsMerge merge, int sourceLength)
         {
             this.resolved = resolved;
             this.errors = errors;
+            this.merge = merge;
+            pathCharacters = PathCharactersAllowance + (PathCharactersPerByte * sourceLength);
         }
+
+        // Whether the token's path may be built for a finding or a message: always for a written token; for an inherited
+        // copy, while the path text findings build stays within the limit. Past it, the limit is reported once.
+        private bool MayName(ResolvedToken token)
+        {
+            if (token.PathCharged || !token.IsInherited)
+            {
+                return true;
+            }
+
+            pathCharacters -= token.InheritedPathLength;
+            if (pathCharacters < 0)
+            {
+                merge.ReportPathLimit();
+                return false;
+            }
+
+            token.PathCharged = true;
+            return true;
+        }
+
+        private void Report(TokenErrorKind kind, int at, ResolvedToken token, string message)
+        {
+            if (MayName(token))
+            {
+                errors.Add(kind, at, token.Path, message);
+            }
+        }
+
+        private string Name(ResolvedToken token) => MayName(token) ? token.Path : "an inherited token";
 
         public void Walk(ResolvedToken start)
         {
@@ -752,7 +791,7 @@ internal static class TokenResolver
                 if (!refSites.TryGetValue(start, out var site))
                 {
                     site = TryReadRefObject(landing.Holder.Node.Bytes(landing.Span), start, out var pointer, out var at)
-                        ? new ValueSite(pointer, isAlias: false, default, at.Start)
+                        ? new ValueSite(pointer, isAlias: false, default, at.Start, landing.Holder.Node)
                         : null;
                     refSites[start] = site;
                 }
@@ -764,7 +803,7 @@ internal static class TokenResolver
             {
                 if (!aliasSites.TryGetValue(start, out var site))
                 {
-                    site = new ValueSite("{" + reference.Target.Text + "}", isAlias: true, reference.Target, start);
+                    site = new ValueSite("{" + reference.Target.Text + "}", isAlias: true, reference.Target, start, landing.Holder.Node);
                     aliasSites[start] = site;
                 }
 
@@ -803,7 +842,7 @@ internal static class TokenResolver
             var cycle = new StringBuilder("The reference chain ");
             for (var i = cycleStart; i < stack.Count && i - cycleStart < CycleNamesShown; i++)
             {
-                cycle.Append(stack[i].Describe).Append(" -> ");
+                cycle.Append(Describe(stack[i])).Append(" -> ");
             }
 
             if (length > CycleNamesShown)
@@ -811,13 +850,18 @@ internal static class TokenResolver
                 cycle.Append("... (").Append((length - CycleNamesShown).ToString(CultureInfo.InvariantCulture)).Append(" more) -> ");
             }
 
-            var message = cycle.Append(stack[cycleStart].Describe).Append(" is circular, so none of its tokens has a value (spec 7.2.3).").ToString();
+            var message = cycle.Append(Describe(stack[cycleStart])).Append(" is circular, so none of its tokens has a value (spec 7.2.3).").ToString();
 
             ResolvedToken? entry = null;
             for (var i = cycleStart; i < stack.Count && entry is null; i++)
             {
                 entry = stack[i] as ResolvedToken;
             }
+
+            // Matrix A26: a loop of references written inside values belongs to the token whose value holds it (the first in
+            // document order when several do), reported there at the loop's first reference in that value; a token whose walk
+            // only enters the loop depends on it. Chosen from the loop itself, so it does not depend on which token met it.
+            entry ??= LoopHolder(cycleStart, message);
 
             var tokens = new List<ResolvedToken>();
             for (var i = cycleStart; i < stack.Count; i++)
@@ -827,9 +871,7 @@ internal static class TokenResolver
                 node.Need = null;
                 if (node is ValueSite site)
                 {
-                    site.Failure = entry is not null
-                        ? SiteFailure.DependsOn(entry)
-                        : SiteFailure.Own(TokenErrorKind.CircularAlias, stack[cycleStart].ReferenceAt, message);
+                    site.Failure = SiteFailure.DependsOn(entry);
                     continue;
                 }
 
@@ -840,7 +882,7 @@ internal static class TokenResolver
                 token.IsInCycle = true;
                 token.BrokenBy = entry;
                 token.ValueToken = null;
-                errors.Add(TokenErrorKind.CircularAlias, token.ReferenceAt, token.Path, message);
+                Report(TokenErrorKind.CircularAlias, token.ReferenceAt, token, message);
                 RecordReferences(token);
             }
 
@@ -858,6 +900,31 @@ internal static class TokenResolver
             }
 
             stack.RemoveRange(cycleStart, length);
+        }
+
+        private string Describe(Resolvable node) => node is ResolvedToken token ? Name(token) : node.Describe;
+
+        // The token reporting a loop made only of value sites: the written token holding one of them that comes first in the
+        // document, at the first of the loop's references in its value. It keeps its own value; the loop is in it.
+        private ResolvedToken LoopHolder(int cycleStart, string message)
+        {
+            ValueSite first = (ValueSite)stack[cycleStart];
+            for (var i = cycleStart + 1; i < stack.Count; i++)
+            {
+                var site = (ValueSite)stack[i];
+                var earlier = site.Holder.Span.Start < first.Holder.Span.Start
+                    || (site.Holder == first.Holder && site.ReferenceAt < first.ReferenceAt);
+                if (earlier)
+                {
+                    first = site;
+                }
+            }
+
+            TokenPath.TryParse(first.Holder.Path, out var path);
+            resolved.TryGet(path, out var holder);
+            holder.HasLoopInValue = true;
+            Report(TokenErrorKind.CircularAlias, first.ReferenceAt, holder, message);
+            return holder;
         }
 
         // Types the token and sets its value, once everything it needs is finished.
@@ -893,8 +960,8 @@ internal static class TokenResolver
 
                 // One message per target: many tokens may name one long-named target.
                 var named = token.Target;
-                named.MismatchMessage ??= $"This token's $type differs from the type of the token its reference names, '{named.Path}' (spec 7.4.5).";
-                errors.Add(TokenErrorKind.TypeMismatch, token.ReferenceAt, token.Path, named.MismatchMessage);
+                named.MismatchMessage ??= $"This token's $type differs from the type of the token its reference names, '{Name(named)}' (spec 7.4.5).";
+                Report(TokenErrorKind.TypeMismatch, token.ReferenceAt, token, named.MismatchMessage);
             }
 
             if (!token.IsBroken)
@@ -920,10 +987,10 @@ internal static class TokenResolver
 
             // One message per cause: the error's path says which dependent it is, and a long cause name is not copied once
             // per dependent.
-            cause.DependentMessage ??= cause.IsInCycle
-                ? $"This token's reference leads to the circular reference chain at '{cause.Path}', so it has no value either."
-                : $"This token's reference leads to the error at '{cause.Path}', so it has no value either.";
-            errors.Add(TokenErrorKind.DependsOnBrokenToken, token.ReferenceAt, token.Path, cause.DependentMessage);
+            cause.DependentMessage ??= cause.IsInCycle || cause.HasLoopInValue
+                ? $"This token's reference leads to the circular reference chain at '{Name(cause)}', so it has no value either."
+                : $"This token's reference leads to the error at '{Name(cause)}', so it has no value either.";
+            Report(TokenErrorKind.DependsOnBrokenToken, token.ReferenceAt, token, cause.DependentMessage);
         }
 
         private void BrokenReference(ResolvedToken token, TokenErrorKind kind, int at, string message)
@@ -931,7 +998,7 @@ internal static class TokenResolver
             token.HasBrokenReference = true;
             token.Need = null;
             Break(token, token);
-            errors.Add(kind, at, token.Path, message);
+            Report(kind, at, token, message);
         }
 
         private string Cached(int at, TokenErrorKind kind, Func<string> build)
@@ -976,7 +1043,7 @@ internal static class TokenResolver
                 Break(token, token);
                 if (reportMissing)
                 {
-                    errors.Add(TokenErrorKind.MissingType, key, token.Path, NoType);
+                    Report(TokenErrorKind.MissingType, key, token, NoType);
                 }
 
                 return;
@@ -993,7 +1060,7 @@ internal static class TokenResolver
                         groupTypeMessages[group!] = message;
                     }
 
-                    errors.Add(TokenErrorKind.MissingType, key, token.Path, message);
+                    Report(TokenErrorKind.MissingType, key, token, message);
                 }
 
                 return;
@@ -1011,7 +1078,7 @@ internal static class TokenResolver
         {
             if (!TypeDetermination.IsDefined(type.Text!))
             {
-                errors.Add(TokenErrorKind.UnknownType, type.ValueSpan.Start, token.Path, UnknownTypeMessage);
+                Report(TokenErrorKind.UnknownType, type.ValueSpan.Start, token, UnknownTypeMessage);
             }
         }
 
