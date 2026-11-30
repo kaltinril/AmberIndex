@@ -1,6 +1,4 @@
 #nullable enable
-AmberIndex.AmberIndexInfo
-static AmberIndex.AmberIndexInfo.PackageId.get -> string!
 AmberIndex.RawTokenValue
 AmberIndex.RawTokenValue.RawTokenValue() -> void
 AmberIndex.RawTokenValue.GetRawText() -> string!
@@ -248,3 +246,32 @@ static AmberIndex.TokenTypography.operator !=(AmberIndex.TokenTypography left, A
 AmberIndex.TokenShadowItem.TokenShadowItem(AmberIndex.TokenColor color, AmberIndex.TokenDimension offsetX, AmberIndex.TokenDimension offsetY, AmberIndex.TokenDimension blur, AmberIndex.TokenDimension spread, bool inset) -> void
 AmberIndex.TokenShadow.TokenShadow(System.Collections.Generic.IEnumerable<AmberIndex.TokenShadowItem>! shadows) -> void
 AmberIndex.TokenGradient.TokenGradient(System.Collections.Generic.IEnumerable<AmberIndex.TokenGradientStop>! stops) -> void
+AmberIndex.TokenDocument
+AmberIndex.TokenDocument.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
+AmberIndex.TokenError
+AmberIndex.TokenError.Column.get -> int
+AmberIndex.TokenError.Kind.get -> AmberIndex.TokenErrorKind
+AmberIndex.TokenError.Line.get -> int
+AmberIndex.TokenError.Message.get -> string!
+AmberIndex.TokenError.Path.get -> string?
+AmberIndex.TokenError.Severity.get -> AmberIndex.TokenErrorSeverity
+AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.InvalidUtf8 = 2 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.MalformedJson = 0 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.MissingRootValue = 1 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.NestingTooDeep = 5 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.StrictJsonViolation = 4 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.UnsupportedEncoding = 3 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorSeverity
+AmberIndex.TokenErrorSeverity.Error = 0 -> AmberIndex.TokenErrorSeverity
+AmberIndex.TokenErrorSeverity.Warning = 1 -> AmberIndex.TokenErrorSeverity
+AmberIndex.TokenLoadOptions
+AmberIndex.TokenLoadOptions.Strict.get -> bool
+AmberIndex.TokenLoadOptions.Strict.set -> void
+AmberIndex.TokenLoadOptions.TokenLoadOptions() -> void
+static AmberIndex.TokenDocument.Load(System.IO.Stream! utf8Json) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.Load(System.IO.Stream! utf8Json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.Load(System.ReadOnlySpan<byte> utf8Json) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.Load(System.ReadOnlySpan<byte> utf8Json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.Load(string! json) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.Load(string! json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!

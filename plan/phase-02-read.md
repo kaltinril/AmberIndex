@@ -6,9 +6,9 @@
 
 **Design doc:** Requirements 1, 2, 4, 7 (layers, read side only); DTCG spec coverage (whole table); "Lenient by default"; "Errors never throw during a reload" (load side); Design, core types `TokenDocument`, `TokenSet`, `TokenError`; Testing, Resolution. Owner overrides (see `project_decisions.md`): Requirement 8's `boolean`/`string` game types are not resolved (official DTCG types only; they move to Phase 18), so `GetBoolean`/`GetString` are not built here; layers merge as the DTCG Resolver Module defines (D-05).
 
-**Depends on:** Phase 01 (object model, API draft, decision records D-01 to D-08, scaffold).
+**Depends on:** Phase 01 decision records D-01 to D-08 (D-05 already gives the layer merge rule), F01.2 (object model), F01.3 (public API draft) and F01.9 (scaffold). The owner has answered every design input Phase 02 needs (`project_decisions.md`); Phase 02 does not wait on D-11 or on the rest of Phase 01.
 
-**Can run in parallel with:** Phase 16 (CI and release pipeline). Phase 03 F03.1 (byte-identical save) can start once F02.1 and F02.2 land, since it needs only the span map.
+**Can run in parallel with:** Phase 16 (CI and release pipeline). Phase 03 F03.1 (byte-identical save) waits for the reader tree (F02.1, F02.2), D-07 and unknown-type handling (F02.3), as Phase 03 states.
 
 ## Scope
 
@@ -35,20 +35,20 @@
 
 Load from `Stream`, `string` and UTF-8 bytes, keep the original bytes exactly, and turn malformed JSON into a `TokenError` instead of an exception (design: Requirement 1; "Errors never throw").
 
-- [ ] T02.1.1 Write the failing tests (resolution, error kinds): loading a valid minimal file from a `Stream`, a `string` and a byte array yields the same model; truncated JSON, a bare value at the root, and invalid UTF-8 each yield exactly one `TokenError` of kind malformed JSON with a line and column, and `Load` does not throw. **Accept:** red against the scaffold.
-- [ ] T02.1.2 Implement `TokenDocument.Load(Stream)`, `Load(string)` and a UTF-8 bytes overload; read the stream fully without seeking (web streams and `TitleContainer` streams are not seekable). **Accept:** tests green; a non-seekable test stream loads.
-- [ ] T02.1.3 Handle the UTF-8 BOM and the comments and trailing-comma policy decided in D-03 (accepted and kept byte for byte by default, a malformed-JSON-style error under `Strict`). **Accept:** tests for BOM, `//` comment, `/* */` comment and trailing comma, each in lenient and `Strict` modes; lenient loads report no error.
-- [ ] T02.1.4 XML doc comments on the load overloads; `CHANGELOG.md` `[Unreleased]` entry. **Accept:** no public member without docs (enforced by the build).
+- [x] T02.1.1 Write the failing tests (resolution, error kinds): loading a valid minimal file from a `Stream`, a `string` and a byte array yields the same model; truncated JSON and a bare value at the root each yield exactly one `MalformedJson` error, and invalid UTF-8 exactly one `InvalidUtf8` error (object model section 5), each with a line and column, and `Load` does not throw. **Accept:** red against the scaffold.
+- [x] T02.1.2 Implement `TokenDocument.Load(Stream)`, `Load(string)` and a UTF-8 bytes overload; read the stream fully without seeking (web streams and `TitleContainer` streams are not seekable). **Accept:** tests green; a non-seekable test stream loads.
+- [x] T02.1.3 Handle the UTF-8 BOM and the comments and trailing-comma policy decided in D-03 (accepted and kept byte for byte in both modes; reported only under `Strict`, as a `StrictJsonViolation` error (the StrictOnly class, D-06); lenient mode reports nothing for them, since D-03 accepts them and the spec's own examples contain them). The BOM is kept and never added (D-07). **Accept:** tests for BOM, `//` comment, `/* */` comment and trailing comma, each in lenient and `Strict` modes, asserting path, kind and severity and that the bytes round-trip in both modes.
+- [x] T02.1.4 XML doc comments on the load overloads; `CHANGELOG.md` `[Unreleased]` entry. **Accept:** no public member without docs (enforced by the build).
 
 ### F02.2 Document tree, names and members
 
 Build groups and tokens with their spans; validate names; keep unknown members (design: DTCG spec coverage, groups, nesting, `$description`, `$deprecated`, `$extensions`; spec 5.1, 5.2, 6.1, 6.3).
 
-- [ ] T02.2.1 Write the failing tests (resolution, error kinds): nested groups produce the expected paths; `$description`, `$deprecated` (boolean and string forms) and `$extensions` are exposed; an unknown member (`$foo`, `bar` inside a token) is kept and exposed as raw; a name starting with `$` (other than reserved ones), or containing `{`, `}` or `.`, is an invalid-name error; an object with both `$value` and child tokens is an error (spec 6.1); names differing only by case both load (spec 5.1). **Accept:** red.
+- [ ] T02.2.1 Write the failing tests (resolution, error kinds): nested groups produce the expected paths; `$description`, `$deprecated` (boolean and string forms) and `$extensions` are exposed; an unknown `$`-prefixed property (`$foo`) is a property, never a name (spec 5.1.1, 6.1): it is kept and exposed as raw and reports `UnknownProperty`, a warning by default and an error under `Strict` (D-06, conformance matrix); `$schema` at the document root is accepted silently in both modes; a non-`$` scalar member inside a token (`bar`) is kept as raw per T02.2.5; an object member inside a token is a value-and-children error (spec 5.2, 6.1); a token or group name containing `{`, `}` or `.` is an invalid-name error; an object with both `$value` and child tokens is an error (spec 6.1); names differing only by case both load (spec 5.1). **Accept:** red.
 - [ ] T02.2.2 Implement the single-pass `Utf8JsonReader` builder (D-02) producing nodes with key, value and member spans. **Accept:** tests green; a span-check helper confirms every recorded span slices the original bytes to exactly the key or value text.
-- [ ] T02.2.3 Implement the duplicate-key policy from D-07. **Accept:** test asserts the decided behavior and the error or warning kind.
+- [ ] T02.2.3 Implement the duplicate-key policy from D-07: every duplicate member is kept byte for byte and round-trips, the last occurrence is the effective one, and each duplicate reports `DuplicateKey` as a warning (an error under `Strict`). **Accept:** tests assert the effective value, the round trip, and path, kind and severity in both modes. (Refusing edits to a duplicated path is Phase 03's test.)
 - [ ] T02.2.4 Implement `$deprecated` cascading from groups to children for exposure (spec 6.3), without interpreting it further. **Accept:** test where a group is deprecated and a child overrides with `false`.
-- [ ] T02.2.5 Write the failing tests (error kinds), then implement D-03's note-member rule: a plain member used as a comment (`"comment": "tuned for the boss fight"`) inside a group, and a non-`$` string member inside a token, are kept as raw members, round-trip, and each yields a warning-level `TokenError` (invalid member) whose message names `$description` (spec 5.2.1) or `$extensions` (spec 5.2.3) as the fix; under `Strict` the same input is an error. **Accept:** tests assert path, kind and severity in both modes; the warning needs the `Severity` field from this phase's Open questions (beyond design doc; Victor to review).
+- [ ] T02.2.5 Write the failing tests (error kinds), then implement D-03's note-member rule: a plain member used as a comment (`"comment": "tuned for the boss fight"`) inside a group, and a non-`$` string member inside a token, are kept as raw members, round-trip, and each yields a warning-level `TokenError` (invalid member) whose message names `$description` (spec 5.2.1) or `$extensions` (spec 5.2.3) as the fix; under `Strict` the same input is an error. **Accept:** tests assert path, kind and severity in both modes (the severity field is an owner decision recorded in `project_decisions.md`).
 
 ### F02.3 Type determination
 
@@ -88,15 +88,15 @@ Group extension with deep-merge semantics, and `$root` base tokens (design: "`$e
 
 - [ ] T02.7.1 Write the failing tests (resolution, error kinds): `number` values including `0`, `-0`, `1e3`, `1.50`, `1e-7`, very large values; a `number` token with a string value is a type-mismatch error; a `dimension`, `color` and `shadow` token, a non-standard `boolean` token (`true`) and `string` token (escapes, non-ASCII), and a vendor-typed token are each exposed as raw JSON whose text equals the source bytes. **Accept:** red.
 - [ ] T02.7.2 Implement typed resolution and the raw representation chosen in D-04. **Accept:** tests green.
-- [ ] T02.7.3 Decide whether raw-type values get a shape check (for example `dimension` missing `unit`) in v1, under `Strict` only, or never until Phase 10. **Accept:** decision recorded; tests pin it.
+- [ ] T02.7.3 Under `Strict` only, check official-type values that are cheap to check (owner decision, question 26): the JSON kind each official type requires (for example a `dimension` value that is not an object, a `duration` missing `unit`), and enumerated keywords (the `fontWeight` names, compared case-sensitively per spec 8.4). Full value validation stays in Phase 10. Lenient mode reports nothing for these. **Accept:** one failing-first test per checked rule in `Strict`, asserting path, kind and severity, and the same input loads with no error-severity entry in lenient mode; the kind used matches the object model appendix.
 
 ### F02.8 `TokenSet` layers and queries
 
 An ordered stack of documents with path overrides, cross-layer aliases, dot-path accessors and a token listing (design: Requirements 2, 4, 7; API sketch). Layers merge exactly as the DTCG Resolver Module 2025.10 defines (D-05): in order, the most recent occurrence wins (§6.2), the merged result behaves as one source, and aliases resolve only after the merge (§6.3).
 
-- [ ] T02.8.1 Write the failing tests (resolution): base plus override layer, later wins by path (Resolver Module §6.2); an alias in the base resolves through the override, because aliases resolve after the merge (§6.3); an override that adds a new path is part of the merged set; `GetSingle("Enemy.Speed")`; `TryGetSingle` false for missing and for wrong type; `GetInt32` on `1.5` and on `1e12` per the T01.3.2 table; `GetDouble`; raw lookup for a `color` and for a non-standard `boolean`. The spec-silent cases (an override changing `$type`, an override that sets only some members, group properties in several layers) get tests only once D-05's open points are answered. **Accept:** red.
+- [ ] T02.8.1 Write the failing tests (resolution): base plus override layer, later wins by path (Resolver Module §6.2); an alias in the base resolves through the override, because aliases resolve after the merge (§6.3); an override that adds a new path is part of the merged set; `GetSingle("Enemy.Speed")`; `TryGetSingle` false for missing and for wrong type; `GetInt32` on `1.5` and on `1e12` per the T01.3.2 table; `GetDouble`; raw lookup for a `color` and for a non-standard `boolean`. The cases the Resolver Module leaves open, as the owner decided (question 14): a later layer replaces the whole token, so an override may change `$type` and members it does not set are not inherited from the earlier layer; group-level `$type`, `$description` and `$deprecated` are later-wins per property; `$extends` applies after the merge (question 25), so an extending group in one layer sees tokens added by a later layer. **Accept:** red.
 - [ ] T02.8.2 Implement `TokenSet.AddLayer`, the merged resolve and the immutable resolved snapshot from T01.2.5. **Accept:** tests green.
-- [ ] T02.8.3 Implement the accessors with allocation-free path lookup (no string splitting per call). **Accept:** an allocation test (`GC.GetAllocatedBytesForCurrentThread`) shows `GetSingle` on a hit allocates zero bytes.
+- [ ] T02.8.3 Implement the accessors with allocation-free path lookup (no string splitting per call). **Accept:** an allocation test (`GC.GetAllocatedBytesForCurrentThread`) shows `GetSingle` on a hit allocates zero bytes on `net10.0`; that API does not exist on `net48`, so the test is guarded by target framework there and the skip is visible in the test output (the lookup itself stays allocation-free on every target).
 - [ ] T02.8.4 Implement a token listing for pickers: path, resolved type, description, deprecated flag, defining layer, error state; filterable by type. **Accept:** test lists a fixture's tokens in document order with correct metadata (AnimationEditor requirement "list tokens for a picker").
 - [ ] T02.8.5 XML docs; README "Usage" section stays a placeholder until Phase 15, but `CHANGELOG.md` records the API. **Accept:** docs build clean.
 
@@ -104,8 +104,8 @@ An ordered stack of documents with path overrides, cross-layer aliases, dot-path
 
 All problems are collected, not first-fail; each error has a stable kind, the token path, the layer, and a line and column (design: `TokenError`; "an `Errors` event and list report what's wrong").
 
-- [ ] T02.9.1 Write the failing tests (error kinds): a file with five independent problems reports all five, each with the correct path, kind, line and column; an error in one token does not prevent other tokens from resolving; a token depending on a broken token reports a dependent error, not silence. **Accept:** red.
-- [ ] T02.9.2 Implement error collection on `TokenDocument` and `TokenSet.Errors`, with messages that name the path and the cause without dumping file contents. **Accept:** tests green; every `TokenErrorKind` value from T01.2.4 has at least one test asserting it by path and kind.
+- [ ] T02.9.1 Write the failing tests (error kinds): a file with five independent problems reports all five, each with the correct path, kind, line and column (1-based, counted in UTF-16 code units, owner decision question 27; one problem sits after non-ASCII text on its line so a byte count would differ); an error in one token does not prevent other tokens from resolving; a token depending on a broken token reports a dependent error, not silence. **Accept:** red.
+- [ ] T02.9.2 Implement error collection on `TokenDocument` and `TokenSet.Errors`, with messages that name the path and the cause without dumping file contents. Complete the `TokenError` and `TokenDocument` members F02.1 left out because no earlier task needed them (public API draft 1.6): `TokenError.Document`, `LayerIndex`, value equality (`IEquatable<TokenError>`) and `ToString()`, and `TokenDocument.Options`; `SourcePath` waits for Phase 07's watcher. **Accept:** tests green; every `TokenErrorKind` value from T01.2.4 has at least one test asserting it by path and kind; each added member has a test.
 
 ### F02.10 Spec conformance suite
 
@@ -124,18 +124,23 @@ The conformance matrix from F01.1 becomes tests (design: Testing, Resolution; "T
 - Every DTCG spec coverage row the design doc marks Yes, Resolved or Read and exposed is implemented and tested; raw types round-trip as raw text.
 - Every `TokenErrorKind` has a test asserting path and kind; loading never throws for bad content.
 - Tokens of every unresolved type (official, non-standard, vendor) parse, keep their raw value and are readable through the raw lookup.
-- Full `dotnet test` green on `net8.0`, `net10.0` and the `net48` `netstandard2.0` host; AOT smoke green.
+- Full `dotnet test` green on `net10.0` and the `net48` `netstandard2.0` host; AOT smoke green.
 - `CHANGELOG.md` `[Unreleased]`, XML docs and `project_facts.md` (spec answers that were not obvious) updated.
 
 ## Decisions
 
 - Dropped T02.10.3 (parity with the AnimationEditor's current parser): Victor owns the AnimationEditor's adoption and said the switch is not needed from us; if he shares its token files they join the round-trip corpus (T01.6.2) instead.
+- F02.1 load behavior, decided by recommendation where the plan and appendices were silent:
+  - A fatal problem (`MalformedJson`, `MissingRootValue`, `InvalidUtf8`, `UnsupportedEncoding`, `NestingTooDeep`) is the only entry in `Errors`; `Strict` findings collected before it are dropped, because positions after a fatal problem are unreliable.
+  - Line and column are 1-based UTF-16 code units (question 27); line 0, column 0 means "no position" (used by `MissingRootValue`). Lines break at LF, CR and CRLF; a UTF-8 BOM does not count as a column.
+  - A `//` comment containing U+2028 or U+2029 (a reader limitation, D-03 caveat) is reported at the comment's start, where the reader reports it.
+  - `Load(string)` with an unpaired surrogate reports `InvalidUtf8`; its kept bytes carry U+FFFD in that place, since no exact UTF-8 form exists.
+  - Document-level errors have a null `Path`; F02.2 attaches the enclosing token or group path where one exists.
+  - The nesting limit is 64, internal, with no public option yet (Phase 13 owns limits).
+- Chose to type an inherited token where it lands (conformance matrix A12, spec 6.7.3 and Example 22): its own `$type`, else its alias target's type, else the nearest group of the extending group after `$extends` resolution (which includes the target group's own `$type`, copied per 6.4.2, and the extending group's ancestors). A type that exists only on an ancestor of the target group is not in that context, so such a token is `MissingType`, never given the ancestor's type, because a type is never guessed. Tests pin both cases (F02.6).
 - Chose to put override layers and dot-path queries in this phase, not with hot reload in Phase 07, because "resolve aliases across override layers" (Requirement 4) is resolution, and every consumer, including the FRB editor which needs only parse and resolve, reads through `TokenSet`.
 
 ## Open questions
 
-- [ ] What should `GetInt32` do with `1.5` or a value outside `Int32` range: throw, or report a conversion error and return false from `TryGetInt32`? Recommendation: `Get*` throws `InvalidOperationException`-style programmer error, `TryGet*` returns false; never truncate.
-- [ ] Should `GetSingle` on a number that loses precision as `float` be silent? Recommendation: silent (it is the requested type), documented.
-- [ ] A `$ref` to another file (`other.tokens.json#/a`) is not described by the spec. Report as an error, or resolve against other loaded layers? Recommendation: error in v1.
-- [ ] Add `Severity` (Error, Warning) to `TokenError`? D-03 now needs it (a plain `"comment"` member is a warning by default, T02.2.5), and case-only name collisions (allowed by spec 5.1, "tools MAY warn") could use it too. The design doc's `TokenError` has no severity: beyond design doc; Victor to review. Recommendation: add it.
-- [ ] D-05, where the Resolver Module is silent: may a later layer change a token's `$type`; does an override replace the whole token or only the members it sets; how do group-level properties combine across layers? (Listed in Phase 01 and the master plan; F02.8 pins the answers.)
+- Answered in Phase 01, referenced here: `GetInt32` on a non-integral or out-of-range number and `GetSingle` precision loss (T01.3.2, D-08); a `$ref` to another file (T01.1.2). F02.5 and F02.8 pin those answers in tests.
+- Answered by the owner and recorded in `project_decisions.md`: `TokenError` gets a severity (Error, Warning); D-05's open points (question 14) and `$extends` after the merge (question 25), pinned in F02.8; line and column are 1-based in UTF-16 code units (question 27), pinned in F02.9; `$ref` placement and targets follow conformance matrix A07 (question 24), pinned in F02.5.

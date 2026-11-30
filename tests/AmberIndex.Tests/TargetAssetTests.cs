@@ -27,7 +27,7 @@ public sealed class TargetAssetTests
     [Fact]
     public void Test_target_loads_the_matching_core_asset()
     {
-        TargetFrameworkOf(typeof(AmberIndexInfo)).ShouldBe(ExpectedCoreFramework);
+        TargetFrameworkOf(typeof(TokenDocument)).ShouldBe(ExpectedCoreFramework);
     }
 
 #if NET48

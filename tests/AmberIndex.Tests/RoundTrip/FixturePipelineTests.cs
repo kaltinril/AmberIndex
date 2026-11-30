@@ -68,6 +68,33 @@ public sealed class FixturePipelineTests
         Fixture.Names.ShouldAllBe(name => name.IndexOf('\\') < 0);
     }
 
+    public static TheoryData<string> AllFixtures()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in Fixture.Names)
+        {
+            data.Add(name);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void Every_fixture_loads_without_errors_and_keeps_its_exact_bytes(string name)
+    {
+        var expected = Fixture.ReadBytes(name);
+
+        TokenDocument document;
+        using (var stream = Fixture.OpenRead(name))
+        {
+            document = TokenDocument.Load(stream);
+        }
+
+        document.Errors.ShouldNotContain(e => e.Severity == TokenErrorSeverity.Error);
+        document.Source.ToArray().ShouldBe(expected);
+    }
+
     private static bool StartsWithUtf8Bom(byte[] bytes) =>
         bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
 
