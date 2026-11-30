@@ -54,9 +54,16 @@ if (!saved.ToArray().AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(Golden)))
     return 1;
 }
 
+var created = TokenDocument.Create(new TokenFormatting { Indent = "\t" });
+if (!created.AddGroup("a").Applied || created.ToString() != "{\n\t\"a\": {}\n}\n")
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the created document gave:\n" + created);
+    return 1;
+}
+
 var error = truncated.Errors[0];
 Console.WriteLine(
     "AOT smoke OK: valid document has 0 errors; truncated document has MalformedJson at line "
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
-    + "; 5 edits saved byte for byte.");
+    + "; 5 edits saved byte for byte; a created document edits.");
 return 0;

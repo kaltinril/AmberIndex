@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using AmberIndex.Reading;
 using AmberIndex.Tests.Support;
@@ -14,6 +16,10 @@ namespace AmberIndex.Tests.RoundTrip;
 /// </summary>
 public sealed class TreeSpanTests
 {
+    // The fixtures that are TokenDocument.Create's output, {} and a newline (F03.9), hold no member; every other fixture
+    // must check some, so a fixture that reads as nothing cannot pass unnoticed.
+    private static readonly HashSet<string> EmptyObjects = new(StringComparer.Ordinal) { "empty-object.tokens.json", "Edits/create-add.before.tokens.json" };
+
     public static TheoryData<string> AllFixtures { get; } = new(Fixture.Names);
 
     public static TheoryData<string> PositiveDtcgFixtures { get; } =
@@ -30,7 +36,15 @@ public sealed class TreeSpanTests
             var document = TokenDocument.Load(input, new TokenLoadOptions { Strict = strict });
 
             document.Errors.ShouldNotContain(e => e.Path == null && e.Kind != TokenErrorKind.StrictJsonViolation, $"Strict = {strict}: a document-level error");
-            TreeSpans.Check(document).ShouldBeGreaterThan(0, $"Strict = {strict}: members checked");
+            var members = TreeSpans.Check(document);
+            if (EmptyObjects.Contains(name))
+            {
+                members.ShouldBe(0, $"Strict = {strict}: an empty object");
+            }
+            else
+            {
+                members.ShouldBeGreaterThan(0, $"Strict = {strict}: members checked");
+            }
             document.Source.ToArray().ShouldBe(input);
         }
     }

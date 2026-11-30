@@ -21,14 +21,18 @@ public sealed partial class TokenDocument
     private readonly object editLock = new();
     private readonly bool strict;
 
+    // The style new text falls back on where the file has no sample of it: the formatting a created document was given.
+    private readonly Writing.FormattingProfile defaults;
+
     // Every read takes this reference once; an applied edit publishes a whole new version with one write (object model
     // section 6), so a reader never sees new bytes with an old tree.
     private volatile DocumentState state;
 
-    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root, bool strict)
+    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root, bool strict, Writing.FormattingProfile? defaults = null)
     {
         state = new DocumentState(source, errors, root, version: 0);
         this.strict = strict;
+        this.defaults = defaults ?? Writing.FormattingProfile.Default;
     }
 
     /// <summary>Gets the problems found in the document's current text, in source order. Empty when there are none.</summary>
@@ -159,6 +163,51 @@ public sealed partial class TokenDocument
         }
 
         return node.IsAddressable ? node : null;
+    }
+
+    /// <summary>
+    /// Creates an empty document: <c>{}</c> and a line feed, whose new text uses a two-space indent and LF line breaks.
+    /// </summary>
+    /// <returns>A new document with no errors at <see cref="Version"/> 0, read in the lenient mode.</returns>
+    /// <remarks>New text copies the document's own members once it has some, as in a loaded document.</remarks>
+    public static TokenDocument Create() => Create(new TokenFormatting());
+
+    /// <summary>
+    /// Creates an empty document: <c>{}</c> and <paramref name="formatting"/>'s line break, whose new text uses
+    /// <paramref name="formatting"/>'s indent and line break wherever the document gives no sample of its own.
+    /// </summary>
+    /// <param name="formatting">The indent and line break, copied now.</param>
+    /// <returns>A new document with no errors at <see cref="Version"/> 0, read in the lenient mode.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="formatting"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The indent holds anything but spaces and tabs, or the line break is not <c>"\n"</c>, <c>"\r\n"</c> or <c>"\r"</c>.
+    /// </exception>
+    /// <remarks>
+    /// Other style follows the defaults of a new file: <c>": "</c> between a name and its value, no trailing commas, and
+    /// one member per line. New text copies the document's own members once it has some, as in a loaded document.
+    /// </remarks>
+    public static TokenDocument Create(TokenFormatting formatting)
+    {
+        ArgumentNullException.ThrowIfNull(formatting);
+        var indent = formatting.Indent;
+        var newline = formatting.NewLine;
+        foreach (var c in indent)
+        {
+            if (c is not (' ' or '\t'))
+            {
+                throw new ArgumentException("The indent must hold only spaces and tabs.", nameof(formatting));
+            }
+        }
+
+        if (newline is not ("\n" or "\r\n" or "\r"))
+        {
+            throw new ArgumentException("The line break must be \"\\n\", \"\\r\\n\" or \"\\r\".", nameof(formatting));
+        }
+
+        var profile = new Writing.FormattingProfile(indent, newline, ": ", " ", compact: false, trailingCommas: false, finalNewline: true);
+        var source = Writing.JsonText.Utf8("{}" + newline);
+        var (errors, root) = DocumentReader.Read(source, strict: false);
+        return new TokenDocument(source, errors, root, strict: false, profile);
     }
 
     /// <summary>Loads a token file from a stream of UTF-8 JSON, with the default options.</summary>

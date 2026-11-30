@@ -109,6 +109,55 @@ public sealed class ReferenceEditTests
         document.AddGroup("x.u").Error.ShouldBeNull();
     }
 
+    // QA L1: past the $extends path budget (ExtendsTooLarge), a fix frees budget, and inherited copies that were not
+    // listed before appear with errors they always had; those are not errors the edit made.
+    [Fact]
+    public void A_fix_in_a_document_past_the_extends_budget_is_applied()
+    {
+        var name = new string('L', 100_000);
+        var json = new System.Text.StringBuilder("{\"n\": {\"$type\": \"number\", \"$value\": 1}, \"base\": {\"")
+            .Append(name).Append("\": {\"$value\": 1}, \"bad2\": {\"$value\": 2}}");
+        for (var i = 0; i < 200; i++)
+        {
+            json.Append(", \"x").Append(i).Append("\": {\"$extends\": \"{base}\"}");
+        }
+
+        var text = json.Append('}').ToString();
+        var before = TokenDocument.Load(text);
+        Resolving.TokenResolver.Resolve(before).Errors.ShouldContain(e => e.Kind == TokenErrorKind.ExtendsTooLarge, "the repro is past the budget");
+
+        before.SetAlias("base." + name, "n").Error.ShouldBeNull();
+        TokenDocument.Load(text).Delete("base." + name).Error.ShouldBeNull();
+    }
+
+    // QA L2: deleting a local token that only repeats the inherited one leaves the inherited token at the same path, so
+    // an alias to it still resolves.
+    [Theory]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"}")]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$ref\":\"#/x/t/$value\"}")]
+    public void Deleting_a_local_override_the_inherited_token_still_fills_is_applied(string referrer)
+    {
+        var document = TokenDocument.Load("{\"base\":{\"t\":" + Number + "},\"x\":{\"$extends\":\"{base}\",\"t\":" + Number + "}," + referrer + "}");
+
+        document.Delete("x.t").Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("{\"base\":{\"t\":" + Number + "},\"x\":{\"$extends\":\"{base}\"}," + referrer + "}");
+    }
+
+    [Theory]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"}", TokenErrorKind.TypeMismatch)]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$ref\":\"#/x/t/$value\"}", TokenErrorKind.TypeMismatch)]
+    public void Deleting_a_local_override_that_exposes_an_inherited_token_of_another_type_is_refused(string referrer, TokenErrorKind kind)
+    {
+        var document = TokenDocument.Load(
+            "{\"base\":{\"t\":{\"$type\":\"color\",\"$value\":{}}},\"x\":{\"$extends\":\"{base}\",\"t\":" + Number + "}," + referrer + "}");
+
+        var error = EditAssert.Refused(document, d => d.Delete("x.t"), kind);
+
+        error.Path.ShouldBe("x.t");
+        error.Message.ShouldContain("'r'", Case.Sensitive);
+    }
+
     [Fact]
     public void Deleting_a_group_with_the_extends_that_names_it_is_applied()
     {
