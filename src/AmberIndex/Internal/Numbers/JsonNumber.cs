@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace AmberIndex.Internal.Numbers;
 
@@ -73,6 +75,52 @@ internal static class JsonNumber
         }
 
         return ShortestFormatter.Format(bits, BinaryFormat.Single);
+    }
+
+    /// <summary>The UTF-8 JSON text of <see cref="FormatDouble"/>, ready to splice into a document.</summary>
+    /// <returns>False, with <paramref name="utf8"/> null, when <paramref name="value"/> is NaN or an infinity, which JSON cannot represent.</returns>
+    public static bool TryFormatDoubleUtf8(double value, [NotNullWhen(true)] out byte[]? utf8) =>
+        TryFormatUtf8(unchecked((ulong)BitConverter.DoubleToInt64Bits(value)), BinaryFormat.Double, out utf8);
+
+    /// <summary>The UTF-8 JSON text of <see cref="FormatSingle"/> (float-shortest digits), ready to splice into a document.</summary>
+    /// <returns>False, with <paramref name="utf8"/> null, when <paramref name="value"/> is NaN or an infinity, which JSON cannot represent.</returns>
+    public static bool TryFormatSingleUtf8(float value, [NotNullWhen(true)] out byte[]? utf8) =>
+        TryFormatUtf8(BitConverter.SingleToUInt32Bits(value), BinaryFormat.Single, out utf8);
+
+    /// <summary>
+    /// The UTF-8 JSON text of an integer. Every <see cref="int"/> is exact in a <see cref="double"/>, so this is the
+    /// same text <see cref="TryFormatDoubleUtf8"/> writes for the same value.
+    /// </summary>
+    public static byte[] FormatInt32Utf8(int value) => Ascii(value.ToString(CultureInfo.InvariantCulture));
+
+    private static bool TryFormatUtf8(ulong bits, BinaryFormat format, [NotNullWhen(true)] out byte[]? utf8)
+    {
+        if (!format.IsFinite(bits))
+        {
+            utf8 = null;
+            return false;
+        }
+
+        utf8 = Ascii(ShortestFormatter.Format(bits, format));
+        return true;
+    }
+
+    // Number text is ASCII, so each char is one UTF-8 byte; anything else is a bug, never to be truncated into a file.
+    private static byte[] Ascii(string text)
+    {
+        var bytes = new byte[text.Length];
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c >= 0x80)
+            {
+                throw new InvalidOperationException("Number text must be ASCII.");
+            }
+
+            bytes[i] = (byte)c;
+        }
+
+        return bytes;
     }
 
     private static ArgumentOutOfRangeException NotFinite(string parameterName, object value) =>
