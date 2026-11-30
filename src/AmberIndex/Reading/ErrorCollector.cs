@@ -12,8 +12,8 @@ namespace AmberIndex.Reading;
 internal sealed class ErrorCollector
 {
     private readonly List<Finding> findings = [];
+    private readonly List<Demotion> demotions = [];
     private readonly bool strict;
-    private int dropped;
 
     public ErrorCollector(bool strict)
     {
@@ -39,38 +39,27 @@ internal sealed class ErrorCollector
     /// <summary>
     /// Makes the findings recorded from <paramref name="start"/> to <paramref name="end"/>, those of one object, the
     /// findings of raw content: structural ones are dropped, and the lexical ones raw content still gets (duplicate
-    /// names, D-07; escaped unpaired surrogates; Strict comments and trailing commas) are given <paramref name="path"/>.
-    /// Only that range is touched and nothing is removed until <see cref="ToErrors"/>, so each call costs its range.
+    /// names, D-07; escaped unpaired surrogates; Strict comments and trailing commas) are given the path of <paramref name="owner"/>.
     /// </summary>
-    public void Demote(int start, int end, string path)
+    /// <remarks>
+    /// Applied in <see cref="ToErrors"/>, not here. Object ranges nest like the objects, and raw content nested in raw
+    /// content is demoted once per level, but only the outermost range decides each finding (same rule, outermost path),
+    /// so each finding is looked at once however deep the nesting.
+    /// </remarks>
+    public void Demote(int start, int end, ObjectNode owner)
     {
-        for (var i = start; i < end; i++)
+        if (start < end)
         {
-            DemotionVisits++;
-            var finding = findings[i];
-            if (finding.Dropped)
-            {
-                continue;
-            }
-
-            if (finding.Kind is TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidUtf8 or TokenErrorKind.StrictJsonViolation)
-            {
-                findings[i] = finding.With(path, isDropped: false);
-            }
-            else
-            {
-                findings[i] = finding.With(finding.Path, isDropped: true);
-                dropped++;
-            }
+            demotions.Add(new Demotion(start, end, owner, demotions.Count));
         }
     }
 
     public TokenError[] ToErrors(byte[] source, int contentStart)
     {
         var findings = this.findings;
-        if (dropped > 0)
+        if (ApplyDemotions() > 0)
         {
-            findings = new List<Finding>(this.findings.Count - dropped);
+            findings = new List<Finding>(this.findings.Count);
             foreach (var finding in this.findings)
             {
                 if (!finding.Dropped)
@@ -136,10 +125,54 @@ internal sealed class ErrorCollector
         return errors;
     }
 
+    // Returns how many findings were dropped. Ranges are sorted outermost first, so a range inside one already applied
+    // is skipped whole.
+    private int ApplyDemotions()
+    {
+        if (demotions.Count == 0)
+        {
+            return 0;
+        }
+
+        // Outermost first. Equal ranges do not occur (the object holding a raw child records a finding about it before the
+        // child's range or after it), but List.Sort is unstable, so the later demotion, the outer one, wins a tie.
+        demotions.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start)
+            : a.End != b.End ? b.End.CompareTo(a.End)
+            : b.Order.CompareTo(a.Order));
+        var dropped = 0;
+        var coveredTo = 0;
+        foreach (var demotion in demotions)
+        {
+            if (demotion.End <= coveredTo)
+            {
+                continue;
+            }
+
+            coveredTo = demotion.End;
+            for (var i = demotion.Start; i < demotion.End; i++)
+            {
+                DemotionVisits++;
+                var finding = findings[i];
+                if (finding.Kind is TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidUtf8 or TokenErrorKind.StrictJsonViolation)
+                {
+                    findings[i] = finding.With(demotion.Owner.Path, isDropped: false);
+                }
+                else
+                {
+                    findings[i] = finding.With(finding.Path, isDropped: true);
+                    dropped++;
+                }
+            }
+        }
+
+        demotions.Clear();
+        return dropped;
+    }
+
     private TokenErrorSeverity Severity(TokenErrorKind kind) => kind switch
     {
         // Violations: outside the spec but recoverable.
-        TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidMember or TokenErrorKind.UnknownProperty =>
+        TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidMember or TokenErrorKind.UnknownProperty or TokenErrorKind.UnknownType =>
             strict ? TokenErrorSeverity.Error : TokenErrorSeverity.Warning,
 
         // Advisories: spec-valid but questionable, never an error, not even under Strict (A08).
@@ -148,6 +181,25 @@ internal sealed class ErrorCollector
 
         _ => TokenErrorSeverity.Error,
     };
+
+    private readonly struct Demotion
+    {
+        public Demotion(int start, int end, ObjectNode owner, int order)
+        {
+            Start = start;
+            End = end;
+            Owner = owner;
+            Order = order;
+        }
+
+        public int Start { get; }
+
+        public int End { get; }
+
+        public ObjectNode Owner { get; }
+
+        public int Order { get; }
+    }
 
     private readonly struct Finding
     {

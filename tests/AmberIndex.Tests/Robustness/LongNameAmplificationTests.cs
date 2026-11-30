@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
+using AmberIndex.Resolving;
+using Shouldly;
+using Xunit;
+
+namespace AmberIndex.Tests.Robustness;
+
+/// <summary>
+/// A long name must not be copied once per token under it or per token that names it (QA S1 and the path class): a
+/// group with a long name and many children loads and resolves with work linear in the file, and the tokens depending on
+/// a broken token with a long name share one message. Counted, not timed.
+/// </summary>
+public sealed class LongNameAmplificationTests
+{
+    private const int NameLength = 10_000;
+    private const int Count = 5_000;
+
+    private static readonly string LongName = new('n', NameLength);
+
+    [Fact]
+    public void Loading_many_children_of_a_long_named_group_allocates_linearly()
+    {
+        var input = Encoding.UTF8.GetBytes(LongGroup());
+        TokenDocument.Load(input);
+
+#if NET
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        TokenDocument.Load(input).Errors.ShouldBeEmpty();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.ShouldBeLessThan(Budget(input.Length), $"{allocated} bytes for {input.Length} bytes of input");
+#else
+        Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
+#endif
+    }
+
+    [Fact]
+    public void Resolving_many_children_of_a_long_named_group_allocates_linearly()
+    {
+        var input = Encoding.UTF8.GetBytes(LongGroup());
+        TokenResolver.Resolve(TokenDocument.Load(input));
+
+        // A fresh document: paths a node has built are kept, so a second resolve of the same one would hide the cost.
+        var document = TokenDocument.Load(input);
+#if NET
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var resolved = TokenResolver.Resolve(document);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        resolved.Errors.ShouldBeEmpty();
+        resolved.Tokens.Count.ShouldBe(Count + 1);
+        resolved.Tokens[Count].ValueToken.ShouldBeSameAs(resolved.Tokens[0]);
+        allocated.ShouldBeLessThan(Budget(input.Length), $"{allocated} bytes for {input.Length} bytes of input");
+#else
+        Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
+#endif
+    }
+
+    // QA S1: every dependent names the broken token, so they share one message; each error's own path says which it is.
+    [Fact]
+    public void Dependents_of_a_broken_token_with_a_long_name_share_one_message()
+    {
+        var json = new StringBuilder("{\"").Append(LongName).Append("\": {\"$value\": 1}");
+        for (var i = 0; i < Count; i++)
+        {
+            json.Append(", \"t").Append(i).Append("\": {\"$value\": \"{").Append(i + 1 < Count ? "t" + (i + 1) : LongName).Append("}\"}");
+        }
+
+        var text = json.Append('}').ToString();
+
+        var resolved = TokenResolver.Resolve(TokenDocument.Load(text));
+
+        resolved.Errors.Count.ShouldBe(Count + 1);
+        resolved.Errors.Count(e => e.Kind == TokenErrorKind.DependsOnBrokenToken).ShouldBe(Count);
+        RetainedMessageCharacters(resolved.Errors).ShouldBeLessThan(4L * text.Length);
+    }
+
+    // QA S2: a cycle's message names at most its first ten tokens, so a cycle of long names stays linear too.
+    [Fact]
+    public void A_cycle_of_long_names_has_one_short_message()
+    {
+        var json = new StringBuilder("{");
+        for (var i = 0; i < 100; i++)
+        {
+            json.Append(i == 0 ? string.Empty : ", ").Append('"').Append(LongName).Append(i).Append("\": {\"$value\": \"{")
+                .Append(LongName).Append((i + 1) % 100).Append("}\"}");
+        }
+
+        var text = json.Append('}').ToString();
+
+        var resolved = TokenResolver.Resolve(TokenDocument.Load(text));
+
+        resolved.Errors.Count.ShouldBe(100);
+        RetainedMessageCharacters(resolved.Errors).ShouldBeLessThan(12L * (NameLength + 10));
+    }
+
+    private static string LongGroup()
+    {
+        var json = new StringBuilder("{\"").Append(LongName).Append("\": {\"$type\": \"number\"");
+        for (var i = 0; i < Count; i++)
+        {
+            json.Append(", \"c").Append(i).Append("\": {\"$value\": 1}");
+        }
+
+        return json.Append("}, \"alias\": {\"$value\": \"{").Append(LongName).Append(".c0}\"}}").ToString();
+    }
+
+    // The input, a copy of it and a fixed allowance; an amplified path costs the name length per child, 20 MB and more.
+    private static long Budget(int inputLength) => (32L * inputLength) + (1L << 20);
+
+    // Characters held by distinct message strings: a message shared by many errors counts once.
+    private static long RetainedMessageCharacters(IEnumerable<TokenError> errors)
+    {
+        var seen = new HashSet<string>(ReferenceComparer.Instance);
+        return errors.Where(e => seen.Add(e.Message)).Sum(e => (long)e.Message.Length);
+    }
+
+    private sealed class ReferenceComparer : IEqualityComparer<string>
+    {
+        public static readonly ReferenceComparer Instance = new();
+
+        public bool Equals(string? x, string? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(string obj) => RuntimeHelpers.GetHashCode(obj);
+    }
+}

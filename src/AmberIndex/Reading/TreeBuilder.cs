@@ -121,7 +121,7 @@ internal sealed class TreeBuilder
     {
         if (depth == 0)
         {
-            Root = new ObjectNode(source, parent: null, holder: null, path: string.Empty, offset);
+            Root = new ObjectNode(source, parent: null, holder: null, offset);
             Push(Root, holder: null, Root, isObject: true);
             return;
         }
@@ -144,8 +144,7 @@ internal sealed class TreeBuilder
         }
 
         var parent = frame.Node!;
-        var path = parent.Path.Length == 0 ? holder.Name : parent.Path + "." + holder.Name;
-        var child = new ObjectNode(source, parent, holder, path, offset);
+        var child = new ObjectNode(source, parent, holder, offset);
         holder.Node = child;
         if (!holder.IsNameDecoded)
         {
@@ -215,12 +214,23 @@ internal sealed class TreeBuilder
                 break;
 
             // Alias detection reads every whole $value string unescaped (object model section 3), so one that cannot be
-            // unescaped is reported here, once.
-            case Value when reader.ValueIsEscaped && !TryGetString(ref reader, out _):
-                errors.Add(TokenErrorKind.InvalidUtf8, offset, node.Path, SurrogateMessage);
+            // unescaped is reported here, once. Only a string wholly in braces can be an alias, so only that one is kept.
+            case Value when reader.ValueIsEscaped || IsBraced(reader.ValueSpan):
+                if (!TryGetString(ref reader, out var value))
+                {
+                    errors.Add(TokenErrorKind.InvalidUtf8, offset, node.Path, SurrogateMessage);
+                }
+                else if (value.Length >= 2 && value[0] == '{' && value[value.Length - 1] == '}')
+                {
+                    member.Text = value;
+                }
+
                 break;
         }
     }
+
+    private static bool IsBraced(ReadOnlySpan<byte> text) =>
+        text.Length >= 2 && text[0] == (byte)'{' && text[text.Length - 1] == (byte)'}';
 
     private void Push(ObjectNode? node, Member? holder, ObjectNode owner, bool isObject)
     {
@@ -296,7 +306,7 @@ internal sealed class TreeBuilder
             {
                 // No path reaches the object, so it is raw content of this node: its own findings would name a path that
                 // does not exist or that belongs to another token. What says why it is unreachable is reported here.
-                errors.Demote(child.Findings.Start, child.Findings.End, node.Path);
+                errors.Demote(child.Findings.Start, child.Findings.End, node);
                 if (member.Role == MemberRole.UnknownProperty)
                 {
                     member.Node = null;
@@ -361,6 +371,7 @@ internal sealed class TreeBuilder
             }
         }
 
+        CheckPropertyKind(node, node.TypeMember, RawValueKind.String, "$type must be a JSON string naming a DTCG type (spec 5.2.2).");
         CheckPropertyKind(node, node.DescriptionMember, RawValueKind.String, "$description must be a JSON string (spec 5.2.1).");
         CheckPropertyKind(node, node.ExtensionsMember, RawValueKind.Object, "$extensions must be a JSON object (spec 5.2.3).");
         if (node.DeprecatedMember is { ValueKind: not (RawValueKind.True or RawValueKind.False or RawValueKind.String) } deprecated)

@@ -99,28 +99,39 @@ public enum TokenErrorKind
     UnknownProperty,
 
     /// <summary>
-    /// A DTCG property has the wrong JSON kind: <c>$description</c> not a string (spec 5.2.1), <c>$deprecated</c>
-    /// not <c>true</c>, <c>false</c> or a string (spec 5.2.4), or <c>$extensions</c> not an object (spec 5.2.3).
-    /// The property is kept as written, and the token's value is still read. Always an error.
+    /// A DTCG property has the wrong JSON kind: <c>$description</c> not a string (spec 5.2.1), <c>$type</c> not a
+    /// string (spec 5.2.2), <c>$deprecated</c> not <c>true</c>, <c>false</c> or a string (spec 5.2.4), or
+    /// <c>$extensions</c> not an object (spec 5.2.3). The property is kept as written. The token's value is still read,
+    /// except after a <c>$type</c> that is not a string: that token has no type, and the tokens of a group whose nearest
+    /// <c>$type</c> it is are reported as <see cref="MissingType"/>. Always an error.
     /// </summary>
     InvalidPropertyValue,
 
     /// <summary>
     /// A token has no type: no <c>$type</c> of its own, no whole-value alias or <c>$ref</c> whose target has a type, and
-    /// no <c>$type</c> on a group above it (spec 5.2.2, 6.3, 8), including a type found only on an ancestor of an
-    /// <c>$extends</c> target (conformance matrix A12). A type is never guessed. Always an error. An edit is refused
-    /// with this kind when the token would have no type after it, or, until type determination resolves aliases and
-    /// <c>$extends</c>, when its current type depends on an alias cycle, a missing or non-token alias target, a
-    /// <c>$ref</c> target or a group's <c>$extends</c>.
+    /// no <c>$type</c> on a group above it, or the nearest one is not a string (spec 5.2.2, 6.3, 8), including a type
+    /// found only on an ancestor of an <c>$extends</c> target (conformance matrix A12). A type is never guessed from the
+    /// value. Always an error. An edit is refused with this kind when the token would have no type after it, when its alias
+    /// chain ends at a token with no type, or, until type determination follows <c>$ref</c> and <c>$extends</c>, when its
+    /// current type depends on a <c>$ref</c> token or a group's <c>$extends</c>.
     /// </summary>
     MissingType,
 
     /// <summary>
+    /// A token's type is not one the DTCG format defines (spec 8, 9), such as the non-standard <c>boolean</c> and
+    /// <c>string</c> or a vendor type; type names are case-sensitive. The token is kept and read as raw JSON. Reported
+    /// where the token's own or inherited <c>$type</c> names it; a warning, or an error under
+    /// <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    UnknownType,
+
+    /// <summary>
     /// A value does not fit its token's resolved type: a <c>number</c> token whose value is not a number (spec 8.7), a
-    /// <c>$value</c> of <c>null</c> for any type, or an alias or pointer whose target has another type; under
+    /// <c>$value</c> of <c>null</c> for any type, or an alias or pointer whose token has its own <c>$type</c> and whose
+    /// target has another type (spec 7.4.5; types are compared by name, for every type); under
     /// <see cref="TokenLoadOptions.Strict"/>, also the cheap checks on official types kept raw (their JSON kind and
-    /// enumerated keywords). Always an error. An edit is refused with this kind when the value does not fit the token's
-    /// type, and when it sets a value on a token whose value comes from a <c>$ref</c> pointer.
+    /// enumerated keywords). The token has no value. Always an error. An edit is refused with this kind when the value
+    /// does not fit the token's type, and when it sets a value on a token whose value comes from a <c>$ref</c> pointer.
     /// </summary>
     TypeMismatch,
 
@@ -130,6 +141,38 @@ public enum TokenErrorKind
     /// this kind when the number to write is NaN or an infinity, which JSON cannot represent (RFC 8259 section 6).
     /// </summary>
     NumberOutOfRange,
+
+    /// <summary>
+    /// A value is written wholly in braces but is not a valid alias (spec 7.4.5): <c>{}</c>, an empty segment
+    /// (<c>{a..b}</c>), a brace inside (<c>{a{b}</c>), or a <c>$</c> segment other than a final <c>$root</c>
+    /// (<c>{a.$value}</c>). The token has no value. Always an error.
+    /// </summary>
+    InvalidAliasSyntax,
+
+    /// <summary>
+    /// An alias names no token: nothing has that path, or it names a member that is not a token, such as a note or an
+    /// array index (spec 7.1.1, 7.4.5, 7.5.2). Reported at the alias. The token has no value. Always an error.
+    /// </summary>
+    MissingAliasTarget,
+
+    /// <summary>
+    /// An alias names a group; an alias can only name a token (spec 7.1.1). For a group with a <c>$root</c> token, the
+    /// message suggests <c>{group.$root}</c> (spec 6.2). The token has no value. Always an error.
+    /// </summary>
+    AliasToGroup,
+
+    /// <summary>
+    /// A token's alias chain leads back to itself (spec 7.2.3). Reported at every token in the cycle, each message
+    /// naming the whole cycle; none of them has a value. Always an error.
+    /// </summary>
+    CircularAlias,
+
+    /// <summary>
+    /// A token's alias leads to a token in error, or into a circular chain without being part of it, so it has no value
+    /// either. Reported at the dependent token, naming the token whose error it depends on (for a cycle, the first
+    /// token of the cycle reached). Always an error.
+    /// </summary>
+    DependsOnBrokenToken,
 
     /// <summary>
     /// An edit was refused because no token has its path: the path is unknown, empty or malformed, or names a group.

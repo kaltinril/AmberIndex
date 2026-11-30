@@ -352,20 +352,49 @@ public sealed class NumberEditTests
         document.FindNode("g.t")!.RawValue!.Value.GetRawText().ShouldBe("2");
     }
 
+    // The token's current type is its alias target's (spec 5.2.2). When the alias gives none, the edit is refused with the
+    // kind of the error the chain stops at: a cycle, a missing target, a group; a $ref target (F02.5) or a type that comes
+    // through $extends (F02.6) is not followed yet, so such a target has no type (MissingType). A $ref token's pointer
+    // target types it before its group does (matrix A05), so its group's $type is never taken in its place.
     [Theory]
-    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.t}\"}}}")]
-    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.u}\"}, \"u\": {\"$value\": \"{g.t}\"}}}")]
-    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{nowhere}\"}}}")]
-    [InlineData("{\"grp\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{grp}\"}}}")]
-    [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"r\": {\"$ref\": \"#/a/$value\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{r}\"}}}")]
-    [InlineData("{\"base\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}, \"ext\": {\"$extends\": \"{base}\", \"q\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{ext.q}\"}}}")]
-    public void A_number_is_refused_when_the_type_of_the_alias_it_replaces_cannot_be_followed(string json)
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.t}\"}}}", TokenErrorKind.CircularAlias)]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.u}\"}, \"u\": {\"$value\": \"{g.t}\"}}}", TokenErrorKind.CircularAlias)]
+    [InlineData("{\"m\": {\"$value\": \"{n}\"}, \"n\": {\"$value\": \"{m}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}", TokenErrorKind.CircularAlias)]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{nowhere}\"}}}", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("{\"m\": {\"$value\": \"{nowhere}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("{\"grp\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{grp}\"}}}", TokenErrorKind.AliasToGroup)]
+    [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"r\": {\"$ref\": \"#/a/$value\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{r}\"}}}", TokenErrorKind.MissingType)]
+    [InlineData("{\"base\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}, \"ext\": {\"$extends\": \"{base}\", \"q\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{ext.q}\"}}}", TokenErrorKind.MissingType)]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.r}\"}, \"r\": {\"$ref\": \"#/c/$value\"}}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}", TokenErrorKind.MissingType)]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{h.r}\"}}, \"h\": {\"$type\": \"number\", \"r\": {\"$ref\": \"#/c/$value\"}}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}", TokenErrorKind.MissingType)]
+    public void A_number_is_refused_when_the_alias_it_replaces_gives_no_type(string json, TokenErrorKind kind)
     {
-        // Interim, until F02.3 and F02.4 determine types: a cycle, a missing or non-token target, a $ref target and a type
-        // that comes through $extends leave the token's current type undetermined; the closest existing kind is MissingType.
         var document = TokenDocument.Load(json);
 
-        EditAssert.Refused(document, d => d.SetValue("g.t", 2), TokenErrorKind.MissingType).Path.ShouldBe("g.t");
+        var error = EditAssert.Refused(document, d => d.SetValue("g.t", 2), kind);
+
+        error.Path.ShouldBe("g.t");
+        error.Message.ShouldContain("'g.t'", Case.Sensitive);
+    }
+
+    // The alias target's type comes from a group that may take another $type through $extends (spec 6.4.2, matrix A12),
+    // which is not followed yet (F02.6).
+    [Fact]
+    public void A_number_is_refused_when_the_alias_target_is_typed_through_extends()
+    {
+        var document = TokenDocument.Load(
+            "{\"$type\": \"number\", \"base\": {\"$type\": \"color\", \"p\": {\"$value\": {}}}, \"ext\": {\"$extends\": \"{base}\", \"q\": {\"$value\": 1}}, \"g\": {\"t\": {\"$value\": \"{ext.q}\"}}}");
+
+        EditAssert.Refused(document, d => d.SetValue("g.t", 2), TokenErrorKind.MissingType).Message.ShouldContain("'ext'", Case.Sensitive);
+    }
+
+    // A chain that is broken further on still gives the token a type when a token on it has its own $type.
+    [Fact]
+    public void A_number_is_applied_when_the_alias_names_a_number_token_whose_own_alias_is_broken()
+    {
+        var document = TokenDocument.Load("{\"m\": {\"$type\": \"number\", \"$value\": \"{nowhere}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}");
+
+        document.SetValue("g.t", 2).Applied.ShouldBeTrue();
     }
 
     [Fact]

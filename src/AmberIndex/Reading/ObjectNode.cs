@@ -49,19 +49,23 @@ internal sealed class ObjectNode
     private readonly Dictionary<string, Member> lastByName = new(StringComparer.Ordinal);
     private readonly byte[] source;
 
-    internal ObjectNode(byte[] source, ObjectNode? parent, Member? holder, string path, int start)
+    // Built on first use and kept: a path repeats every ancestor's name, so building it for every node would copy a long
+    // group name once per node under it (Phase 13, the long-name class). Only nodes something reports on, or looks up by
+    // path, pay for theirs.
+    private string? path;
+
+    internal ObjectNode(byte[] source, ObjectNode? parent, Member? holder, int start)
     {
         this.source = source;
         Parent = parent;
         Holder = holder;
-        Path = path;
         Span = new TextSpan(start, 1);
     }
 
     public NodeKind Kind { get; internal set; }
 
     /// <summary>Gets the dot path: names joined with periods, the empty string for the document root.</summary>
-    public string Path { get; }
+    public string Path => path ?? BuildPath();
 
     public ObjectNode? Parent { get; }
 
@@ -188,6 +192,27 @@ internal sealed class ObjectNode
         lastByName.TryGetValue(member.Key, out var earlier);
         lastByName[member.Key] = member;
         return earlier;
+    }
+
+    // Joins the names below the nearest ancestor whose path is built, iteratively, keeping each path built on the way.
+    private string BuildPath()
+    {
+        var below = new List<ObjectNode>();
+        var node = this;
+        while (node.path is null && node.Parent is not null)
+        {
+            below.Add(node);
+            node = node.Parent;
+        }
+
+        var built = node.path ??= string.Empty;
+        for (var i = below.Count - 1; i >= 0; i--)
+        {
+            var name = below[i].Holder!.Name;
+            built = below[i].path = built.Length == 0 ? name : built + "." + name;
+        }
+
+        return built;
     }
 
     internal RawTokenValue Raw(Member member) =>

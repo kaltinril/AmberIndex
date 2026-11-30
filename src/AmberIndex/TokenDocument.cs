@@ -35,6 +35,11 @@ public sealed partial class TokenDocument
     /// A document that is not well-formed UTF-8 JSON with an object at its root holds exactly one entry with
     /// <see cref="TokenErrorSeverity.Error"/>; its bytes are still kept unchanged. After an applied edit the list
     /// describes the edited text; a refused edit leaves it as it was.
+    /// <para>
+    /// The list holds what reading this one file finds. Type and alias problems (such as a token with no type, or an alias
+    /// whose target is missing) depend on the other layers a token set merges with the file, so they are reported by the
+    /// token set, never here; a tool that works on one file reads them from a token set holding that one file.
+    /// </para>
     /// </remarks>
     public IReadOnlyList<TokenError> Errors => state.Errors;
 
@@ -46,6 +51,14 @@ public sealed partial class TokenDocument
 
     // The exact current bytes, BOM included, in an exact-size array that is never mutated after construction.
     internal ReadOnlyMemory<byte> Source => state.Source;
+
+    // Resolves the current version: its bytes and tree are read from one state, so an edit on another thread cannot pair
+    // new bytes with an old tree.
+    internal Resolving.ResolvedTokens Resolve()
+    {
+        var current = state;
+        return Resolving.TokenResolver.Resolve(current.Source, current.Root, strict);
+    }
 
     // The root group, or null when the document could not be read (no partial tree, object model section 2).
     internal ObjectNode? Root => state.Root;
