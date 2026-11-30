@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using AmberIndex.Internal.Numbers;
+using AmberIndex.Tests.Support;
 using Shouldly;
 using Xunit;
 

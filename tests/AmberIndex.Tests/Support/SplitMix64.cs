@@ -1,4 +1,4 @@
-namespace AmberIndex.Tests.Numbers;
+namespace AmberIndex.Tests.Support;
 
 /// <summary>A fixed-algorithm generator, so every target sees the same sequence (System.Random gives no such promise).</summary>
 internal sealed class SplitMix64

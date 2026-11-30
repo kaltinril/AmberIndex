@@ -40,10 +40,13 @@ internal static class RawValues
     public static IReadOnlyList<FixtureValue> FromFixture(string name)
     {
         var source = Fixture.ReadBytes(name);
-        var types = TypesByPath(source);
+
+        // Neither Utf8JsonReader nor JsonDocument over bytes skips a UTF-8 BOM, so both start past it.
+        var bom = BomLength(source);
+        var types = TypesByPath(source.AsMemory(bom));
         var values = new List<FixtureValue>();
         var names = new List<string>();
-        var reader = new Utf8JsonReader(source, LenientReader);
+        var reader = new Utf8JsonReader(source.AsSpan(bom), LenientReader);
         reader.Read();
         while (reader.Read())
         {
@@ -69,6 +72,7 @@ internal static class RawValues
                 var start = checked((int)reader.TokenStartIndex);
                 reader.Skip();
                 var length = checked((int)reader.BytesConsumed) - start;
+                start += bom;
                 var path = string.Join(".", names);
                 types.TryGetValue(path, out var type);
                 values.Add(new FixtureValue(path, type, new RawTokenValue(source, start, length, type)));
@@ -86,7 +90,11 @@ internal static class RawValues
         return values;
     }
 
-    private static Dictionary<string, string?> TypesByPath(byte[] source)
+    /// <summary>Returns 3 when <paramref name="source"/> starts with a UTF-8 byte order mark, otherwise 0.</summary>
+    public static int BomLength(byte[] source) =>
+        source.Length >= 3 && source[0] == 0xEF && source[1] == 0xBB && source[2] == 0xBF ? 3 : 0;
+
+    private static Dictionary<string, string?> TypesByPath(ReadOnlyMemory<byte> source)
     {
         var types = new Dictionary<string, string?>(StringComparer.Ordinal);
         using var document = JsonDocument.Parse(source, LenientDocument);
