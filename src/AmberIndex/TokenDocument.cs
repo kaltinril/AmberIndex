@@ -61,6 +61,12 @@ public sealed partial class TokenDocument
         return Resolving.TokenResolver.Resolve(current.Source, current.Root, strict);
     }
 
+    // The token set this document is a layer of, if any: at most one at a time (public API draft 1.3, "Layer membership").
+    private TokenSet? owner;
+
+    // Makes the set this document's owner when it has none; returns the owner it had, null when the claim succeeded.
+    internal TokenSet? Join(TokenSet set) => System.Threading.Interlocked.CompareExchange(ref owner, set, null);
+
     // The current version as a token set merges it, with that same version's load errors.
     internal Resolving.ResolveLayer ToLayer(out IReadOnlyList<TokenError> errors)
     {

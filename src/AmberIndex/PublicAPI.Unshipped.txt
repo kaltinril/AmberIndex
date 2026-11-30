@@ -211,17 +211,27 @@ AmberIndex.TokenPath.TokenPath() -> void
 AmberIndex.TokenSet
 AmberIndex.TokenSet.AddLayer(AmberIndex.TokenDocument! document) -> void
 AmberIndex.TokenSet.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
+AmberIndex.TokenSet.GetDouble(AmberIndex.TokenPath path) -> double
 AmberIndex.TokenSet.GetDouble(string! path) -> double
+AmberIndex.TokenSet.GetInt32(AmberIndex.TokenPath path) -> int
 AmberIndex.TokenSet.GetInt32(string! path) -> int
+AmberIndex.TokenSet.GetRaw(AmberIndex.TokenPath path) -> AmberIndex.RawTokenValue
 AmberIndex.TokenSet.GetRaw(string! path) -> AmberIndex.RawTokenValue
+AmberIndex.TokenSet.GetSingle(AmberIndex.TokenPath path) -> float
 AmberIndex.TokenSet.GetSingle(string! path) -> float
 AmberIndex.TokenSet.GetTokens() -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenInfo!>!
 AmberIndex.TokenSet.GetTokens(string! type) -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenInfo!>!
 AmberIndex.TokenSet.Layers.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenDocument!>!
 AmberIndex.TokenSet.TokenSet() -> void
+AmberIndex.TokenSet.TryGetDouble(AmberIndex.TokenPath path, out double value) -> bool
 AmberIndex.TokenSet.TryGetDouble(string! path, out double value) -> bool
+AmberIndex.TokenSet.TryGetInfo(AmberIndex.TokenPath path, out AmberIndex.TokenInfo? info) -> bool
+AmberIndex.TokenSet.TryGetInfo(string! path, out AmberIndex.TokenInfo? info) -> bool
+AmberIndex.TokenSet.TryGetInt32(AmberIndex.TokenPath path, out int value) -> bool
 AmberIndex.TokenSet.TryGetInt32(string! path, out int value) -> bool
+AmberIndex.TokenSet.TryGetRaw(AmberIndex.TokenPath path, out AmberIndex.RawTokenValue value) -> bool
 AmberIndex.TokenSet.TryGetRaw(string! path, out AmberIndex.RawTokenValue value) -> bool
+AmberIndex.TokenSet.TryGetSingle(AmberIndex.TokenPath path, out float value) -> bool
 AmberIndex.TokenSet.TryGetSingle(string! path, out float value) -> bool
 AmberIndex.TokenShadow
 AmberIndex.TokenShadow.Equals(AmberIndex.TokenShadow other) -> bool

@@ -54,7 +54,8 @@ public sealed class TokenInfo
 
     /// <summary>
     /// Gets the token's type as written (spec 5.2.2: its own, its reference target's, or its nearest group's), or a
-    /// group's own or inherited <c>$type</c>; null when there is none, or when a token's type cannot be determined.
+    /// group's own <c>$type</c> or the one it inherits through <c>$extends</c> (never one from a group above it); null when
+    /// there is none, or when a token's type cannot be determined.
     /// </summary>
     public string? Type { get; }
 
@@ -80,8 +81,9 @@ public sealed class TokenInfo
     public bool IsInherited { get; }
 
     /// <summary>
-    /// Gets whether a token has no value because of an error in <see cref="TokenSet.Errors"/>, or whether an error names the
-    /// group; warnings never count.
+    /// Gets whether an entry of <see cref="TokenSet.Errors"/> with <see cref="TokenErrorSeverity.Error"/> names this token
+    /// or group by its path; warnings never count. The same rule for tokens and groups: a token in error may still be read,
+    /// through the last good value a previous state of the set gave it.
     /// </summary>
     public bool IsInError { get; }
 }

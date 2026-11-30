@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -13,7 +15,8 @@ namespace AmberIndex;
 /// </summary>
 /// <remarks>
 /// Every read sees one whole state of the set and is safe from any thread, also while another thread adds a layer.
-/// The set merges each document as it was when <see cref="AddLayer(TokenDocument)"/> added it.
+/// A token that a new state leaves in error keeps the value it had before (its last good value) for every read, while
+/// <see cref="Errors"/> lists the error.
 /// </remarks>
 public sealed class TokenSet
 {
@@ -22,60 +25,72 @@ public sealed class TokenSet
     private readonly object layerLock = new();
     private volatile Snapshot snapshot = Snapshot.Empty;
 
-    /// <summary>Gets the documents in the stack, in order: a later one overrides an earlier one.</summary>
-    public IReadOnlyList<TokenDocument> Layers => snapshot.Documents;
+    /// <summary>Gets the documents in the stack, in order: a later one overrides an earlier one. The list is read-only.</summary>
+    public IReadOnlyList<TokenDocument> Layers => snapshot.Layers;
 
     /// <summary>
     /// Gets every problem in the set: each layer's load errors (<see cref="TokenDocument.Errors"/>) and what resolving
     /// the merged layers finds (types, aliases, pointers, <c>$extends</c>), ordered by layer, then line and column. Each
     /// names its <see cref="TokenError.LayerIndex"/> and <see cref="TokenError.Document"/>; its line and column count in
-    /// that document. Empty when there are none.
+    /// the version of that document the set resolved. Empty when there are none.
     /// </summary>
     public IReadOnlyList<TokenError> Errors => snapshot.Errors;
 
-    /// <summary>Adds a document on top of the stack, so it overrides every layer below it.</summary>
+    /// <summary>Adds a document on top of the stack, so it overrides every layer below it, and resolves the set again.</summary>
     /// <param name="document">The document; one that could not be read adds its error and no tokens.</param>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="document"/> is already a layer of this set.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="document"/> is a layer of another set; a document belongs to at most one set at a time.</exception>
+    /// <remarks>
+    /// The set resolves the document's current version. An edit made to the document afterwards does not update the set
+    /// yet: the set keeps reading the version it resolved, and its errors' lines and columns count in that version's text.
+    /// </remarks>
     public void AddLayer(TokenDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         lock (layerLock)
         {
-            var current = snapshot.Documents;
-            foreach (var layer in current)
+            var owner = document.Join(this);
+            if (ReferenceEquals(owner, this))
             {
-                if (ReferenceEquals(layer, document))
-                {
-                    throw new ArgumentException("The document is already a layer of this token set.", nameof(document));
-                }
+                throw new ArgumentException("The document is already a layer of this token set.", nameof(document));
             }
 
-            var documents = new TokenDocument[current.Length + 1];
-            Array.Copy(current, documents, current.Length);
-            documents[current.Length] = document;
-            snapshot = Snapshot.Build(documents);
+            if (owner is not null)
+            {
+                throw new InvalidOperationException("The document is a layer of another token set; a document belongs to at most one set at a time.");
+            }
+
+            var current = snapshot;
+            var documents = new TokenDocument[current.Documents.Length + 1];
+            Array.Copy(current.Documents, documents, current.Documents.Length);
+            documents[current.Documents.Length] = document;
+            snapshot = Snapshot.Build(documents, current);
         }
     }
 
     /// <summary>Reads a <c>number</c> token's value as a <see cref="double"/>.</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
-    /// <exception cref="InvalidOperationException">The token is not a <c>number</c>, or it is in error and has no value.</exception>
+    /// <exception cref="InvalidOperationException">The token is not a <c>number</c>, or it is in error and never had a good value.</exception>
     public double GetDouble(string path) => Number(path);
+
+    /// <inheritdoc cref="GetDouble(string)"/>
+    public double GetDouble(TokenPath path) => Number(path.Text);
 
     /// <summary>Tries to read a <c>number</c> token's value as a <see cref="double"/>.</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
-    /// <param name="value">The value, or 0 when the method returns false.</param>
-    /// <returns>False when no token has the path, or it is not a <c>number</c>, or it is in error.</returns>
+    /// <param name="value">The value (for a token in error, its last good value), or 0 when the method returns false.</param>
+    /// <returns>False when no token has the path, or it is not a <c>number</c>, or it is in error and never had a good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     public bool TryGetDouble(string path, out double value)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (snapshot.Find(path)?.Token is { IsBroken: false, Kind: TokenValueKind.Number } token)
+        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out var kind, out var number, out _) && kind == TokenValueKind.Number)
         {
-            value = token.Number;
+            value = number;
             return true;
         }
 
@@ -83,11 +98,15 @@ public sealed class TokenSet
         return false;
     }
 
+    /// <inheritdoc cref="TryGetDouble(string, out double)"/>
+    public bool TryGetDouble(TokenPath path, out double value) => TryGetDouble(path.Text, out value);
+
     /// <summary>Reads a <c>number</c> token's value as a <see cref="float"/>, rounded to the nearest one.</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
-    /// <exception cref="InvalidOperationException">The token is not a <c>number</c>, or it is in error and has no value.</exception>
+    /// <exception cref="InvalidOperationException">The token is not a <c>number</c>, or it is in error and never had a good value.</exception>
     /// <exception cref="FormatException">The number is beyond the finite range of <see cref="float"/>.</exception>
     public float GetSingle(string path)
     {
@@ -97,10 +116,13 @@ public sealed class TokenSet
             : single;
     }
 
+    /// <inheritdoc cref="GetSingle(string)"/>
+    public float GetSingle(TokenPath path) => GetSingle(path.Text);
+
     /// <summary>Tries to read a <c>number</c> token's value as a <see cref="float"/>, rounded to the nearest one.</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
-    /// <param name="value">The value, or 0 when the method returns false.</param>
-    /// <returns>False when no token has the path, it is not a <c>number</c>, it is in error, or it is beyond <see cref="float"/>.</returns>
+    /// <param name="value">The value (for a token in error, its last good value), or 0 when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>number</c>, it is in error with no good value, or it is beyond <see cref="float"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     public bool TryGetSingle(string path, out float value)
     {
@@ -114,11 +136,15 @@ public sealed class TokenSet
         return false;
     }
 
+    /// <inheritdoc cref="TryGetSingle(string, out float)"/>
+    public bool TryGetSingle(TokenPath path, out float value) => TryGetSingle(path.Text, out value);
+
     /// <summary>Reads a <c>number</c> token's value as an <see cref="int"/>; never truncates.</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
-    /// <exception cref="InvalidOperationException">The token is not a <c>number</c>, or it is in error and has no value.</exception>
+    /// <exception cref="InvalidOperationException">The token is not a <c>number</c>, or it is in error and never had a good value.</exception>
     /// <exception cref="FormatException">The number is not a whole number, or is beyond the range of <see cref="int"/>.</exception>
     public int GetInt32(string path)
     {
@@ -128,10 +154,13 @@ public sealed class TokenSet
             : throw new FormatException($"The number '{path}' is not a whole number within the range of an int; read it with GetDouble.");
     }
 
+    /// <inheritdoc cref="GetInt32(string)"/>
+    public int GetInt32(TokenPath path) => GetInt32(path.Text);
+
     /// <summary>Tries to read a <c>number</c> token's value as an <see cref="int"/>; never truncates.</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
-    /// <param name="value">The value, or 0 when the method returns false.</param>
-    /// <returns>False when no token has the path, it is not a <c>number</c>, it is in error, or it is no whole <see cref="int"/>.</returns>
+    /// <param name="value">The value (for a token in error, its last good value), or 0 when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>number</c>, it is in error with no good value, or it is no whole <see cref="int"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     public bool TryGetInt32(string path, out int value)
     {
@@ -145,38 +174,63 @@ public sealed class TokenSet
         return false;
     }
 
+    /// <inheritdoc cref="TryGetInt32(string, out int)"/>
+    public bool TryGetInt32(TokenPath path, out int value) => TryGetInt32(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
     /// </summary>
     /// <param name="path">The dot path, such as <c>color.accent.$root</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
-    /// <exception cref="InvalidOperationException">The token is in error and has no value.</exception>
+    /// <exception cref="InvalidOperationException">The token is in error and never had a good value.</exception>
     public RawTokenValue GetRaw(string path)
     {
         var current = snapshot;
         var token = current.Token(path);
-        return token is { IsBroken: false, Value: { } value } ? value : throw current.InError(path, token);
+        return TryValue(token, out _, out _, out var raw) ? raw : throw current.InError(path, token);
     }
+
+    /// <inheritdoc cref="GetRaw(string)"/>
+    public RawTokenValue GetRaw(TokenPath path) => GetRaw(path.Text);
 
     /// <summary>Tries to read a token's value as written where it resolves, for any type.</summary>
     /// <param name="path">The dot path, such as <c>color.accent.$root</c>.</param>
-    /// <param name="value">The value, or the default when the method returns false.</param>
-    /// <returns>False when no token has the path, or it is in error.</returns>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, or it is in error and never had a good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     public bool TryGetRaw(string path, out RawTokenValue value)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (snapshot.Find(path)?.Token is { IsBroken: false, Value: { } raw })
+        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out _, out _, out value))
         {
-            value = raw;
             return true;
         }
 
         value = default;
         return false;
     }
+
+    /// <inheritdoc cref="TryGetRaw(string, out RawTokenValue)"/>
+    public bool TryGetRaw(TokenPath path, out RawTokenValue value) => TryGetRaw(path.Text, out value);
+
+    /// <summary>Tries to describe the token or group at a path, as the listing (<see cref="GetTokens()"/>) does.</summary>
+    /// <param name="path">The dot path of a token or group.</param>
+    /// <param name="info">The description, or <see langword="null"/> when the method returns false.</param>
+    /// <returns>False when no token or group has the path.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetInfo(string path, [NotNullWhen(true)] out TokenInfo? info)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var current = snapshot;
+        info = current.Find(path) is { } entry ? current.Describe(entry) : null;
+        return info is not null;
+    }
+
+    /// <inheritdoc cref="TryGetInfo(string, out TokenInfo?)"/>
+    public bool TryGetInfo(TokenPath path, [NotNullWhen(true)] out TokenInfo? info) => TryGetInfo(path.Text, out info);
 
     /// <summary>
     /// Lists every token and group of the merged layers, for a picker or an editor's tree: each group before what it holds,
@@ -203,37 +257,68 @@ public sealed class TokenSet
         return found.AsReadOnly();
     }
 
+    // The value a read returns: the token's own, or, while it is broken, the last good value a previous state had.
+    private static bool TryValue(ResolvedToken token, out TokenValueKind kind, out double number, out RawTokenValue raw)
+    {
+        if (!token.IsBroken)
+        {
+            kind = token.Kind;
+            number = token.Number;
+            raw = token.Value!.Value;
+            return true;
+        }
+
+        if (token.LastGood is { } good)
+        {
+            kind = good.Kind;
+            number = good.Number;
+            raw = good.Raw;
+            return true;
+        }
+
+        kind = default;
+        number = 0;
+        raw = default;
+        return false;
+    }
+
     private double Number(string path)
     {
         var current = snapshot;
         var token = current.Token(path);
-        if (token.Type is { } type && type != NumberType)
+        if (!TryValue(token, out var kind, out var number, out var raw))
         {
-            throw new InvalidOperationException($"The token '{path}' has the type '{type}', not number.");
+            throw current.InError(path, token);
         }
 
-        return token is { IsBroken: false, Kind: TokenValueKind.Number } ? token.Number : throw current.InError(path, token);
+        return kind == TokenValueKind.Number
+            ? number
+            : throw new InvalidOperationException($"The token '{path}' has the type '{raw.Type}', not number.");
     }
 
     private static bool IsInt32(double number) =>
         number >= int.MinValue && number <= int.MaxValue && Math.Floor(number) == number;
 
-    /// <summary>One state of the set: its layers, what resolving them found, and the listing, built on first use.</summary>
+    /// <summary>One state of the set: its layers, what resolving them found, and what is built from it on first use.</summary>
     private sealed class Snapshot
     {
         public static readonly Snapshot Empty = new([], TokenResolver.Resolve(Array.Empty<ResolveLayer>()), []);
 
         private readonly ResolvedTokens resolved;
         private IReadOnlyList<TokenInfo>? listing;
+        private HashSet<object>? inError;
 
         private Snapshot(TokenDocument[] documents, ResolvedTokens resolved, IReadOnlyList<TokenError> errors)
         {
             Documents = documents;
+            Layers = Array.AsReadOnly(documents);
             this.resolved = resolved;
             Errors = errors;
         }
 
         public TokenDocument[] Documents { get; }
+
+        public ReadOnlyCollection<TokenDocument> Layers { get; }
 
         public IReadOnlyList<TokenError> Errors { get; }
 
@@ -252,7 +337,32 @@ public sealed class TokenSet
             }
         }
 
-        public static Snapshot Build(TokenDocument[] documents)
+        // The tokens and groups an Error-severity entry names, found by walking each entry's path, so no token's or group's
+        // path is built to compare (the long-name rule, T13.2.4). Warnings never count.
+        private HashSet<object> NamedByErrors
+        {
+            get
+            {
+                if (Volatile.Read(ref inError) is { } built)
+                {
+                    return built;
+                }
+
+                built = [];
+                foreach (var error in Errors)
+                {
+                    if (error.Severity == TokenErrorSeverity.Error && error.Path is { } path && Find(path) is { } entry)
+                    {
+                        built.Add((object?)entry.Token ?? entry.Group!);
+                    }
+                }
+
+                Volatile.Write(ref inError, built);
+                return built;
+            }
+        }
+
+        public static Snapshot Build(TokenDocument[] documents, Snapshot previous)
         {
             var layers = new ResolveLayer[documents.Length];
             var loadErrors = new IReadOnlyList<TokenError>[documents.Length];
@@ -280,7 +390,41 @@ public sealed class TokenSet
                 errors.AddRange(StableByPosition(layerErrors));
             }
 
+            CarryLastGood(previous.resolved.Root, resolved.Root);
             return new Snapshot(documents, resolved, errors.AsReadOnly());
+        }
+
+        // Object model section 6: a token broken now keeps the value it had in the previous state, its own or the one it was
+        // already carrying. The two merged views are walked together by name, so no path is built.
+        private static void CarryLastGood(EffectiveGroup? before, EffectiveGroup? after)
+        {
+            if (before is null || after is null)
+            {
+                return;
+            }
+
+            var open = new List<(EffectiveGroup Before, EffectiveGroup After)> { (before, after) };
+            while (open.Count > 0)
+            {
+                var (old, now) = open[open.Count - 1];
+                open.RemoveAt(open.Count - 1);
+                foreach (var entry in now.Children)
+                {
+                    if (old.Find(entry.Name) is not { } was)
+                    {
+                        continue;
+                    }
+
+                    if (entry.Token is { IsBroken: true } token && was.Token is { } previous)
+                    {
+                        token.LastGood = previous.IsBroken ? previous.LastGood : new GoodValue(previous.Kind, previous.Number, previous.Value!.Value);
+                    }
+                    else if (entry.Group is { } group && was.Group is { } earlier)
+                    {
+                        open.Add((earlier, group));
+                    }
+                }
+            }
         }
 
         // What a dot path names, found name by name over slices of the path: nothing is allocated, and a long group name is
@@ -346,6 +490,25 @@ public sealed class TokenSet
                 : $"The token '{path}' has no value: it is in error.");
         }
 
+        // What the listing shows for one token or group. No path is built here; the entry builds its own when read.
+        public TokenInfo Describe(EffectiveEntry entry)
+        {
+            if (entry.Group is { } group)
+            {
+                var (deprecated, reason) = Deprecation(null, group);
+                return new TokenInfo(
+                    group, group.Type?.Member.Text, group.Description?.Member.Text, deprecated, reason,
+                    Raw(group.Extensions), group.Layer, isInherited: group.Local is null, NamedByErrors.Contains(group));
+            }
+
+            var token = entry.Token!;
+            var node = token.Node;
+            var (tokenDeprecated, tokenReason) = Deprecation(node.DeprecatedMember, token.Group);
+            return new TokenInfo(
+                token, token.Type, token.Kind, node.Description, tokenDeprecated, tokenReason,
+                node.Extensions, token.Layer, token.IsInherited, NamedByErrors.Contains(token));
+        }
+
         private static List<TokenError> StableByPosition(List<TokenError> errors)
         {
             var order = new int[errors.Count];
@@ -373,23 +536,13 @@ public sealed class TokenSet
         }
 
         // Every group and token of the merged view, each group before what it holds (the order resolution collected the
-        // tokens in). No path is built here; each entry builds its own when read.
+        // tokens in).
         private IReadOnlyList<TokenInfo> BuildListing()
         {
             var list = new List<TokenInfo>();
             if (resolved.Root is not { } root)
             {
                 return list.AsReadOnly();
-            }
-
-            // Groups an error names, found by walking each error's path, so no group's path is built to compare.
-            var groupsInError = new HashSet<EffectiveGroup>();
-            foreach (var error in Errors)
-            {
-                if (error.Severity == TokenErrorSeverity.Error && error.Path is { } path && Find(path)?.Group is { } named)
-                {
-                    groupsInError.Add(named);
-                }
             }
 
             var open = new List<(EffectiveGroup Group, int Next)> { (root, 0) };
@@ -404,21 +557,14 @@ public sealed class TokenSet
 
                 open[open.Count - 1] = (group, next + 1);
                 var entry = group.Children[next];
+                if (entry.Group is not null || entry.Token is not null)
+                {
+                    list.Add(Describe(entry));
+                }
+
                 if (entry.Group is { } child)
                 {
-                    var (deprecated, reason) = Deprecation(null, child);
-                    list.Add(new TokenInfo(
-                        child, child.Type?.Member.Text, child.Description?.Member.Text, deprecated, reason,
-                        Raw(child.Extensions), child.Layer, isInherited: child.Local is null, groupsInError.Contains(child)));
                     open.Add((child, 0));
-                }
-                else if (entry.Token is { } token)
-                {
-                    var node = token.Node;
-                    var (deprecated, reason) = Deprecation(node.DeprecatedMember, group);
-                    list.Add(new TokenInfo(
-                        token, token.Type, token.Kind, node.Description, deprecated, reason,
-                        node.Extensions, token.Layer, token.IsInherited, token.IsBroken));
                 }
             }
 

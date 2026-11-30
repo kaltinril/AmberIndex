@@ -184,7 +184,27 @@ internal sealed class ResolvedToken : Resolvable
     // The message every token depending on this one reports, built once.
     internal string? DependentMessage { get; set; }
 
+    // A token set's value from the previous state, carried forward while this token is broken (object model section 6).
+    internal GoodValue? LastGood { get; set; }
+
     internal override string Describe => Path;
+}
+
+/// <summary>A resolved value a token set keeps for a token that a later state breaks: its last good value.</summary>
+internal sealed class GoodValue
+{
+    public GoodValue(TokenValueKind kind, double number, RawTokenValue raw)
+    {
+        Kind = kind;
+        Number = number;
+        Raw = raw;
+    }
+
+    public TokenValueKind Kind { get; }
+
+    public double Number { get; }
+
+    public RawTokenValue Raw { get; }
 }
 
 /// <summary>Where a value is written: a span inside the <c>$value</c> of <see cref="Holder"/>.</summary>
