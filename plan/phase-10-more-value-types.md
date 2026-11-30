@@ -38,8 +38,8 @@
 ### F10.2 `duration`
 
 - [x] T10.2.1 Write the failing tests (resolution): `ms` and `s` values; conversion to `TimeSpan`; negative values handled per spec reading. **Accept:** red.
-- [ ] T10.2.2 Implement `TokenDuration` with `ToTimeSpan()` and `GetDuration`. **Accept:** tests green.
-- `TokenDuration`, `ToTimeSpan()` and `TokenValueParsers.TryParseDuration` are done; `GetDuration` waits for the resolver.
+- [x] T10.2.2 Implement `TokenDuration` with `ToTimeSpan()` and `GetDuration`. **Accept:** tests green.
+- Done: `TokenSet.GetDuration`/`TryGetDuration` (string and `TokenPath`), `TokenValueKind.Duration`, `UnknownUnit` for a unit other than `ms`/`s`, tests in `Resolution/DurationAccessorTests.cs`. The cheap `duration` check is gone from `ValueShape`.
 
 ### F10.3 `color`
 

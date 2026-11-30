@@ -15,4 +15,7 @@ public enum TokenValueKind
 
     /// <summary>A <c>dimension</c> (spec 8.2), resolved to a <see cref="TokenDimension"/>.</summary>
     Dimension,
+
+    /// <summary>A <c>duration</c> (spec 8.5), resolved to a <see cref="TokenDuration"/>.</summary>
+    Duration,
 }

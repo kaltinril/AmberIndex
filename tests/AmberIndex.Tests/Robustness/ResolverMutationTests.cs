@@ -282,6 +282,8 @@ public sealed class ResolverMutationTests
                 "number" => value.ValueKind == RawValueKind.Number && AmberIndex.Internal.Numbers.JsonNumber.TryParseDouble(raw.Utf8.Span, out _),
                 "dimension" => TokenValueParsers.TryParseDimension(raw, out _, out error) || error == ValueParseError.UnknownUnit
                     || Skip(error == ValueParseError.UnresolvedReference),
+                "duration" => TokenValueParsers.TryParseDuration(raw, out _, out error) || error == ValueParseError.UnknownUnit
+                    || Skip(error == ValueParseError.UnresolvedReference),
                 _ => true,
             };
 

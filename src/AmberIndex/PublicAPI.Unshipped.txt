@@ -385,3 +385,8 @@ AmberIndex.TokenSet.GetDimension(string! path) -> AmberIndex.TokenDimension
 AmberIndex.TokenSet.TryGetDimension(AmberIndex.TokenPath path, out AmberIndex.TokenDimension value) -> bool
 AmberIndex.TokenSet.TryGetDimension(string! path, out AmberIndex.TokenDimension value) -> bool
 AmberIndex.TokenValueKind.Dimension = 2 -> AmberIndex.TokenValueKind
+AmberIndex.TokenSet.GetDuration(AmberIndex.TokenPath path) -> AmberIndex.TokenDuration
+AmberIndex.TokenSet.GetDuration(string! path) -> AmberIndex.TokenDuration
+AmberIndex.TokenSet.TryGetDuration(AmberIndex.TokenPath path, out AmberIndex.TokenDuration value) -> bool
+AmberIndex.TokenSet.TryGetDuration(string! path, out AmberIndex.TokenDuration value) -> bool
+AmberIndex.TokenValueKind.Duration = 3 -> AmberIndex.TokenValueKind

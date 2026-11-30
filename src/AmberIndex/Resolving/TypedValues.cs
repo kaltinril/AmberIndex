@@ -14,6 +14,7 @@ internal static class TypedValues
     public static TokenValueKind? KindOf(string? type) => type switch
     {
         "dimension" => TokenValueKind.Dimension,
+        "duration" => TokenValueKind.Duration,
         _ => null,
     };
 
@@ -27,6 +28,14 @@ internal static class TypedValues
                 if (TokenValueParsers.TryParseDimension(raw, out var dimension, out error))
                 {
                     value = dimension;
+                    return true;
+                }
+
+                return false;
+            case TokenValueKind.Duration:
+                if (TokenValueParsers.TryParseDuration(raw, out var duration, out error))
+                {
+                    value = duration;
                     return true;
                 }
 
@@ -54,6 +63,7 @@ internal static class TypedValues
         var (shape, section, units) = type switch
         {
             "dimension" => ("an object with a number value and a unit, px or rem", "8.2", "px or rem"),
+            "duration" => ("an object with a number value and a unit, ms or s", "8.5", "ms or s"),
             _ => ("a value of its type", "8", string.Empty),
         };
 

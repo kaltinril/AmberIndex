@@ -203,6 +203,30 @@ public sealed class TokenSet
     /// <inheritdoc cref="TryGetDimension(string, out TokenDimension)"/>
     public bool TryGetDimension(TokenPath path, out TokenDimension value) => TryGetDimension(path.Text, out value);
 
+    /// <summary>Reads a <c>duration</c> token's value (spec 8.5): its number and unit as written; <see cref="TokenDuration.ToTimeSpan"/> converts it.</summary>
+    /// <param name="path">The dot path, such as <c>motion.fast</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>duration</c>, its value is kept raw (such as a unit other than <c>ms</c> and <c>s</c>,
+    /// <see cref="TokenErrorKind.UnknownUnit"/>), or it is in error and never had a good value.
+    /// </exception>
+    public TokenDuration GetDuration(string path) => Typed<TokenDuration>(path, TokenValueKind.Duration);
+
+    /// <inheritdoc cref="GetDuration(string)"/>
+    public TokenDuration GetDuration(TokenPath path) => GetDuration(path.Text);
+
+    /// <summary>Tries to read a <c>duration</c> token's value (spec 8.5).</summary>
+    /// <param name="path">The dot path, such as <c>motion.fast</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>duration</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetDuration(string path, out TokenDuration value) => TryTyped(path, TokenValueKind.Duration, out value);
+
+    /// <inheritdoc cref="TryGetDuration(string, out TokenDuration)"/>
+    public bool TryGetDuration(TokenPath path, out TokenDuration value) => TryGetDuration(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
@@ -348,6 +372,7 @@ public sealed class TokenSet
     private static string TypeName(TokenValueKind kind) => kind switch
     {
         TokenValueKind.Dimension => "dimension",
+        TokenValueKind.Duration => "duration",
         _ => NumberType,
     };
 
