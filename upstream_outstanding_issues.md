@@ -83,9 +83,9 @@ Each entry: what is wrong, how it shows up, where it was found, and what AmberIn
 ### With comments allowed, a comment can stand in for a missing comma or value
 
 - **Upstream:** dotnet/runtime (System.Text.Json `Utf8JsonReader`, `JsonCommentHandling.Allow`; same on net10.0 and the 11.0.0 package on net48).
-- **Symptom:** `{"a": 1 /* c */ "b": 2}`, `{"a": [1 /* c */ 2]}` and `{"a": /* c */ }` read without error when comments are allowed as tokens, while the same text is rejected with `JsonCommentHandling.Skip` (and by `JsonDocument`). The reader's comma and value checks appear not to run across a comment token.
+- **Symptom:** `{"a": 1 /* c */ "b": 2}`, `{"a": [1 /* c */ 2]}`, `{"a": /* c */ }` and `{"a": /* c */ , "b": 1}` read without error when comments are allowed as tokens, while the same text is rejected with `JsonCommentHandling.Skip` (and by `JsonDocument`). The reader's comma and value checks appear not to run across a comment token.
 - **Found:** the loader mutation tests (T13.3.1, `LoaderMutationTests.Comment_in_place_of_a_comma_or_a_value_is_MalformedJson`).
-- **Meanwhile:** AmberIndex must detect these itself in `DocumentReader` and report `MalformedJson`; the regression test is skipped until the reader fix lands.
+- **Meanwhile:** AmberIndex works around it: after a comment, `DocumentReader` checks the gap to the next token itself (after a value inside a container, a comma before anything but the closing bracket; after a name, a value with no comma before it) and reports `MalformedJson` at the token that is wrong. `LoaderMutationTests` pins these shapes and their valid neighbours.
 
 ### `//` comment containing U+2028 or U+2029 is rejected
 

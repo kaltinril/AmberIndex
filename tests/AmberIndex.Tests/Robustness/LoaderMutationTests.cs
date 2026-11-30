@@ -90,6 +90,74 @@ public sealed class LoaderMutationTests
         "{\"t\": {\"$type\": \"number\", /* \\ud800 */ \"$value\": 1, \"$description\": \"\\ud800\",},}",
     };
 
+    // Each is reported at the token that is wrong: the value with no comma before it, or the closing bracket or comma
+    // where the value after a name belongs.
+    private static readonly (string Json, int Line, int Column)[] CommentInPlaceOfACommaOrAValue =
+    [
+        ("{\"a\": 1 /* c */ \"b\": 2}", 1, 17),
+        ("{\"a\": 1 // c\n\"b\": 2}", 2, 1),
+        ("{\"a\": 1 // c\r\n\"b\": 2}", 2, 1),
+        ("{\"a\": {\"b\": 1} /* c */ \"c\": 2}", 1, 24),
+        ("{\"a\": {} /* c */ \"b\": 1}", 1, 18),
+        ("{\"a\": [1 /* c */ 2]}", 1, 18),
+        ("{\"a\": [1 /* c */ {}]}", 1, 18),
+        ("{\"a\": [[1] /* c */ [2]]}", 1, 20),
+        ("{\"a\": {\"b\": [1, 2 /* c */ 3]}}", 1, 27),
+        ("{\"a\": /* c */ }", 1, 15),
+        ("{\"a\": // c\n}", 2, 1),
+        ("{\"a\": /* c */ /* d */ }", 1, 23),
+        ("{\"a\": /* c */ , \"b\": 1}", 1, 15),
+        ("{\"a\": 1 /* c */ \"b\" }", 1, 17),
+        ("{\"a\": 1 /* c */ \"b\"}", 1, 17),
+        ("{\"a\": 1 // c\n\"b\"\n}", 2, 1),
+        ("{\"a\": /* c */ , \"b\" }", 1, 15),
+    ];
+
+    // The neighbours that stay valid, with the line:column of each Strict finding (comments and trailing commas).
+    private static readonly (string Json, string StrictPositions)[] CommentWhereWhitespaceStands =
+    [
+        ("{\"a\": [1, /* c */ ]}", "1:9 1:11"),
+        ("{\"a\": 1 /* c */ , \"b\": 2}", "1:9"),
+        ("{\"a\": [/* c */]}", "1:8"),
+        ("{/* c */}", "1:2"),
+        ("{\"a\": [1 /* c */ ]}", "1:10"),
+        ("{\"a\": 1 /* c */ }", "1:9"),
+        ("{\"a\": /* c */ 1}", "1:7"),
+        ("{\"a\": // c\n1}", "1:7"),
+        ("/* a */ {\"a\": 1} // b", "1:1 1:18"),
+        ("{\"a\": [1, /* c */ 2]}", "1:11"),
+        ("{\"a\": [1 /* c */, 2]}", "1:10"),
+        ("{\"a\": {\"b\": [1] /* c */, \"c\": {}} /* d */, \"e\": [[1] /* f */, [2]]}", "1:17 1:35 1:54"),
+    ];
+
+    public static TheoryData<string, int, int> CommentInPlaceOfACommaOrAValueFiles
+    {
+        get
+        {
+            var data = new TheoryData<string, int, int>();
+            foreach (var (json, line, column) in CommentInPlaceOfACommaOrAValue)
+            {
+                data.Add(json, line, column);
+            }
+
+            return data;
+        }
+    }
+
+    public static TheoryData<string, string> CommentWhereWhitespaceStandsFiles
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var (json, positions) in CommentWhereWhitespaceStands)
+            {
+                data.Add(json, positions);
+            }
+
+            return data;
+        }
+    }
+
     private static IReadOnlyList<NamedBytes> SyntheticFiles => LazySyntheticFiles.Value;
 
     [Theory]
@@ -164,14 +232,8 @@ public sealed class LoaderMutationTests
 
     // Found by the long run: Utf8JsonReader with JsonCommentHandling.Allow takes a comment as the separator between two
     // values, or as the value after a colon. A comment is allowed where whitespace is, never in place of a comma or a value.
-    [Theory(Skip = "Loader bug, reported from T13.3.1: DocumentReader reads with JsonCommentHandling.Allow, and Utf8JsonReader then accepts a comment in place of a comma or a value, so this malformed JSON loads (lenient: no error; Strict: only StrictJsonViolation). Unskip when the reader is fixed; the long mutation run fails on the same class until then.")]
-    [InlineData("{\"a\": 1 /* c */ \"b\": 2}", 1, 17)]
-    [InlineData("{\"a\": 1 // c\n\"b\": 2}", 2, 1)]
-    [InlineData("{\"a\": {\"b\": 1} /* c */ \"c\": 2}", 1, 24)]
-    [InlineData("{\"a\": [1 /* c */ 2]}", 1, 18)]
-    [InlineData("{\"a\": /* c */ }", 1, 15)]
-    [InlineData("{\"a\": // c\n}", 2, 1)]
-    [InlineData("{\"a\": /* c */ /* d */ }", 1, 23)]
+    [Theory]
+    [MemberData(nameof(CommentInPlaceOfACommaOrAValueFiles))]
     public void Comment_in_place_of_a_comma_or_a_value_is_MalformedJson(string json, int line, int column)
     {
         foreach (var options in new[] { Lenient, Strict })
@@ -184,6 +246,20 @@ public sealed class LoaderMutationTests
                 .ShouldBe([$"MalformedJson Error {line}:{column} path=(none)"], $"Strict = {options.Strict}");
             FirstDifference(document.Source.Span, input).ShouldBe(-1, "kept bytes");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(CommentWhereWhitespaceStandsFiles))]
+    public void Comment_where_whitespace_stands_loads_and_only_Strict_reports_it(string json, string strictPositions)
+    {
+        var input = StrictUtf8.GetBytes(json);
+
+        var lenient = TokenDocument.Load(input, Lenient);
+        var strict = TokenDocument.Load(input, Strict);
+
+        lenient.Errors.ShouldBeEmpty();
+        strict.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.StrictJsonViolation);
+        string.Join(" ", strict.Errors.Select(e => $"{e.Line}:{e.Column}")).ShouldBe(strictPositions, "Strict positions");
     }
 
     // Every property of one byte input; returns whether it loads (no document-level error).
@@ -716,6 +792,8 @@ public sealed class LoaderMutationTests
             new("deep root array", Utf8(new string('[', 100) + new string(']', 100))),
             new("syntax error before deep nesting", Utf8("{\"a\": x, \"b\": " + Nested(70) + "}")),
             new("escaped surrogates", Utf8("{\"\\ud800\": {\"$type\": \"\\udc00\", \"$value\": \"{\\udbff}\", \"$description\": \"\\udfff\"}}")),
+            .. CommentInPlaceOfACommaOrAValue.Select(c => new NamedBytes("comment in place of a comma or a value: " + c.Json, Utf8(c.Json))),
+            .. CommentWhereWhitespaceStands.Select(c => new NamedBytes("comment where whitespace stands: " + c.Json, Utf8(c.Json))),
         ];
     }
 
