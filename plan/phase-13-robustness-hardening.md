@@ -63,5 +63,6 @@
 
 ## Open questions
 
-- [ ] Default limits (depth, size, chain length): values? Recommendation: depth 128, size 16 MB, chain 1,024, with options to raise.
+- [x] Default nesting depth? Decided by the owner (follow the spec): 64 levels, the limit the loader already ships (`DocumentReader.MaxDepth`, equal to `System.Text.Json`'s default reader `MaxDepth`), with an option to raise it (T13.1.2), because the DTCG Format Module 2025.10 sets no maximum depth, alias chain length or file size (`project_decisions.md`, Spec ambiguity rulings).
+- [ ] Default file size and alias chain length limits? Recommendation for T13.1.1: size 16 MB, chain 1,024, with options to raise; the spec sets neither.
 - [ ] Follow symlinks in the watched directory? Recommendation: no.
