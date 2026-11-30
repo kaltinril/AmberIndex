@@ -21,13 +21,18 @@ internal sealed class DocumentFormatting
     private const string Lf = "\n";
     private const string CrLf = "\r\n";
     private const string Cr = "\r";
+    private const string WithComma = ",";
+    private const string WithoutComma = "";
 
-    private readonly Dictionary<int, ContainerLayout> containers;
+    // In order of their opening offsets, which is the order the pass meets them; looked up by binary search.
+    private readonly List<Container> containers;
+    private readonly int contentStart;
 
-    private DocumentFormatting(FormattingProfile profile, Dictionary<int, ContainerLayout> containers)
+    private DocumentFormatting(FormattingProfile profile, List<Container> containers, int contentStart)
     {
         Profile = profile;
         this.containers = containers;
+        this.contentStart = contentStart;
     }
 
     /// <summary>Gets the style of the document as a whole.</summary>
@@ -39,7 +44,7 @@ internal sealed class DocumentFormatting
         var contentStart = source.Length >= 3 && source[0] == 0xEF && source[1] == 0xBB && source[2] == 0xBF ? 3 : 0;
         var content = source.Slice(contentStart);
         var state = new PassState();
-        var stack = new List<Frame>();
+        var stack = new List<Container>();
         var reader = new Utf8JsonReader(content, new JsonReaderOptions
         {
             CommentHandling = JsonCommentHandling.Skip,
@@ -73,18 +78,19 @@ internal sealed class DocumentFormatting
                 {
                     case JsonTokenType.StartObject:
                     case JsonTokenType.StartArray:
-                        stack.Add(new Frame(start, type == JsonTokenType.StartObject, LineIndent(content, state), state.Lines));
+                        var opened = Open(content, parent, start, type == JsonTokenType.StartObject, state);
+                        stack.Add(opened);
+                        state.Containers.Add(opened);
                         break;
 
                     case JsonTokenType.EndObject:
                     case JsonTokenType.EndArray:
-                        var frame = stack[stack.Count - 1];
+                        var container = stack[stack.Count - 1];
                         stack.RemoveAt(stack.Count - 1);
-                        Close(content, frame, previousEnd, start, state);
-                        state.Containers[contentStart + frame.Start] = frame.Layout!;
+                        Close(content, container, previousEnd, start, state);
                         if (stack.Count == 0)
                         {
-                            state.Root ??= frame.Layout;
+                            state.Root ??= container;
                         }
 
                         break;
@@ -102,31 +108,62 @@ internal sealed class DocumentFormatting
             // A malformed document has no edits to format; what was read so far still informs the profile.
         }
 
-        return new DocumentFormatting(BuildProfile(source, state), state.Containers);
+        return new DocumentFormatting(BuildProfile(source, state), state.Containers, contentStart);
     }
 
     /// <summary>
     /// Returns how a new member of the object or array whose opening brace or bracket is at <paramref name="containerStart"/>
     /// (a byte offset into the source, counting any BOM) is written.
     /// </summary>
+    /// <remarks>
+    /// A container that spans lines is written expanded even when none of its members starts its own line (a hugging
+    /// <c>}, {</c> layout): the new member goes on its own line, one document indent unit past the opening line.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">No complete object or array opens at that offset.</exception>
     public InsertionFormat ForInsertion(int containerStart)
     {
-        if (!containers.TryGetValue(containerStart, out var layout))
+        var container = Find(containerStart - contentStart);
+        if (container is null || !container.Closed)
         {
             throw new ArgumentOutOfRangeException(nameof(containerStart), "No object or array opens at this offset.");
         }
 
-        var empty = layout.MemberCount == 0;
+        var empty = container.MemberCount == 0;
         return new InsertionFormat(
-            layout.MemberIndent ?? layout.OpenIndent + Profile.IndentUnit,
-            layout.ClosingIndent ?? layout.OpenIndent,
-            layout.Newline ?? Profile.Newline,
-            layout.NameSeparator ?? Profile.NameSeparator,
-            layout.InlineGap ?? Profile.InlineGap,
-            layout.SingleLine,
-            memberOnOwnLine: !layout.SingleLine || (empty && !Profile.Compact),
-            empty ? Profile.TrailingCommas : layout.TrailingComma);
+            container.MemberIndent ?? container.OpenIndent + Profile.IndentUnit,
+            container.ClosingIndent ?? container.OpenIndent,
+            container.Newline ?? Profile.Newline,
+            container.NameSeparator ?? Profile.NameSeparator,
+            container.InlineGap ?? Profile.InlineGap,
+            container.SingleLine,
+            memberOnOwnLine: !container.SingleLine || (empty && !Profile.Compact),
+            empty ? Profile.TrailingCommas : container.TrailingComma);
+    }
+
+    private Container? Find(int start)
+    {
+        var low = 0;
+        var high = containers.Count - 1;
+        while (low <= high)
+        {
+            var middle = low + ((high - low) / 2);
+            var candidate = containers[middle];
+            if (candidate.Start == start)
+            {
+                return candidate;
+            }
+
+            if (candidate.Start < start)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return null;
     }
 
     private static FormattingProfile BuildProfile(ReadOnlySpan<byte> source, PassState state)
@@ -144,7 +181,7 @@ internal sealed class DocumentFormatting
             separator,
             inlineGap,
             compact: root is not null && root.MemberCount > 0 && root.SingleLine,
-            trailingCommas: state.WithTrailingComma > state.WithoutTrailingComma,
+            trailingCommas: (state.TrailingCommas.Winner() ?? WithoutComma) == WithComma,
             finalNewline: last is (byte)'\n' or (byte)'\r');
     }
 
@@ -168,53 +205,102 @@ internal sealed class DocumentFormatting
         return tally;
     }
 
-    // Counts the line breaks between two tokens and remembers where the current line starts. Tokens never hold a raw
-    // line break, so these gaps see every one up to the last token read.
+    // Counts the line breaks between two tokens and remembers where the current line starts, and whether it starts inside a
+    // block comment. Tokens never hold a raw line break, and a comment always lies inside one gap, so these gaps see every
+    // line break up to the last token read.
     private static void ScanGap(ReadOnlySpan<byte> content, int from, int to, PassState state)
     {
         for (var i = from; i < to; i++)
         {
             var b = content[i];
-            if (b != (byte)'\n' && b != (byte)'\r')
+            if (b == (byte)'/' && i + 1 < to && content[i + 1] == (byte)'/')
             {
-                continue;
+                while (i + 1 < to && content[i + 1] is not ((byte)'\n' or (byte)'\r'))
+                {
+                    i++;
+                }
             }
+            else if (b == (byte)'/' && i + 1 < to && content[i + 1] == (byte)'*')
+            {
+                // A line that starts inside the comment takes the indent of the line the comment opened on.
+                var (indentStart, indentEnd) = EffectiveIndent(content, state);
+                for (i += 2; i + 1 < to && !(content[i] == (byte)'*' && content[i + 1] == (byte)'/'); i++)
+                {
+                    if (content[i] is (byte)'\n' or (byte)'\r')
+                    {
+                        i = NewLine(content, i, state);
+                        state.LineStartsInComment = true;
+                        state.CommentIndentStart = indentStart;
+                        state.CommentIndentEnd = indentEnd;
+                    }
+                }
 
-            var crlf = b == (byte)'\r' && i + 1 < content.Length && content[i + 1] == (byte)'\n';
-            i += crlf ? 1 : 0;
-            state.Lines++;
-            state.LineStart = i + 1;
-            state.LineIndentEnd = -1;
+                i++;
+            }
+            else if (b is (byte)'\n' or (byte)'\r')
+            {
+                i = NewLine(content, i, state);
+                state.LineStartsInComment = false;
+            }
         }
     }
 
-    private static void AddMember(ReadOnlySpan<byte> content, Frame frame, int gapStart, int memberStart, PassState state)
+    // Records the line break at i and returns the index of its last byte.
+    private static int NewLine(ReadOnlySpan<byte> content, int i, PassState state)
+    {
+        var crlf = content[i] == (byte)'\r' && i + 1 < content.Length && content[i + 1] == (byte)'\n';
+        i += crlf ? 1 : 0;
+        state.Lines++;
+        state.LineStart = i + 1;
+        state.LineIndentEnd = -1;
+        return i;
+    }
+
+    private static Container Open(ReadOnlySpan<byte> content, Container? parent, int start, bool isObject, PassState state)
+    {
+        // Whitespace at the start of a line inside a block comment belongs to the comment, so the opening line's indent is
+        // unknown there: it casts no indent-unit vote and falls back to the parent's member indent or the comment's line.
+        string openIndent;
+        var known = !state.LineStartsInComment;
+        if (known)
+        {
+            openIndent = state.Intern(content.Slice(state.LineStart, IndentEnd(content, state) - state.LineStart));
+        }
+        else
+        {
+            openIndent = parent?.MemberIndent
+                ?? state.Intern(content.Slice(state.CommentIndentStart, state.CommentIndentEnd - state.CommentIndentStart));
+        }
+
+        return new Container(start, isObject, openIndent, known, state.Lines);
+    }
+
+    private static void AddMember(ReadOnlySpan<byte> content, Container container, int gapStart, int memberStart, PassState state)
     {
         var gap = content.Slice(gapStart, memberStart - gapStart);
         var newline = LastNewline(gap);
         if (newline is not null)
         {
-            frame.Newline = newline;
+            container.Newline = newline;
         }
 
-        if (frame.MemberCount > 0 && newline is null && gap.IndexOf((byte)'/') < 0)
+        if (container.MemberCount > 0 && newline is null && gap.IndexOf((byte)'/') < 0)
         {
-            var afterComma = gap.Slice(gap.IndexOf((byte)',') + 1);
-            frame.InlineGap = Text(afterComma);
-            state.InlineGaps.Add(frame.InlineGap, memberStart);
+            container.InlineGap = state.Intern(gap.Slice(gap.IndexOf((byte)',') + 1));
+            state.InlineGaps.Add(container.InlineGap, memberStart);
         }
 
-        if (IndentEnd(content, state) == memberStart)
+        if (StartsLine(content, memberStart, state))
         {
-            frame.MemberIndent = Text(content.Slice(state.LineStart, memberStart - state.LineStart));
+            container.MemberIndent = state.Intern(content.Slice(state.LineStart, memberStart - state.LineStart));
         }
 
-        frame.MemberCount++;
+        container.MemberCount++;
     }
 
-    private static void AddSeparator(ReadOnlySpan<byte> content, Frame frame, int valueStart, PassState state)
+    private static void AddSeparator(ReadOnlySpan<byte> content, Container container, int valueStart, PassState state)
     {
-        var separator = content.Slice(frame.NameEnd, valueStart - frame.NameEnd);
+        var separator = content.Slice(container.NameEnd, valueStart - container.NameEnd);
         var colons = 0;
         foreach (var b in separator)
         {
@@ -230,52 +316,48 @@ internal sealed class DocumentFormatting
 
         if (colons == 1)
         {
-            frame.NameSeparator = Text(separator);
-            state.Separators.Add(frame.NameSeparator, valueStart);
+            container.NameSeparator = state.Intern(separator);
+            state.Separators.Add(container.NameSeparator, valueStart);
         }
     }
 
-    private static void Close(ReadOnlySpan<byte> content, Frame frame, int gapStart, int closeStart, PassState state)
+    private static void Close(ReadOnlySpan<byte> content, Container container, int gapStart, int closeStart, PassState state)
     {
         var gap = content.Slice(gapStart, closeStart - gapStart);
-        frame.Newline = LastNewline(gap) ?? frame.Newline;
-        var trailingComma = frame.MemberCount > 0 && HasCommaOutsideComments(gap);
-        var openIndent = frame.OpenIndent;
-        var closingIndent = IndentEnd(content, state) == closeStart ? Text(content.Slice(state.LineStart, closeStart - state.LineStart)) : null;
-
-        frame.Layout = new ContainerLayout(
-            openIndent,
-            closingIndent,
-            frame.MemberIndent,
-            frame.Newline,
-            frame.NameSeparator,
-            frame.InlineGap,
-            frame.MemberCount,
-            trailingComma,
-            singleLine: state.Lines == frame.LinesAtOpen);
-
-        if (frame.MemberCount > 0)
+        container.Newline = LastNewline(gap) ?? container.Newline;
+        container.TrailingComma = container.MemberCount > 0 && HasCommaOutsideComments(gap);
+        container.SingleLine = state.Lines == container.LinesAtOpen;
+        container.Closed = true;
+        if (StartsLine(content, closeStart, state))
         {
-            if (trailingComma)
-            {
-                state.WithTrailingComma++;
-            }
-            else
-            {
-                state.WithoutTrailingComma++;
-            }
+            container.ClosingIndent = state.Intern(content.Slice(state.LineStart, closeStart - state.LineStart));
         }
 
-        var memberIndent = frame.MemberIndent;
-        if (memberIndent is not null && memberIndent.Length > openIndent.Length && memberIndent.StartsWith(openIndent, StringComparison.Ordinal))
+        if (container.MemberCount > 0)
         {
-            state.IndentUnits.Add(memberIndent.Substring(openIndent.Length), frame.Start);
+            state.TrailingCommas.Add(container.TrailingComma ? WithComma : WithoutComma, container.Start);
+        }
+
+        var openIndent = container.OpenIndent;
+        var memberIndent = container.MemberIndent;
+        if (container.OpenIndentKnown
+            && memberIndent is not null
+            && memberIndent.Length > openIndent.Length
+            && memberIndent.StartsWith(openIndent, StringComparison.Ordinal))
+        {
+            state.IndentUnits.Add(state.Intern(memberIndent.AsSpan(openIndent.Length)), container.Start);
         }
     }
 
-    // The indentation of the line the current token is on.
-    private static string LineIndent(ReadOnlySpan<byte> content, PassState state) =>
-        Text(content.Slice(state.LineStart, IndentEnd(content, state) - state.LineStart));
+    private static bool StartsLine(ReadOnlySpan<byte> content, int offset, PassState state) =>
+        !state.LineStartsInComment && IndentEnd(content, state) == offset;
+
+    // The indent of the current line as a span of content: its own leading whitespace, or the indent of the line its
+    // block comment opened on when it starts inside one.
+    private static (int Start, int End) EffectiveIndent(ReadOnlySpan<byte> content, PassState state) =>
+        state.LineStartsInComment
+            ? (state.CommentIndentStart, state.CommentIndentEnd)
+            : (state.LineStart, IndentEnd(content, state));
 
     // The end of the current line's leading spaces and tabs, found once per line so a long single-line file stays linear.
     private static int IndentEnd(ReadOnlySpan<byte> content, PassState state)
@@ -348,74 +430,16 @@ internal sealed class DocumentFormatting
         _ => reader.ValueSpan.Length,
     };
 
-    // Every byte passed here is ASCII whitespace or punctuation, so each byte is one char.
-    private static string Text(ReadOnlySpan<byte> ascii)
+    // One object or array: fixed at its opening brace, filled in by its members (each sample is its last member's) and
+    // completed at its closing brace.
+    private sealed class Container
     {
-        if (ascii.IsEmpty)
-        {
-            return string.Empty;
-        }
-
-        var chars = new char[ascii.Length];
-        for (var i = 0; i < chars.Length; i++)
-        {
-            chars[i] = (char)ascii[i];
-        }
-
-        return new string(chars);
-    }
-
-    private sealed class ContainerLayout
-    {
-        public ContainerLayout(
-            string openIndent,
-            string? closingIndent,
-            string? memberIndent,
-            string? newline,
-            string? nameSeparator,
-            string? inlineGap,
-            int memberCount,
-            bool trailingComma,
-            bool singleLine)
-        {
-            OpenIndent = openIndent;
-            ClosingIndent = closingIndent;
-            MemberIndent = memberIndent;
-            Newline = newline;
-            NameSeparator = nameSeparator;
-            InlineGap = inlineGap;
-            MemberCount = memberCount;
-            TrailingComma = trailingComma;
-            SingleLine = singleLine;
-        }
-
-        public string OpenIndent { get; }
-
-        public string? ClosingIndent { get; }
-
-        public string? MemberIndent { get; }
-
-        public string? Newline { get; }
-
-        public string? NameSeparator { get; }
-
-        public string? InlineGap { get; }
-
-        public int MemberCount { get; }
-
-        public bool TrailingComma { get; }
-
-        public bool SingleLine { get; }
-    }
-
-    // An open container while the pass is inside it; each field holds its last member's sample.
-    private sealed class Frame
-    {
-        public Frame(int start, bool isObject, string openIndent, int linesAtOpen)
+        public Container(int start, bool isObject, string openIndent, bool openIndentKnown, int linesAtOpen)
         {
             Start = start;
             IsObject = isObject;
             OpenIndent = openIndent;
+            OpenIndentKnown = openIndentKnown;
             LinesAtOpen = linesAtOpen;
         }
 
@@ -425,6 +449,8 @@ internal sealed class DocumentFormatting
 
         public string OpenIndent { get; }
 
+        public bool OpenIndentKnown { get; }
+
         public int LinesAtOpen { get; }
 
         public int NameEnd { get; set; }
@@ -433,18 +459,28 @@ internal sealed class DocumentFormatting
 
         public string? MemberIndent { get; set; }
 
+        public string? ClosingIndent { get; set; }
+
         public string? Newline { get; set; }
 
         public string? NameSeparator { get; set; }
 
         public string? InlineGap { get; set; }
 
-        public ContainerLayout? Layout { get; set; }
+        public bool TrailingComma { get; set; }
+
+        public bool SingleLine { get; set; }
+
+        // Only a container whose closing brace was read is complete; malformed input can leave some open.
+        public bool Closed { get; set; }
     }
 
     private sealed class PassState
     {
-        public Dictionary<int, ContainerLayout> Containers { get; } = new();
+        // Indents, separators and gaps repeat on almost every line, so each distinct text is made into a string once.
+        private readonly Dictionary<int, string> texts = new();
+
+        public List<Container> Containers { get; } = new();
 
         public Tally IndentUnits { get; } = new();
 
@@ -452,11 +488,9 @@ internal sealed class DocumentFormatting
 
         public Tally InlineGaps { get; } = new();
 
-        public ContainerLayout? Root { get; set; }
+        public Tally TrailingCommas { get; } = new();
 
-        public int WithTrailingComma { get; set; }
-
-        public int WithoutTrailingComma { get; set; }
+        public Container? Root { get; set; }
 
         public int Lines { get; set; }
 
@@ -464,6 +498,72 @@ internal sealed class DocumentFormatting
 
         public int LineIndentEnd { get; set; } = -1;
 
+        public bool LineStartsInComment { get; set; }
+
+        public int CommentIndentStart { get; set; }
+
+        public int CommentIndentEnd { get; set; }
+
+        // Every byte passed here is ASCII whitespace or punctuation, so each byte is one char.
+        public string Intern(ReadOnlySpan<byte> ascii)
+        {
+            var hash = 17;
+            foreach (var b in ascii)
+            {
+                hash = unchecked((hash * 31) + b);
+            }
+
+            if (texts.TryGetValue(hash, out var text) && Matches(text, ascii))
+            {
+                return text;
+            }
+
+            var chars = new char[ascii.Length];
+            for (var i = 0; i < chars.Length; i++)
+            {
+                chars[i] = (char)ascii[i];
+            }
+
+            text = new string(chars);
+            texts[hash] = text;
+            return text;
+        }
+
+        public string Intern(ReadOnlySpan<char> ascii)
+        {
+            var hash = 17;
+            foreach (var c in ascii)
+            {
+                hash = unchecked((hash * 31) + c);
+            }
+
+            if (texts.TryGetValue(hash, out var text) && text.AsSpan().SequenceEqual(ascii))
+            {
+                return text;
+            }
+
+            text = ascii.ToString();
+            texts[hash] = text;
+            return text;
+        }
+
+        private static bool Matches(string text, ReadOnlySpan<byte> ascii)
+        {
+            if (text.Length != ascii.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < ascii.Length; i++)
+            {
+                if (text[i] != ascii[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     // Counts samples; the most frequent wins and a tie goes to the one seen at the earliest position.

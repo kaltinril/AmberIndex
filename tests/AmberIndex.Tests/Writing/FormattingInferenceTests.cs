@@ -347,6 +347,169 @@ public sealed class FormattingInferenceTests
         formatting.ForInsertion(OffsetOf(source, "\"a\": {")).MemberIndent.ShouldBe("        ");
     }
 
+    [Fact]
+    public void A_trailing_comma_tie_goes_to_the_earliest_container()
+    {
+        // Two containers with and two without; the root opens first and has one.
+        var source = Bytes.Utf8("{\n  \"a\": [1],\n  \"b\": [2,],\n  \"c\": [3],\n}\n");
+
+        DocumentFormatting.Infer(source).Profile.TrailingCommas.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_line_that_starts_inside_a_block_comment_has_no_indent_of_its_own()
+    {
+        var source = Bytes.Utf8("/* header\n   more */ {}\n");
+
+        var root = DocumentFormatting.Infer(source).ForInsertion(OffsetOf(source, "*/ {"));
+
+        root.MemberIndent.ShouldBe("  ");
+        root.ClosingIndent.ShouldBe(string.Empty);
+    }
+
+    [Fact]
+    public void A_container_opened_on_a_line_that_starts_inside_a_block_comment_casts_no_indent_vote()
+    {
+        var source = Bytes.Utf8("{\n  /* { \"x\": [ \n */ \"a\": {\n    // }, \"y\": 1\n    \"$value\": 1\n  }\n}\n");
+
+        var formatting = DocumentFormatting.Infer(source);
+
+        formatting.Profile.IndentUnit.ShouldBe("  ");
+        formatting.ForInsertion(0).MemberIndent.ShouldBe("  ");
+    }
+
+    [Fact]
+    public void A_hugging_multi_line_container_is_written_expanded()
+    {
+        // "}, {": the array spans lines but no element starts its own line.
+        var source = Bytes.Utf8("{\n  \"s\": {\n    \"$value\": [{\n      \"color\": \"#000\"\n    }, {\n      \"color\": \"#fff\"\n    }]\n  }\n}\n");
+
+        var insertion = DocumentFormatting.Infer(source).ForInsertion(OffsetOf(source, "\"$value\": ["));
+
+        insertion.ContainerIsSingleLine.ShouldBeFalse();
+        insertion.MemberOnOwnLine.ShouldBeTrue();
+        insertion.MemberIndent.ShouldBe("      ");
+        insertion.ClosingIndent.ShouldBe("    ");
+    }
+
+    [Fact]
+    public void Objects_inside_a_composite_array_copy_their_neighbours()
+    {
+        var source = Bytes.Utf8(
+            "{\n  \"s\": {\n    \"$type\": \"shadow\",\n    \"$value\": [\n      {},\n      {\n        \"color\": \"#000\"\n      }\n    ]\n  }\n}\n");
+
+        var formatting = DocumentFormatting.Infer(source);
+
+        var empty = formatting.ForInsertion(OffsetOf(source, "      {"));
+        empty.ContainerIsSingleLine.ShouldBeTrue();
+        empty.MemberOnOwnLine.ShouldBeTrue();
+        empty.MemberIndent.ShouldBe("        ");
+        empty.ClosingIndent.ShouldBe("      ");
+
+        var full = formatting.ForInsertion(OffsetOf(source, "{},\n      {"));
+        full.ContainerIsSingleLine.ShouldBeFalse();
+        full.MemberIndent.ShouldBe("        ");
+        full.ClosingIndent.ShouldBe("      ");
+        full.NameSeparator.ShouldBe(": ");
+    }
+
+    [Fact]
+    public void A_single_line_value_object_stays_on_one_line()
+    {
+        var source = Bytes.Utf8("{\n  \"d\": {\n    \"$type\": \"dimension\",\n    \"$value\": { \"value\": 4, \"unit\": \"px\" }\n  }\n}\n");
+
+        var insertion = DocumentFormatting.Infer(source).ForInsertion(OffsetOf(source, "\"$value\": {"));
+
+        insertion.ContainerIsSingleLine.ShouldBeTrue();
+        insertion.MemberOnOwnLine.ShouldBeFalse();
+        insertion.InlineGap.ShouldBe(" ");
+        insertion.NameSeparator.ShouldBe(": ");
+    }
+
+    [Fact]
+    public void Escapes_and_structural_characters_inside_names_and_strings_are_not_structure()
+    {
+        var source = Bytes.Utf8("{\n  \"a{\\\":b\\n\": {\n    \"$value\": \"x\\n{\\\":[\",\n    \"$description\":\"y\"\n  }\n}\n");
+
+        var formatting = DocumentFormatting.Infer(source);
+
+        formatting.Profile.IndentUnit.ShouldBe("  ");
+        var token = formatting.ForInsertion(OffsetOf(source, "\\n\": {"));
+        token.MemberIndent.ShouldBe("    ");
+        token.NameSeparator.ShouldBe(":");
+        token.ContainerIsSingleLine.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_closing_brace_on_its_last_members_line_takes_the_opening_lines_indent()
+    {
+        var source = Bytes.Utf8("{\n  \"a\": {\n    \"$value\": 1 }\n}\n");
+
+        var insertion = DocumentFormatting.Infer(source).ForInsertion(OffsetOf(source, "\"a\": {"));
+
+        insertion.ContainerIsSingleLine.ShouldBeFalse();
+        insertion.MemberIndent.ShouldBe("    ");
+        insertion.ClosingIndent.ShouldBe("  ");
+    }
+
+    [Fact]
+    public void A_nested_container_with_lone_cr_endings_keeps_them()
+    {
+        var source = Bytes.Utf8("{\r  \"a\": {\r    \"$value\": 1\r  }\r}\r");
+
+        var insertion = DocumentFormatting.Infer(source).ForInsertion(OffsetOf(source, "\"a\": {"));
+
+        insertion.Newline.ShouldBe("\r");
+        insertion.MemberIndent.ShouldBe("    ");
+        insertion.ClosingIndent.ShouldBe("  ");
+    }
+
+    [Fact]
+    public void With_no_inline_gap_in_the_file_a_bare_colon_implies_a_bare_comma()
+    {
+        var source = Bytes.Utf8("{\n  \"u\":{\"$value\":2}\n}\n");
+
+        DocumentFormatting.Infer(source).Profile.InlineGap.ShouldBe(string.Empty);
+    }
+
+    [Fact]
+    public void Inference_allocates_a_small_multiple_of_the_input()
+    {
+#if NET
+        var source = ExpandedDocument(3000);
+        DocumentFormatting.Infer(source);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var formatting = DocumentFormatting.Infer(source);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        formatting.Profile.IndentUnit.ShouldBe("  ");
+        allocated.ShouldBeLessThan(2L * source.Length, $"{allocated} bytes allocated for {source.Length} bytes of input");
+#else
+        Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
+#endif
+    }
+
+#if NET
+    // Typical hand-written tokens: a group per hundred tokens, each token on several lines.
+    private static byte[] ExpandedDocument(int tokens)
+    {
+        var json = new StringBuilder("{\n");
+        for (var i = 0; i < tokens; i++)
+        {
+            if (i % 100 == 0)
+            {
+                json.Append(i == 0 ? string.Empty : "\n  },\n").Append("  \"group").Append(i / 100).Append("\": {\n    \"$type\": \"number\"");
+            }
+
+            json.Append(",\n    \"token").Append(i).Append("\": {\n      \"$value\": ").Append(i).Append(",\n      \"$description\": \"Token.\"\n    }");
+        }
+
+        json.Append("\n  }\n}\n");
+        return Bytes.Utf8(json.ToString());
+    }
+#endif
+
     // The offset of the opening brace or bracket that ends the first occurrence of marker.
     private static int OffsetOf(byte[] source, string marker)
     {
