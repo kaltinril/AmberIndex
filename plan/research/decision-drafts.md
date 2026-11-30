@@ -1,6 +1,6 @@
 # Phase 01 decision drafts: D-02, D-04, D-06, D-07, D-08
 
-Drafts for the owner, for [phase-01-design.md](../phase-01-design.md) F01.8 (T01.8.2, T01.8.4, T01.8.6, T01.8.7, T01.8.8). Nothing here is decided until the owner answers and the line is recorded in [project_decisions.md](../../project_decisions.md). Each section ends with a paste-ready "decided X, not Y, because Z" line and a "Tests that prove it" list.
+Drafts for the owner, for [phase-01-design.md](../done/phase-01-design.md) F01.8 (T01.8.2, T01.8.4, T01.8.6, T01.8.7, T01.8.8). Nothing here is decided until the owner answers and the line is recorded in [project_decisions.md](../../project_decisions.md). Each section ends with a paste-ready "decided X, not Y, because Z" line and a "Tests that prove it" list.
 
 D-06 and D-07 both depend on whether `TokenError` gets a severity, so that question comes first, in [Cross-cutting: TokenError severity](#cross-cutting-tokenerror-severity). The owner can answer it together with D-03's warning, D-06 and D-07.
 
@@ -54,7 +54,7 @@ Already decided and not reopened here: D-01 targets, D-03 lenient JSON (comments
 
 1. **A `Severity` enum (`Error`, `Warning`) on `TokenError`**, with one list and one `Errors` event. This is the smallest API change and keeps one reporting path; consumers filter with `e.Severity == TokenSeverity.Error`. The name `TokenError` reads slightly oddly for a warning, but it is the name the design doc uses.
 2. **A separate `Warnings` list and event.** `Errors` keeps meaning "blocking", but the reporting surface and the change-event plumbing (Phase 07) double.
-3. **Rename to `TokenDiagnostic` with a severity.** The cleanest naming, but it departs from the type name in the design doc (Victor to approve).
+3. **Rename to `TokenDiagnostic` with a severity.** The cleanest naming, but it departs from the type name in the design doc (an override the owner would have to approve).
 
 **Recommendation: option 1**, with the severity fixed per `TokenErrorKind`, in one of three classes. This classification is what lets D-06 be stated in one sentence.
 
@@ -68,7 +68,7 @@ A warning never blocks resolution. An error blocks only the token or document it
 
 Line and column: the reader reports 0-based byte positions (F18). `TokenError` should give 1-based lines and columns, as editors show them; whether the column counts bytes or characters is for T01.2.4 to decide.
 
-> Paste line: Decided to add `Severity` (`Error`, `Warning`) to `TokenError`, fixed per `TokenErrorKind` as Error, Violation (a warning by default, an error under `Strict`) or Advisory (always a warning), with warnings in the same `Errors` list and event and never blocking resolution, not a separate warnings channel or silent acceptance, because D-03, D-06 and D-07 all need a non-blocking finding and one list keeps a single reporting path for "a reload never throws". This is beyond the design doc's `TokenError` (path, kind, message); Victor to review.
+> Paste line: Decided to add `Severity` (`Error`, `Warning`) to `TokenError`, fixed per `TokenErrorKind` as Error, Violation (a warning by default, an error under `Strict`) or Advisory (always a warning), with warnings in the same `Errors` list and event and never blocking resolution, not a separate warnings channel or silent acceptance, because D-03, D-06 and D-07 all need a non-blocking finding and one list keeps a single reporting path for "a reload never throws". This goes beyond the design doc's `TokenError` (path, kind, message); owner-approved, and Victor may review it through a GitHub issue.
 
 Owner sub-question: does the set-wide `Errors` event fire when only warnings change? Recommendation: yes, because the event reports the whole current list; Phase 07 pins it.
 
@@ -438,7 +438,7 @@ All run on `net8.0`, `net10.0`, `net48` and the forced `netstandard2.0` package 
 ## What depends on the owner or on the object-model design (F01.2, F01.3)
 
 - **Owner:**
-  - the Severity model (cross-cutting section; Victor to review, since it goes beyond the design doc);
+  - the Severity model (cross-cutting section; it goes beyond the design doc);
   - whether unknown `$type` values warn by default (D-06 option A or C);
   - whether an unknown `$` member such as `$foo` or `$schema` is a Violation (recommended) or an always-error (the current T02.2.1 text);
   - accepting the two F19 inputs as a documented exception to D-03;

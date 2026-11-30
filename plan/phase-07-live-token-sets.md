@@ -89,4 +89,4 @@
 
 ## Open questions
 
-None. Decided by recommendation (recorded in Decisions above and in `plan/phase-01-appendix/public-api-draft.md`).
+None. Decided by recommendation (recorded in Decisions above and in `plan/done/phase-01-appendix/public-api-draft.md`).

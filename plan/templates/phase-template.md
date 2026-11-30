@@ -6,7 +6,7 @@
 
 **Goal:** <One sentence: what a consumer can do when this phase lands.>
 
-**Design doc:** <The sections of `design-token-library.md` this phase implements, e.g. "Requirements 1-2; DTCG spec coverage: groups, `$type` inheritance". Owner-approved work the doc does not mention says "beyond design doc; Victor to review"; work that contradicts the doc belongs in the On Hold phase instead.>
+**Design doc:** <The sections of `design-token-library.md` this phase implements, e.g. "Requirements 1-2; DTCG spec coverage: groups, `$type` inheritance". Owner-approved work the doc does not mention says "beyond design doc; owner-approved"; work that contradicts the doc belongs in the On Hold phase instead.>
 
 **Depends on:** <Phase IDs that must be Complete first, or "none".>
 
