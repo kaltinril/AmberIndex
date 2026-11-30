@@ -278,8 +278,8 @@ public sealed class LoaderMutationTests
         var strictErrors = Describe(strict.Errors);
 
         // Deterministic: a second load reports the same errors.
-        Describe(TokenDocument.Load(input, Lenient).Errors).ShouldBe(lenientErrors, "a second bytes load, lenient");
-        Describe(TokenDocument.Load(input, Strict).Errors).ShouldBe(strictErrors, "a second bytes load, Strict");
+        ShouldMatch(Describe(TokenDocument.Load(input, Lenient).Errors), lenientErrors, "a second bytes load, lenient");
+        ShouldMatch(Describe(TokenDocument.Load(input, Strict).Errors), strictErrors, "a second bytes load, Strict");
 
         // Every route that carries the same bytes reports the same errors and keeps the same bytes.
         foreach (var (route, document) in new[]
@@ -291,7 +291,7 @@ public sealed class LoaderMutationTests
         })
         {
             ShouldKeep(document, input, route);
-            Describe(document.Errors).ShouldBe(route.EndsWith("Strict", StringComparison.Ordinal) ? strictErrors : lenientErrors, route);
+            ShouldMatch(Describe(document.Errors), route.EndsWith("Strict", StringComparison.Ordinal) ? strictErrors : lenientErrors, route);
         }
 
         if (TryDecode(input, out var text))
@@ -301,8 +301,8 @@ public sealed class LoaderMutationTests
             var fromStringStrict = TokenDocument.Load(text, Strict);
             ShouldKeep(fromString, input, "string, lenient");
             ShouldKeep(fromStringStrict, input, "string, Strict");
-            Describe(fromString.Errors).ShouldBe(lenientErrors, "string, lenient");
-            Describe(fromStringStrict.Errors).ShouldBe(strictErrors, "string, Strict");
+            ShouldMatch(Describe(fromString.Errors), lenientErrors, "string, lenient");
+            ShouldMatch(Describe(fromStringStrict.Errors), strictErrors, "string, Strict");
         }
 
         CheckErrors(input, lenient.Errors, "lenient");
@@ -341,8 +341,8 @@ public sealed class LoaderMutationTests
         var lenientErrors = Describe(lenient.Errors);
         var strictErrors = Describe(strict.Errors);
 
-        Describe(TokenDocument.Load(text, Lenient).Errors).ShouldBe(lenientErrors, "a second string load, lenient");
-        Describe(TokenDocument.Load(text, Strict).Errors).ShouldBe(strictErrors, "a second string load, Strict");
+        ShouldMatch(Describe(TokenDocument.Load(text, Lenient).Errors), lenientErrors, "a second string load, lenient");
+        ShouldMatch(Describe(TokenDocument.Load(text, Strict).Errors), strictErrors, "a second string load, Strict");
 
         var surrogate = IndexOfUnpairedSurrogate(text);
         if (surrogate < 0)
@@ -352,8 +352,8 @@ public sealed class LoaderMutationTests
             var bytes = StrictUtf8.GetBytes(text);
             ShouldKeep(lenient, bytes, "string, lenient");
             ShouldKeep(strict, bytes, "string, Strict");
-            lenientErrors.ShouldBe(Describe(TokenDocument.Load(bytes, Lenient).Errors), "the string's UTF-8 bytes, lenient");
-            strictErrors.ShouldBe(Describe(TokenDocument.Load(bytes, Strict).Errors), "the string's UTF-8 bytes, Strict");
+            ShouldMatch(lenientErrors, Describe(TokenDocument.Load(bytes, Lenient).Errors), "the string's UTF-8 bytes, lenient");
+            ShouldMatch(strictErrors, Describe(TokenDocument.Load(bytes, Strict).Errors), "the string's UTF-8 bytes, Strict");
             return DocumentError(lenient.Errors) is null;
         }
 
@@ -496,6 +496,16 @@ public sealed class LoaderMutationTests
         }
 
         return actual.Length == expected.Length ? -1 : common;
+    }
+
+    // Shouldly's ShouldBe allocates several kilobytes per element even when two arrays are equal, which over a
+    // document with hundreds of findings trips the harness's allocation budget; it runs only to report a mismatch.
+    private static void ShouldMatch(string[] actual, string[] expected, string because)
+    {
+        if (!actual.SequenceEqual(expected, StringComparer.Ordinal))
+        {
+            actual.ShouldBe(expected, because);
+        }
     }
 
     private static string[] Describe(IReadOnlyList<TokenError> errors) => errors.Select(Describe).ToArray();
