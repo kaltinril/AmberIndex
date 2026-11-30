@@ -96,6 +96,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 ## Repo and git
 
 - `.gitattributes` normalizes text to LF (`* text=auto eol=lf`) but marks fixtures (`tests/**/fixtures/**`, `tests/**/Fixtures/**`, `*.tokens`, `*.tokens.json`) `-text`, so git never converts their line endings. The owner's machine runs with `core.autocrlf=true`, which would otherwise turn LF fixtures into CRLF on checkout.
+- `.gitignore` carries `!tests/AmberIndex.Tests/Fixtures/**/[Pp]ackages/*` because the standard Visual Studio rule `**/[Pp]ackages/*` would otherwise silently drop vendored fixtures whose upstream path starts with `packages/` (Terrazzo); the vendored-fixture tests fail if any file is missing.
 - `.claude/settings.json`, `agents/`, `skills/` and `commands/` are committed; `.claude/settings.local.json` and `.claude/worktrees/` are gitignored.
 
 ## File Map
@@ -118,6 +119,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Core library | `src/AmberIndex/` |
 | Tests | `tests/AmberIndex.Tests/` |
 | Byte-exact fixtures (embedded; `-text` in `.gitattributes`) and the `Fixture` helper | `tests/AmberIndex.Tests/Fixtures/`, `tests/AmberIndex.Tests/Support/Fixture.cs` |
+| Vendored external fixtures (DTCG test suite Format 2025.10, Terrazzo real-world files; licence and provenance in each folder's `README.md`) and their upstream blob-id table | `tests/AmberIndex.Tests/Fixtures/dtcg-test-suite/`, `tests/AmberIndex.Tests/Fixtures/terrazzo/`, `tests/AmberIndex.Tests/Support/VendoredFixtures.cs` |
 | Test folders by category (round trip, resolution, errors, edits, events, platform, conformance, numbers) | `tests/AmberIndex.Tests/<Category>/`; convention in `project_rules.md`, Testing |
 | Native AOT smoke | `tests/AmberIndex.AotSmoke/` |
 | browser-wasm publish smoke (not in the `.slnx`) | `tests/AmberIndex.WasmSmoke/` |
