@@ -75,8 +75,7 @@ public sealed class ResolverMutationTests
                 resolvedTokens += token.IsBroken ? 0 : 1;
                 // A broken token reports a resolution error at its path, except one whose own $type is not a string, which
                 // the load reports there, and an inherited copy past the path limit (ExtendsTooLarge says so once). A token
-                // that is not broken names no cause and reports no error, except CircularAlias for a loop of references
-                // written in its value (matrix A26), whose value it keeps.
+                // that is not broken names no cause and reports no error.
                 if (token.IsBroken)
                 {
                     token.BrokenBy.ShouldNotBeNull(token.Path);
@@ -88,8 +87,7 @@ public sealed class ResolverMutationTests
                 else
                 {
                     token.BrokenBy.ShouldBeNull(token.Path);
-                    first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error && e.Path == token.Path
-                            && !(e.Kind == TokenErrorKind.CircularAlias && token.HasLoopInValue))
+                    first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error && e.Path == token.Path)
                         .ShouldBeEmpty($"{token.Path}: a token with a value reports no error");
                 }
             }

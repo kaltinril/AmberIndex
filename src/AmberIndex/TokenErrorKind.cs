@@ -166,9 +166,9 @@ public enum TokenErrorKind
     /// <summary>
     /// A token's chain of references, curly-brace aliases and <c>$ref</c> pointers alike, leads back to itself (spec
     /// 7.2.3, 6.7.4). Reported at every token in the cycle, each message naming the cycle's first ten tokens or references
-    /// and how many more; none of them has a value. A loop of references written inside values, with no token in it, is
-    /// reported at the token whose value holds it (the first in the document when several do), at the loop's first
-    /// reference there; that token keeps its own value, and tokens whose pointers walk into the loop are
+    /// and how many more; none of them has a value. A <c>{"$ref"}</c> written inside a token's value that is part of a
+    /// cycle makes that token circular too, with no value, at the first such reference in its value, whether or not
+    /// anything walks into it; tokens that reference such a token, or walk into the loop, are
     /// <see cref="DependsOnBrokenToken"/>. Always an error.
     /// </summary>
     CircularAlias,

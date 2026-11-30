@@ -95,9 +95,70 @@ public sealed class PointerErrorKindTests
         """{"a": {"$value": "{b}"}, "b": {"$ref": "#/c"}, "c": {"$value": {"$ref": "#/a/$value"}}}""", "a -> b -> c -> a", "a", "b", "c");
 
     // A pointer into a value that leads back to its own token: the walk meets a reference to it, a node of the same graph.
+    // The token whose value holds that reference holds part of the loop, so it is circular too (matrix A26).
     [Fact]
     public void A_pointer_walk_that_meets_a_reference_back_is_circular() => ShouldBeCycle(
-        """{"a": {"$type": "number", "$ref": "#/b/$value/x"}, "b": {"$type": "shadow", "$value": {"x": {"$ref": "#/a/$value"}}}}""", "a -> '#/a/$value' -> a", "a");
+        """{"a": {"$type": "number", "$ref": "#/b/$value/x"}, "b": {"$type": "shadow", "$value": {"x": {"$ref": "#/a/$value"}}}}""", "a -> '#/a/$value' -> a", "a", "b");
+
+    // Spec 6.7.4: a loop of $ref pointers inside a token's own value is found from that value alone, and the token has no
+    // value; a pointer to a part of it outside the loop still resolves, whichever is resolved first.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_token_whose_own_value_loops_is_circular_with_or_without_anything_walking_in(bool holderFirst)
+    {
+        const string Holder = """ "h": {"$type": "border", "$value": {"x": {"$ref": "#/h/$value/x"}, "y": 7}}""";
+        const string Others = """ "whole": {"$value": "{h}"}, "pointer": {"$ref": "#/h"}, "part": {"$type": "number", "$ref": "#/h/$value/y"}, "u": {"$type": "number", "$ref": "#/h/$value/x"}""";
+        var json = "{" + (holderFirst ? Holder + "," + Others : Others + "," + Holder) + "}";
+
+        var resolved = TypeDeterminationTests.Resolve(json);
+        var alone = TypeDeterminationTests.Resolve("{" + Holder + "}");
+
+        alone.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe([(TokenErrorKind.CircularAlias, (string?)"h", ("{" + Holder).IndexOf("\"#/h/$value/x\"", StringComparison.Ordinal) + 1)]);
+        resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).OrderBy(e => e.Path).ShouldBe(
+        [
+            (TokenErrorKind.CircularAlias, (string?)"h", At(json, Holder, "\"#/h/$value/x\"")),
+            (TokenErrorKind.DependsOnBrokenToken, "pointer", At(json, Others, "\"#/h\"")),
+            (TokenErrorKind.DependsOnBrokenToken, "u", At(json, Others, "\"#/h/$value/x\"")),
+            (TokenErrorKind.DependsOnBrokenToken, "whole", json.IndexOf("\"{h}\"", StringComparison.Ordinal) + 1),
+        ]);
+        resolved.TryGet("h", out var h).ShouldBeTrue();
+        h.IsBroken.ShouldBeTrue();
+        h.Value.ShouldBeNull();
+        resolved.TryGet("part", out var part).ShouldBeTrue();
+        part.Value!.Value.GetRawText().ShouldBe("7");
+        resolved.TryGet("whole", out var whole).ShouldBeTrue();
+        whole.BrokenBy!.Path.ShouldBe("h");
+    }
+
+    // Pointers between two values that never come back to where they start are no loop, in either order.
+    [Fact]
+    public void Two_values_pointing_into_each_others_other_parts_resolve()
+    {
+        const string C = """ "c": {"$type": "border", "$value": {"a": {"$ref": "#/d/$value/b"}, "b": 1}}""";
+        const string D = """ "d": {"$type": "border", "$value": {"a": {"$ref": "#/c/$value/b"}, "b": 2}}""";
+
+        foreach (var json in new[] { "{" + C + "," + D + "}", "{" + D + "," + C + "}" })
+        {
+            var resolved = TypeDeterminationTests.Resolve(json);
+
+            resolved.Errors.ShouldBeEmpty();
+            resolved.Tokens.ShouldAllBe(t => !t.IsBroken);
+        }
+    }
+
+    // An inherited copy has the defining token's value, loop and all, so it is circular at its own path too.
+    [Fact]
+    public void An_inherited_copy_of_a_looping_value_is_circular_at_its_own_path()
+    {
+        const string Json = """{"base": {"$type": "border", "h": {"$value": {"x": {"$ref": "#/base/h/$value/x"}}}}, "ext": {"$extends": "{base}"}}""";
+
+        var resolved = TypeDeterminationTests.Resolve(Json);
+
+        var at = Json.IndexOf("\"#/base/h/$value/x\"", StringComparison.Ordinal) + 1;
+        resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe(
+            [(TokenErrorKind.CircularAlias, (string?)"base.h", at), (TokenErrorKind.CircularAlias, "ext.h", at)]);
+    }
 
     [Fact]
     public void A_token_whose_pointer_leads_to_a_broken_token_depends_on_it()
@@ -122,6 +183,10 @@ public sealed class PointerErrorKindTests
 
         resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe([(TokenErrorKind.TypeMismatch, (string?)"r", Column(json, "\"#/c\""))]);
     }
+
+    // The 1-based column of text within part, where part sits in json.
+    private static int At(string json, string part, string text) =>
+        json.IndexOf(part, StringComparison.Ordinal) + part.IndexOf(text, StringComparison.Ordinal) + 1;
 
     private static int Column(string json, string text)
     {

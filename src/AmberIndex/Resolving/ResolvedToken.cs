@@ -153,8 +153,16 @@ internal sealed class ResolvedToken : Resolvable
     // Whether a finding or message has already paid for building this token's path.
     internal bool PathCharged { get; set; }
 
-    // Whether a loop of references written in this token's value is reported here (matrix A26: the loop's token).
-    internal bool HasLoopInValue { get; set; }
+    // Whether the token is to be finished, not only located, when its walk on the stack locates it.
+    internal bool WantsFinish { get; set; }
+
+    // Whether the finishing stage has checked the whole-value target for errors.
+    internal bool TargetChecked { get; set; }
+
+    // The {"$ref"} sites written inside the token's own value, checked for loops before the token finishes, and the next.
+    internal List<ValueSite>? OwnSites { get; set; }
+
+    internal int OwnSiteIndex { get; set; }
 
     // The TypeMismatch message every token whose reference names this one reports, built once.
     internal string? MismatchMessage { get; set; }
@@ -203,6 +211,9 @@ internal abstract class Resolvable
     // one's index, and where the walk is.
     internal Resolvable? Need { get; set; }
 
+    // Whether the walk waits for Need to be finished (its errors known), not only located (its value's place known).
+    internal bool NeedFinished { get; set; }
+
     internal IReadOnlyList<string>? Segments { get; set; }
 
     internal int Next { get; set; }
@@ -241,6 +252,11 @@ internal sealed class ValueSite : Resolvable
 
     /// <summary>Gets why the site resolves to nothing, or null when it resolves or is still resolving.</summary>
     internal SiteFailure? Failure { get; set; }
+
+    // Whether the site is part of a cycle, so the token whose value holds it is circular (matrix A26), and the cycle's message.
+    internal bool InLoop { get; set; }
+
+    internal string? LoopMessage { get; set; }
 
     internal override string Describe => "'" + Text + "'";
 }

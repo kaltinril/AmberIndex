@@ -61,9 +61,14 @@ internal sealed class ResolvedTokens
 /// </remarks>
 internal static class TokenResolver
 {
+    // A token is resolved in two stages: located, its value's place known (all a pointer into the value needs), and
+    // finished, its errors known: its whole-value target's, and any loop among the {"$ref"} references written in its own
+    // value. A reference written in a value has one stage.
     private const int NotVisited = 0;
-    private const int OnStack = 1;
-    private const int Finished = 2;
+    private const int Locating = 1;
+    private const int Located = 2;
+    private const int Finishing = 3;
+    private const int Finished = 4;
 
     private const string RefMember = "$ref";
 
@@ -93,7 +98,7 @@ internal static class TokenResolver
             var walker = new Walker(new ResolvedTokens(top, tokens, []), errors, merge, source.Length);
             foreach (var token in tokens)
             {
-                if (token.Visit == NotVisited)
+                if (token.Visit != Finished)
                 {
                     walker.Walk(token);
                 }
@@ -288,6 +293,7 @@ internal static class TokenResolver
         private readonly Dictionary<int, ValueSite?> refSites = [];
         private readonly Dictionary<int, ValueSite> aliasSites = [];
         private readonly Dictionary<int, ContainerIndex> containers = [];
+        private readonly Dictionary<ObjectNode, List<ValueSite>> ownSites = [];
 
         // Messages that quote text from the file, by where that text starts and the kind: inherited copies of a token share
         // its defining text, so they share the message (the long-name rule, T13.2.4).
@@ -330,51 +336,191 @@ internal static class TokenResolver
             }
         }
 
-        private string Name(ResolvedToken token) => MayName(token) ? token.Path : "an inherited token";
+        private string Name(ResolvedToken token) => MayName(token) ? token.Path : "an inherited copy of '" + token.Node.Path + "'";
 
         public void Walk(ResolvedToken start)
         {
-            Push(start);
+            Push(start, finish: true);
             while (stack.Count > 0)
             {
                 var top = stack[stack.Count - 1];
-                var need = Advance(top);
-                if (need is null)
+                Resolvable? need;
+                if (top.Visit == Finishing)
                 {
-                    stack.RemoveAt(stack.Count - 1);
-                    if (top is ResolvedToken token)
+                    need = AdvanceFinishing((ResolvedToken)top);
+                    if (need is null)
                     {
-                        Finish(token);
-                    }
-                    else
-                    {
-                        top.Visit = Finished;
+                        stack.RemoveAt(stack.Count - 1);
+                        Finish((ResolvedToken)top);
+                        continue;
                     }
                 }
-                else if (need.Visit == OnStack)
+                else
+                {
+                    need = Advance(top);
+                    if (need is null)
+                    {
+                        LocatingDone(top);
+                        continue;
+                    }
+                }
+
+                if (need.Visit is Locating or Finishing)
                 {
                     FinishCycle(need.WalkIndex);
                 }
                 else
                 {
-                    Push(need);
+                    Push(need, top.NeedFinished);
                 }
             }
         }
 
-        private void Push(Resolvable node)
+        // A site is done once located. A token broken while locating has nothing left to wait for; a located one is finished
+        // now when its walk asked for that, else later.
+        private void LocatingDone(Resolvable node)
         {
-            node.Visit = OnStack;
+            if (node is not ResolvedToken token)
+            {
+                stack.RemoveAt(stack.Count - 1);
+                node.Visit = Finished;
+                return;
+            }
+
+            if (token.Location is null)
+            {
+                stack.RemoveAt(stack.Count - 1);
+                Finish(token);
+            }
+            else if (token.WantsFinish)
+            {
+                token.Visit = Finishing;
+                token.OwnSites = OwnSites(token.Node);
+            }
+            else
+            {
+                stack.RemoveAt(stack.Count - 1);
+                token.Visit = Located;
+            }
+        }
+
+        private void Push(Resolvable node, bool finish)
+        {
             node.WalkIndex = stack.Count;
             stack.Add(node);
+            if (node is ResolvedToken { Visit: Located } located)
+            {
+                located.Visit = Finishing;
+                located.OwnSites = OwnSites(located.Node);
+                return;
+            }
+
+            node.Visit = Locating;
             if (node is ResolvedToken token)
             {
+                token.WantsFinish = finish;
                 Begin(token);
             }
             else
             {
                 Begin((ValueSite)node);
             }
+        }
+
+        // The finishing stage: the whole-value target's errors (a target located may still be broken), then each {"$ref"}
+        // written in the token's own value, resolved so a loop among them is found from the value itself, whether or not any
+        // other token walks into it.
+        private Resolvable? AdvanceFinishing(ResolvedToken token)
+        {
+            if (!token.TargetChecked && token.IsWholeReference && token.Target is { } target && !token.IsBroken)
+            {
+                if (target.Visit != Finished)
+                {
+                    token.Need = target;
+                    token.NeedFinished = true;
+                    return target;
+                }
+
+                token.TargetChecked = true;
+                token.Need = null;
+                token.NeedFinished = false;
+                if (target.IsBroken)
+                {
+                    Depend(token, target.BrokenBy!);
+                }
+            }
+
+            var sites = token.OwnSites!;
+            while (token.OwnSiteIndex < sites.Count)
+            {
+                var site = sites[token.OwnSiteIndex];
+                if (site.Visit != Finished)
+                {
+                    token.Need = site;
+                    token.NeedFinished = false;
+                    return site;
+                }
+
+                token.OwnSiteIndex++;
+            }
+
+            token.Need = null;
+            return null;
+        }
+
+        // The {"$ref"} objects written inside a token's value, in source order, read once per defining token. The value's own
+        // root, when it is a {"$ref"} object, is the token's whole-value reference, not a site inside it.
+        private List<ValueSite> OwnSites(ObjectNode node)
+        {
+            if (ownSites.TryGetValue(node, out var known))
+            {
+                return known;
+            }
+
+            var sites = new List<ValueSite>();
+            ownSites[node] = sites;
+            if (node.ValueMember is not { ValueKind: RawValueKind.Object or RawValueKind.Array } value)
+            {
+                return sites;
+            }
+
+            var reader = new Utf8JsonReader(node.Bytes(value.ValueSpan), ValueReading);
+            try
+            {
+                var top = true;
+                while (reader.Read())
+                {
+                    if (reader.TokenType == JsonTokenType.StartObject && !top)
+                    {
+                        var start = value.ValueSpan.Start + (int)reader.TokenStartIndex;
+                        var probe = reader;
+                        if (probe.Read() && probe.TokenType == JsonTokenType.PropertyName && probe.ValueTextEquals(RefMember)
+                            && probe.Read() && probe.TokenType == JsonTokenType.String)
+                        {
+                            var at = value.ValueSpan.Start + (int)probe.TokenStartIndex;
+                            var pointer = probe.GetString()!;
+                            if (probe.Read() && probe.TokenType == JsonTokenType.EndObject)
+                            {
+                                if (!refSites.TryGetValue(start, out var site) || site is null)
+                                {
+                                    site = new ValueSite(pointer, isAlias: false, default, at, node);
+                                    refSites[start] = site;
+                                }
+
+                                sites.Add(site);
+                            }
+                        }
+                    }
+
+                    top = false;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // An escaped unpaired surrogate, reported at load; the sites before it are kept.
+            }
+
+            return sites;
         }
 
         // Reads the token's own whole-value reference, if any, and reports one that names nothing.
@@ -602,7 +748,8 @@ internal static class TokenResolver
 
                 if (node.Need is { } need)
                 {
-                    if (need.Visit != Finished)
+                    // Locating waits only for a target's place: a site and a pointer walk never wait for a token's errors.
+                    if (!Satisfied(need))
                     {
                         return need;
                     }
@@ -660,9 +807,12 @@ internal static class TokenResolver
             _ => false,
         };
 
-        private static bool Failed(Resolvable node) => node switch
+        private static bool Satisfied(Resolvable need) => need is ResolvedToken ? need.Visit >= Located : need.Visit == Finished;
+
+        // A located need failed when it has no value's place: a token broken while locating, or a site that resolves to nothing.
+        private static bool Failed(Resolvable need) => need switch
         {
-            ResolvedToken token => token.IsBroken,
+            ResolvedToken token => token.Location is null,
             ValueSite site => site.Failure is not null,
             _ => false,
         };
@@ -834,8 +984,10 @@ internal static class TokenResolver
         }
 
         // Spec 7.2.3: every token in the cycle is reported, each message naming the cycle (its first ten nodes, then how
-        // many more). One message is shared, so a cycle of n nodes costs memory linear in n. A cycle of value sites alone
-        // breaks the tokens whose walks enter it, each reported as circular at the site where the cycle closes.
+        // many more). One message is shared, so a cycle of n nodes costs memory linear in n. Every reference written in a
+        // value that is part of the cycle makes the token whose value holds it circular too, when that token finishes
+        // (matrix A26); a cycle of such references alone is named, for the tokens that walk into it, by the first of them in
+        // the document.
         private void FinishCycle(int cycleStart)
         {
             var length = stack.Count - cycleStart;
@@ -858,10 +1010,7 @@ internal static class TokenResolver
                 entry = stack[i] as ResolvedToken;
             }
 
-            // Matrix A26: a loop of references written inside values belongs to the token whose value holds it (the first in
-            // document order when several do), reported there at the loop's first reference in that value; a token whose walk
-            // only enters the loop depends on it. Chosen from the loop itself, so it does not depend on which token met it.
-            entry ??= LoopHolder(cycleStart, message);
+            entry ??= LoopHolder(cycleStart);
 
             var tokens = new List<ResolvedToken>();
             for (var i = cycleStart; i < stack.Count; i++)
@@ -871,6 +1020,8 @@ internal static class TokenResolver
                 node.Need = null;
                 if (node is ValueSite site)
                 {
+                    site.InLoop = true;
+                    site.LoopMessage = message;
                     site.Failure = SiteFailure.DependsOn(entry);
                     continue;
                 }
@@ -904,33 +1055,47 @@ internal static class TokenResolver
 
         private string Describe(Resolvable node) => node is ResolvedToken token ? Name(token) : node.Describe;
 
-        // The token reporting a loop made only of value sites: the written token holding one of them that comes first in the
-        // document, at the first of the loop's references in its value. It keeps its own value; the loop is in it.
-        private ResolvedToken LoopHolder(int cycleStart, string message)
+        // For a cycle of value sites alone, the token the tokens walking into it depend on: the written token, first in the
+        // document, whose value holds one of them. Chosen from the cycle itself, so it does not depend on which token met it;
+        // that token is circular itself once it finishes.
+        private ResolvedToken LoopHolder(int cycleStart)
         {
-            ValueSite first = (ValueSite)stack[cycleStart];
+            var first = ((ValueSite)stack[cycleStart]).Holder;
             for (var i = cycleStart + 1; i < stack.Count; i++)
             {
-                var site = (ValueSite)stack[i];
-                var earlier = site.Holder.Span.Start < first.Holder.Span.Start
-                    || (site.Holder == first.Holder && site.ReferenceAt < first.ReferenceAt);
-                if (earlier)
+                var holder = ((ValueSite)stack[i]).Holder;
+                if (holder.Span.Start < first.Span.Start)
                 {
-                    first = site;
+                    first = holder;
                 }
             }
 
-            TokenPath.TryParse(first.Holder.Path, out var path);
-            resolved.TryGet(path, out var holder);
-            holder.HasLoopInValue = true;
-            Report(TokenErrorKind.CircularAlias, first.ReferenceAt, holder, message);
-            return holder;
+            TokenPath.TryParse(first.Path, out var path);
+            resolved.TryGet(path, out var token);
+            token.IsInCycle = true;
+            return token;
         }
 
         // Types the token and sets its value, once everything it needs is finished.
         private void Finish(ResolvedToken token)
         {
             token.Visit = Finished;
+
+            // Spec 6.7.4: a {"$ref"} written in the token's own value that is part of a cycle leaves it without a value.
+            if (!token.IsBroken && token.OwnSites is { } sites)
+            {
+                foreach (var site in sites)
+                {
+                    if (site.InLoop)
+                    {
+                        Break(token, token);
+                        token.IsInCycle = true;
+                        Report(TokenErrorKind.CircularAlias, site.ReferenceAt, token, site.LoopMessage!);
+                        break;
+                    }
+                }
+            }
+
             if (token.Node.TypeMember is not null)
             {
                 SetOwnType(token);
@@ -987,7 +1152,7 @@ internal static class TokenResolver
 
             // One message per cause: the error's path says which dependent it is, and a long cause name is not copied once
             // per dependent.
-            cause.DependentMessage ??= cause.IsInCycle || cause.HasLoopInValue
+            cause.DependentMessage ??= cause.IsInCycle
                 ? $"This token's reference leads to the circular reference chain at '{Name(cause)}', so it has no value either."
                 : $"This token's reference leads to the error at '{Name(cause)}', so it has no value either.";
             Report(TokenErrorKind.DependsOnBrokenToken, token.ReferenceAt, token, cause.DependentMessage);

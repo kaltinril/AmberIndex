@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using AmberIndex.Resolving;
@@ -20,30 +21,36 @@ public sealed class PointerWalkWorkTests
     private const int GuardSeconds = 20;
 
     // B1: the walk lands on the reference it is resolving, directly, through another token, or with a growing pointer.
-    // Matrix A26: the loop's token is the one whose value holds it (the first in document order when several do), reported
-    // at the loop's first reference in its value; a token whose walk only enters the loop depends on it.
+    // Matrix A26: every token whose value holds a reference of the loop is broken and circular, at its first such reference,
+    // whether or not anything walks in; a token whose walk only enters the loop depends on the first of them in the document.
     [Theory]
-    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/c/$value/x\"")]
-    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/d/$value/y"}}}, "d": {"$type": "border", "$value": {"y": {"$ref": "#/c/$value/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/d/$value/y\"")]
-    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/x/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/c/$value/x/x\"")]
-    public void A_pointer_walk_that_loops_inside_values_is_reported_at_the_token_holding_the_loop(string json, string loopReference)
+    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/c/$value/x\"", null)]
+    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/d/$value/y"}}}, "d": {"$type": "border", "$value": {"y": {"$ref": "#/c/$value/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/d/$value/y\"", "\"#/c/$value/x\"")]
+    [InlineData("""{"c": {"$type": "border", "$value": {"x": {"$ref": "#/c/$value/x/x"}}}, "u": {"$type": "number", "$ref": "#/c/$value/x"}}""", "\"#/c/$value/x/x\"", null)]
+    public void A_pointer_walk_that_loops_inside_values_breaks_every_token_holding_the_loop(string json, string cLoop, string? dLoop)
     {
         var resolved = Guard.Within(GuardSeconds, () => TypeDeterminationTests.Resolve(json));
 
-        resolved.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(
-        [
-            (TokenErrorKind.CircularAlias, TokenErrorSeverity.Error, (string?)"c", 1, json.IndexOf(loopReference, StringComparison.Ordinal) + 1),
-            (TokenErrorKind.DependsOnBrokenToken, TokenErrorSeverity.Error, "u", 1, json.LastIndexOf("\"#/c/$value/x\"", StringComparison.Ordinal) + 1),
-        ]);
-        resolved.Errors[1].Message.ShouldContain("'c'", Case.Sensitive);
+        var expected = new List<(TokenErrorKind, TokenErrorSeverity, string?, int, int)>
+        {
+            (TokenErrorKind.CircularAlias, TokenErrorSeverity.Error, "c", 1, json.IndexOf(cLoop, StringComparison.Ordinal) + 1),
+        };
+        if (dLoop is not null)
+        {
+            expected.Add((TokenErrorKind.CircularAlias, TokenErrorSeverity.Error, "d", 1, json.IndexOf(dLoop, StringComparison.Ordinal) + 1));
+        }
+
+        expected.Add((TokenErrorKind.DependsOnBrokenToken, TokenErrorSeverity.Error, "u", 1, json.LastIndexOf("\"#/c/$value/x\"", StringComparison.Ordinal) + 1));
+        resolved.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(expected);
+        resolved.Errors[resolved.Errors.Count - 1].Message.ShouldContain("'c'", Case.Sensitive);
         resolved.TryGet("u", out var u).ShouldBeTrue();
-        u.IsBroken.ShouldBeTrue();
         u.BrokenBy!.Path.ShouldBe("c");
         resolved.TryGet("c", out var c).ShouldBeTrue();
-        c.Value.ShouldNotBeNull();
+        c.IsBroken.ShouldBeTrue();
+        c.Value.ShouldBeNull();
     }
 
-    // Which token enters a loop first must not move the report: the same loop entered from either side, in either order.
+    // Which token enters a loop first, or whether one does, must not change the report.
     [Fact]
     public void A_loop_inside_values_is_reported_the_same_whichever_token_enters_it_first()
     {
@@ -53,10 +60,14 @@ public sealed class PointerWalkWorkTests
 
         var first = TypeDeterminationTests.Resolve(Holder + "," + EntersX + "," + EntersY + "}");
         var second = TypeDeterminationTests.Resolve(Holder + "," + EntersY + "," + EntersX + "}");
+        var alone = TypeDeterminationTests.Resolve(Holder + "}");
 
         var holder = (TokenErrorKind.CircularAlias, (string?)"c", 1, Holder.IndexOf("\"#/c/$value/y\"", StringComparison.Ordinal) + 1);
-        first.Errors.Where(e => e.Path == "c").Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe([holder]);
-        second.Errors.Where(e => e.Path == "c").Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe([holder]);
+        foreach (var resolved in new[] { first, second, alone })
+        {
+            resolved.Errors.Where(e => e.Path == "c").Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe([holder]);
+        }
+
         foreach (var resolved in new[] { first, second })
         {
             resolved.Errors.Where(e => e.Path != "c").Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path)
