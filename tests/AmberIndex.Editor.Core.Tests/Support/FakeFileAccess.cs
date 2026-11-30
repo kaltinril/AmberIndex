@@ -10,9 +10,11 @@ internal sealed class FakeFileAccess : IFileAccess
 {
     private readonly Queue<OpenedFile?> files = new();
 
-    public FakeFileAccess Returns(string name, string json)
+    public FakeFileAccess Returns(string name, string json) => Returns(name, Encoding.UTF8.GetBytes(json));
+
+    public FakeFileAccess Returns(string name, byte[] content)
     {
-        files.Enqueue(new OpenedFile(name, Encoding.UTF8.GetBytes(json)));
+        files.Enqueue(new OpenedFile(name, content));
         return this;
     }
 

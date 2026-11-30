@@ -2,16 +2,21 @@ name: Editor
 
 # The Gum-based token editor (apps/) has its own solution and packages, so it builds here and never in
 # ci.yml; the core CI and AmberIndex.slnx stay free of KNI and Gum.
+# It compiles the core and the editor core through project references, so their changes run it too.
 on:
   pull_request:
     paths:
       - 'apps/**'
+      - 'src/AmberIndex/**'
+      - 'src/AmberIndex.Editor.Core/**'
       - '.config/**'
       - '.github/workflows/editor.yml'
   push:
     branches: [main]
     paths:
       - 'apps/**'
+      - 'src/AmberIndex/**'
+      - 'src/AmberIndex.Editor.Core/**'
       - '.config/**'
       - '.github/workflows/editor.yml'
 

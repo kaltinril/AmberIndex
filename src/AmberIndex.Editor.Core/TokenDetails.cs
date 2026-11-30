@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace AmberIndex.Editor.Core;
+
+/// <summary>What the details pane shows for the selected token or group, taken from one state of the open file.</summary>
+public sealed class TokenDetails
+{
+    private TokenDetails(TokenInfo info, string? value, IReadOnlyList<TokenError> errors)
+    {
+        Path = info.Path;
+        IsGroup = info.IsGroup;
+        Type = info.Type;
+        Kind = info.Kind;
+        Value = value;
+        Description = info.Description;
+        IsDeprecated = info.IsDeprecated;
+        DeprecationReason = info.DeprecationReason;
+        Extensions = info.Extensions?.GetRawText();
+        IsInherited = info.IsInherited;
+        IsInError = info.IsInError;
+        Errors = errors;
+    }
+
+    /// <summary>Gets the dot path, such as <c>Enemy.Speed</c>.</summary>
+    public string Path { get; }
+
+    /// <summary>Gets whether this is a group rather than a token.</summary>
+    public bool IsGroup { get; }
+
+    /// <summary>Gets the token's determined type or the group's own, or null when there is none.</summary>
+    public string? Type { get; }
+
+    /// <summary>Gets what the token's value resolves to; <see cref="TokenValueKind.Raw"/> for a group.</summary>
+    public TokenValueKind Kind { get; }
+
+    /// <summary>
+    /// Gets the value to show: a <c>number</c> token's resolved value, as the shortest text that reads back as the same
+    /// <see cref="double"/>; any other token's resolved value as raw JSON, as written; null for a group, or a token in
+    /// error with no value.
+    /// </summary>
+    public string? Value { get; }
+
+    /// <summary>Gets the <c>$description</c>, or null when there is none.</summary>
+    public string? Description { get; }
+
+    /// <summary>Gets whether the token or group is deprecated, by its own <c>$deprecated</c> or a group's above it.</summary>
+    public bool IsDeprecated { get; }
+
+    /// <summary>Gets the reason the deprecating <c>$deprecated</c> gives, or null for the boolean form or when not deprecated.</summary>
+    public string? DeprecationReason { get; }
+
+    /// <summary>Gets <c>$extensions</c> as written, as JSON text, or null when there is none.</summary>
+    public string? Extensions { get; }
+
+    /// <summary>Gets whether it exists only by inheritance through <c>$extends</c>.</summary>
+    public bool IsInherited { get; }
+
+    /// <summary>Gets whether an error (not a warning) of the open file names this token or group.</summary>
+    public bool IsInError { get; }
+
+    /// <summary>Gets the problems of the open file that belong to this token or group, warnings included.</summary>
+    public IReadOnlyList<TokenError> Errors { get; }
+
+    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors)
+    {
+        // The reads return false for a group's path and for a token in error with no value.
+        string? value = null;
+        if (info.Kind == TokenValueKind.Number)
+        {
+            if (set.TryGetDouble(info.Path, out var number))
+            {
+                value = number.ToString("R", CultureInfo.InvariantCulture);
+            }
+        }
+        else if (set.TryGetRaw(info.Path, out var raw))
+        {
+            value = raw.GetRawText();
+        }
+
+        return new TokenDetails(info, value, errors);
+    }
+}

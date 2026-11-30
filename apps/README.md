@@ -6,7 +6,7 @@ and dependency list never see KNI or Gum.
 
 | Project | What it is |
 |---|---|
-| `AmberIndex.Editor` | Shared UI: the Gum project (`Content/GumProject/GumProject.gumj`), its generated code and `EditorGame` |
+| `AmberIndex.Editor` | Shared UI: the Gum project (`Content/GumProject/GumProject.gumj`), its generated code, `EditorGame`, and `EditorView`, which lays out the editor core's view models (`src/AmberIndex.Editor.Core`) in code: tree, details with the value editor, errors |
 | `AmberIndex.Editor.Desktop` | KNI DesktopGL head (Windows, Linux, macOS), scaffolded with `gumcli new -p kni` |
 | `AmberIndex.Editor.Web` | KNI BlazorGL head (browser), adapted from Gum's `Samples/KniGumFromFile/KniGumFromFile.BlazorGL` |
 
@@ -17,7 +17,8 @@ Run from the repository root. `gumcli` is a local tool pinned in `.config/dotnet
 ```bash
 dotnet tool restore
 dotnet build apps/AmberIndex.Editor.slnx
-dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj
+# The desktop head opens the token file named on its command line (no open dialog yet, T04.3.2).
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json
 ```

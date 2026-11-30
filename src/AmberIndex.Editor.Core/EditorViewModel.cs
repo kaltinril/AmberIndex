@@ -1,15 +1,35 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace AmberIndex.Editor.Core;
 
-/// <summary>The editor's top-level view model: the open token file and its problems.</summary>
+/// <summary>
+/// The editor's top-level view model: the open token file, its tree of tokens and groups, the selected node's details,
+/// the file's problems and value edits.
+/// </summary>
+/// <remarks>
+/// The tree, details and problems come from a <see cref="TokenSet"/> holding a copy of <see cref="Document"/>, so they
+/// show types, aliases and <c>$extends</c> resolved. A set does not see later edits to its documents, so every applied
+/// edit reads the edited document into a new set and replaces the tree, keeping the selection and the expanded groups
+/// by path.
+/// </remarks>
 public sealed class EditorViewModel : INotifyPropertyChanged
 {
+    private const string NumberType = "number";
+    private const string RootSuffix = ".$root";
+
     private readonly IFileAccess fileAccess;
+    private TokenSet tokens = new();
+    private Dictionary<string, TokenNodeViewModel> nodes = new(StringComparer.Ordinal);
+    private List<TokenNodeViewModel> roots = [];
+    private List<TokenNodeViewModel> visibleNodes = [];
+    private TokenNodeViewModel? selectedNode;
+    private bool deferVisibleNodes;
+    private bool visibleNodesStale;
 
     /// <summary>Creates the view model.</summary>
     /// <param name="fileAccess">How the head lets the user pick files.</param>
@@ -26,11 +46,147 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     /// <summary>Gets the name of the open file, or <see langword="null"/> when none is open.</summary>
     public string? FileName { get; private set; }
 
-    /// <summary>Gets the open document, or <see langword="null"/> when none is open.</summary>
+    /// <summary>Gets the open document, with every applied edit, or <see langword="null"/> when none is open.</summary>
     public TokenDocument? Document { get; private set; }
 
-    /// <summary>Gets every problem found in the open file, in source order; empty when none is open.</summary>
-    public IReadOnlyList<TokenError> Errors => Document?.Errors ?? [];
+    /// <summary>
+    /// Gets every problem of the open file (<see cref="TokenSet.Errors"/>): what loading it found and what resolving its
+    /// types, aliases, pointers and <c>$extends</c> found, ordered by line and column; empty when none is open.
+    /// </summary>
+    public IReadOnlyList<TokenError> Errors => tokens.Errors;
+
+    /// <summary>Gets the top-level tokens and groups of the open file, in document order; empty when none is open.</summary>
+    public IReadOnlyList<TokenNodeViewModel> Roots => roots;
+
+    /// <summary>
+    /// Gets the nodes a tree shows, in order: every top-level node, and the children of each expanded group right after it.
+    /// </summary>
+    public IReadOnlyList<TokenNodeViewModel> VisibleNodes => visibleNodes;
+
+    /// <summary>
+    /// Gets or sets the selected token or group, or <see langword="null"/>; selecting a node expands the groups above it.
+    /// </summary>
+    /// <exception cref="ArgumentException">The node is not in the current tree (it is from a file or state replaced since).</exception>
+    public TokenNodeViewModel? SelectedNode
+    {
+        get => selectedNode;
+        set
+        {
+            if (value is not null && !IsCurrent(value))
+            {
+                throw new ArgumentException("The node is not in the editor's current tree.", nameof(value));
+            }
+
+            Select(value);
+        }
+    }
+
+    /// <summary>Gets what the details pane shows for the selected node, or <see langword="null"/> when none is selected.</summary>
+    public TokenDetails? Details { get; private set; }
+
+    /// <summary>Gets which value editor the selected node takes.</summary>
+    public ValueEditKind ValueEditKind => selectedNode switch
+    {
+        null or { IsGroup: true } => ValueEditKind.None,
+        { Type: NumberType } => ValueEditKind.Number,
+        _ => ValueEditKind.RawJson,
+    };
+
+    /// <summary>
+    /// Gets the library's reason for refusing the last value edit, or <see langword="null"/> when it applied, when the
+    /// editor refused the text itself (see <see cref="EditMessage"/>), or after a new selection.
+    /// </summary>
+    public TokenError? EditError { get; private set; }
+
+    /// <summary>
+    /// Gets why the last value edit was refused, to show the user: the library's message, or the editor's own for text the
+    /// number field does not take; <see langword="null"/> when it applied, or after a new selection.
+    /// </summary>
+    public string? EditMessage { get; private set; }
+
+    /// <summary>Selects the token or group at a path, expanding the groups above it.</summary>
+    /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
+    /// <returns><see langword="false"/> when the open file has no token or group at the path; the selection is unchanged.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool Select(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!nodes.TryGetValue(path, out var node))
+        {
+            return false;
+        }
+
+        Select(node);
+        return true;
+    }
+
+    /// <summary>Selects the token or group a problem of <see cref="Errors"/> belongs to, expanding the groups above it.</summary>
+    /// <param name="error">The problem.</param>
+    /// <returns>
+    /// <see langword="false"/> when the problem belongs to no node: one with the document as a whole (no path) or with the
+    /// root group (the empty path); the selection is unchanged.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="error"/> is <see langword="null"/>.</exception>
+    public bool JumpTo(TokenError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        if (NodeOf(error) is not { } node)
+        {
+            return false;
+        }
+
+        Select(node);
+        return true;
+    }
+
+    /// <summary>
+    /// Edits the selected token's value through the library: a <c>number</c> token's with
+    /// <see cref="TokenDocument.SetValue(string, double)"/>, any other token's with
+    /// <see cref="TokenDocument.SetRawValue(string, string)"/>.
+    /// </summary>
+    /// <param name="text">A number for a <see cref="ValueEditKind.Number"/> token; one JSON value for any other.</param>
+    /// <returns>
+    /// <see langword="true"/> when the edit applied and the tree, details and problems show the edited document;
+    /// <see langword="false"/> when it was refused, with <see cref="EditMessage"/> (and, for a refusal by the library,
+    /// <see cref="EditError"/>) saying why and the document, tree and selection unchanged.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No token is selected (nothing, or a group).</exception>
+    public bool EditValue(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var kind = ValueEditKind;
+        if (kind == ValueEditKind.None || Document is not { } document)
+        {
+            throw new InvalidOperationException("Select a token before editing a value.");
+        }
+
+        var path = selectedNode!.Path;
+        TokenEditResult result;
+        if (kind == ValueEditKind.Number)
+        {
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            {
+                SetEditOutcome(null, $"'{text}' is not a number. Enter a number such as 120 or 0.35.");
+                return false;
+            }
+
+            result = document.SetValue(path, number);
+        }
+        else
+        {
+            result = document.SetRawValue(path, text);
+        }
+
+        if (result.Error is { } error)
+        {
+            SetEditOutcome(error, error.Message);
+            return false;
+        }
+
+        Show(document, path, ExpandedPaths());
+        return true;
+    }
 
     /// <summary>Asks the user for a token file and opens it.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -48,12 +204,213 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             return false;
         }
 
-        Document = TokenDocument.Load(file.Content.Span);
+        var document = TokenDocument.Load(file.Content.Span);
+        Document = document;
         FileName = file.Name;
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(Document));
-        OnPropertyChanged(nameof(Errors));
+        Show(document, selectedPath: null, expandedPaths: null);
         return true;
+    }
+
+    // Reads the document into a new set and replaces the tree, so the old listing (and the state of the set it keeps
+    // alive) is dropped. A document belongs to one set and a set does not see later edits, so the set gets a copy.
+    private void Show(TokenDocument document, string? selectedPath, HashSet<string>? expandedPaths)
+    {
+        var next = new TokenSet();
+        next.AddLayer(TokenDocument.Load(document.ToUtf8Bytes()));
+
+        var nextNodes = new Dictionary<string, TokenNodeViewModel>(StringComparer.Ordinal);
+        var nextRoots = new List<TokenNodeViewModel>();
+        foreach (var info in next.GetTokens())
+        {
+            // The listing names each group before what it holds, and a name never holds a dot.
+            var path = info.Path;
+            var dot = path.LastIndexOf('.');
+            var parent = dot < 0 ? null : nextNodes.GetValueOrDefault(path[..dot]);
+            var node = new TokenNodeViewModel(info, parent, expandedPaths?.Contains(path) == true, OnExpandedChanged);
+            nextNodes.Add(path, node);
+            if (parent is null)
+            {
+                nextRoots.Add(node);
+            }
+        }
+
+        tokens = next;
+        nodes = nextNodes;
+        roots = nextRoots;
+        visibleNodes = ListVisibleNodes();
+        OnPropertyChanged(nameof(Errors));
+        OnPropertyChanged(nameof(Roots));
+        OnPropertyChanged(nameof(VisibleNodes));
+        var selected = selectedPath is null ? null : nodes.GetValueOrDefault(selectedPath);
+        Select(selected, refresh: true);
+    }
+
+    private void Select(TokenNodeViewModel? node, bool refresh = false)
+    {
+        ExpandAncestors(node);
+        if (ReferenceEquals(node, selectedNode) && !refresh)
+        {
+            return;
+        }
+
+        var previousKind = ValueEditKind;
+        var previousNode = selectedNode;
+        var previousDetails = Details;
+        selectedNode = node;
+        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node)) : null;
+        if (!ReferenceEquals(previousNode, node))
+        {
+            OnPropertyChanged(nameof(SelectedNode));
+        }
+
+        if (!ReferenceEquals(previousDetails, Details))
+        {
+            OnPropertyChanged(nameof(Details));
+        }
+
+        if (previousKind != ValueEditKind)
+        {
+            OnPropertyChanged(nameof(ValueEditKind));
+        }
+
+        SetEditOutcome(null, null);
+    }
+
+    private void ExpandAncestors(TokenNodeViewModel? node)
+    {
+        deferVisibleNodes = true;
+        try
+        {
+            for (var group = node?.Parent; group is not null; group = group.Parent)
+            {
+                group.IsExpanded = true;
+            }
+        }
+        finally
+        {
+            deferVisibleNodes = false;
+        }
+
+        if (visibleNodesStale)
+        {
+            RefreshVisibleNodes();
+        }
+    }
+
+    private void OnExpandedChanged(TokenNodeViewModel node)
+    {
+        // A node of a replaced tree (one a view still holds) changes nothing the editor shows.
+        if (!IsCurrent(node))
+        {
+            return;
+        }
+
+        if (deferVisibleNodes)
+        {
+            visibleNodesStale = true;
+            return;
+        }
+
+        RefreshVisibleNodes();
+    }
+
+    private void RefreshVisibleNodes()
+    {
+        visibleNodesStale = false;
+        visibleNodes = ListVisibleNodes();
+        OnPropertyChanged(nameof(VisibleNodes));
+    }
+
+    private List<TokenNodeViewModel> ListVisibleNodes()
+    {
+        var visible = new List<TokenNodeViewModel>();
+        var pending = new Stack<TokenNodeViewModel>();
+        PushReversed(pending, roots);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            visible.Add(node);
+            if (node.IsExpanded)
+            {
+                PushReversed(pending, node.Children);
+            }
+        }
+
+        return visible;
+    }
+
+    private static void PushReversed(Stack<TokenNodeViewModel> stack, IReadOnlyList<TokenNodeViewModel> items)
+    {
+        for (var i = items.Count - 1; i >= 0; i--)
+        {
+            stack.Push(items[i]);
+        }
+    }
+
+    private HashSet<string> ExpandedPaths()
+    {
+        var expanded = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in nodes.Values)
+        {
+            if (node.IsExpanded)
+            {
+                expanded.Add(node.Path);
+            }
+        }
+
+        return expanded;
+    }
+
+    private bool IsCurrent(TokenNodeViewModel node) => nodes.TryGetValue(node.Path, out var current) && ReferenceEquals(current, node);
+
+    // Every error path names a listed token or group, except a pathless one, the root group's (the empty path), and
+    // InvalidRootToken's `<group>.$root` for a $root object that is not a token, which only its group reaches.
+    private TokenNodeViewModel? NodeOf(TokenError error)
+    {
+        if (error.Path is not { } path)
+        {
+            return null;
+        }
+
+        if (nodes.TryGetValue(path, out var node))
+        {
+            return node;
+        }
+
+        return error.Kind == TokenErrorKind.InvalidRootToken && path.EndsWith(RootSuffix, StringComparison.Ordinal)
+            ? nodes.GetValueOrDefault(path[..^RootSuffix.Length])
+            : null;
+    }
+
+    private List<TokenError> ErrorsOf(TokenNodeViewModel node)
+    {
+        var errors = new List<TokenError>();
+        foreach (var error in tokens.Errors)
+        {
+            if (ReferenceEquals(NodeOf(error), node))
+            {
+                errors.Add(error);
+            }
+        }
+
+        return errors;
+    }
+
+    private void SetEditOutcome(TokenError? error, string? message)
+    {
+        if (!ReferenceEquals(EditError, error))
+        {
+            EditError = error;
+            OnPropertyChanged(nameof(EditError));
+        }
+
+        if (!string.Equals(EditMessage, message, StringComparison.Ordinal))
+        {
+            EditMessage = message;
+            OnPropertyChanged(nameof(EditMessage));
+        }
     }
 
     private void OnPropertyChanged(string propertyName) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
