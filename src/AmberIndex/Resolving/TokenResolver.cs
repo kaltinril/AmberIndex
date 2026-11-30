@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using AmberIndex.Internal.Numbers;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 
@@ -275,6 +276,10 @@ internal static class TokenResolver
         private const string BadPointer = "This $ref is not a valid JSON Pointer: it must start with #/, and ~ may only be followed by 0 or 1 (RFC 6901; spec 7.1.2).";
         private const string BadAlias = "This value is written in braces but is not a valid alias: a dot path of token names, with no empty name, no brace inside, and no name starting with $ except a final $root (spec 7.4.5).";
         private const string NoType = "No type can be determined for this token: it has no $type, its value names no token whose type it takes, and no group above it has a $type (spec 5.2.2). A type is never guessed from the value.";
+        private const string NumberType = "number";
+        private const string NullValue = "A $value of null fits no token type (matrix A22).";
+        private const string NotANumber = "This token is a number token, but its value is not a JSON number (spec 8.7).";
+        private const string OutOfRange = "This number has no finite double value; its text is kept as written (matrix A30).";
         private const string UnknownTypeMessage = "This token's type is not one the DTCG format defines (spec 8), so other tools may reject the file; the token is kept as raw JSON.";
 
         // Findings at inherited tokens build those tokens' paths, so the characters they build are limited: a fixed allowance
@@ -565,9 +570,10 @@ internal static class TokenResolver
                 return;
             }
 
-            if (node.RefMember is not null)
+            if (node.RefMember is not null || HoldsChildren(node))
             {
-                // $ref beside $value: RefAndValue, reported at load (matrix A07 (4)).
+                // $ref beside $value (RefAndValue, matrix A07 (4)), or a token holding child tokens or groups
+                // (ValueAndChildren, InvalidRootToken; spec 6.1, matrix A21): reported at load, and the token has no value.
                 Break(token, token);
                 return;
             }
@@ -612,6 +618,20 @@ internal static class TokenResolver
 
             site.Need = named;
             site.Segments = segments;
+        }
+
+        private static bool HoldsChildren(ObjectNode node)
+        {
+            foreach (var member in node.Members)
+            {
+                if (member.SupersededBy is null && member.Node is not null
+                    && member.Role is MemberRole.ChildGroup or MemberRole.ChildToken or MemberRole.ChildRefObject)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // A curly-brace alias: the token now needs its target. A malformed one, or one naming no token, is reported here.
@@ -1159,6 +1179,11 @@ internal static class TokenResolver
 
             if (!token.IsBroken)
             {
+                CheckValue(token);
+            }
+
+            if (!token.IsBroken)
+            {
                 var location = token.Location!;
                 token.ValueToken = location.Holder;
                 token.Value = location.Holder.Node.Raw(location.Span, location.Kind, token.Type);
@@ -1171,6 +1196,50 @@ internal static class TokenResolver
 
             token.Segments = null;
             RecordReferences(token);
+        }
+
+        // Spec 8, 8.7: a number token's value must be a JSON number, read with the internal parser (D-08; a lexeme with no
+        // finite double is out of range, matrix A30); no type allows null (matrix A22). Every other type stays raw until
+        // Phase 10. A whole-value reference has its target's value, already checked there.
+        private void CheckValue(ResolvedToken token)
+        {
+            if (token.IsWholeReference && token.Target is { } target)
+            {
+                token.Kind = target.Kind;
+                token.Number = target.Number;
+                return;
+            }
+
+            var location = token.Location!;
+            var at = location.Holder == token ? location.Span.Start : token.ReferenceAt;
+            if (location.Kind == RawValueKind.Null)
+            {
+                Break(token, token);
+                Report(TokenErrorKind.TypeMismatch, at, token, NullValue);
+                return;
+            }
+
+            if (token.Type != NumberType)
+            {
+                return;
+            }
+
+            if (location.Kind != RawValueKind.Number)
+            {
+                Break(token, token);
+                Report(TokenErrorKind.TypeMismatch, at, token, NotANumber);
+                return;
+            }
+
+            if (!JsonNumber.TryParseDouble(location.Holder.Node.Bytes(location.Span), out var number))
+            {
+                Break(token, token);
+                Report(TokenErrorKind.NumberOutOfRange, at, token, OutOfRange);
+                return;
+            }
+
+            token.Kind = TokenValueKind.Number;
+            token.Number = number;
         }
 
         private void Depend(ResolvedToken token, ResolvedToken cause)

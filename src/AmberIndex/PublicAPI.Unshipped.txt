@@ -329,3 +329,6 @@ static AmberIndex.TokenTransition.operator !=(AmberIndex.TokenTransition left, A
 static AmberIndex.TokenTransition.operator ==(AmberIndex.TokenTransition left, AmberIndex.TokenTransition right) -> bool
 static AmberIndex.TokenTypography.operator !=(AmberIndex.TokenTypography left, AmberIndex.TokenTypography right) -> bool
 static AmberIndex.TokenTypography.operator ==(AmberIndex.TokenTypography left, AmberIndex.TokenTypography right) -> bool
+AmberIndex.TokenValueKind
+AmberIndex.TokenValueKind.Number = 1 -> AmberIndex.TokenValueKind
+AmberIndex.TokenValueKind.Raw = 0 -> AmberIndex.TokenValueKind

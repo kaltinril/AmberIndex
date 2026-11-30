@@ -119,6 +119,12 @@ internal sealed class ResolvedToken : Resolvable
     /// </summary>
     public RawTokenValue? Value { get; internal set; }
 
+    /// <summary>Gets what the value resolves to: <see cref="TokenValueKind.Number"/> for a <c>number</c>, else raw.</summary>
+    public TokenValueKind Kind { get; internal set; }
+
+    /// <summary>Gets the resolved number when <see cref="Kind"/> is <see cref="TokenValueKind.Number"/>.</summary>
+    public double Number { get; internal set; }
+
     /// <summary>
     /// Gets the token whose own error this token's error comes from: itself when the error is its own, the first token
     /// of the cycle reached for a circular chain; null when the token is not broken.

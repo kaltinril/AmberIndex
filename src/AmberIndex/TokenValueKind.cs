@@ -1,0 +1,15 @@
+namespace AmberIndex;
+
+/// <summary>What a token's resolved value is: a typed value, or the raw JSON of a type not resolved yet.</summary>
+/// <remarks>
+/// Members are only ever appended, as more types are resolved; a <c>switch</c> over this enum needs a default arm, and code
+/// that must not change behavior when a type starts resolving branches on the <c>$type</c> string instead.
+/// </remarks>
+public enum TokenValueKind
+{
+    /// <summary>The value is read as raw JSON only: an official type not resolved yet, or a non-standard or vendor type.</summary>
+    Raw,
+
+    /// <summary>A <c>number</c> (spec 8.7), resolved to a <see cref="double"/>.</summary>
+    Number,
+}
