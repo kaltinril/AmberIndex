@@ -24,6 +24,52 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
   </ItemGroup>
 
+  <!--
+    The test project's AmberIndexUseNetStandardAssets target (AmberIndex.Tests.csproj, which explains it),
+    copied so net48 measures System.Text.Json's lib/netstandard2.0 build, as Unity runs it, not lib/net462.
+    One difference: System.Buffers keeps its lib/net462 build. BenchmarkDotNet and its dependencies
+    (Roslyn, ClrMD) reference System.Buffers 4.0.3.0 and its netstandard2.0 build is 4.0.2.0, which fails
+    the build (MSB3277). Load does not use System.Buffers; the JsonDocument baseline rents from its ArrayPool.
+    LoadBenchmarks checks at run time that each swapped package loads as the netstandard2.0 build; keep its
+    list in sync with this one.
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <AmberIndexNetStandardAssetPackage Include="System.Text.Json;System.Text.Encodings.Web;System.IO.Pipelines;Microsoft.Bcl.AsyncInterfaces;System.Memory;System.Numerics.Vectors;System.Runtime.CompilerServices.Unsafe;System.Threading.Tasks.Extensions" />
+  </ItemGroup>
+
+  <Target Name="AmberIndexUseNetStandardAssets" AfterTargets="ResolvePackageAssets" Condition="'$(TargetFramework)' == 'net48'">
+    <PropertyGroup>
+      <_AmberIndexSwapPackageIds>;@(AmberIndexNetStandardAssetPackage);</_AmberIndexSwapPackageIds>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_AmberIndexCompileSwap Include="@(ResolvedCompileFileDefinitions)" Condition="$(_AmberIndexSwapPackageIds.Contains(';%(ResolvedCompileFileDefinitions.NuGetPackageId);')) and $([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedCompileFileDefinitions.PathInPackage)', '^lib/net4[0-9]*/[^/]+$'))" />
+      <_AmberIndexRuntimeSwap Include="@(RuntimeCopyLocalItems)" Condition="$(_AmberIndexSwapPackageIds.Contains(';%(RuntimeCopyLocalItems.NuGetPackageId);')) and $([System.Text.RegularExpressions.Regex]::IsMatch('%(RuntimeCopyLocalItems.PathInPackage)', '^lib/net4[0-9]*/[^/]+$'))" />
+
+      <_AmberIndexCompileSwapped Include="@(_AmberIndexCompileSwap->'%(RootDir)%(Directory)..\netstandard2.0\%(Filename)%(Extension)')" />
+      <_AmberIndexRuntimeSwapped Include="@(_AmberIndexRuntimeSwap->'%(RootDir)%(Directory)..\netstandard2.0\%(Filename)%(Extension)')" />
+    </ItemGroup>
+
+    <Error Condition="'@(_AmberIndexCompileSwap->WithMetadataValue('NuGetPackageId', 'System.Text.Json'))' == '' or '@(_AmberIndexRuntimeSwap->WithMetadataValue('NuGetPackageId', 'System.Text.Json'))' == ''" Text="The net48 host found no lib/net4* System.Text.Json asset to replace with its netstandard2.0 build. NuGet asset selection changed; update AmberIndexUseNetStandardAssets so net48 still runs the netstandard2.0 assets." />
+    <Error Condition="!Exists('%(_AmberIndexCompileSwapped.FullPath)')" Text="The net48 host needs the netstandard2.0 build of %(_AmberIndexCompileSwapped.NuGetPackageId), but %(_AmberIndexCompileSwapped.FullPath) does not exist." />
+    <Error Condition="!Exists('%(_AmberIndexRuntimeSwapped.FullPath)')" Text="The net48 host needs the netstandard2.0 build of %(_AmberIndexRuntimeSwapped.NuGetPackageId), but %(_AmberIndexRuntimeSwapped.FullPath) does not exist." />
+
+    <ItemGroup>
+      <_AmberIndexCompileSwapped>
+        <HintPath>%(FullPath)</HintPath>
+        <PathInPackage>lib/netstandard2.0/%(Filename)%(Extension)</PathInPackage>
+      </_AmberIndexCompileSwapped>
+      <_AmberIndexRuntimeSwapped>
+        <PathInPackage>lib/netstandard2.0/%(Filename)%(Extension)</PathInPackage>
+      </_AmberIndexRuntimeSwapped>
+
+      <ResolvedCompileFileDefinitions Remove="@(_AmberIndexCompileSwap)" />
+      <ResolvedCompileFileDefinitions Include="@(_AmberIndexCompileSwapped->'%(FullPath)')" />
+      <RuntimeCopyLocalItems Remove="@(_AmberIndexRuntimeSwap)" />
+      <RuntimeCopyLocalItems Include="@(_AmberIndexRuntimeSwapped->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
   <!-- The real-world number source; embedded so a run reads the committed bytes from any working directory. -->
   <ItemGroup>
     <EmbeddedResource Include="../../tests/AmberIndex.Tests/Fixtures/terrazzo/packages/plugin-vanilla-extract/test/fixtures/github-primer-legacy/github-primer.tokens.json" LogicalName="Fixtures/github-primer.tokens.json" Link="Fixtures/github-primer.tokens.json" />
