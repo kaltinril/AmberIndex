@@ -26,7 +26,6 @@ Architecture decisions and their rationale, including every place the owner over
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
-| 02 | [phase-02-read.md](phase-02-read.md) | Parse DTCG files into the document model; `$type` inheritance, aliases, `$ref`, `$extends`, `$root`; `number` resolution (every other type kept raw); layers merged as the Resolver Module defines; dot-path queries, `TokenError`s, conformance suite | In Progress (F02.1 to F02.8 done) |
 | 03 | [phase-03-write.md](phase-03-write.md) | Byte-identical save; value edits; structural edits (add, delete, rename, move with alias rewriting); atomic edits; new documents | In Progress (F03.1 to F03.5 and F03.9 to F03.11 done; F03.6 done except aliases from other layers, which come with F03.7 (`TokenSet` now on `main`), not started) |
 | 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI (Native AOT desktop on Windows, Linux, macOS, plus a WebAssembly head): load, browse a tree, view, edit values, save. Beyond design doc; owner-approved (Victor may raise GitHub issues) | In Progress (scaffold and editor core started; browsing can start on the public token listing, T02.8.4) |
 | 05 | [phase-05-object-to-token.md](phase-05-object-to-token.md) | Convert any object into a DTCG document or update an existing file in place, through a source generator. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Planning |
@@ -90,6 +89,7 @@ None at present.
 | # | Document | Description |
 |---|----------|-------------|
 | 01 | [phase-01-design.md](done/phase-01-design.md) | Spec conformance matrix, object model, public API draft, layout, packaging, testing, AOT and Unity strategy, decision records D-01 to D-12, and the solution-scaffold step (F01.9) |
+| 02 | [phase-02-read.md](done/phase-02-read.md) | Parse DTCG files into the document model; `$type` inheritance, aliases, `$ref`, `$extends`, `$root`; `number` resolution (every other type kept raw); layers merged as the Resolver Module defines; dot-path queries, `TokenError`s, conformance suite |
 
 ---
 
@@ -97,4 +97,4 @@ None at present.
 
 Questions that span phases. A question that belongs to one phase lives in that phase's doc.
 
-- None.
+- Phase 02 is complete with owner questions still open, each built as recommended and pinned by a test, so an answer is a small, local change: listed in [done/phase-02-read.md](done/phase-02-read.md), Open questions (`$value: null` on non-standard types, N4; whether `Strict` on any layer makes the whole set strict, N6; a token against a group at one path, `$extends` set in several layers, and the merged listing order, F02.8). They touch Phases 03, 07, 10 and 18.
