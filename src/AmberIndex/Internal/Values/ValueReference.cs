@@ -14,11 +14,12 @@ namespace AmberIndex.Internal.Values;
 /// </remarks>
 internal readonly struct ValueReference
 {
-    public ValueReference(string pointer, string? type, bool isReference, int start, int length)
+    public ValueReference(string pointer, string? type, bool isReference, ValueReferenceSyntax syntax, int start, int length)
     {
         Pointer = pointer;
         Type = type;
         IsReference = isReference;
+        Syntax = syntax;
         Start = start;
         Length = length;
     }
@@ -45,6 +46,13 @@ internal readonly struct ValueReference
     /// </summary>
     public bool IsReference { get; }
 
+    /// <summary>
+    /// Gets how the reference is written: a curly-brace alias, or a <c>$ref</c> object. A sub-value that only holds
+    /// references (<see cref="IsReference"/> false) is <see cref="ValueReferenceSyntax.Pointer"/>, the only kind that
+    /// can sit inside a single-value type (matrix A18).
+    /// </summary>
+    public ValueReferenceSyntax Syntax { get; }
+
     /// <summary>Gets the offset of the sub-value's first byte within the parsed value's <see cref="RawTokenValue.Utf8"/>.</summary>
     public int Start { get; }
 
@@ -52,5 +60,16 @@ internal readonly struct ValueReference
     public int Length { get; }
 
     /// <summary>Returns the pointer, type and form, for test and debug output.</summary>
-    public override string ToString() => "'" + Pointer + "' " + (Type ?? "(untyped)") + (IsReference ? " reference" : " holding references");
+    public override string ToString() =>
+        "'" + Pointer + "' " + (Type ?? "(untyped)") + " " + Syntax + (IsReference ? " reference" : " holding references");
+}
+
+/// <summary>How a <see cref="ValueReference"/> is written.</summary>
+internal enum ValueReferenceSyntax
+{
+    /// <summary>A curly-brace alias string, <c>"{a.b}"</c> (spec 7.1.1).</summary>
+    Curly,
+
+    /// <summary>A JSON Pointer object whose one member is a string <c>$ref</c>, <c>{"$ref": "#/a/$value"}</c> (spec 7.1.2).</summary>
+    Pointer,
 }

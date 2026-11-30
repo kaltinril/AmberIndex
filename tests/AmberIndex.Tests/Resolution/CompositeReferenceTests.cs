@@ -24,7 +24,7 @@ public sealed class CompositeReferenceTests
         { "strokeStyle", "\"{stroke.focus}\"" },
         { "strokeStyle", "{\"$ref\": \"#/stroke/focus/$value\"}" },
         { "border", "\"{border.heavy}\"" },
-        { "border", "{\"$ref\": \"#/border/heavy/$value\", \"color\": 1}" },
+        { "border", "{\"$ref\": \"#/border/heavy/$value\"}" },
         { "transition", "\"{transition.emphasis}\"" },
         { "shadow", "\"{shadow.medium}\"" },
         { "shadow", "{\"$ref\": \"#/shadow/medium/$value\"}" },
@@ -151,6 +151,21 @@ public sealed class CompositeReferenceTests
         (strokeError, shadowError).ShouldBe((ValueParseError.UnresolvedReference, ValueParseError.UnresolvedReference));
         Shape(stroke).ShouldBe([("/dashArray", (string?)null, true), ("/lineCap", null, true)]);
         Shape(shadow).ShouldBe([("/inset", (string?)null, true)]);
+    }
+
+    [Fact]
+    public void Each_reference_records_its_syntax()
+    {
+        var json = "{\"color\": {\"colorSpace\": \"srgb\", \"components\": {\"$ref\": \"#/c\"}}, \"width\": {\"$ref\": \"#/w\"}, \"style\": \"{stroke.default}\"}";
+
+        var (_, error, references) = Parse("border", json);
+
+        error.ShouldBe(ValueParseError.UnresolvedReference);
+        references.Select(reference => (reference.Pointer, reference.IsReference, reference.Syntax)).ShouldBe([
+            ("/color", false, ValueReferenceSyntax.Pointer),
+            ("/width", true, ValueReferenceSyntax.Pointer),
+            ("/style", true, ValueReferenceSyntax.Curly),
+        ]);
     }
 
     [Fact]

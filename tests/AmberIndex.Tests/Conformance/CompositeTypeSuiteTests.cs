@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using AmberIndex.Internal.Values;
 using AmberIndex.Tests.Support;
 using Shouldly;
@@ -100,7 +101,26 @@ public sealed class CompositeTypeSuiteTests
     {
         foreach (var value in CompositeTokens(input))
         {
-            Parse(value, out _).ShouldBeOneOf(Parsed, nameof(ValueParseError.UnresolvedReference));
+            var error = Parse(value, out var references);
+            error.ShouldBeOneOf(Parsed, nameof(ValueParseError.UnresolvedReference));
+            if (error == Parsed)
+            {
+                references.ShouldBeEmpty();
+                continue;
+            }
+
+            // Each span holds exactly a reference in its own syntax, or for IsReference false a sub-value holding a $ref.
+            references.ShouldNotBeEmpty();
+            var utf8 = value.Raw.Utf8.Span.ToArray();
+            foreach (var reference in references)
+            {
+                var text = Encoding.UTF8.GetString(utf8, reference.Start, reference.Length);
+                var curly = reference.Syntax == ValueReferenceSyntax.Curly;
+                var wellFormed = curly
+                    ? reference.IsReference && text.StartsWith("\"{", StringComparison.Ordinal) && text.EndsWith("}\"", StringComparison.Ordinal)
+                    : text.StartsWith("{", StringComparison.Ordinal) && text.Contains("\"$ref\"");
+                wellFormed.ShouldBeTrue(value.Path + " " + reference + ": " + text);
+            }
         }
     }
 

@@ -14,14 +14,25 @@ namespace AmberIndex;
 /// </remarks>
 public readonly struct TokenShadowItem : IEquatable<TokenShadowItem>
 {
-    /// <summary>Creates a shadow.</summary>
+    /// <summary>Creates a drop shadow, drawn outside the shape (<see cref="Inset"/> is <see langword="false"/>).</summary>
     /// <param name="color">The shadow's color.</param>
     /// <param name="offsetX">The horizontal offset from the element.</param>
     /// <param name="offsetY">The vertical offset from the element.</param>
     /// <param name="blur">The blur radius.</param>
     /// <param name="spread">How far the shadow is expanded (positive) or contracted (negative).</param>
-    /// <param name="inset"><see langword="true"/> for an inner shadow; <see langword="false"/>, the default, for a drop shadow.</param>
-    public TokenShadowItem(TokenColor color, TokenDimension offsetX, TokenDimension offsetY, TokenDimension blur, TokenDimension spread, bool inset = false)
+    public TokenShadowItem(TokenColor color, TokenDimension offsetX, TokenDimension offsetY, TokenDimension blur, TokenDimension spread)
+        : this(color, offsetX, offsetY, blur, spread, inset: false)
+    {
+    }
+
+    /// <summary>Creates a shadow, inner or drop.</summary>
+    /// <param name="color">The shadow's color.</param>
+    /// <param name="offsetX">The horizontal offset from the element.</param>
+    /// <param name="offsetY">The vertical offset from the element.</param>
+    /// <param name="blur">The blur radius.</param>
+    /// <param name="spread">How far the shadow is expanded (positive) or contracted (negative).</param>
+    /// <param name="inset"><see langword="true"/> for an inner shadow; <see langword="false"/> for a drop shadow.</param>
+    public TokenShadowItem(TokenColor color, TokenDimension offsetX, TokenDimension offsetY, TokenDimension blur, TokenDimension spread, bool inset)
     {
         Color = color;
         OffsetX = offsetX;

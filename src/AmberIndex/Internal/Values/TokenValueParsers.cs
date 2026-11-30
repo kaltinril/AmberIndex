@@ -16,9 +16,10 @@ namespace AmberIndex.Internal.Values;
 /// <see cref="ValueParseError.UnknownMember"/>).
 /// </summary>
 /// <remarks>
-/// References are not followed here. A whole-value alias or a <c>$ref</c> object gives
-/// <see cref="ValueParseError.UnresolvedReference"/>, so the resolver substitutes it first; a curly-brace string at an
-/// inner position of a single-value type gives <see cref="ValueParseError.ReferenceNotAllowed"/> (matrix A18).
+/// References are not followed here. A whole-value alias or a <c>$ref</c> object (one member, a string <c>$ref</c>;
+/// matrix A07) gives <see cref="ValueParseError.UnresolvedReference"/>, so the resolver substitutes it first, unless
+/// something else is wrong, which ranks above it; a curly-brace string at an inner position of a single-value type
+/// gives <see cref="ValueParseError.ReferenceNotAllowed"/> (matrix A18).
 /// Members other than a single-value type's own are ignored; they stay in the raw text. The composite parsers also
 /// list each reference they find as a <see cref="ValueReference"/>, and warn about members their type does not define.
 /// </remarks>
@@ -135,6 +136,12 @@ internal static partial class TokenValueParsers
             return Fail(ValueParseError.WrongJsonKind, out error);
         }
 
+        var probe = reader;
+        if (IsRefObject(ref probe))
+        {
+            return Fail(ValueParseError.UnresolvedReference, out error);
+        }
+
         var space = TokenColorSpace.Srgb;
         var spaceError = ValueParseError.MissingProperty;
         double? c0 = null, c1 = null, c2 = null;
@@ -144,7 +151,6 @@ internal static partial class TokenValueParsers
         var alphaError = ValueParseError.None;
         string? hex = null;
         var hexError = ValueParseError.None;
-        var hasRef = false;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             if (reader.ValueTextEquals("colorSpace"u8))
@@ -173,21 +179,17 @@ internal static partial class TokenValueParsers
             }
             else
             {
-                hasRef |= reader.ValueTextEquals("$ref"u8);
                 reader.Read();
                 reader.Skip();
             }
         }
 
-        if (hasRef)
-        {
-            return Fail(ValueParseError.UnresolvedReference, out error);
-        }
-
-        // The component count and ranges depend on the space, so an unknown space (cmyk has four) skips them. The hex
-        // fallback is never used by AmberIndex, so a bad one is only a warning on an otherwise good color.
+        // The component count and ranges depend on the space, so an unknown space (cmyk has four) skips them. They are
+        // checked beside a $ref component, which a substitution cannot make right, but not when the components value is
+        // itself a $ref (componentCount -1). The hex fallback is never used by AmberIndex, so a bad one is only a
+        // warning on an otherwise good color.
         error = Worse(Worse(spaceError, componentsError), alphaError);
-        if (spaceError == ValueParseError.None && componentsError == ValueParseError.None)
+        if (spaceError == ValueParseError.None && componentCount >= 0 && componentsError is (ValueParseError.None or ValueParseError.UnresolvedReference))
         {
             error = Worse(error, componentCount != 3 ? ValueParseError.WrongArrayLength : ComponentRangeError(space, c0, c1, c2));
         }
@@ -382,12 +384,14 @@ internal static partial class TokenValueParsers
             count++;
         }
 
-        if (error == ValueParseError.None && count != 4)
+        // A $ref element is substituted by one number, so the length and the x ranges are checked beside it (its
+        // placeholder 0 is in range).
+        if (IsOpen(error) && count != 4)
         {
             error = ValueParseError.WrongArrayLength;
         }
 
-        if (error == ValueParseError.None && !(TokenCubicBezier.IsXInRange(points[0]) && TokenCubicBezier.IsXInRange(points[2])))
+        if (IsOpen(error) && !(TokenCubicBezier.IsXInRange(points[0]) && TokenCubicBezier.IsXInRange(points[2])))
         {
             error = ValueParseError.OutOfRange;
         }
@@ -489,7 +493,12 @@ internal static partial class TokenValueParsers
 
         var amountError = ValueParseError.MissingProperty;
         var unitError = ValueParseError.MissingProperty;
-        var hasRef = false;
+        var probe = reader;
+        if (IsRefObject(ref probe))
+        {
+            return Fail(ValueParseError.UnresolvedReference, out error);
+        }
+
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             if (reader.ValueTextEquals("value"u8))
@@ -504,13 +513,12 @@ internal static partial class TokenValueParsers
             }
             else
             {
-                hasRef |= reader.ValueTextEquals("$ref"u8);
                 reader.Read();
                 reader.Skip();
             }
         }
 
-        error = hasRef ? ValueParseError.UnresolvedReference : Worse(amountError, unitError);
+        error = Worse(amountError, unitError);
         return error == ValueParseError.None;
     }
 
@@ -635,15 +643,17 @@ internal static partial class TokenValueParsers
         return IsAlias(ref reader) ? ValueParseError.ReferenceNotAllowed : ValueParseError.UnknownColorSpace;
     }
 
+    // count is -1 when components is not an array, so its length is unknown.
     private static ValueParseError ReadComponents(ref Utf8JsonReader reader, out double? c0, out double? c1, out double? c2, out int count)
     {
         c0 = c1 = c2 = null;
-        count = 0;
+        count = -1;
         if (reader.TokenType != JsonTokenType.StartArray)
         {
             return NotExpectedKind(ref reader);
         }
 
+        count = 0;
         var error = ValueParseError.None;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
@@ -736,18 +746,23 @@ internal static partial class TokenValueParsers
         return ValueParseError.WrongJsonKind;
     }
 
-    // Reads to the end of the object at the reader and returns whether it has a "$ref" member (spec 7.3).
+    // Reads to the end of the object at the reader and returns whether it is a reference (spec 7.3): its one member is
+    // "$ref" with a string value (object model section 3, ReferenceSite; matrix A07). With siblings, or a value that is
+    // not a string, "$ref" is ordinary content.
     private static bool IsRefObject(ref Utf8JsonReader reader)
     {
-        var found = false;
+        var members = 0;
+        var isRef = false;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
-            found |= reader.ValueTextEquals("$ref"u8);
+            var named = reader.ValueTextEquals("$ref"u8);
             reader.Read();
+            isRef = named && reader.TokenType == JsonTokenType.String;
+            members++;
             reader.Skip();
         }
 
-        return found;
+        return members == 1 && isRef;
     }
 
     private static bool IsAlias(ref Utf8JsonReader reader) => IsAlias(reader.GetString()!);
@@ -813,9 +828,20 @@ internal static partial class TokenValueParsers
 
     private static bool IsViolation(ValueParseError error) => error is ValueParseError.UnknownUnit or ValueParseError.UnknownColorSpace;
 
-    // Keeps the first error, except that an error-class problem replaces a Violation-class one.
-    private static ValueParseError Worse(ValueParseError current, ValueParseError next) =>
-        current == ValueParseError.None || (IsViolation(current) && next != ValueParseError.None && !IsViolation(next)) ? next : current;
+    // Keeps the first failure, except that UnresolvedReference yields to any other failure (a substitution cannot repair
+    // another member) and an error-class failure replaces a Violation-class one.
+    private static ValueParseError Worse(ValueParseError current, ValueParseError next)
+    {
+        if (next == ValueParseError.None || next == ValueParseError.UnresolvedReference)
+        {
+            return current == ValueParseError.None ? next : current;
+        }
+
+        return current is ValueParseError.None or ValueParseError.UnresolvedReference || (IsViolation(current) && !IsViolation(next)) ? next : current;
+    }
+
+    // No failure yet except references to substitute, so checks that a substitution cannot change still apply.
+    private static bool IsOpen(ValueParseError error) => error is ValueParseError.None or ValueParseError.UnresolvedReference;
 
     private static bool Fail(ValueParseError reason, out ValueParseError error)
     {

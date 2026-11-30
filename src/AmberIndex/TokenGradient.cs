@@ -32,6 +32,15 @@ public readonly struct TokenGradient : IEquatable<TokenGradient>
         _stops = ValueLists.CopyNonEmpty(stops, nameof(stops));
     }
 
+    /// <summary>Creates a gradient from stops in file order. The stops are copied.</summary>
+    /// <param name="stops">One or more stops.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stops"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="stops"/> is empty.</exception>
+    public TokenGradient(IEnumerable<TokenGradientStop> stops)
+    {
+        _stops = ValueLists.CopyNonEmpty(stops, nameof(stops));
+    }
+
     // Private, so that InternalsVisibleTo callers never bind to it instead of the validating constructor.
     private TokenGradient(ReadOnlyCollection<TokenGradientStop> stops)
     {

@@ -187,7 +187,7 @@ static AmberIndex.TokenTransition.operator ==(AmberIndex.TokenTransition left, A
 static AmberIndex.TokenTransition.operator !=(AmberIndex.TokenTransition left, AmberIndex.TokenTransition right) -> bool
 AmberIndex.TokenShadowItem
 AmberIndex.TokenShadowItem.TokenShadowItem() -> void
-AmberIndex.TokenShadowItem.TokenShadowItem(AmberIndex.TokenColor color, AmberIndex.TokenDimension offsetX, AmberIndex.TokenDimension offsetY, AmberIndex.TokenDimension blur, AmberIndex.TokenDimension spread, bool inset = false) -> void
+AmberIndex.TokenShadowItem.TokenShadowItem(AmberIndex.TokenColor color, AmberIndex.TokenDimension offsetX, AmberIndex.TokenDimension offsetY, AmberIndex.TokenDimension blur, AmberIndex.TokenDimension spread) -> void
 AmberIndex.TokenShadowItem.Color.get -> AmberIndex.TokenColor
 AmberIndex.TokenShadowItem.OffsetX.get -> AmberIndex.TokenDimension
 AmberIndex.TokenShadowItem.OffsetY.get -> AmberIndex.TokenDimension
@@ -245,3 +245,6 @@ override AmberIndex.TokenTypography.GetHashCode() -> int
 override AmberIndex.TokenTypography.ToString() -> string!
 static AmberIndex.TokenTypography.operator ==(AmberIndex.TokenTypography left, AmberIndex.TokenTypography right) -> bool
 static AmberIndex.TokenTypography.operator !=(AmberIndex.TokenTypography left, AmberIndex.TokenTypography right) -> bool
+AmberIndex.TokenShadowItem.TokenShadowItem(AmberIndex.TokenColor color, AmberIndex.TokenDimension offsetX, AmberIndex.TokenDimension offsetY, AmberIndex.TokenDimension blur, AmberIndex.TokenDimension spread, bool inset) -> void
+AmberIndex.TokenShadow.TokenShadow(System.Collections.Generic.IEnumerable<AmberIndex.TokenShadowItem>! shadows) -> void
+AmberIndex.TokenGradient.TokenGradient(System.Collections.Generic.IEnumerable<AmberIndex.TokenGradientStop>! stops) -> void

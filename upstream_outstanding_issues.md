@@ -95,7 +95,7 @@ Ambiguities and errors in the spec itself, for the Design Tokens Community Group
 - **JSON Pointer support is MAY in 6.6 but MUST elsewhere (A04).**
 - **Type determination order differs between 5.2.2 and 6.7.3 (A05).**
 - **The 6.4.1 `$ref` example is JSON Schema syntax**, which reads as if a group may carry `$ref`, while Examples 21 and 32 use `$ref` objects as tokens (A07; owner question 24).
-- **Array references inside composite values contradict each other (A19);** the matrix recommends raising this with the group.
+- **Example 57 contradicts 9.1's array aliasing (A19), not yet reported:** 9.1 says a reference in a composite array resolves "to a single value ..., never to arrays themselves" and that a referenced array "is treated as a single element", and 9.7 allows only array values for `gradient`, yet Example 57 uses `"{gradient.start-stop}"`, a gradient token whose value is a one-stop array, as one stop. AmberIndex reads a one-item array target as its item (matrix A19); the group should say which reading is meant.
 - **Neither the Format nor the Resolver Module says whether `$extends` applies per file or after layers merge** (owner question 25).
 
 ## DTCG Color Module 2025.10 (spec text)

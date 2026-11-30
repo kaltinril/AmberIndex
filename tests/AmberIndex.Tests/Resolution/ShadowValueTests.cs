@@ -128,6 +128,18 @@ public sealed class ShadowValueTests
     }
 
     [Fact]
+    public void Ten_thousand_shadows_parse()
+    {
+        // A cost regression guard with no time assertion: a parse that rescans the whole value per element would make
+        // this test crawl.
+        var json = "[" + string.Join(", ", Enumerable.Repeat(Plain, 10_000)) + "]";
+
+        Parse(json, out var shadow).ShouldBe("True None");
+
+        shadow.Shadows.Count.ShouldBe(10_000);
+    }
+
+    [Fact]
     public void First_bad_shadow_in_document_order_wins()
     {
         Parse("[" + Plain + ", 1, {\"color\": " + Black + "}]", out _).ShouldBe("False WrongJsonKind");
@@ -203,6 +215,28 @@ public sealed class ShadowValueTests
     {
         Should.Throw<ArgumentNullException>(() => new TokenShadow(null!)).ParamName.ShouldBe("shadows");
         Should.Throw<ArgumentException>(() => new TokenShadow(Array.Empty<TokenShadowItem>())).ParamName.ShouldBe("shadows");
+        Should.Throw<ArgumentNullException>(() => new TokenShadow((IEnumerable<TokenShadowItem>)null!)).ParamName.ShouldBe("shadows");
+        Should.Throw<ArgumentException>(() => new TokenShadow(new List<TokenShadowItem>())).ParamName.ShouldBe("shadows");
+    }
+
+    [Fact]
+    public void Enumerable_constructor_copies_its_input()
+    {
+        var items = new List<TokenShadowItem> { new(default, default, default, default, default) };
+        var shadow = new TokenShadow(items);
+
+        items.Add(new TokenShadowItem(default, default, default, default, default, true));
+
+        (shadow.Shadows.Count, shadow == new TokenShadow(new TokenShadowItem(default, default, default, default, default))).ShouldBe((1, true));
+    }
+
+    [Fact]
+    public void Shadow_item_without_inset_is_a_drop_shadow()
+    {
+        var spread = new TokenDimension(1, TokenDimensionUnit.Px);
+
+        (new TokenShadowItem(default, default, default, default, spread).Inset, new TokenShadowItem(default, default, default, default, spread, true).Inset)
+            .ShouldBe((false, true));
     }
 
     [Fact]

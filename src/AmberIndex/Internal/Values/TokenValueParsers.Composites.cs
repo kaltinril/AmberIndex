@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using AmberIndex.Internal.Numbers;
 
@@ -144,10 +145,9 @@ internal static partial class TokenValueParsers
 
         Span<int> spans = stackalloc int[2 * 2];
         var hasUnknown = ScanMembers(utf8, StrokeStyleMembers, spans);
-        var pointer = position.Pointer;
         var outcome = default(Outcome);
-        outcome.Add(Member<ReadOnlyCollection<TokenDimension>?>(utf8, offset, spans, StrokeStyleMembers, 0, pointer, DashArrayAt, ref references, out var dashes));
-        outcome.Add(Member<TokenLineCap>(utf8, offset, spans, StrokeStyleMembers, 1, pointer, LineCapAt, ref references, out var lineCap));
+        outcome.Add(Member<ReadOnlyCollection<TokenDimension>?>(utf8, offset, spans, StrokeStyleMembers, 0, position, DashArrayAt, ref references, out var dashes));
+        outcome.Add(Member<TokenLineCap>(utf8, offset, spans, StrokeStyleMembers, 1, position, LineCapAt, ref references, out var lineCap));
         outcome.AddUnknownMember(hasUnknown);
         if (!outcome.Failed)
         {
@@ -173,14 +173,13 @@ internal static partial class TokenValueParsers
             return ValueParseError.WrongJsonKind;
         }
 
-        var pointer = position.Pointer;
         var dashes = new List<TokenDimension>();
         var outcome = default(Outcome);
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
             var start = (int)reader.TokenStartIndex;
             reader.Skip();
-            outcome.Add(DimensionAt(utf8.Slice(start, (int)reader.BytesConsumed - start), offset + start, new Position(pointer, dashes.Count), ref references, out var dash));
+            outcome.Add(DimensionAt(utf8.Slice(start, (int)reader.BytesConsumed - start), offset + start, position.Child(dashes.Count), ref references, out var dash));
             dashes.Add(dash);
         }
 
@@ -242,11 +241,10 @@ internal static partial class TokenValueParsers
 
         Span<int> spans = stackalloc int[2 * 3];
         var hasUnknown = ScanMembers(utf8, BorderMembers, spans);
-        var pointer = position.Pointer;
         var outcome = default(Outcome);
-        outcome.Add(Member<TokenColor>(utf8, offset, spans, BorderMembers, 0, pointer, ColorAt, ref references, out var color));
-        outcome.Add(Member<TokenDimension>(utf8, offset, spans, BorderMembers, 1, pointer, DimensionAt, ref references, out var width));
-        outcome.Add(Member<TokenStrokeStyle>(utf8, offset, spans, BorderMembers, 2, pointer, StrokeStyleAt, ref references, out var style));
+        outcome.Add(Member<TokenColor>(utf8, offset, spans, BorderMembers, 0, position, ColorAt, ref references, out var color));
+        outcome.Add(Member<TokenDimension>(utf8, offset, spans, BorderMembers, 1, position, DimensionAt, ref references, out var width));
+        outcome.Add(Member<TokenStrokeStyle>(utf8, offset, spans, BorderMembers, 2, position, StrokeStyleAt, ref references, out var style));
         outcome.AddUnknownMember(hasUnknown);
         if (!outcome.Failed)
         {
@@ -272,11 +270,10 @@ internal static partial class TokenValueParsers
 
         Span<int> spans = stackalloc int[2 * 3];
         var hasUnknown = ScanMembers(utf8, TransitionMembers, spans);
-        var pointer = position.Pointer;
         var outcome = default(Outcome);
-        outcome.Add(Member<TokenDuration>(utf8, offset, spans, TransitionMembers, 0, pointer, DurationAt, ref references, out var duration));
-        outcome.Add(Member<TokenDuration>(utf8, offset, spans, TransitionMembers, 1, pointer, DurationAt, ref references, out var delay));
-        outcome.Add(Member<TokenCubicBezier>(utf8, offset, spans, TransitionMembers, 2, pointer, CubicBezierAt, ref references, out var timingFunction));
+        outcome.Add(Member<TokenDuration>(utf8, offset, spans, TransitionMembers, 0, position, DurationAt, ref references, out var duration));
+        outcome.Add(Member<TokenDuration>(utf8, offset, spans, TransitionMembers, 1, position, DurationAt, ref references, out var delay));
+        outcome.Add(Member<TokenCubicBezier>(utf8, offset, spans, TransitionMembers, 2, position, CubicBezierAt, ref references, out var timingFunction));
         outcome.AddUnknownMember(hasUnknown);
         if (!outcome.Failed)
         {
@@ -313,14 +310,13 @@ internal static partial class TokenValueParsers
             return ValueParseError.WrongJsonKind;
         }
 
-        var pointer = position.Pointer;
         var items = new List<TokenShadowItem>();
         var outcome = default(Outcome);
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
             var start = (int)reader.TokenStartIndex;
             reader.Skip();
-            outcome.Add(ShadowItemAt(utf8.Slice(start, (int)reader.BytesConsumed - start), offset + start, new Position(pointer, items.Count), ref references, out var item));
+            outcome.Add(ShadowItemAt(utf8.Slice(start, (int)reader.BytesConsumed - start), offset + start, position.Child(items.Count), ref references, out var item));
             items.Add(item);
         }
 
@@ -354,17 +350,16 @@ internal static partial class TokenValueParsers
 
         Span<int> spans = stackalloc int[2 * 6];
         var hasUnknown = ScanMembers(utf8, ShadowMembers, spans);
-        var pointer = position.Pointer;
         var outcome = default(Outcome);
-        outcome.Add(Member<TokenColor>(utf8, offset, spans, ShadowMembers, 0, pointer, ColorAt, ref references, out var color));
-        outcome.Add(Member<TokenDimension>(utf8, offset, spans, ShadowMembers, 1, pointer, DimensionAt, ref references, out var offsetX));
-        outcome.Add(Member<TokenDimension>(utf8, offset, spans, ShadowMembers, 2, pointer, DimensionAt, ref references, out var offsetY));
-        outcome.Add(Member<TokenDimension>(utf8, offset, spans, ShadowMembers, 3, pointer, DimensionAt, ref references, out var blur));
-        outcome.Add(Member<TokenDimension>(utf8, offset, spans, ShadowMembers, 4, pointer, DimensionAt, ref references, out var spread));
+        outcome.Add(Member<TokenColor>(utf8, offset, spans, ShadowMembers, 0, position, ColorAt, ref references, out var color));
+        outcome.Add(Member<TokenDimension>(utf8, offset, spans, ShadowMembers, 1, position, DimensionAt, ref references, out var offsetX));
+        outcome.Add(Member<TokenDimension>(utf8, offset, spans, ShadowMembers, 2, position, DimensionAt, ref references, out var offsetY));
+        outcome.Add(Member<TokenDimension>(utf8, offset, spans, ShadowMembers, 3, position, DimensionAt, ref references, out var blur));
+        outcome.Add(Member<TokenDimension>(utf8, offset, spans, ShadowMembers, 4, position, DimensionAt, ref references, out var spread));
         var inset = false;
         if (IsPresent(spans, 5))
         {
-            outcome.Add(Member<bool>(utf8, offset, spans, ShadowMembers, 5, pointer, InsetAt, ref references, out inset));
+            outcome.Add(Member<bool>(utf8, offset, spans, ShadowMembers, 5, position, InsetAt, ref references, out inset));
         }
 
         outcome.AddUnknownMember(hasUnknown);
@@ -413,14 +408,13 @@ internal static partial class TokenValueParsers
             return ValueParseError.WrongJsonKind;
         }
 
-        var pointer = position.Pointer;
         var stops = new List<TokenGradientStop>();
         var outcome = default(Outcome);
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
             var start = (int)reader.TokenStartIndex;
             reader.Skip();
-            outcome.Add(GradientStopAt(utf8.Slice(start, (int)reader.BytesConsumed - start), offset + start, new Position(pointer, stops.Count), ref references, out var stop));
+            outcome.Add(GradientStopAt(utf8.Slice(start, (int)reader.BytesConsumed - start), offset + start, position.Child(stops.Count), ref references, out var stop));
             stops.Add(stop);
         }
 
@@ -454,10 +448,9 @@ internal static partial class TokenValueParsers
 
         Span<int> spans = stackalloc int[2 * 2];
         var hasUnknown = ScanMembers(utf8, GradientStopMembers, spans);
-        var pointer = position.Pointer;
         var outcome = default(Outcome);
-        outcome.Add(Member<TokenColor>(utf8, offset, spans, GradientStopMembers, 0, pointer, ColorAt, ref references, out var color));
-        outcome.Add(Member<double>(utf8, offset, spans, GradientStopMembers, 1, pointer, NumberAt, ref references, out var stopPosition));
+        outcome.Add(Member<TokenColor>(utf8, offset, spans, GradientStopMembers, 0, position, ColorAt, ref references, out var color));
+        outcome.Add(Member<double>(utf8, offset, spans, GradientStopMembers, 1, position, NumberAt, ref references, out var stopPosition));
         outcome.AddUnknownMember(hasUnknown);
         if (!outcome.Failed)
         {
@@ -483,13 +476,12 @@ internal static partial class TokenValueParsers
 
         Span<int> spans = stackalloc int[2 * 5];
         var hasUnknown = ScanMembers(utf8, TypographyMembers, spans);
-        var pointer = position.Pointer;
         var outcome = default(Outcome);
-        outcome.Add(Member<TokenFontFamily>(utf8, offset, spans, TypographyMembers, 0, pointer, FontFamilyAt, ref references, out var fontFamily));
-        outcome.Add(Member<TokenDimension>(utf8, offset, spans, TypographyMembers, 1, pointer, DimensionAt, ref references, out var fontSize));
-        outcome.Add(Member<TokenFontWeight>(utf8, offset, spans, TypographyMembers, 2, pointer, FontWeightAt, ref references, out var fontWeight));
-        outcome.Add(Member<TokenDimension>(utf8, offset, spans, TypographyMembers, 3, pointer, DimensionAt, ref references, out var letterSpacing));
-        outcome.Add(Member<double>(utf8, offset, spans, TypographyMembers, 4, pointer, NumberAt, ref references, out var lineHeight));
+        outcome.Add(Member<TokenFontFamily>(utf8, offset, spans, TypographyMembers, 0, position, FontFamilyAt, ref references, out var fontFamily));
+        outcome.Add(Member<TokenDimension>(utf8, offset, spans, TypographyMembers, 1, position, DimensionAt, ref references, out var fontSize));
+        outcome.Add(Member<TokenFontWeight>(utf8, offset, spans, TypographyMembers, 2, position, FontWeightAt, ref references, out var fontWeight));
+        outcome.Add(Member<TokenDimension>(utf8, offset, spans, TypographyMembers, 3, position, DimensionAt, ref references, out var letterSpacing));
+        outcome.Add(Member<double>(utf8, offset, spans, TypographyMembers, 4, position, NumberAt, ref references, out var lineHeight));
         outcome.AddUnknownMember(hasUnknown);
         if (!outcome.Failed)
         {
@@ -550,7 +542,7 @@ internal static partial class TokenValueParsers
         }
 
         parse(utf8, out value, out var error);
-        return error == ValueParseError.UnresolvedReference ? Reference(ref references, position, type, isReference: false, offset, utf8.Length) : error;
+        return error == ValueParseError.UnresolvedReference ? Reference(ref references, position, type, isReference: false, ValueReferenceSyntax.Pointer, offset, utf8.Length) : error;
     }
 
     // When the sub-value is itself a reference, records it and returns UnresolvedReference: an alias where a token of
@@ -563,17 +555,20 @@ internal static partial class TokenValueParsers
         switch (reader.TokenType)
         {
             case JsonTokenType.String when IsAlias(ref reader):
-                return type is null ? ValueParseError.ReferenceNotAllowed : Reference(ref references, position, type, isReference: true, offset, utf8.Length);
+                return type is null
+                    ? ValueParseError.ReferenceNotAllowed
+                    : Reference(ref references, position, type, isReference: true, ValueReferenceSyntax.Curly, offset, utf8.Length);
             case JsonTokenType.StartObject when IsRefObject(ref reader):
-                return Reference(ref references, position, type, isReference: true, offset, utf8.Length);
+                return Reference(ref references, position, type, isReference: true, ValueReferenceSyntax.Pointer, offset, utf8.Length);
             default:
                 return ValueParseError.None;
         }
     }
 
-    private static ValueParseError Reference(ref List<ValueReference>? references, Position position, string? type, bool isReference, int offset, int length)
+    // The one place a pointer string is built: parses that find no reference allocate none.
+    private static ValueParseError Reference(ref List<ValueReference>? references, Position position, string? type, bool isReference, ValueReferenceSyntax syntax, int offset, int length)
     {
-        (references ??= []).Add(new ValueReference(position.Pointer, type, isReference, offset, length));
+        (references ??= []).Add(new ValueReference(position.ToPointer(), type, isReference, syntax, offset, length));
         return ValueParseError.UnresolvedReference;
     }
 
@@ -582,6 +577,7 @@ internal static partial class TokenValueParsers
     // Returns whether the object has any other member. A $ref object never gets here (CheckReference).
     private static bool ScanMembers(ReadOnlySpan<byte> utf8, string[] names, Span<int> spans)
     {
+        spans.Clear();
         var reader = new Utf8JsonReader(utf8, Lenient);
         reader.Read();
         var hasUnknown = false;
@@ -613,7 +609,7 @@ internal static partial class TokenValueParsers
     private static bool IsPresent(Span<int> spans, int index) => spans[(2 * index) + 1] != 0;
 
     // Parses member index of an object scanned by ScanMembers, or reports it missing.
-    private static ValueParseError Member<T>(ReadOnlySpan<byte> utf8, int offset, Span<int> spans, string[] names, int index, string pointer, SubValueParser<T> parse, ref List<ValueReference>? references, out T value)
+    private static ValueParseError Member<T>(ReadOnlySpan<byte> utf8, int offset, Span<int> spans, string[] names, int index, Position position, SubValueParser<T> parse, ref List<ValueReference>? references, out T value)
     {
         if (!IsPresent(spans, index))
         {
@@ -622,7 +618,7 @@ internal static partial class TokenValueParsers
         }
 
         var start = spans[2 * index];
-        return parse(utf8.Slice(start, spans[(2 * index) + 1]), offset + start, new Position(pointer, names[index]), ref references, out value);
+        return parse(utf8.Slice(start, spans[(2 * index) + 1]), offset + start, position.Child(names[index]), ref references, out value);
     }
 
     private static JsonTokenType FirstToken(ReadOnlySpan<byte> utf8)
@@ -635,40 +631,74 @@ internal static partial class TokenValueParsers
     private static bool IsFailure(ValueParseError error) =>
         error is not (ValueParseError.None or ValueParseError.LegacyStringForm or ValueParseError.InvalidHex or ValueParseError.UnknownMember);
 
-    // Where a sub-value sits, kept as the parts of its JSON Pointer so the string is only built when it is needed.
+    // Where a sub-value sits, as up to three pointer segments held inline, so walking a value allocates nothing and the
+    // pointer string is built only for a reference. Three is the deepest a composite goes (/style/dashArray/0).
     private readonly struct Position
     {
-        private readonly string _parent;
-        private readonly string? _member;
-        private readonly int _index;
+        private readonly int _depth;
+        private readonly Segment _first;
+        private readonly Segment _second;
+        private readonly Segment _third;
 
-        public Position(string parent, string member)
+        private Position(int depth, Segment first, Segment second, Segment third)
         {
-            _parent = parent;
-            _member = member;
-            _index = -1;
+            _depth = depth;
+            _first = first;
+            _second = second;
+            _third = third;
         }
 
-        public Position(string parent, int index)
+        public static Position Root => default;
+
+        public Position Child(string member) => Child(new Segment(member, -1));
+
+        public Position Child(int index) => Child(new Segment(null, index));
+
+        public string ToPointer()
         {
-            _parent = parent;
-            _member = null;
-            _index = index;
+            var pointer = new StringBuilder();
+            for (var i = 0; i < _depth; i++)
+            {
+                var segment = i switch
+                {
+                    0 => _first,
+                    1 => _second,
+                    _ => _third,
+                };
+                pointer.Append('/');
+                if (segment.Member is not null)
+                {
+                    pointer.Append(segment.Member);
+                }
+                else
+                {
+                    pointer.Append(segment.Index.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+
+            return pointer.ToString();
         }
 
-        private Position(string pointer)
+        private Position Child(Segment segment) => _depth switch
         {
-            _parent = pointer;
-            _member = null;
-            _index = -1;
+            0 => new Position(1, segment, default, default),
+            1 => new Position(2, _first, segment, default),
+            2 => new Position(3, _first, _second, segment),
+            _ => throw new InvalidOperationException("A composite value nests at most three sub-value levels."),
+        };
+    }
+
+    private readonly struct Segment
+    {
+        public Segment(string? member, int index)
+        {
+            Member = member;
+            Index = index;
         }
 
-        public static Position Root => new(string.Empty);
+        public string? Member { get; }
 
-        public string Pointer =>
-            _member is not null ? _parent + "/" + _member
-            : _index >= 0 ? _parent + "/" + _index.ToString(CultureInfo.InvariantCulture)
-            : _parent;
+        public int Index { get; }
     }
 
     // A composite's problems: the first failure, where an error-class reason replaces a Violation-class one and any

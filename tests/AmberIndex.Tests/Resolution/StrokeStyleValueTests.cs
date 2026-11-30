@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AmberIndex.Internal.Values;
 using AmberIndex.Tests.Support;
 using Shouldly;
@@ -192,6 +193,18 @@ public sealed class StrokeStyleValueTests
     }
 
     [Fact]
+    public void Every_keyword_and_line_cap_is_in_the_parse_tables()
+    {
+        // Spec 9.3.1 lists eight keywords and 9.3.2 three line caps; each enum member must parse from its own name.
+        var keywords = ((TokenStrokeStyleKeyword[])Enum.GetValues(typeof(TokenStrokeStyleKeyword))).ToList();
+        var lineCaps = ((TokenLineCap[])Enum.GetValues(typeof(TokenLineCap))).ToList();
+
+        (keywords.Count, lineCaps.Count).ShouldBe((8, 3));
+        keywords.Select(keyword => Keyword(new TokenStrokeStyle(keyword).ToString())).ShouldBe(keywords.Select(keyword => (TokenStrokeStyleKeyword?)keyword));
+        lineCaps.Select(lineCap => LineCap(lineCap.ToString().ToLowerInvariant())).ShouldBe(lineCaps.Select(lineCap => (TokenLineCap?)lineCap));
+    }
+
+    [Fact]
     public void Default_is_solid()
     {
         var style = default(TokenStrokeStyle);
@@ -206,6 +219,18 @@ public sealed class StrokeStyleValueTests
         new TokenStrokeStyle(TokenStrokeStyleKeyword.Outset).ToString().ShouldBe("outset");
         new TokenStrokeStyle([new TokenDimension(0.5, TokenDimensionUnit.Rem), new TokenDimension(0.25, TokenDimensionUnit.Rem)], TokenLineCap.Square)
             .ToString().ShouldBe("[0.5rem, 0.25rem] square");
+    }
+
+    private static TokenStrokeStyleKeyword? Keyword(string name)
+    {
+        Parse("\"" + name + "\"", out var style).ShouldBe("True None");
+        return style.Keyword;
+    }
+
+    private static TokenLineCap? LineCap(string name)
+    {
+        Parse("{\"dashArray\": [{\"value\": 1, \"unit\": \"px\"}], \"lineCap\": \"" + name + "\"}", out var style).ShouldBe("True None");
+        return style.LineCap;
     }
 
     private static string Parse(string json, out TokenStrokeStyle style) =>

@@ -34,6 +34,15 @@ public readonly struct TokenShadow : IEquatable<TokenShadow>
         _shadows = ValueLists.CopyNonEmpty(shadows, nameof(shadows));
     }
 
+    /// <summary>Creates a shadow value from shadows in file order. The shadows are copied.</summary>
+    /// <param name="shadows">One or more shadows.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="shadows"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="shadows"/> is empty.</exception>
+    public TokenShadow(IEnumerable<TokenShadowItem> shadows)
+    {
+        _shadows = ValueLists.CopyNonEmpty(shadows, nameof(shadows));
+    }
+
     // Private, so that InternalsVisibleTo callers never bind to it instead of the validating constructor.
     private TokenShadow(ReadOnlyCollection<TokenShadowItem> shadows)
     {

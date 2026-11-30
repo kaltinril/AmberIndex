@@ -163,6 +163,19 @@ public sealed class GradientValueTests
     }
 
     [Fact]
+    public void Enumerable_constructor_copies_its_input_and_rejects_null_and_empty()
+    {
+        var stops = new List<TokenGradientStop> { new(default, 0) };
+        var gradient = new TokenGradient(stops);
+
+        stops.Add(new TokenGradientStop(default, 1));
+
+        gradient.Stops.Count.ShouldBe(1);
+        Should.Throw<ArgumentNullException>(() => new TokenGradient((IEnumerable<TokenGradientStop>)null!)).ParamName.ShouldBe("stops");
+        Should.Throw<ArgumentException>(() => new TokenGradient(new List<TokenGradientStop>())).ParamName.ShouldBe("stops");
+    }
+
+    [Fact]
     public void Equality_compares_every_stop_in_order()
     {
         var a = new TokenGradientStop(new TokenColor(TokenColorSpace.Srgb, 0, 0, 1), 0);

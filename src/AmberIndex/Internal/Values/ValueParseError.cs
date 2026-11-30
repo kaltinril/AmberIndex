@@ -117,11 +117,13 @@ internal enum ValueParseError
     ReferenceNotAllowed,
 
     /// <summary>
-    /// The value is a whole-value alias (<c>"{a.b}"</c>), or holds a <c>{"$ref": ...}</c> object at the top or at a
-    /// position spec 7.3 allows, or a composite value holds an alias at a sub-value position (spec 9, 9.1); the
-    /// resolver must substitute the reference before parsing. Not a spec error. A composite parser reports it only when
-    /// nothing else is wrong (a reference cannot supply a missing member or fix another one), and lists each reference
-    /// as a <see cref="ValueReference"/>.
+    /// The value is a whole-value alias (<c>"{a.b}"</c>), or holds a <c>{"$ref": ...}</c> object (one member, a string
+    /// <c>$ref</c>; matrix A07) at the top or at a position spec 7.3 allows, or a composite value holds an alias at a
+    /// sub-value position (spec 9, 9.1); the resolver must substitute the reference before parsing. Not a spec error.
+    /// Every parser reports it only when nothing else is wrong, because a substitution cannot supply a missing member,
+    /// change an array's length or bring another number into range: a <c>$ref</c> color component beside a component
+    /// count of two is <see cref="WrongArrayLength"/>. The composite parsers also list each reference as a
+    /// <see cref="ValueReference"/>.
     /// </summary>
     UnresolvedReference,
 
