@@ -4,7 +4,7 @@
 
 **Goal:** A designer or developer opens a DTCG token file in a small standalone AmberIndex editor that runs as a Native AOT desktop app on Windows, Linux and macOS and as a WebAssembly app in a browser, browses its tokens as a tree, views each token, edits values safely and saves. Advanced features come later in Phase 19 (editor UI expansion).
 
-**Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Design ("an Avalonia editor panel" as a separate package); Writing token files, build order ("structural edits with the editor panel"). This phase is owner-requested: the design doc plans an Avalonia panel embedded inside the Gum tool (Phase 11), and the owner asked for a standalone Gum-based editor built with `gumcli`. Beyond design doc; Victor to review. Decision D-11 (Phase 01) keeps both: this app first, kept minimal, then the Phase 11 panel, sharing `AmberIndex.Editor.Core`.
+**Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Design ("an Avalonia editor panel" as a separate package); Writing token files, build order ("structural edits with the editor panel"). This phase is owner-requested: the design doc plans an Avalonia panel embedded inside the Gum tool (Phase 11), and the owner asked for a standalone Gum-based editor built with `gumcli`. Beyond design doc; owner-approved (Victor may review it through a GitHub issue). Decision D-11 (Phase 01) keeps both: this app first, kept minimal, then the Phase 11 panel, sharing `AmberIndex.Editor.Core`.
 
 **Depends on:** Phase 02 (read, resolve, token listing); Phase 03 value edits (F03.1 to F03.4).
 

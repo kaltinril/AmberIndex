@@ -13,7 +13,7 @@ The distinctions that carry the most weight. Internalize them; they are what con
 - **A reload never throws.** Creating a handle for a path that does not exist throws, so typos fail at startup. If a reload breaks a token (bad JSON, deleted token, circular alias), handles keep their last good value and the `Errors` event and list report it. A change that alters no resolved value raises no event.
 - **It runs everywhere the consumers run.** Input is a `Stream` or a string, never only a path (web builds, `TitleContainer`). Native AOT, trimming and Unity IL2CPP safe: `Utf8JsonReader`/`JsonDocument`, **no reflection-based serialization, no `Reflection.Emit`**. **No dependencies beyond the .NET base library** (plus the `System.Text.Json` package on `netstandard2.0`).
 - **Override layers follow the spec.** Layers merge as the DTCG Resolver Module 2025.10 defines (later layer wins, aliases resolve after the merge). Where the spec is silent, the question goes to the owner; never invent a rule.
-- **Non-goals:** code generation for CSS or other platforms (Style Dictionary's job); defining how content files reference tokens; reading DTCG Resolver Module documents in v1. Plan items that contradict the design doc wait in the On Hold phase for Victor.
+- **Non-goals:** code generation for CSS or other platforms (Style Dictionary's job); defining how content files reference tokens; reading DTCG Resolver Module documents in v1. Plan items that contradict the design doc wait in the On Hold phase until the owner decides to lift the conflicting design-doc rule; Victor reviews after the fact by opening GitHub issues, never as a sign-off gate.
 
 ## Security
 

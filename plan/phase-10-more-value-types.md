@@ -128,4 +128,4 @@ One PR for all six types, after the single-value types they use: they share one 
 - [x] `rem` to `px` needs a base font size the spec does not define. Decided by recommendation: no implicit conversion; `TokenDimension.ToPixels(rootFontSizePixels)` takes the base size.
 - [x] Severity of a value-shape error once a type is resolved. Decided by recommendation: Error class (`TypeMismatch`), and the typed check replaces Phase 02's cheap check; see `project_decisions.md`, Diagnostics and `Strict` (Phase 10 typed values).
 - [x] New `TokenErrorKind` members for the resolver branch. Decided by recommendation: `UnknownUnit`, `UnknownColorSpace`, `LegacyValueForm` and `InvalidColorHex`, all Violations; see the same `project_decisions.md` entry and the mapping table.
-- [ ] `cubicBezier`: provide an easing evaluation helper (useful for games, but beyond reading the value)? Recommendation: yes, small and allocation-free; beyond design doc, Victor to review.
+- [ ] `cubicBezier`: provide an easing evaluation helper (useful for games, but beyond reading the value)? Recommendation: yes, small and allocation-free; beyond design doc, so it needs the owner's approval.

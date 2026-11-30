@@ -42,7 +42,7 @@ All nine are LF, two-space indented except where noted, without a BOM, and well-
   (about 165 KB each): the same shapes the Primer file already covers.
 - `*.resolver.json` files: DTCG Resolver Module documents, which v1 does not read.
 - Terrazzo's parser tests (`packages/parser/test/*.test.ts`): inline TypeScript objects, not files; selected cases
-  are ported as AmberIndex tests with attribution instead (`plan/phase-01-appendix/dtcg-conformance-matrix.md`,
+  are ported as AmberIndex tests with attribution instead (`plan/done/phase-01-appendix/dtcg-conformance-matrix.md`,
   T01.1.3).
 
 ## Licences
