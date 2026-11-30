@@ -60,6 +60,14 @@ public sealed partial class TokenDocument
         return Resolving.TokenResolver.Resolve(current.Source, current.Root, strict);
     }
 
+    // The current version as a token set merges it, with that same version's load errors.
+    internal Resolving.ResolveLayer ToLayer(out IReadOnlyList<TokenError> errors)
+    {
+        var current = state;
+        errors = current.Errors;
+        return new Resolving.ResolveLayer(current.Source, current.Root, strict);
+    }
+
     // The root group, or null when the document could not be read (no partial tree, object model section 2).
     internal ObjectNode? Root => state.Root;
 

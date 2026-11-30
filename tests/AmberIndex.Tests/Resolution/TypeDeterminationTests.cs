@@ -129,8 +129,8 @@ public sealed class TypeDeterminationTests
     private static (string?, AmberIndex.Reading.ObjectNode?) Nearest(ResolvedTokens resolved, string path)
     {
         resolved.TryGet(path, out var token).ShouldBeTrue(path);
-        var (type, declarer) = token.NearestGroupType();
-        return (type?.Text, declarer);
+        var found = token.NearestGroupType();
+        return (found?.Member.Text, found?.Node);
     }
 
     [Theory]

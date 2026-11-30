@@ -19,6 +19,22 @@ public sealed class TokenError
     /// <summary>Gets the cause of the problem.</summary>
     public TokenErrorKind Kind { get; }
 
+    /// <summary>
+    /// Gets the document whose text the problem is in, for an entry of <see cref="TokenSet.Errors"/>; null for an entry of
+    /// <see cref="TokenDocument.Errors"/>, which belongs to that document.
+    /// </summary>
+    public TokenDocument? Document { get; private set; }
+
+    /// <summary>
+    /// Gets the index in <see cref="TokenSet.Layers"/> of <see cref="Document"/>, whose text <see cref="Line"/> and
+    /// <see cref="Column"/> count in; null outside a token set.
+    /// </summary>
+    public int? LayerIndex { get; private set; }
+
+    // The same problem as an entry of a token set: in the document at layerIndex.
+    internal TokenError InLayer(TokenDocument document, int layerIndex) =>
+        new(Kind, Severity, Path, Message, Line, Column) { Document = document, LayerIndex = layerIndex };
+
     /// <summary>Gets whether the problem is an error or a warning.</summary>
     public TokenErrorSeverity Severity { get; }
 

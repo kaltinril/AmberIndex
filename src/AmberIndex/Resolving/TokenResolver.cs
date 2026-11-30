@@ -9,23 +9,33 @@ using AmberIndex.Reading;
 
 namespace AmberIndex.Resolving;
 
-/// <summary>The tokens of a resolved document, in document order, and the problems resolution found.</summary>
+/// <summary>The tokens of resolved layers, in listing order, and the problems resolution found.</summary>
 internal sealed class ResolvedTokens
 {
     private readonly EffectiveGroup? root;
 
-    internal ResolvedTokens(EffectiveGroup? root, List<ResolvedToken> tokens, TokenError[] errors)
+    internal ResolvedTokens(EffectiveGroup? root, List<ResolvedToken> tokens, TokenError[][] layerErrors)
     {
         this.root = root;
         Tokens = tokens;
-        Errors = Array.AsReadOnly(errors);
+        LayerErrors = layerErrors;
+        var all = new List<TokenError>();
+        foreach (var errors in layerErrors)
+        {
+            all.AddRange(errors);
+        }
+
+        Errors = all.AsReadOnly();
     }
 
     /// <summary>Gets every token of the merged view, written and inherited, in listing order (matrix A24).</summary>
     public IReadOnlyList<ResolvedToken> Tokens { get; }
 
-    /// <summary>Gets the problems resolution found, in source order; the document's own load errors are not repeated.</summary>
+    /// <summary>Gets the problems resolution found, layer by layer, each in source order; load errors are not repeated.</summary>
     public IReadOnlyList<TokenError> Errors { get; }
+
+    /// <summary>Gets each layer's findings, in source order, positioned in that layer's text.</summary>
+    internal TokenError[][] LayerErrors { get; }
 
     /// <summary>Gets the document's root group in the merged view; null when the document could not be read.</summary>
     internal EffectiveGroup? Root => root;
@@ -57,8 +67,8 @@ internal sealed class ResolvedTokens
 /// and a pointer into a value then walks the rest of the pointer inside that token's value, waiting again on each
 /// reference it meets there. A token met again while it is on the stack closes a cycle; every finished token is final.
 /// Each token is resolved once, so the work is linear in the tokens and the references written, and no recursion depends
-/// on the input. Aliases and pointers resolve over one document here; the layer merge (F02.8) and <c>$extends</c>
-/// (F02.6) change only what a path names.
+/// on the input. Aliases and pointers resolve over the layers' merged tree (Resolver Module §6.2, §6.3); the layer merge
+/// and <c>$extends</c> change only what a path names.
 /// </remarks>
 internal static class TokenResolver
 {
@@ -86,17 +96,27 @@ internal static class TokenResolver
 
     public static ResolvedTokens Resolve(TokenDocument document) => document.Resolve();
 
-    internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict)
+    internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict) =>
+        Resolve([new ResolveLayer(source, root, strict)]);
+
+    // The layers merge first, so $extends and every reference resolve over the merged tree (Resolver Module §6.3).
+    internal static ResolvedTokens Resolve(IReadOnlyList<ResolveLayer> layers)
     {
         var tokens = new List<ResolvedToken>();
-        var errors = new ErrorCollector(strict);
+        var errors = new LayerErrors(layers);
         EffectiveGroup? top = null;
-        if (root is not null)
+        if (WrittenGroup.Merge(layers) is { } root)
         {
             var merge = ExtendsMerge.Prepare(root, errors, out top);
             Collect(top, merge, tokens);
             merge.ReportMissingTargets(top);
-            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors, merge, source.Length);
+            long length = 0;
+            foreach (var layer in layers)
+            {
+                length += layer.Source.Length;
+            }
+
+            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors, merge, length);
             foreach (var token in tokens)
             {
                 if (token.Visit != Finished)
@@ -106,7 +126,7 @@ internal static class TokenResolver
             }
         }
 
-        return new ResolvedTokens(top, tokens, errors.ToErrors(source, DocumentReader.HasUtf8Bom(source) ? 3 : 0));
+        return new ResolvedTokens(top, tokens, errors.ToErrors());
     }
 
     // What a path names in the merged view, found name by name from the root; names never hold a period (spec 5.1.1).
@@ -117,7 +137,7 @@ internal static class TokenResolver
         var group = root;
         foreach (var segment in path.Segments)
         {
-            entry = group?.Find(segment.ToString());
+            entry = group?.Find(segment);
             if (entry is null)
             {
                 return null;
@@ -153,7 +173,7 @@ internal static class TokenResolver
             }
             else
             {
-                var token = new ResolvedToken(entry.TokenNode!, group, entry.Name);
+                var token = new ResolvedToken(entry.TokenNode!, entry.TokenLayer, group, entry.Name);
                 entry.Token = token;
                 tokens.Add(token);
             }
@@ -288,24 +308,24 @@ internal static class TokenResolver
         private const long PathCharactersPerByte = 64;
 
         private readonly ResolvedTokens resolved;
-        private readonly ErrorCollector errors;
+        private readonly LayerErrors errors;
         private readonly ExtendsMerge merge;
         private readonly List<Resolvable> stack = [];
         private long pathCharacters;
 
-        // Value sites by where they start, so each is resolved once ({"$ref"} objects; null where an object is no site),
-        // and containers by where they start, so each is read once however many pointers step into it.
-        private readonly Dictionary<int, ValueSite?> refSites = [];
-        private readonly Dictionary<int, ValueSite> aliasSites = [];
-        private readonly Dictionary<int, ContainerIndex> containers = [];
+        // Value sites by layer and where they start (Key), so each is resolved once ({"$ref"} objects; null where an object
+        // is no site), and containers likewise, so each is read once however many pointers step into it.
+        private readonly Dictionary<long, ValueSite?> refSites = [];
+        private readonly Dictionary<long, ValueSite> aliasSites = [];
+        private readonly Dictionary<long, ContainerIndex> containers = [];
         private readonly Dictionary<ObjectNode, List<ValueSite>> ownSites = [];
 
-        // Messages that quote text from the file, by where that text starts and the kind: inherited copies of a token share
-        // its defining text, so they share the message (the long-name rule, T13.2.4).
+        // Messages that quote text from a file, by layer, where that text starts and the kind: inherited copies of a token
+        // share its defining text, so they share the message (the long-name rule, T13.2.4).
         private readonly Dictionary<long, string> messages = [];
         private readonly Dictionary<ObjectNode, string> groupTypeMessages = [];
 
-        public Walker(ResolvedTokens resolved, ErrorCollector errors, ExtendsMerge merge, int sourceLength)
+        public Walker(ResolvedTokens resolved, LayerErrors errors, ExtendsMerge merge, long sourceLength)
         {
             this.resolved = resolved;
             this.errors = errors;
@@ -333,11 +353,17 @@ internal static class TokenResolver
             return true;
         }
 
-        private void Report(TokenErrorKind kind, int at, ResolvedToken token, string message)
+        private static long Key(int layer, int start) => ((long)layer << 32) | (uint)start;
+
+        private void Report(TokenErrorKind kind, int at, ResolvedToken token, string message) =>
+            Report(kind, token.Layer, at, token, message);
+
+        // A finding at the token's path, positioned in the text of the layer that holds what it quotes.
+        private void Report(TokenErrorKind kind, int layer, int at, ResolvedToken token, string message)
         {
             if (MayName(token))
             {
-                errors.Add(kind, at, token.Path, message);
+                errors.Add(layer, kind, at, token.Path, message);
             }
         }
 
@@ -477,7 +503,7 @@ internal static class TokenResolver
         // root, when it is a {"$ref"} object, is the token's whole-value reference, not a site inside it.
         private List<ValueSite> OwnSites(ResolvedToken token)
         {
-            var sites = RefSitesIn(token.Node);
+            var sites = RefSitesIn(token);
             var aliases = CurlySites(token);
             if (aliases.Count == 0)
             {
@@ -489,15 +515,16 @@ internal static class TokenResolver
             var all = new List<ValueSite>(sites);
             foreach (var reference in aliases.Values)
             {
-                all.Add(AliasSite(reference, token.Node));
+                all.Add(AliasSite(reference, token));
             }
 
             all.Sort((a, b) => a.ReferenceAt.CompareTo(b.ReferenceAt));
             return all;
         }
 
-        private List<ValueSite> RefSitesIn(ObjectNode node)
+        private List<ValueSite> RefSitesIn(ResolvedToken token)
         {
+            var node = token.Node;
             if (ownSites.TryGetValue(node, out var known))
             {
                 return known;
@@ -527,10 +554,11 @@ internal static class TokenResolver
                             var pointer = probe.GetString()!;
                             if (probe.Read() && probe.TokenType == JsonTokenType.EndObject)
                             {
-                                if (!refSites.TryGetValue(start, out var site) || site is null)
+                                var key = Key(token.Layer, start);
+                                if (!refSites.TryGetValue(key, out var site) || site is null)
                                 {
-                                    site = new ValueSite(pointer, isAlias: false, default, at, node);
-                                    refSites[start] = site;
+                                    site = new ValueSite(pointer, isAlias: false, default, at, node, token.Layer);
+                                    refSites[key] = site;
                                 }
 
                                 sites.Add(site);
@@ -602,8 +630,8 @@ internal static class TokenResolver
                 }
                 else
                 {
-                    site.Failure = SiteFailure.Own(TokenErrorKind.MissingAliasTarget, site.ReferenceAt,
-                        Cached(site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"This $ref leads to an alias naming '{site.AliasTarget.Text}', which is not a token in the document (spec 7.4.5)."));
+                    site.Failure = SiteFailure.Own(TokenErrorKind.MissingAliasTarget, site.Layer, site.ReferenceAt,
+                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"This $ref leads to an alias naming '{site.AliasTarget.Text}', which is not a token in the document (spec 7.4.5)."));
                 }
 
                 return;
@@ -612,7 +640,7 @@ internal static class TokenResolver
             var (named, segments, kind, message) = Point(site.Text);
             if (named is null)
             {
-                site.Failure = SiteFailure.Own(kind, site.ReferenceAt, message);
+                site.Failure = SiteFailure.Own(kind, site.Layer, site.ReferenceAt, message);
                 return;
             }
 
@@ -654,11 +682,11 @@ internal static class TokenResolver
             if (kind == CurlyReferenceKind.Invalid)
             {
                 token.HasMalformedReference = true;
-                BrokenReference(token, TokenErrorKind.InvalidAliasSyntax, at, BadAlias);
+                BrokenReference(token, TokenErrorKind.InvalidAliasSyntax, token.Layer, at, BadAlias);
             }
             else if (resolved.FindGroup(path) is { } group)
             {
-                BrokenReference(token, TokenErrorKind.AliasToGroup, at, Cached(at, TokenErrorKind.AliasToGroup, () =>
+                BrokenReference(token, TokenErrorKind.AliasToGroup, token.Layer, at, Cached(token.Layer, at, TokenErrorKind.AliasToGroup, () =>
                 {
                     var root = group.Find("$root")?.Token is not null ? $" To alias its root token, write {{{path.Text}.$root}} (spec 6.2)." : string.Empty;
                     return $"This alias names the group '{path.Text}'; an alias can only name a token (spec 7.1.1).{root}";
@@ -666,7 +694,7 @@ internal static class TokenResolver
             }
             else
             {
-                BrokenReference(token, TokenErrorKind.MissingAliasTarget, at, Cached(at, TokenErrorKind.MissingAliasTarget,
+                BrokenReference(token, TokenErrorKind.MissingAliasTarget, token.Layer, at, Cached(token.Layer, at, TokenErrorKind.MissingAliasTarget,
                     () => $"This alias names '{path.Text}', which is not a token in the document (spec 7.4.5)."));
             }
         }
@@ -678,7 +706,7 @@ internal static class TokenResolver
             if (named is null)
             {
                 token.HasMalformedReference = kind == TokenErrorKind.InvalidPointer;
-                BrokenReference(token, kind, at, message);
+                BrokenReference(token, kind, token.Layer, at, message);
                 return;
             }
 
@@ -738,10 +766,9 @@ internal static class TokenResolver
                     return (null, TokenErrorKind.PointerTargetNotToken);
                 }
 
-                var name = segment.ToString();
-                if (group.Find(name) is not { } entry)
+                if (group.Find(segment) is not { } entry)
                 {
-                    var data = group.Local?.Find(name) is not null;
+                    var data = group.Local?.HasData(segment.ToString()) == true;
                     return (null, data && !valueOf ? TokenErrorKind.PointerTargetNotToken : TokenErrorKind.MissingPointerTarget);
                 }
 
@@ -760,7 +787,7 @@ internal static class TokenResolver
             var group = resolved.Root;
             foreach (var segment in path.Segments)
             {
-                if (group?.Find(segment.ToString()) is not { } entry)
+                if (group?.Find(segment) is not { } entry)
                 {
                     return false;
                 }
@@ -873,7 +900,7 @@ internal static class TokenResolver
             }
             else
             {
-                BrokenReference((ResolvedToken)node, failure.Kind, failure.At, failure.Message);
+                BrokenReference((ResolvedToken)node, failure.Kind, failure.Layer, failure.At, failure.Message);
             }
         }
 
@@ -881,11 +908,12 @@ internal static class TokenResolver
         {
             if (node is ValueSite site)
             {
-                site.Failure = SiteFailure.Own(kind, at, message);
+                site.Failure = SiteFailure.Own(kind, site.Layer, at, message);
             }
             else
             {
-                BrokenReference((ResolvedToken)node, kind, at, message);
+                var token = (ResolvedToken)node;
+                BrokenReference(token, kind, token.Layer, at, message);
             }
         }
 
@@ -900,10 +928,11 @@ internal static class TokenResolver
                 return false;
             }
 
-            if (!containers.TryGetValue(at.Span.Start, out var index))
+            var key = Key(at.Holder.Layer, at.Span.Start);
+            if (!containers.TryGetValue(key, out var index))
             {
                 index = Read(at.Holder.Node.Bytes(at.Span), at.Span.Start, at.Kind);
-                containers[at.Span.Start] = index;
+                containers[key] = index;
             }
 
             if (index.Members is { } members)
@@ -977,31 +1006,34 @@ internal static class TokenResolver
         private ValueSite? SiteAt(ValueLocation landing)
         {
             var start = landing.Span.Start;
+            var holder = landing.Holder;
             if (landing.Kind == RawValueKind.Object)
             {
-                if (!refSites.TryGetValue(start, out var site))
+                var key = Key(holder.Layer, start);
+                if (!refSites.TryGetValue(key, out var site))
                 {
-                    site = TryReadRefObject(landing.Holder.Node.Bytes(landing.Span), start, out var pointer, out var at)
-                        ? new ValueSite(pointer, isAlias: false, default, at.Start, landing.Holder.Node)
+                    site = TryReadRefObject(holder.Node.Bytes(landing.Span), start, out var pointer, out var at)
+                        ? new ValueSite(pointer, isAlias: false, default, at.Start, holder.Node, holder.Layer)
                         : null;
-                    refSites[start] = site;
+                    refSites[key] = site;
                 }
 
                 return site;
             }
 
-            return landing.Kind == RawValueKind.String && CurlySites(landing.Holder).TryGetValue(start, out var reference)
-                ? AliasSite(reference, landing.Holder.Node)
+            return landing.Kind == RawValueKind.String && CurlySites(holder).TryGetValue(start, out var reference)
+                ? AliasSite(reference, holder)
                 : null;
         }
 
-        private ValueSite AliasSite(ReferenceSite reference, ObjectNode holder)
+        private ValueSite AliasSite(ReferenceSite reference, ResolvedToken holder)
         {
             var start = reference.Span.Start;
-            if (!aliasSites.TryGetValue(start, out var site))
+            var key = Key(holder.Layer, start);
+            if (!aliasSites.TryGetValue(key, out var site))
             {
-                site = new ValueSite("{" + reference.Target.Text + "}", isAlias: true, reference.Target, start, holder);
-                aliasSites[start] = site;
+                site = new ValueSite("{" + reference.Target.Text + "}", isAlias: true, reference.Target, start, holder.Node, holder.Layer);
+                aliasSites[key] = site;
             }
 
             return site;
@@ -1018,7 +1050,7 @@ internal static class TokenResolver
             }
 
             built = [];
-            var type = holder.Node.TypeMember is { } own ? own.Text : holder.NearestGroupType().Type?.Text;
+            var type = holder.Node.TypeMember is { } own ? own.Text : holder.NearestGroupType()?.Member.Text;
             foreach (var reference in CompositeReferences(holder.Node, type))
             {
                 if (reference.Syntax == ValueReferenceSyntax.Curly)
@@ -1103,22 +1135,22 @@ internal static class TokenResolver
 
         private string Describe(Resolvable node) => node is ResolvedToken token ? Name(token) : node.Describe;
 
-        // For a cycle of value sites alone, the token the tokens walking into it depend on: the written token, first in the
-        // document, whose value holds one of them. Chosen from the cycle itself, so it does not depend on which token met it;
+        // For a cycle of value sites alone, the token the tokens walking into it depend on: the written token, first by layer
+        // and then in its document, whose value holds one of them. Chosen from the cycle itself, so it does not depend on which token met it;
         // that token is circular itself once it finishes.
         private ResolvedToken LoopHolder(int cycleStart)
         {
-            var first = ((ValueSite)stack[cycleStart]).Holder;
+            var first = (ValueSite)stack[cycleStart];
             for (var i = cycleStart + 1; i < stack.Count; i++)
             {
-                var holder = ((ValueSite)stack[i]).Holder;
-                if (holder.Span.Start < first.Span.Start)
+                var site = (ValueSite)stack[i];
+                if (site.Layer < first.Layer || (site.Layer == first.Layer && site.Holder.Span.Start < first.Holder.Span.Start))
                 {
-                    first = holder;
+                    first = site;
                 }
             }
 
-            TokenPath.TryParse(first.Path, out var path);
+            TokenPath.TryParse(first.Holder.Path, out var path);
             resolved.TryGet(path, out var token);
             token.IsInCycle = true;
             return token;
@@ -1138,7 +1170,7 @@ internal static class TokenResolver
                     {
                         Break(token, token);
                         token.IsInCycle = true;
-                        Report(TokenErrorKind.CircularAlias, site.ReferenceAt, token, site.LoopMessage!);
+                        Report(TokenErrorKind.CircularAlias, site.Layer, site.ReferenceAt, token, site.LoopMessage!);
                         break;
                     }
                 }
@@ -1255,17 +1287,17 @@ internal static class TokenResolver
             Report(TokenErrorKind.DependsOnBrokenToken, token.ReferenceAt, token, cause.DependentMessage);
         }
 
-        private void BrokenReference(ResolvedToken token, TokenErrorKind kind, int at, string message)
+        private void BrokenReference(ResolvedToken token, TokenErrorKind kind, int layer, int at, string message)
         {
             token.HasBrokenReference = true;
             token.Need = null;
             Break(token, token);
-            Report(kind, at, token, message);
+            Report(kind, layer, at, token, message);
         }
 
-        private string Cached(int at, TokenErrorKind kind, Func<string> build)
+        private string Cached(int layer, int at, TokenErrorKind kind, Func<string> build)
         {
-            var key = ((long)at << 8) | (long)kind;
+            var key = ((long)layer << 40) | ((long)at << 8) | (long)kind;
             if (!messages.TryGetValue(key, out var message))
             {
                 message = build();
@@ -1293,14 +1325,13 @@ internal static class TokenResolver
             token.Type = own.Text;
             token.TypeMember = own;
             token.TypeSource = TypeSource.Explicit;
-            ReportUnknownType(token, own);
+            ReportUnknownType(token, own, token.Layer);
         }
 
         private void SetGroupType(ResolvedToken token, bool reportMissing)
         {
             var key = token.Node.Holder!.KeySpan.Start;
-            var (member, group) = token.NearestGroupType();
-            if (member is null)
+            if (token.NearestGroupType() is not { } found)
             {
                 Break(token, token);
                 if (reportMissing)
@@ -1311,15 +1342,16 @@ internal static class TokenResolver
                 return;
             }
 
+            var (member, group) = (found.Member, found.Node);
             if (member.Text is null)
             {
                 Break(token, token);
                 if (reportMissing)
                 {
-                    if (!groupTypeMessages.TryGetValue(group!, out var message))
+                    if (!groupTypeMessages.TryGetValue(group, out var message))
                     {
-                        message = $"The nearest $type above this token, on {GroupName(group!)}, is not a string, so the token has no type (spec 5.2.2).";
-                        groupTypeMessages[group!] = message;
+                        message = $"The nearest $type above this token, on {GroupName(group)}, is not a string, so the token has no type (spec 5.2.2).";
+                        groupTypeMessages[group] = message;
                     }
 
                     Report(TokenErrorKind.MissingType, key, token, message);
@@ -1331,16 +1363,16 @@ internal static class TokenResolver
             token.Type = member.Text;
             token.TypeMember = member;
             token.TypeSource = TypeSource.Group;
-            ReportUnknownType(token, member);
+            ReportUnknownType(token, member, found.Layer);
         }
 
         // Conformance matrix A29: reported for each token whose own or inherited $type names it, never for a reference that
         // takes its target's type, which is reported at the target.
-        private void ReportUnknownType(ResolvedToken token, Member type)
+        private void ReportUnknownType(ResolvedToken token, Member type, int layer)
         {
             if (!TypeDetermination.IsDefined(type.Text!))
             {
-                Report(TokenErrorKind.UnknownType, type.ValueSpan.Start, token, UnknownTypeMessage);
+                Report(TokenErrorKind.UnknownType, layer, type.ValueSpan.Start, token, UnknownTypeMessage);
             }
         }
 

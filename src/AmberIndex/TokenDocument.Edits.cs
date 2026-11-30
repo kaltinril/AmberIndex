@@ -209,7 +209,7 @@ public sealed partial class TokenDocument
             return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
         }
 
-        var literalType = now.NearestGroupType().Type;
+        var literalType = now.NearestGroupType()?.Member;
         if (literalType is null)
         {
             return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
