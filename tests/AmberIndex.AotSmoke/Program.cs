@@ -1,8 +1,10 @@
 using System;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using AmberIndex;
 
-// TODO(T01.7.2): extend to the specified smoke run (resolve, edit and save a fixture) once those APIs exist.
+// T01.7.2, T03.11.2: load, edit and save under Native AOT, and compare the saved bytes with the golden text.
 var valid = TokenDocument.Load("{\"Enemy\": {\"Speed\": {\"$value\": 120, \"$type\": \"number\"}}}");
 if (valid.Errors.Count != 0)
 {
@@ -17,8 +19,44 @@ if (truncated.Errors.Count != 1 || truncated.Errors[0].Kind != TokenErrorKind.Ma
     return 1;
 }
 
+const string Source =
+    "{\n  \"Enemy\": {\n    \"$type\": \"number\",\n    \"Speed\": { \"$value\": 120 },\n    \"Base\": { \"$value\": 100 },\n"
+    + "    \"Old\": { \"$value\": 1 }\n  },\n  \"brand\": { \"$type\": \"color\", \"primary\": { \"$value\": \"#fff\" } }\n}\n";
+const string Golden =
+    "{\n  \"Enemy\": {\n    \"$type\": \"number\",\n    \"Speed\": { \"$value\": 140 },\n    \"Base\": { \"$value\": 100 },\n"
+    + "    \"Range\": { \"$value\": \"{Enemy.Base}\" }\n  },\n"
+    + "  \"brand\": { \"$type\": \"color\", \"primary\": { \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]} } }\n}\n";
+
+var document = TokenDocument.Load(Source);
+var edits = new (string Name, Func<TokenEditResult> Edit)[]
+{
+    ("SetValue", () => document.SetValue("Enemy.Speed", 140)),
+    ("Delete", () => document.Delete("Enemy.Old")),
+    ("AddToken", () => document.AddToken("Enemy.Range", null, "300", null)),
+    ("SetAlias", () => document.SetAlias("Enemy.Range", "Enemy.Base")),
+    ("SetRawValue", () => document.SetRawValue("brand.primary", "{\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}")),
+};
+foreach (var (name, edit) in edits)
+{
+    var result = edit();
+    if (!result.Applied)
+    {
+        Console.Error.WriteLine("AOT smoke FAILED: " + name + " was refused: " + result.Error.Message);
+        return 1;
+    }
+}
+
+using var saved = new MemoryStream();
+document.Save(saved);
+if (!saved.ToArray().AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(Golden)))
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the edited document saved as:\n" + Encoding.UTF8.GetString(saved.ToArray()));
+    return 1;
+}
+
 var error = truncated.Errors[0];
 Console.WriteLine(
     "AOT smoke OK: valid document has 0 errors; truncated document has MalformedJson at line "
-    + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture) + ".");
+    + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
+    + "; 5 edits saved byte for byte.");
 return 0;

@@ -34,6 +34,35 @@ public sealed class TextSpliceTests
     }
 
     [Fact]
+    public void Replace_applies_every_splice_in_one_copy()
+    {
+        var source = Bytes.Utf8("abcdef");
+        var splices = new[]
+        {
+            Splice.Insert(0, Bytes.Utf8(">")),
+            Splice.Remove(1, 2),
+            new Splice(new TextSpan(2, 2), Bytes.Utf8("CD")),
+            Splice.Insert(4, Bytes.Utf8("_")),
+            Splice.Remove(5, 6),
+        };
+
+        var result = TextSplice.Replace(source, splices);
+
+        EditPairs.Text(result).ShouldBe(">aCD_e");
+        source.ShouldBe(Bytes.Utf8("abcdef"), "the source buffer is never written");
+    }
+
+    [Theory]
+    [InlineData(2, 4, 3, 5)]
+    [InlineData(3, 4, 1, 2)]
+    public void Replace_refuses_splices_out_of_order_or_overlapping(int firstStart, int firstEnd, int secondStart, int secondEnd)
+    {
+        var splices = new[] { Splice.Remove(firstStart, firstEnd), Splice.Remove(secondStart, secondEnd) };
+
+        Should.Throw<ArgumentException>(() => TextSplice.Replace(Bytes.Utf8("abcdef"), splices)).ParamName.ShouldBe("splices");
+    }
+
+    [Fact]
     public void ReplaceText_applies_a_valid_edit_as_the_next_version()
     {
         var before = Fixture.ReadBytes("Edits/set-int.before.tokens.json");
@@ -62,6 +91,31 @@ public sealed class TextSpliceTests
         var span = document.FindNode("Enemy.Speed")!.ValueMember!.ValueSpan;
 
         EditAssert.Refused(document, d => d.ReplaceText(0, span, Bytes.Utf8(replacement)), TokenErrorKind.MalformedJson);
+    }
+
+    // The backstop behind every edit: text that reads as a document but holds more errors than before is refused, with
+    // the kind of the first new error.
+    [Theory]
+    [InlineData("\"\\ud800\"", false, TokenErrorKind.InvalidUtf8)]
+    [InlineData("{\"a\": 1, \"a\": 2}", true, TokenErrorKind.DuplicateKey)]
+    [InlineData("1 /* note */", true, TokenErrorKind.StrictJsonViolation)]
+    public void ReplaceText_that_adds_an_error_is_refused_unchanged(string replacement, bool strict, TokenErrorKind kind)
+    {
+        var document = TokenDocument.Load(Fixture.ReadBytes("Edits/set-int.before.tokens.json"), new TokenLoadOptions { Strict = strict });
+        var span = document.FindNode("Enemy.Speed")!.ValueMember!.ValueSpan;
+
+        EditAssert.Refused(document, d => d.ReplaceText(0, span, Bytes.Utf8(replacement)), kind);
+    }
+
+    [Fact]
+    public void ReplaceText_that_adds_only_a_warning_is_applied()
+    {
+        var document = TokenDocument.Load(Fixture.ReadBytes("Edits/set-int.before.tokens.json"));
+        var span = document.FindNode("Enemy.Speed")!.ValueMember!.ValueSpan;
+
+        document.ReplaceText(0, span, Bytes.Utf8("{\"a\": 1, \"a\": 2}")).Applied.ShouldBeTrue();
+
+        document.Errors.ShouldContain(e => e.Kind == TokenErrorKind.DuplicateKey && e.Severity == TokenErrorSeverity.Warning);
     }
 
     [Fact]

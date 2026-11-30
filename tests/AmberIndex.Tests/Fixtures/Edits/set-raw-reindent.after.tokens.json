@@ -1,0 +1,17 @@
+{
+  "brand": {
+    "$type": "gradient",
+    "sunset": {
+      "$value": [
+        {
+          "color": "#ff0000",
+          "position": 0
+        },
+        {
+          "color": "#0000ff",
+          "position": [1, 2]
+        }
+      ]
+    }
+  }
+}

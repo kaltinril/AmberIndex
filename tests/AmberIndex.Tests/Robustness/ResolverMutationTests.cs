@@ -30,6 +30,11 @@ public sealed class ResolverMutationTests
         "{\"t\": {\"$type\": \"boolean\", \"a\": {\"$value\": true}, \"b\": {\"$value\": \"{t.a}\"}, \"c\": {\"$value\": \"{t.b}\", \"$type\": \"string\"}}, \"u\": {\"$type\": [1], \"v\": {\"$value\": 2}}, \"w\": {\"$value\": \"{u.v}\"}}",
     ];
 
+    // Every fixture but the edit before/after pairs: those are pairs of one small file, not independent token files, and
+    // their many near-copies would skew the seeded draws towards a few tokens per case.
+    private static readonly IReadOnlyList<NamedBytes> TokenFiles =
+        MutationCorpus.Files.Where(file => !file.Name.StartsWith("Edits/", StringComparison.Ordinal)).ToList();
+
     public static TheoryData<ulong> Seeds => MutationHarness.SeedData;
 
     [Theory]
@@ -61,6 +66,9 @@ public sealed class ResolverMutationTests
             var errorPaths = new HashSet<string?>(first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             var pathLimit = first.Errors.Any(e => e.Kind == TokenErrorKind.ExtendsTooLarge);
             var loadErrorPaths = new HashSet<string?>(lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
+            var loadBreakPaths = new HashSet<string?>(
+                lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error && e.Kind is TokenErrorKind.RefAndValue or TokenErrorKind.InvalidUtf8).Select(e => e.Path),
+                StringComparer.Ordinal);
             foreach (var token in first.Tokens)
             {
                 var (skip, end, type) = oracle?.Resolve(token.Path) ?? (true, null, null);
@@ -73,14 +81,16 @@ public sealed class ResolverMutationTests
                 aliases += token.Target is null ? 0 : 1;
                 broken += token.IsBroken ? 1 : 0;
                 resolvedTokens += token.IsBroken ? 0 : 1;
-                // A broken token reports a resolution error at its path, except one whose own $type is not a string, which
-                // the load reports there, and an inherited copy past the path limit (ExtendsTooLarge says so once). A token
-                // that is not broken names no cause and reports no error.
+                // A broken token reports a resolution error at its path, except one the load reports there (its own $type
+                // not a string, $ref beside $value, an escaped unpaired surrogate; the resolver breaks those without a
+                // second report) and an inherited copy past the path limit (ExtendsTooLarge says so once). A token that is
+                // not broken names no cause and reports no error.
                 if (token.IsBroken)
                 {
                     token.BrokenBy.ShouldNotBeNull(token.Path);
                     (errorPaths.Contains(token.Path)
                         || (token.BrokenBy == token && token.Node.TypeMember is { Text: null } && loadErrorPaths.Contains(token.Path))
+                        || (token.BrokenBy == token && loadBreakPaths.Contains(token.Path))
                         || (token.IsInherited && pathLimit))
                         .ShouldBeTrue($"{token.Path}: a broken token reports an error at its path");
                 }
@@ -129,7 +139,7 @@ public sealed class ResolverMutationTests
 
     private static MutationCase<byte[]> Draw(Mutator mutator)
     {
-        var file = mutator.OneIn(2) ? null : mutator.Pick(MutationCorpus.Files);
+        var file = mutator.OneIn(2) ? null : mutator.Pick(TokenFiles);
         var (name, bytes) = file is null
             ? ("synthetic alias file", Encoding.UTF8.GetBytes(mutator.Pick(SyntheticFiles)))
             : (file.Name, file.Bytes);
