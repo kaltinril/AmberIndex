@@ -207,6 +207,19 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidRootToken, path, $"'{path}' cannot be a group: $root names a group's root token (spec 6.2)."));
             }
 
+            // Checked before the walk: only a member whose name is written with an escaped unpaired surrogate keeps one, and
+            // that member is raw content.
+            var quoted = new List<string>(names.Count);
+            foreach (var name in names)
+            {
+                if (JsonText.QuoteOrNull(name) is not { } written)
+                {
+                    return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidUtf8, path, $"A name in the path of the new {what} holds an unpaired surrogate, which UTF-8 cannot encode."));
+                }
+
+                quoted.Add(written);
+            }
+
             if (FindParent(current, path, names, out var group, out var depth) is { } refusal)
             {
                 return TokenEditResult.Refused(refusal);
@@ -216,17 +229,6 @@ public sealed partial class TokenDocument
             if (index >= 0 && !TryPosition(group, index, ref position))
             {
                 return TokenEditResult.Refused(Unplaced(TokenErrorKind.PathNotFound, path, $"The position {index} does not exist in {Named(group.Path)}: a position counts its tokens and groups, from 0 to their count."));
-            }
-
-            var quoted = new List<string>(names.Count - depth);
-            for (var i = depth; i < names.Count; i++)
-            {
-                if (JsonText.QuoteOrNull(names[i]) is not { } name)
-                {
-                    return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidUtf8, path, $"A name in the path of the new {what} holds an unpaired surrogate, which UTF-8 cannot encode."));
-                }
-
-                quoted.Add(name);
             }
 
             var layout = NewMemberText.For(current.Source, DocumentFormatting.Infer(current.Source), group, position);
@@ -239,7 +241,7 @@ public sealed partial class TokenDocument
                 }
             }
 
-            var text = layout.Member(quoted, members);
+            var text = layout.Member(quoted.GetRange(depth, quoted.Count - depth), members);
             var splice = MemberWriter.Insert(current.Source, group, position, layout.Format, text);
             return Apply(current, [splice], token is null ? null : edited => VerifyNewToken(edited, path));
         }

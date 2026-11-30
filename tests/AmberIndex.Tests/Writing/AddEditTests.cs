@@ -200,6 +200,17 @@ public sealed class AddEditTests
         EditAssert.Refused(document, d => d.AddGroup(path), TokenErrorKind.InvalidUtf8).Path.ShouldBe(path);
     }
 
+    // A name written with an escaped unpaired surrogate keeps the surrogate, so it is the only name a path holding one
+    // could match; that member is raw content, which no edit may write into.
+    [Fact]
+    public void Path_through_a_name_with_an_escaped_unpaired_surrogate_is_refused()
+    {
+        var document = TokenDocument.Load("{\"$type\": \"number\", \"\\ud800\": {}}");
+
+        EditAssert.Refused(document, d => d.AddGroup("\uD800.x"), TokenErrorKind.InvalidUtf8);
+        EditAssert.Refused(document, d => d.AddToken("\uD800.x", null, "1", null), TokenErrorKind.InvalidUtf8);
+    }
+
     [Fact]
     public void Type_value_or_description_with_an_unpaired_surrogate_is_refused()
     {

@@ -34,6 +34,35 @@ public sealed class TextSpliceTests
     }
 
     [Fact]
+    public void Replace_applies_every_splice_in_one_copy()
+    {
+        var source = Bytes.Utf8("abcdef");
+        var splices = new[]
+        {
+            Splice.Insert(0, Bytes.Utf8(">")),
+            Splice.Remove(1, 2),
+            new Splice(new TextSpan(2, 2), Bytes.Utf8("CD")),
+            Splice.Insert(4, Bytes.Utf8("_")),
+            Splice.Remove(5, 6),
+        };
+
+        var result = TextSplice.Replace(source, splices);
+
+        EditPairs.Text(result).ShouldBe(">aCD_e");
+        source.ShouldBe(Bytes.Utf8("abcdef"), "the source buffer is never written");
+    }
+
+    [Theory]
+    [InlineData(2, 4, 3, 5)]
+    [InlineData(3, 4, 1, 2)]
+    public void Replace_refuses_splices_out_of_order_or_overlapping(int firstStart, int firstEnd, int secondStart, int secondEnd)
+    {
+        var splices = new[] { Splice.Remove(firstStart, firstEnd), Splice.Remove(secondStart, secondEnd) };
+
+        Should.Throw<ArgumentException>(() => TextSplice.Replace(Bytes.Utf8("abcdef"), splices)).ParamName.ShouldBe("splices");
+    }
+
+    [Fact]
     public void ReplaceText_applies_a_valid_edit_as_the_next_version()
     {
         var before = Fixture.ReadBytes("Edits/set-int.before.tokens.json");
