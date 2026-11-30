@@ -109,6 +109,41 @@ public sealed class ReferenceEditTests
         document.AddGroup("x.u").Error.ShouldBeNull();
     }
 
+    // QA F1: under $extends, a number written over an alias or a $ref retypes the inherited copies (x.t takes x's color
+    // once its value is a literal), so r, which names x.t with its own number $type, would stop resolving.
+    [Theory]
+    [InlineData("\"{n}\"")]
+    [InlineData("{\"$ref\":\"#/n/$value\"}")]
+    public void A_number_over_a_reference_that_retypes_inherited_copies_is_refused(string value)
+    {
+        var document = TokenDocument.Load(
+            "{\"n\":{\"$type\":\"number\",\"$value\":1},\"base\":{\"$type\":\"number\",\"t\":{\"$value\":" + value + "}},\"x\":{\"$type\":\"color\",\"$extends\":\"{base}\"},\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"}}");
+
+        var error = EditAssert.Refused(document, d => d.SetValue("base.t", 5), TokenErrorKind.TypeMismatch);
+
+        error.Path.ShouldBe("base.t");
+        error.Message.ShouldContain("'r'", Case.Sensitive);
+    }
+
+    // QA N-a: past the path budget, the inherited copy the pairing finds broken may have no reported error of its own;
+    // its kind comes from its break (here the type mismatch reported at the token it is copied from), not a made-up one.
+    [Fact]
+    public void A_break_at_an_unreported_inherited_copy_is_refused_with_its_own_kind()
+    {
+        var name = new string('L', 100_000);
+        var json = new System.Text.StringBuilder("{\"base\": {\"")
+            .Append(name).Append("\": {\"$value\": 1}, \"good\": {\"$type\": \"number\", \"$value\": 1}, \"dep\": {\"$type\": \"number\", \"$value\": \"{x150.good}\"}}");
+        for (var i = 0; i < 200; i++)
+        {
+            json.Append(", \"x").Append(i).Append("\": {\"$extends\": \"{base}\"}");
+        }
+
+        var document = TokenDocument.Load(json.Append('}').ToString());
+        Resolving.TokenResolver.Resolve(document).Errors.ShouldContain(e => e.Kind == TokenErrorKind.ExtendsTooLarge, "the repro is past the budget");
+
+        EditAssert.Refused(document, d => d.AddToken("x150.good", "color", "\"#fff\"", null), TokenErrorKind.TypeMismatch).Path.ShouldBe("x150.good");
+    }
+
     // QA L1: past the $extends path budget (ExtendsTooLarge), a fix frees budget, and inherited copies that were not
     // listed before appear with errors they always had; those are not errors the edit made.
     [Fact]

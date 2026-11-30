@@ -322,20 +322,38 @@ public sealed partial class TokenDocument
         return null;
     }
 
-    // The error that keeps a broken token from resolving, as resolution reported it. A $type that is not a string is
-    // reported when the document loads, not by resolution, so it has no entry there.
+    // The error that keeps a broken token from resolving, as resolution reported it: at the token, else along its break
+    // (the token whose error it depends on), each also at the written token an inherited copy is copied from, since past
+    // the $extends path budget a copy's own error may go unreported. A $type that is not a string is reported when the
+    // document loads, not by resolution, so it has no entry there.
     private static TokenError BreakingError(ResolvedTokens resolved, ResolvedToken token)
     {
+        var at = token;
+        for (var step = 0; at is not null && step < 4; step++)
+        {
+            if ((ErrorAt(resolved, at.Path) ?? (at.IsInherited ? ErrorAt(resolved, at.Node.Path) : null)) is { } error)
+            {
+                return error;
+            }
+
+            at = at.BrokenBy == at ? null : at.BrokenBy;
+        }
+
         var tokenPath = token.Path;
+        return new TokenError(TokenErrorKind.MissingType, TokenErrorSeverity.Error, tokenPath, $"The token '{tokenPath}' has no type.", line: 0, column: 0);
+    }
+
+    private static TokenError? ErrorAt(ResolvedTokens resolved, string path)
+    {
         foreach (var error in resolved.Errors)
         {
-            if (error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.UnknownType && error.Path == tokenPath)
+            if (error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.UnknownType && error.Path == path)
             {
                 return error;
             }
         }
 
-        return new TokenError(TokenErrorKind.MissingType, TokenErrorSeverity.Error, tokenPath, $"The token '{tokenPath}' has no type.", line: 0, column: 0);
+        return null;
     }
 
     // The first token or group member of a group, where a new group property goes; the member count when it has none.

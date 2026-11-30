@@ -180,7 +180,7 @@ public sealed partial class TokenDocument
     /// <returns>A new document with no errors at <see cref="Version"/> 0, read in the lenient mode.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="formatting"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The indent holds anything but spaces and tabs, or the line break is not <c>"\n"</c>, <c>"\r\n"</c> or <c>"\r"</c>.
+    /// The indent is empty or holds anything but spaces and tabs, or the line break is not <c>"\n"</c>, <c>"\r\n"</c> or <c>"\r"</c>.
     /// </exception>
     /// <remarks>
     /// Other style follows the defaults of a new file: <c>": "</c> between a name and its value, no trailing commas, and
@@ -191,6 +191,11 @@ public sealed partial class TokenDocument
         ArgumentNullException.ThrowIfNull(formatting);
         var indent = formatting.Indent;
         var newline = formatting.NewLine;
+        if (indent.Length == 0)
+        {
+            throw new ArgumentException("The indent must hold at least one space or tab.", nameof(formatting));
+        }
+
         foreach (var c in indent)
         {
             if (c is not (' ' or '\t'))

@@ -15,7 +15,9 @@ public sealed class TokenFormatting
     private string indent = "  ";
     private string newLine = "\n";
 
-    /// <summary>Gets or sets the indent of one nesting level: spaces or tabs only, such as two spaces (the default) or a tab.</summary>
+    /// <summary>
+    /// Gets or sets the indent of one nesting level: one or more spaces or tabs, such as two spaces (the default) or a tab.
+    /// </summary>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     public string Indent
     {

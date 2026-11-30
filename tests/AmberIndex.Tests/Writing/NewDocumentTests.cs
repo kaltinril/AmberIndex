@@ -82,6 +82,7 @@ public sealed class NewDocumentTests
     [InlineData("  ", "\n\r")]
     [InlineData("  ", "")]
     [InlineData("  ", " ")]
+    [InlineData("", "\n")]
     public void Formatting_that_is_not_an_indent_and_a_line_break_throws(string indent, string newline)
     {
         Should.Throw<ArgumentException>(() => TokenDocument.Create(new TokenFormatting { Indent = indent, NewLine = newline })).ParamName.ShouldBe("formatting");
