@@ -1,0 +1,82 @@
+name: Docs
+
+# F15.1: builds the docfx site under docs/ (the API reference generated from the core's XML doc comments,
+# plus the articles). docfx runs with --warningsAsErrors, so any docfx warning fails the build: a broken
+# link between pages or to an API page, a missing bookmark, an unresolved xref or cref, or a project
+# docfx cannot load. docfx does not check external (http/https) links.
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'src/**/*.cs'
+      - '.config/**'
+      - '.github/workflows/docs.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'src/**/*.cs'
+      - '.config/**'
+      - '.github/workflows/docs.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build:
+    name: Build the docs site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dotnet-cached
+        with:
+          cache-name: docs
+
+      # docfx is a local tool pinned in .config/dotnet-tools.json.
+      - name: Restore tools
+        run: dotnet tool restore
+
+      # docfx reads the API from the core project (net10.0) through MSBuild, so its packages must be restored.
+      - name: Restore the core project
+        run: dotnet restore src/AmberIndex/AmberIndex.csproj
+
+      # Runs docfx metadata and build in one command; output goes to docs/_site (gitignored).
+      # DOTNET_ROLL_FORWARD=LatestMajor runs docfx on the newest installed runtime (the .NET 10 that
+      # global.json requires): docfx loads the project with the SDK's MSBuild, which cannot load into an
+      # older runtime if the pinned docfx build targets one.
+      - name: Build the site (warnings are errors)
+        env:
+          DOTNET_ROLL_FORWARD: LatestMajor
+        run: dotnet docfx docs/docfx.json --warningsAsErrors
+
+  # T15.1.2: publishing to GitHub Pages waits for the owner to enable Pages for the repository
+  # (Settings > Pages > Source: GitHub Actions). When it is enabled, uncomment this job, pin the
+  # current major versions of the Pages actions, add an upload step to the build job that publishes
+  # docs/_site with actions/upload-pages-artifact, and limit deployment to pushes to main.
+  #
+  # deploy:
+  #   name: Deploy to GitHub Pages
+  #   needs: build
+  #   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     pages: write
+  #     id-token: write
+  #   environment:
+  #     name: github-pages
+  #     url: ${{ steps.deployment.outputs.page_url }}
+  #   steps:
+  #     - id: deployment
+  #       uses: actions/deploy-pages@<current major>

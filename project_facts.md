@@ -124,8 +124,8 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Native AOT smoke | `tests/AmberIndex.AotSmoke/` |
 | browser-wasm publish smoke (not in the `.slnx`) | `tests/AmberIndex.WasmSmoke/` |
 | Benchmarks (BenchmarkDotNet, in the `.slnx`, skipped by `dotnet test`; run commands and recorded results in its README) | `benchmarks/AmberIndex.Benchmarks/`, `benchmarks/README.md` |
-| CI (the .NET SDK and NuGet cache setup is one composite action) | `.github/workflows/ci.yml`, `.github/actions/setup-dotnet-cached/` |
+| CI (the .NET SDK and NuGet cache setup is one composite action; the docs build is its own path-filtered workflow) | `.github/workflows/ci.yml`, `.github/workflows/docs.yml`, `.github/actions/setup-dotnet-cached/` |
 | Build and CI scripts (package dependency check) | `eng/` |
 | Later packages and projects (reserved; created when their phase starts) | `src/AmberIndex.<Area>/`, `apps/`, `tools/`, `tests/<Project>.Tests/`; names in *Packages and projects* |
 | Samples (reserved: Phase 08 spike, Phase 15 samples, `samples/Unity/` for F16.5) | `samples/` |
-| Docs site (reserved, Phase 15) | `docs/` |
+| Docs site (docfx; API reference generated from the core's `net10.0` XML doc comments into the gitignored `docs/api/*.yml`, output in the gitignored `docs/_site/`; docfx is a local tool in `.config/dotnet-tools.json`; built by `.github/workflows/docs.yml`, not deployed until GitHub Pages is enabled) | `docs/docfx.json`, `docs/toc.yml`, `docs/index.md` |
