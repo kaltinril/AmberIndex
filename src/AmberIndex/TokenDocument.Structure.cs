@@ -54,6 +54,10 @@ public sealed partial class TokenDocument
     /// one member per line, one indent step deeper per level, with the line break its neighbours use. An empty <c>{}</c>
     /// group in an expanded file opens onto its own lines. A value on several lines is indented as for
     /// <see cref="SetRawValue(string, string)"/>.
+    /// <para>
+    /// A path that exists only because its group inherits it through <c>$extends</c> can be added: the new local token
+    /// replaces the inherited one whole in that group (spec 6.4.3), and the token it was inherited from is unchanged.
+    /// </para>
     /// </remarks>
     public TokenEditResult AddToken(string path, string? type, string valueJson, string? description)
     {

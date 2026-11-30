@@ -122,6 +122,25 @@ public sealed class ReferenceEditTests
         EditAssert.Refused(document, d => d.Delete("ext.p"), TokenErrorKind.PathNotFound);
     }
 
+    // Adding at a path that exists only by inheritance writes a local token, which replaces the inherited one whole (spec
+    // 6.4.3): the caller asked for that token, unlike an edit to an inherited path, which is refused rather than turned
+    // into an override.
+    [Fact]
+    public void Adding_a_token_at_a_path_that_exists_only_by_inheritance_writes_a_local_token()
+    {
+        var document = TokenDocument.Load("{\"base\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}, \"ext\": {\"$extends\": \"{base}\"}}");
+
+        document.AddToken("ext.p", null, "5", null).Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("{\"base\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}, \"ext\": {\"$extends\": \"{base}\", \"p\": {\"$value\": 5}}}");
+        var resolved = Resolving.TokenResolver.Resolve(document);
+        resolved.TryGet("ext.p", out var local).ShouldBeTrue();
+        local.IsInherited.ShouldBeFalse();
+        local.Value!.Value.GetRawText().ShouldBe("5");
+        resolved.TryGet("base.p", out var original).ShouldBeTrue();
+        original.Value!.Value.GetRawText().ShouldBe("1");
+    }
+
     // Matrix A07: a $ref object is a token whose own $type and $description apply; its value is the pointer target.
     [Fact]
     public void A_ref_object_is_a_token()
