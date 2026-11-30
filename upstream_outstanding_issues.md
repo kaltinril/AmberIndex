@@ -4,7 +4,7 @@ Problems AmberIndex found in projects it depends on or follows. **Nothing here h
 
 Each entry: what is wrong, how it shows up, where it was found, and what AmberIndex does about it meanwhile.
 
-## KNI and nkast.Wasm (browser head)
+## KNI and nkast.Wasm
 
 ### KNI 4.3 BlazorGL on net10.0: `nkCanvasGLContext.BufferSubData1` is not defined
 
@@ -20,6 +20,13 @@ Each entry: what is wrong, how it shows up, where it was found, and what AmberIn
 - **Found:** Phase 04, T04.2.4.
 - **Meanwhile:** AmberIndex pins KNI 4.3.9001. Probably superseded by the 4.3 line; worth reporting only if 4.2 is still maintained.
 
+### KNI content readers carry trim and AOT warnings
+
+- **Upstream:** KNI (`nkast.Xna.Framework.Content` 4.3.9001; desktop head).
+- **Symptom:** under Native AOT the reflection-based `.xnb` readers raise IL3050 (`MultiArrayReader<T>.Read`), IL2057 (`ContentTypeReaderManager.ResolveReaderType`, `Type.GetType(string)`), IL2087 (`ReflectiveReader<T>.Read`) and IL2070 (`ContentExtensions.GetAllFields`, `GetAllProperties`, `GetDefaultConstructor`); collapsed (the default), IL2104 and IL3053 for `Xna.Framework.Content`.
+- **Found:** Phase 04, F04.9 (desktop head AOT publish).
+- **Meanwhile:** the editor ships no `.xnb` files; Gum loads its `.png` textures with `Texture2D.FromStream` and asks the `ContentManager` only for a missing texture, which then finds no `.xnb` either. Listed in `apps/aot-known-warnings.txt`, like the Gum entry "`Gum.KNI` carries trim warnings under Native AOT".
+
 ## Gum and gumcli
 
 ### `gumcli edit` is documented but missing from the released tool
@@ -31,10 +38,17 @@ Each entry: what is wrong, how it shows up, where it was found, and what AmberIn
 
 ### Generated `StandardElements.Generated.cs` uses `XmlSerializer` (not AOT-safe)
 
-- **Upstream:** Gum codegen (`gumcli codegen` 2026.11.2.1).
-- **Symptom:** the generated `RegisterFallbackStandardElements` calls `XmlSerializer`, which raises IL2026 and IL3050 under Native AOT, against Gum's own AOT guidance (JSON projects only).
+- **Upstream:** Gum codegen (`gumcli codegen` 2026.11.2.1; still unconditional in Gum's source on 2026-11-22).
+- **Symptom:** the generated `RegisterFallbackStandardElements` (a module initializer) calls `XmlSerializer`, which raises IL2026 and IL3050 under Native AOT, against Gum's own AOT guidance (JSON projects only). Codegen writes the file on every whole-project run with no option to skip it, even for a game that loads a `.gumj` and never needs the fallback.
 - **Found:** Phase 04 AOT publish of the desktop head.
-- **Meanwhile:** reported as warnings in `editor.yml`; F04.9 has to make the head AOT-clean.
+- **Meanwhile:** F04.9 keeps the generated file committed but excludes it from compilation (`<Compile Remove>` in `apps/AmberIndex.Editor/AmberIndex.Editor.csproj`, explained in `apps/README.md`); the editor loads its `.gumj`, so nothing used the fallback.
+
+### `Gum.KNI` carries trim warnings under Native AOT
+
+- **Upstream:** Gum (`GumCommon` and `KniGum` in `Gum.KNI` 2026.11.2.1, and the `CsvHelper` 33.1.0 and `BrotliSharpLib` 0.3.3 packages they pull in).
+- **Symptom:** a Native AOT publish with `TrimmerSingleWarn=false` reports IL2067 in `ElementSaveExtensions.TryCreateStrongTypeForElement`, whose `UnconditionalSuppressMessage` names IL2072 instead (its justification holds: every registered `Type` comes through `RegisterGueInstantiationType`, annotated `PublicConstructors`); IL2070 in `BehaviorFormsPropertyApplier.TrySet`, whose `Type formsType` parameter lacks the `PublicProperties` annotation its callers' `formsControl.GetType()` carries; four IL2070 in CsvHelper's record-mapping reflection, reachable from the CSV localization loader, which only reads cells as strings; IL2091 in `BrotliSharpLib.Brotli.CreateStruct<T>`, reachable from the `.gumpkg` bundle reader. Collapsed (the default), they show as IL2104 for `GumCommon`, `KniGum`, `CsvHelper` and `BrotliSharpLib`.
+- **Found:** Phase 04, F04.9 (desktop head AOT publish).
+- **Meanwhile:** none affects the editor (no localization files, no bundle, codegen registers factories rather than types). They are listed with these reasons in `apps/aot-known-warnings.txt`, which `apps/aot-warning-gate.sh` lets through while still printing them; there is no documented way to suppress one warning inside another assembly. T04.9.2 (zero warnings) waits on this entry and the KNI content entry.
 
 ### `gumcli new --platform kni` scaffolds an out-of-support target
 

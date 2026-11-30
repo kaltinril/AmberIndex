@@ -63,6 +63,9 @@ jobs:
             rid: win-x64
           - os: ubuntu-latest
             rid: linux-x64
+          # macos-latest runs on Apple silicon; Native AOT links with the runner's Xcode toolchain.
+          - os: macos-latest
+            rid: osx-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -77,23 +80,18 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
-      # Report-only until F04.9 makes the desktop head AOT-clean: trim (IL2xxx) and AOT (IL3xxx) warnings are
-      # counted into the job summary instead of failing the step. A publish error still fails it.
+      # The desktop csproj sets PublishAot and TrimmerSingleWarn=false, and logs trim and AOT warnings as
+      # warnings while publishing, so a publish error (not a warning) is what fails this step.
       - name: Publish
         shell: bash
         run: |
           set -o pipefail
-          dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -r ${{ matrix.rid }} \
-            -p:PublishAot=true -p:TreatWarningsAsErrors=false -p:MSBuildTreatWarningsAsErrors=false \
-            -o artifacts/editor-aot | tee publish.log
-          count=$(grep -oE 'warning IL[23][0-9]{3}' publish.log | sort -u -k2 | wc -l || true)
-          total=$(grep -cE 'warning IL[23][0-9]{3}' publish.log || true)
-          {
-            echo "### Desktop AOT publish (${{ matrix.rid }})"
-            echo ""
-            echo "Trim and AOT warning lines: $total (distinct codes: $count). Not failing yet; F04.9 owns this."
-            echo ""
-            echo '```'
-            grep -oE 'warning IL[23][0-9]{3}' publish.log | sort | uniq -c | sort -rn || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release \
+            -r ${{ matrix.rid }} -o artifacts/editor-aot | tee publish.log
+
+      # F04.9: fails on any trim (IL2xxx) or AOT (IL3xxx) warning that apps/aot-known-warnings.txt does not
+      # list. The listed ones are upstream (Gum, KNI and their dependencies), recorded in
+      # upstream_outstanding_issues.md, and still printed here and in the job summary.
+      - name: Trim and AOT warning gate
+        shell: bash
+        run: bash apps/aot-warning-gate.sh publish.log
