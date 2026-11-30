@@ -118,6 +118,12 @@ public sealed class ErrorReportingTests
         TokenDocument.Load("").Errors.Single().ToString().ShouldStartWith("MissingRootValue (Error) at the document: ");
     }
 
+    // ToString never throws, so a kind value from a newer build than the switch knows prints as its number.
+    [Fact]
+    public void ToString_prints_an_unknown_kind_as_its_number() =>
+        new TokenError((TokenErrorKind)999, TokenErrorSeverity.Error, "t", "m", line: 1, column: 2).ToString()
+            .ShouldBe("999 (Error) at 't', line 1, column 2: m");
+
     // API draft 1.1: Options is a private copy, so changing it does not change the document's mode.
     [Fact]
     public void Options_is_a_copy_of_the_load_options()

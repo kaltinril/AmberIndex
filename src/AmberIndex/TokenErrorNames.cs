@@ -1,4 +1,4 @@
-using System;
+using System.Globalization;
 
 namespace AmberIndex;
 
@@ -46,7 +46,8 @@ internal static class TokenErrorNames
         TokenErrorKind.ExtendsTooLarge => "ExtendsTooLarge",
         TokenErrorKind.DependsOnBrokenToken => "DependsOnBrokenToken",
         TokenErrorKind.PathNotFound => "PathNotFound",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        // A value this build does not name prints as its number, so TokenError.ToString never throws.
+        _ => ((int)kind).ToString(CultureInfo.InvariantCulture),
     };
 
     public static string Of(TokenErrorSeverity severity) => severity == TokenErrorSeverity.Error ? "Error" : "Warning";
