@@ -9,7 +9,7 @@ namespace AmberIndex.Internal.Numbers;
 /// </summary>
 internal static class NumberParser
 {
-    // A tie between two adjacent doubles needs at most 767 significant digits to write exactly (floats far fewer).
+    // A tie between two adjacent doubles needs at most 768 significant digits to write exactly (floats far fewer).
     // Digits after the 800th can only move the value off such a tie, so they are folded into one sticky digit.
     private const int MaxKeptDigits = 800;
 
@@ -17,7 +17,10 @@ internal static class NumberParser
     // formats; the limit keeps the big-integer work bounded for any input.
     private const int MaxDecimalMagnitude = 400;
 
-    private const long ExponentSaturation = 1_000_000_000L;
+    // Above int.MaxValue + MaxDecimalMagnitude: position adds the integer digit count and subtracts the leading-zero
+    // count (each up to about 2.1e9 for a 2 GB lexeme), so a smaller cap could let "0.<1e9 zeros>1e<huge>" saturate
+    // and land below -MaxDecimalMagnitude, reading as zero instead of overflowing.
+    private const long ExponentSaturation = 100_000_000_000_000L;
 
     private static readonly ulong[] PowersOfTen =
     {

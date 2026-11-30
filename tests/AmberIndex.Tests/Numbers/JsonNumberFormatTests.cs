@@ -55,6 +55,11 @@ public sealed class JsonNumberFormatTests
         { 0x000FFFFFFFFFFFFFUL, "2.225073858507201e-308" },
         { 0x0000000000000001UL, "5e-324" },
         { 0x8000000000000001UL, "-5e-324" },
+
+        // Powers of two, where the neighbour below is half as far as the one above.
+        { 0x3E60000000000000UL, "2.9802322387695312e-8" },
+        { 0x2020000000000000UL, "5.966672584960166e-154" },
+        { 0x5540000000000000UL, "4.4794894843556084e+102" },
     };
 
     public static TheoryData<uint, string> SingleRows => new()

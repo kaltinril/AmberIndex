@@ -93,23 +93,23 @@ M:System.Double.TryParse(System.ReadOnlySpan{System.Byte},System.IFormatProvider
 M:System.Double.TryParse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider,System.Double@);D-08: double.TryParse differs by target and culture; parse number text with the internal JsonNumber
 
 // ---- D-08: BCL float parsing ----
-M:System.Single.Parse(System.String);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.Parse(System.String,System.Globalization.NumberStyles);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.Parse(System.String,System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.Parse(System.ReadOnlySpan{System.Char},System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.Parse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.Parse(System.ReadOnlySpan{System.Byte},System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.String,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.String,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
-M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; parse with the internal JsonNumber and round its double to float
+M:System.Single.Parse(System.String);D-08: float.Parse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.Parse(System.String,System.Globalization.NumberStyles);D-08: float.Parse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.Parse(System.String,System.IFormatProvider);D-08: float.Parse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.Parse(System.String,System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.Parse(System.ReadOnlySpan{System.Char},System.IFormatProvider);D-08: float.Parse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.Parse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.Parse(System.ReadOnlySpan{System.Byte},System.IFormatProvider);D-08: float.Parse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.Parse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider);D-08: float.Parse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.String,System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.String,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.String,System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.ReadOnlySpan{System.Char},System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Single.TryParse(System.ReadOnlySpan{System.Byte},System.Globalization.NumberStyles,System.IFormatProvider,System.Single@);D-08: float.TryParse differs by target and culture; use JsonNumber.TryParseSingle (parses straight to float)
 
 // ---- D-08: BCL double and float formatting ----
 M:System.Double.ToString;D-08: double.ToString gives 15 digits on .NET Framework and shortest on net10.0, and uses the culture; format with the internal JsonNumber
@@ -128,8 +128,8 @@ M:System.Single.TryFormat(System.Span{System.Byte},System.Int32@,System.ReadOnly
 // ---- D-08: Convert routes to the same BCL number code ----
 M:System.Convert.ToDouble(System.String);D-08: Convert.ToDouble(string) is double.Parse; parse number text with the internal JsonNumber
 M:System.Convert.ToDouble(System.String,System.IFormatProvider);D-08: Convert.ToDouble(string) is double.Parse; parse number text with the internal JsonNumber
-M:System.Convert.ToSingle(System.String);D-08: Convert.ToSingle(string) is float.Parse; parse with the internal JsonNumber and round its double to float
-M:System.Convert.ToSingle(System.String,System.IFormatProvider);D-08: Convert.ToSingle(string) is float.Parse; parse with the internal JsonNumber and round its double to float
+M:System.Convert.ToSingle(System.String);D-08: Convert.ToSingle(string) is float.Parse; use JsonNumber.TryParseSingle (parses straight to float)
+M:System.Convert.ToSingle(System.String,System.IFormatProvider);D-08: Convert.ToSingle(string) is float.Parse; use JsonNumber.TryParseSingle (parses straight to float)
 M:System.Convert.ToString(System.Double);D-08: Convert.ToString(double) is double.ToString; format with the internal JsonNumber
 M:System.Convert.ToString(System.Double,System.IFormatProvider);D-08: Convert.ToString(double) is double.ToString; format with the internal JsonNumber
 M:System.Convert.ToString(System.Single);D-08: Convert.ToString(float) is float.ToString; format with the internal JsonNumber

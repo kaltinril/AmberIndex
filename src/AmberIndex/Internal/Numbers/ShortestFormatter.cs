@@ -128,6 +128,8 @@ internal static class ShortestFormatter
             }
 
             // The loop invariant r + mPlus < s (or <= s) before this step keeps digit + 1 at most 9 when highReached.
+            // A binary value is never exactly halfway between two decimal candidates of the same length, so the
+            // even-digit tie-break (the ECMAScript rule) is unreachable; it is kept so the choice never depends on that.
             if (lowReached && highReached)
             {
                 var comparison = (r * 2).CompareTo(s);

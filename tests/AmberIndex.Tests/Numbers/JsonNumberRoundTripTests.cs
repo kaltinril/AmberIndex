@@ -53,16 +53,20 @@ public sealed class JsonNumberRoundTripTests
 
 #if NET
     [Fact]
-    public void FormatDouble_uses_no_more_significant_digits_than_the_runtime_round_trip_format()
+    public void FormatDouble_matches_the_runtime_round_trip_format_in_value_and_uses_no_more_digits()
     {
         // Lengths of whole strings are not comparable ("R" writes 1E+20 where the ECMAScript layout writes 21 digits),
-        // so the oracle comparison is on significant digits.
+        // so the oracle comparison is on significant digits and on the value both texts parse to (except zero,
+        // where "R" keeps the sign and D-08 writes 0).
         var failures = new List<string>();
         foreach (var value in SampleDoubles())
         {
             var ours = JsonNumber.FormatDouble(value);
             var runtime = value.ToString("R", CultureInfo.InvariantCulture);
-            if (SignificantDigits(ours).Length > SignificantDigits(runtime).Length)
+            var sameValue = value == 0
+                || NumberBits.Of(double.Parse(ours, NumberStyles.Float, CultureInfo.InvariantCulture))
+                    == NumberBits.Of(double.Parse(runtime, NumberStyles.Float, CultureInfo.InvariantCulture));
+            if (!sameValue || SignificantDigits(ours).Length > SignificantDigits(runtime).Length)
             {
                 Report(failures, $"{NumberBits.Hex(NumberBits.Of(value))}: \"{ours}\" versus \"{runtime}\"");
             }
@@ -72,14 +76,17 @@ public sealed class JsonNumberRoundTripTests
     }
 
     [Fact]
-    public void FormatSingle_uses_no_more_significant_digits_than_the_runtime_round_trip_format()
+    public void FormatSingle_matches_the_runtime_round_trip_format_in_value_and_uses_no_more_digits()
     {
         var failures = new List<string>();
         foreach (var value in SampleSingles())
         {
             var ours = JsonNumber.FormatSingle(value);
             var runtime = value.ToString("R", CultureInfo.InvariantCulture);
-            if (SignificantDigits(ours).Length > SignificantDigits(runtime).Length)
+            var sameValue = value == 0
+                || NumberBits.Of(float.Parse(ours, NumberStyles.Float, CultureInfo.InvariantCulture))
+                    == NumberBits.Of(float.Parse(runtime, NumberStyles.Float, CultureInfo.InvariantCulture));
+            if (!sameValue || SignificantDigits(ours).Length > SignificantDigits(runtime).Length)
             {
                 Report(failures, $"{NumberBits.Hex(NumberBits.Of(value))}: \"{ours}\" versus \"{runtime}\"");
             }
@@ -194,6 +201,12 @@ public sealed class JsonNumberRoundTripTests
             yield return NumberBits.ToDouble(bits + 1);
         }
 
+        // Every finite power of two: the normal ones are where the gap below is half the gap above.
+        for (var exponent = 0; exponent < 1075 + 1023; exponent++)
+        {
+            yield return NumberBits.ToDouble(exponent < 52 ? 1UL << exponent : (ulong)(exponent - 51) << 52);
+        }
+
         yield return double.MaxValue;
         yield return double.Epsilon;
         yield return -0.0;
@@ -226,6 +239,11 @@ public sealed class JsonNumberRoundTripTests
             {
                 yield return NumberBits.ToSingle(bits + 1);
             }
+        }
+
+        for (var exponent = 0; exponent < 150 + 127; exponent++)
+        {
+            yield return NumberBits.ToSingle(exponent < 23 ? 1U << exponent : (uint)(exponent - 22) << 23);
         }
 
         yield return float.MaxValue;

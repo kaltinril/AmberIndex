@@ -1,7 +1,4 @@
 using System;
-#if !NET
-using System.Runtime.InteropServices;
-#endif
 
 namespace AmberIndex.Internal.Numbers;
 
@@ -38,7 +35,7 @@ internal static class JsonNumber
     {
         if (NumberParser.TryParse(utf8Lexeme, BinaryFormat.Single, out var bits))
         {
-            value = UInt32BitsToSingle((uint)bits);
+            value = BitConverter.UInt32BitsToSingle((uint)bits);
             return true;
         }
 
@@ -69,7 +66,7 @@ internal static class JsonNumber
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is NaN or an infinity, which JSON cannot represent.</exception>
     public static string FormatSingle(float value)
     {
-        var bits = SingleToUInt32Bits(value);
+        var bits = BitConverter.SingleToUInt32Bits(value);
         if (!BinaryFormat.Single.IsFinite(bits))
         {
             throw NotFinite(nameof(value), value);
@@ -80,25 +77,4 @@ internal static class JsonNumber
 
     private static ArgumentOutOfRangeException NotFinite(string parameterName, object value) =>
         new(parameterName, value, "JSON numbers cannot be NaN or infinite (RFC 8259 section 6).");
-
-#if NET
-    private static uint SingleToUInt32Bits(float value) => BitConverter.SingleToUInt32Bits(value);
-
-    private static float UInt32BitsToSingle(uint bits) => BitConverter.UInt32BitsToSingle(bits);
-#else
-    private static uint SingleToUInt32Bits(float value) => new SingleBits { Single = value }.Bits;
-
-    private static float UInt32BitsToSingle(uint bits) => new SingleBits { Bits = bits }.Single;
-
-    // netstandard2.0 has no BitConverter.SingleToInt32Bits; an overlapping field reinterprets the bits without unsafe code.
-    [StructLayout(LayoutKind.Explicit)]
-    private struct SingleBits
-    {
-        [FieldOffset(0)]
-        public float Single;
-
-        [FieldOffset(0)]
-        public uint Bits;
-    }
-#endif
 }

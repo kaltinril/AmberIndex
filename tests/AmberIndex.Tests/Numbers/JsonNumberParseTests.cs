@@ -77,6 +77,11 @@ public sealed class JsonNumberParseTests
         { "-1e-400", 0x8000000000000000UL },
         { "1e-99999999999999999999", 0x0000000000000000UL },
         { "0e99999999999999999999", 0x0000000000000000UL },
+
+        // Exponents may have leading zeros; only the integer part may not.
+        { "1e05", 0x40F86A0000000000UL },
+        { "1E-005", 0x3EE4F8B588E368F1UL },
+        { "-0e0", 0x8000000000000000UL },
     };
 
     public static TheoryData<string, ulong> LongDoubleRows => new()
@@ -88,6 +93,12 @@ public sealed class JsonNumberParseTests
 
         // 3 * 2^-1075 lies halfway between the first and second subnormals: rounds to the even one.
         { NumberBits.ExactBinary(3, -1075), 0x0000000000000002UL },
+
+        // Ties in the smallest normal binade, written exactly with 768 significant digits (the most any tie between
+        // two doubles needs): (2^53 - 0.5) * 2^-1074 rounds up to 2^-1021, (2^53 - 1.5) * 2^-1074 down to the even
+        // significand 2^53 - 2. Keeping fewer digits would drop the final 5 and round the first one down.
+        { NumberBits.ExactBinary((BigInteger.One << 54) - 1, -1075), 0x0020000000000000UL },
+        { NumberBits.ExactBinary((BigInteger.One << 54) - 3, -1075), 0x001FFFFFFFFFFFFEUL },
 
         // Digits far beyond the 800 the parser keeps still decide a tie.
         { "1.00000000000000011102230246251565404236316680908203125" + new string('0', 900), 0x3FF0000000000000UL },
