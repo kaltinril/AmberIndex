@@ -1,0 +1,7 @@
+{
+  "flags": {
+    "debugOverlay": { "$type": "boolean", "$value": true },
+    "title": { "$type": "string", "$value": "Amber \u00b7 Index" },
+    "vendor": { "$type": "vendor.thing", "$value": { "anything": [1, null, false] } }
+  }
+}

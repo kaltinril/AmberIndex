@@ -1,0 +1,10 @@
+{
+  "caf\u00e9": {
+    "$type": "number",
+    "$description": "Raw non-ASCII: café über 日本 😀, a slash \/ and an escaped pair \ud83d\ude00.",
+    "éclair": {
+      "$value": 1,
+      "$description": "Tab\t, quote \", backslash \\, newline \n, \u0041."
+    }
+  }
+}

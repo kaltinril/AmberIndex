@@ -294,3 +294,18 @@ AmberIndex.TokenMember.Value.get -> AmberIndex.RawTokenValue
 AmberIndex.TokenMemberKind
 AmberIndex.TokenMemberKind.Note = 1 -> AmberIndex.TokenMemberKind
 AmberIndex.TokenMemberKind.UnknownProperty = 0 -> AmberIndex.TokenMemberKind
+AmberIndex.TokenDocument.Save(System.IO.Stream! destination) -> void
+AmberIndex.TokenDocument.SetValue(string! path, double value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, float value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, int value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, long value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.ToUtf8Bytes() -> byte[]!
+AmberIndex.TokenDocument.Version.get -> int
+AmberIndex.TokenEditResult
+AmberIndex.TokenEditResult.Applied.get -> bool
+AmberIndex.TokenEditResult.Error.get -> AmberIndex.TokenError?
+AmberIndex.TokenErrorKind.MissingType = 16 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.NumberOutOfRange = 18 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.PathNotFound = 19 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.TypeMismatch = 17 -> AmberIndex.TokenErrorKind
+override AmberIndex.TokenDocument.ToString() -> string!

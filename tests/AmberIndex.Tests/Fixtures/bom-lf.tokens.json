@@ -1,0 +1,6 @@
+﻿{
+  "jump": {
+    "$type": "number",
+    "height": { "$value": 3.5 }
+  }
+}

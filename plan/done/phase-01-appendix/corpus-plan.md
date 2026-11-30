@@ -28,26 +28,26 @@ Source: written by AmberIndex as exact bytes (from a script or a hex-aware edito
 |---|---|---|
 | `number-lf-2space.tokens.json` | LF, two-space indent, final newline, no BOM | exists |
 | `number-crlf-4space-bom-no-final-newline.tokens.json` | CRLF, four-space indent, UTF-8 BOM, no final newline | exists |
-| `tabs-lf.tokens.json` | Tab indentation | planned |
-| `mixed-line-endings.tokens.json` | LF, CRLF and CR in one file | planned |
-| `cr-only.tokens.json` | Classic Mac CR line endings | planned |
-| `lf-no-final-newline.tokens.json` | LF without a final newline | planned |
-| `bom-lf.tokens.json` | UTF-8 BOM with LF | planned |
-| `minified-one-line.tokens.json` | Whole file on one line, no whitespace | planned |
-| `trailing-whitespace.tokens.json` | Spaces and tabs at line ends and blank lines with whitespace | planned |
-| `numbers-unusual.tokens.json` | `1e3`, `1E3`, `1e+3`, `-0`, `0.0`, `1.50`, `1e-7`, a 30-digit mantissa, `5e-324` | planned |
-| `number-out-of-range.tokens.json` | `1e400` (`NumberOutOfRange`, still round-trips) | planned |
-| `strings-escapes.tokens.json` | `é`, `\/`, escaped surrogate pairs, raw non-ASCII, in names and values | planned |
-| `comments-line-and-block.tokens.json` | `//` and `/* */` comments in every position the reader accepts (D-03) | planned |
-| `trailing-commas.tokens.json` | Trailing commas in objects and arrays (D-03) | planned |
-| `note-member-comment.tokens.json` | A plain `"comment"` member in a group and in a token (D-03) | planned |
-| `duplicate-keys.tokens.json` | Repeated member names, last wins (D-07) | planned |
-| `unknown-and-nonstandard-types.tokens.json` | `boolean`, `string` and a vendor `$type`, kept raw | planned |
-| `unknown-dollar-members.tokens.json` | `$foo`, `$defs`, and a root `$schema` (A09) | planned |
-| `extensions-long.tokens.json` | Long, deeply nested `$extensions` with arrays and every JSON value kind | planned |
-| `key-order-unusual.tokens.json` | `$value` before `$type`, `$type` last, metadata between children | planned |
-| `aliases-ref-extends-root.tokens.json` | Alias chains, `$ref` pointers, `$extends`, `$root` tokens | planned |
-| `deep-nesting.tokens.json` | Groups nested close to the default `MaxDepth` (64) | planned |
+| `tabs-lf.tokens.json` | Tab indentation | exists |
+| `mixed-line-endings.tokens.json` | LF, CRLF and CR in one file | exists |
+| `cr-only.tokens.json` | Classic Mac CR line endings | exists |
+| `lf-no-final-newline.tokens.json` | LF without a final newline | exists |
+| `bom-lf.tokens.json` | UTF-8 BOM with LF | exists |
+| `minified-one-line.tokens.json` | Whole file on one line, no whitespace | exists |
+| `trailing-whitespace.tokens.json` | Spaces and tabs at line ends and blank lines with whitespace | exists |
+| `numbers-unusual.tokens.json` | `1e3`, `1E3`, `1e+3`, `-0`, `0.0`, `1.50`, `1e-7`, a 30-digit mantissa, `5e-324` | exists |
+| `number-out-of-range.tokens.json` | `1e400` (`NumberOutOfRange`, still round-trips) | exists |
+| `strings-escapes.tokens.json` | `é`, `\/`, escaped surrogate pairs, raw non-ASCII, in names and values | exists |
+| `comments-line-and-block.tokens.json` | `//` and `/* */` comments in every position the reader accepts (D-03) | exists |
+| `trailing-commas.tokens.json` | Trailing commas in objects and arrays (D-03) | exists |
+| `note-member-comment.tokens.json` | A plain `"comment"` member in a group and in a token (D-03) | exists |
+| `duplicate-keys.tokens.json` | Repeated member names, last wins (D-07) | exists |
+| `unknown-and-nonstandard-types.tokens.json` | `boolean`, `string` and a vendor `$type`, kept raw | exists |
+| `unknown-dollar-members.tokens.json` | `$foo`, `$defs`, and a root `$schema` (A09) | exists |
+| `extensions-long.tokens.json` | Long, deeply nested `$extensions` with arrays and every JSON value kind | exists |
+| `key-order-unusual.tokens.json` | `$value` before `$type`, `$type` last, metadata between children | exists |
+| `aliases-ref-extends-root.tokens.json` | Alias chains, `$ref` pointers, `$extends`, `$root` tokens | exists |
+| `deep-nesting.tokens.json` | Groups nested close to the default `MaxDepth` (64) | exists |
 | `empty-object.tokens.json` | `{}` with a final newline | planned |
 | `unloadable-comment-before-colon.tokens.json` | `{"a" /*c*/ : 1}`: `MalformedJson` (D-03 caveat), saves its original bytes | planned |
 | `unloadable-line-comment-u2028.tokens.json` | A `//` comment containing U+2028: `MalformedJson`, saves its original bytes | planned |

@@ -97,4 +97,26 @@ public enum TokenErrorKind
     /// The property is kept as written, and the token's value is still read.
     /// </summary>
     InvalidPropertyValue,
+
+    /// <summary>
+    /// An edit was refused because the token would have no type after it: neither the token nor any group above it has a
+    /// string <c>$type</c> (spec 5.2.2, 6.3), or a group above it whose type would decide uses <c>$extends</c>, which
+    /// edits do not resolve yet. A type is never guessed.
+    /// </summary>
+    MissingType,
+
+    /// <summary>
+    /// An edit was refused because the value does not fit the token's type: a number set on a token whose type is not
+    /// <c>number</c> (spec 8.7), or on a token whose value comes from a <c>$ref</c> pointer.
+    /// </summary>
+    TypeMismatch,
+
+    /// <summary>An edit was refused because the number is NaN or an infinity, which JSON cannot represent (RFC 8259 section 6).</summary>
+    NumberOutOfRange,
+
+    /// <summary>
+    /// An edit was refused because no token has its path: the path is unknown, empty or malformed, or names a group.
+    /// Paths are case-sensitive dot paths, such as <c>Enemy.Speed</c> or <c>accent.$root</c>.
+    /// </summary>
+    PathNotFound,
 }

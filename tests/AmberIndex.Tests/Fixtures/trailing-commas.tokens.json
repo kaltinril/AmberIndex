@@ -1,0 +1,12 @@
+{
+  "radius": {
+    "$type": "number",
+    "small": { "$value": 2, },
+    "large": { "$value": 8 },
+  },
+  "ease": {
+    "$type": "cubicBezier",
+    "$value": [0.25, 0.1, 0.25, 1,],
+    "$extensions": { "com.example": { "tags": ["motion", "ui",], }, },
+  },
+}

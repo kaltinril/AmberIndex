@@ -1,0 +1,14 @@
+{
+  "n": {
+    "$type": "number",
+    "e3": { "$value": 1e3 },
+    "E3": { "$value": 1E3 },
+    "ePlus3": { "$value": 1e+3 },
+    "negativeZero": { "$value": -0 },
+    "zeroPointZero": { "$value": 0.0 },
+    "onePointFifty": { "$value": 1.50 },
+    "small": { "$value": 1e-7 },
+    "longMantissa": { "$value": 123456789012345678901234567890 },
+    "subnormal": { "$value": 5e-324 }
+  }
+}

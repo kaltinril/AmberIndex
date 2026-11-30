@@ -88,10 +88,11 @@ internal static class JsonNumber
         TryFormatUtf8(BitConverter.SingleToUInt32Bits(value), BinaryFormat.Single, out utf8);
 
     /// <summary>
-    /// The UTF-8 JSON text of an integer. Every <see cref="int"/> is exact in a <see cref="double"/>, so this is the
+    /// The UTF-8 JSON text of an integer: its plain decimal digits, every digit kept. For an integer that is exact in a
+    /// <see cref="double"/> (every <see cref="int"/>, and every <see cref="long"/> up to 2^53 in magnitude) this is the
     /// same text <see cref="TryFormatDoubleUtf8"/> writes for the same value.
     /// </summary>
-    public static byte[] FormatInt32Utf8(int value) => Ascii(value.ToString(CultureInfo.InvariantCulture));
+    public static byte[] FormatInt64Utf8(long value) => Ascii(value.ToString(CultureInfo.InvariantCulture));
 
     private static bool TryFormatUtf8(ulong bits, BinaryFormat format, [NotNullWhen(true)] out byte[]? utf8)
     {
