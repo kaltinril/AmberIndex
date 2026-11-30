@@ -41,7 +41,12 @@ internal static class SyntheticTokenFile
         + "  }\n"
         + "}\n";
 
-    public static byte[] Generate(int tokenCount, ulong seed = DefaultSeed)
+    /// <summary>
+    /// Generates the file. With <paramref name="trivia"/>, every group of ten tokens also gets a <c>//</c> comment
+    /// line before it and a trailing comma after its last token: the same tokens, so a lenient load succeeds and a
+    /// Strict load reports two violations per group (<see cref="TriviaViolationCount"/>).
+    /// </summary>
+    public static byte[] Generate(int tokenCount, ulong seed = DefaultSeed, bool trivia = false)
     {
         if (tokenCount < 1)
         {
@@ -60,6 +65,11 @@ internal static class SyntheticTokenFile
 
             if (i % 10 == 0)
             {
+                if (trivia)
+                {
+                    text.Append("    // g").Append(Index(i / 100)).Append(".s").Append(Index(i / 10 % 10)).Append('\n');
+                }
+
                 text.Append("    \"s").Append(Index(i / 10 % 10)).Append("\": {\n");
             }
 
@@ -68,7 +78,7 @@ internal static class SyntheticTokenFile
             text.Append(" }");
 
             var last = i == tokenCount - 1;
-            text.Append(last || (i + 1) % 10 == 0 ? "\n" : ",\n");
+            text.Append(!trivia && (last || (i + 1) % 10 == 0) ? "\n" : ",\n");
             if (last || (i + 1) % 10 == 0)
             {
                 text.Append(last || (i + 1) % 100 == 0 ? "    }\n" : "    },\n");
@@ -83,6 +93,9 @@ internal static class SyntheticTokenFile
         text.Append("}\n");
         return Encoding.UTF8.GetBytes(text.ToString());
     }
+
+    /// <summary>The comments plus trailing commas in a trivia file of <paramref name="tokenCount"/> tokens.</summary>
+    public static int TriviaViolationCount(int tokenCount) => 2 * ((tokenCount + 9) / 10);
 
     public static string PathOf(int index) => $"g{Index(index / 100)}.s{Index(index / 10 % 10)}.t{Index(index % 10)}";
 
