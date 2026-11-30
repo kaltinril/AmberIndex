@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
+    <!-- Root the whole core so the AOT and trim analysis covers all of it, not only what this smoke calls. -->
+    <TrimmerRootAssembly Include="AmberIndex" />
   </ItemGroup>
 
 </Project>

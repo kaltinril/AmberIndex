@@ -1,0 +1,28 @@
+name: Set up .NET with a NuGet cache
+description: Installs the .NET SDK this repository builds with and restores the NuGet package cache. Run actions/checkout first.
+
+inputs:
+  cache-name:
+    description: >-
+      Names this job's cache. Jobs that restore different packages (Native AOT compiler packs per RID, the
+      browser-wasm runtime pack) need different names, because a cache key is written once and a job that
+      shares another job's key would never save its own packs.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # 10.0.x satisfies global.json (SDK 10.0.100+, latestFeature) and supplies the net10.0 test runtime.
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    # setup-dotnet's own cache needs packages.lock.json files, which this repository does not use.
+    # ~/.nuget/packages is NuGet's default global packages folder on Windows, Linux and macOS.
+    - uses: actions/cache@v6
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ inputs.cache-name }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+        restore-keys: |
+          nuget-${{ runner.os }}-${{ inputs.cache-name }}-
+          nuget-${{ runner.os }}-

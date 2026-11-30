@@ -120,7 +120,9 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Byte-exact fixtures (embedded; `-text` in `.gitattributes`) and the `Fixture` helper | `tests/AmberIndex.Tests/Fixtures/`, `tests/AmberIndex.Tests/Support/Fixture.cs` |
 | Test folders by category (round trip, resolution, errors, edits, events, platform, conformance, numbers) | `tests/AmberIndex.Tests/<Category>/`; convention in `project_rules.md`, Testing |
 | Native AOT smoke | `tests/AmberIndex.AotSmoke/` |
-| CI | `.github/workflows/ci.yml` |
+| browser-wasm publish smoke (not in the `.slnx`) | `tests/AmberIndex.WasmSmoke/` |
+| CI (the .NET SDK and NuGet cache setup is one composite action) | `.github/workflows/ci.yml`, `.github/actions/setup-dotnet-cached/` |
+| Build and CI scripts (package dependency check) | `eng/` |
 | Later packages and projects (reserved; created when their phase starts) | `src/AmberIndex.<Area>/`, `apps/`, `tools/`, `benchmarks/`, `tests/<Project>.Tests/`; names in *Packages and projects* |
 | Samples (reserved: Phase 08 spike, Phase 15 samples, `samples/Unity/` for F16.5) | `samples/` |
 | Docs site (reserved, Phase 15) | `docs/` |

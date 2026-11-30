@@ -74,9 +74,16 @@ dotnet pack src/AmberIndex/AmberIndex.csproj -c Release
 # Native AOT smoke (Windows needs MSVC; Linux needs clang + zlib1g-dev and -r linux-x64)
 dotnet publish tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj -c Release -r win-x64 -o artifacts/aot-smoke
 artifacts/aot-smoke/AmberIndex.AotSmoke.exe   # must print "AOT smoke OK"
+
+# browser-wasm publish smoke (no workload needed; not in the .slnx)
+dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release -o artifacts/wasm-smoke
+
+# Package dependency check (net10.0: none; netstandard2.0: System.Text.Json only); empty the folder first
+dotnet pack src/AmberIndex/AmberIndex.csproj -c Release -o artifacts/pack-check
+pwsh eng/Test-PackageDependencies.ps1 artifacts/pack-check
 ```
 
-**The bar for any change to the reader, writer, resolver, layers, handles or events is the FULL `dotnet test`, never a filtered subset.** The byte-identical round-trip corpus and the change-event tests are the product promise; a filtered run can stay green while a whole class of token file stops round-tripping. Changes that touch trimming or platform reach also need the Native AOT publish smoke test (the `dotnet publish` command above; it must finish with zero IL2xxx/IL3xxx warnings and the binary must print `AOT smoke OK`. Do not pass `-p:PublishAot=true` on the command line: it reaches the core's `netstandard2.0` restore and fails with NETSDK1207).
+**The bar for any change to the reader, writer, resolver, layers, handles or events is the FULL `dotnet test`, never a filtered subset.** The byte-identical round-trip corpus and the change-event tests are the product promise; a filtered run can stay green while a whole class of token file stops round-tripping. Changes that touch trimming or platform reach also need the Native AOT publish smoke test (the `dotnet publish` command above; it must finish with zero IL2xxx/IL3xxx warnings and the binary must print `AOT smoke OK`. Do not pass `-p:PublishAot=true` on the command line: it reaches the core's `netstandard2.0` restore and fails with NETSDK1207), and the browser-wasm publish smoke (zero IL2xxx/IL3xxx warnings). A change to the core's package references also needs the package dependency check.
 
 ## Context Management
 
