@@ -22,7 +22,7 @@
 ### Out of scope
 
 - Reading tokens back into objects (Phase 06).
-- Reflection-based conversion of any kind, in the core or in an opt-in package: it contradicts the design doc's "no reflection serialization", so it is on hold in Phase 20 until the owner decides to lift that design-doc rule.
+- Reflection-based conversion of any kind: never in the core; the optional `AmberIndex.Reflection` package (Phase 20) provides it for consumers that cannot run a generator, and this phase's generator stays the recommended path.
 - Generating CSS or other platform code (design non-goal).
 - Typed `dimension`/`duration`/`color` reading (Phase 10); this phase writes their DTCG shapes from converters without needing the reader.
 
@@ -70,7 +70,7 @@ The rules both directions use, written once (shared with Phase 06).
 
 ## Decisions
 
-- Dropped F05.7 (optional reflection package, T05.7.1 and T05.7.2): reflection-based conversion contradicts the design doc's "no reflection serialization"; moved to Phase 20 (On Hold) as F20.1.
+- Moved F05.7 (optional reflection package, T05.7.1 and T05.7.2) to Phase 20 as F20.1: by owner decision, reflection-based conversion ships only in the separate, optional `AmberIndex.Reflection` package, so this phase stays generator-only.
 - Chose a context-class generator pattern (like `System.Text.Json`'s `JsonSerializerContext`) over marking each model class `partial`, so consumers can generate for types they do not own (for example types from another assembly).
 
 ## Open questions

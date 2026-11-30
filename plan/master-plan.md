@@ -39,6 +39,7 @@ Architecture decisions and their rationale, including every place the owner over
 | 14 | [phase-14-benchmarks-performance.md](phase-14-benchmarks-performance.md) | BenchmarkDotNet baselines, zero-allocation guards for per-frame paths, regression check | In Progress |
 | 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console/MonoGame/KNI web samples, README placeholders replaced | In Progress |
 | 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing, manual Unity smoke check | In Progress |
+| 20 | [phase-20-reflection-package.md](phase-20-reflection-package.md) | Optional `AmberIndex.Reflection` package: reflection-based object-to-token conversion and token-to-class mapping for consumers that cannot run a source generator, annotated `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]` and not for Native AOT or IL2CPP; the core stays reflection-free and the Phase 05 and 06 generators stay the recommended path. Owner decision (overrides the design doc's "no reflection serialization" for this package only) | Planning |
 
 ## Ordering and parallel work
 
@@ -56,10 +57,10 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
   +--> 10 More official types (in order, any time after 02)
   |
   +--> after 03 (+07): 04 Minimal Gum editor | 05 Object to token | 06 Token to class | 09 Typed accessors   (parallel)
+  +--> after 05 and 06: 20 Optional reflection package (AmberIndex.Reflection)
   +--> after 02/03/07: 13 Hardening | 14 Benchmarks | 15 Docs and samples                                  (parallel)
   +--> Future: 19 Editor UI expansion (after 04), 11 Avalonia panel (after 03 + 04 editor core),
   |            12 CLI (after 03, 07), 17 Resolver Module documents, 18 Non-standard type extensions
-  +--> On Hold: 20 Design-doc conflicts (waits for the owner)
 ```
 
 - The first milestone is **01, 02, 03 (value edits), 07, 16, then 08**: the first prerelease NuGet package and a sample or consumer spike that uses it. Phases 04, 05, 06 and 09 do not block it. The AnimationEditor's switch is Victor's, not a milestone of this plan.
@@ -80,9 +81,7 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
 
 Work that contradicts the design doc, paused until the owner decides to lift the conflicting design-doc rule (Victor, its author, may weigh in through a GitHub issue). Each item names the section it conflicts with.
 
-| # | Document | Description | Status |
-|---|----------|-------------|--------|
-| 20 | [phase-20-on-hold-design-doc-conflicts.md](phase-20-on-hold-design-doc-conflicts.md) | Reflection-based object-to-token conversion and token-to-class mapping (conflicts with "no reflection serialization") | On Hold |
+None at present.
 
 ---
 

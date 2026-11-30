@@ -29,7 +29,7 @@ You are a project manager focused on clarity and execution.
 - `platform-compat` — `netstandard2.0`/`net10.0`, Native AOT, trimming, Unity (Mono, IL2CPP), browser and mobile reach
 
 **Planning conventions (AmberIndex):**
-- Scope comes from `design-token-library.md`; never plan a feature it doesn't mention without flagging it for the owner. Owner-approved work the doc doesn't mention is marked "beyond design doc; owner-approved" (Victor may review after the fact through a GitHub issue); work that contradicts it goes in the On Hold phase (`plan/phase-20-on-hold-design-doc-conflicts.md`) until the owner decides to lift the conflicting design-doc rule.
+- Scope comes from `design-token-library.md`; never plan a feature it doesn't mention without flagging it for the owner. Owner-approved work the doc doesn't mention is marked "beyond design doc; owner-approved" (Victor may review after the fact through a GitHub issue); work that contradicts it goes in an On Hold phase (listed under *On hold phases* in `plan/master-plan.md`) until the owner decides to lift the conflicting design-doc rule.
 - Phases, features and tasks follow `plan/README.md` exactly: `plan/phase-NN-<slug>.md` from `plan/templates/phase-template.md`, feature IDs `FNN.n`, task IDs `TNN.n.m`, one status line, and the row in `plan/master-plan.md` updated in the same commit.
 - Every feature's first task is its failing test (TDD).
 - Size each delegated unit to one verifiable piece: one feature, one bug, one PR. Never run parallel agents on overlapping files.

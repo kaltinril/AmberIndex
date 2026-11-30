@@ -16,7 +16,7 @@
 - Type conversion from resolved token values to member types, with range and shape checks.
 - Missing and extra data handling, reported rather than thrown.
 - Populate an existing instance or create a new one (including constructor and `init` members).
-- A source generator for every mapping path (D-10). Reflection-based mapping is on hold in Phase 20.
+- A source generator for every mapping path (D-10). Reflection-based mapping ships only in the optional `AmberIndex.Reflection` package (Phase 20).
 - Live binding: re-apply changed values when the token set reloads.
 
 ### Out of scope
@@ -77,7 +77,7 @@
 
 ## Decisions
 
-- Dropped F06.8 (optional reflection mapper, T06.8.1 and T06.8.2): reflection-based mapping contradicts the design doc's "no reflection serialization"; moved to Phase 20 (On Hold) as F20.2.
+- Moved F06.8 (optional reflection mapper, T06.8.1 and T06.8.2) to Phase 20 as F20.2: by owner decision, reflection-based mapping ships only in the separate, optional `AmberIndex.Reflection` package, so this phase stays generator-only.
 - Dropped the open question on parsing enums from `string` tokens: `string` is not a DTCG type; it returns with Phase 18.
 - Chose to report mapping problems in a result object rather than throw, because the library's contract is that problems in token content are values, not exceptions (design: "Errors never throw during a reload"), and a live binding must survive a broken reload.
 

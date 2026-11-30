@@ -33,7 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan: official DTCG types only. `number` resolves first and the other official types follow in a fixed order; `boolean` and `string` move to a later non-standard extensions phase.
 - Plan: override layers merge as the DTCG Resolver Module 2025.10 defines; JSON comments and trailing commas are accepted by default and rejected under `Strict`.
 - Plan: the Phase 01 design decisions are settled: the public API is pinned with PublicApiAnalyzers, the platform rules are enforced with BannedApiAnalyzers, package names and metadata are fixed, versions follow SemVer from a first `0.1.0-preview.1` prerelease, and the test layout and round-trip corpus are planned.
-- Plan: the first milestone is the first prerelease NuGet package plus a consumer spike; Victor owns the AnimationEditor's adoption. The editor starts minimal, and reflection-based mapping is on hold until the owner decides to lift the design doc's "no reflection serialization" rule.
+- Plan: the first milestone is the first prerelease NuGet package plus a consumer spike; Victor owns the AnimationEditor's adoption. The editor starts minimal, and reflection-based conversion and mapping will ship only in a separate, optional `AmberIndex.Reflection` package that is not for Native AOT or IL2CPP; the core stays reflection-free.
+- Plan: the nesting limit stays 64 levels by default, since the DTCG spec sets none; an option to raise it is planned.
 - Plan: Phase 01 (Design) is complete. Victor, the design doc's author, reviews owner-approved work after the fact by opening GitHub issues; no plan item waits for his sign-off.
 
 ### Fixed
