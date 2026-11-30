@@ -300,6 +300,7 @@ internal static class TokenResolver
         private const string NullValue = "A $value of null fits no token type; spec 8 and 9 define none that allows it.";
         private const string NotANumber = "This token is a number token, but its value is not a JSON number (spec 8.7).";
         private const string OutOfRange = "This number has no finite double value; its text is kept as written (spec 8.7).";
+        private const string SubstitutionLimit = "The values this value's {\"$ref\"} objects stand for are larger than the file allows to be substituted (a limit against one large value copied into many tokens), so the token has no value.";
         private const string UnknownTypeMessage = "This token's type is not one the DTCG format defines (spec 8), so other tools may reject the file; the token is kept as raw JSON.";
 
         // Findings at inherited tokens build those tokens' paths, so the characters they build are limited: a fixed allowance
@@ -314,6 +315,9 @@ internal static class TokenResolver
         private readonly ExtendsMerge merge;
         private readonly List<Resolvable> stack = [];
         private long pathCharacters;
+
+        // The bytes substituting {"$ref"} objects inside typed values may copy in one resolve, limited like path text.
+        private long substitutionBytes;
 
         // Value sites by layer and where they start (Key), so each is resolved once ({"$ref"} objects; null where an object
         // is no site), and containers likewise, so each is read once however many pointers step into it.
@@ -333,6 +337,7 @@ internal static class TokenResolver
             this.errors = errors;
             this.merge = merge;
             pathCharacters = PathCharactersAllowance + (PathCharactersPerByte * sourceLength);
+            substitutionBytes = pathCharacters;
         }
 
         // Whether the token's path may be built for a finding or a message: always for a written token; for an inherited
@@ -1339,7 +1344,7 @@ internal static class TokenResolver
             var parsed = TypedValues.TryParse(kind, raw, out var value, out var error);
             if (!parsed && error == ValueParseError.UnresolvedReference)
             {
-                if (!TrySubstitute(token, location, type, out raw))
+                if (!TrySubstitute(token, location, at, type, out raw))
                 {
                     return;
                 }
@@ -1378,7 +1383,7 @@ internal static class TokenResolver
         // kind: no position a single-value type allows a reference at holds one, so the parse reports the wrong kind, and
         // the substituted text is never longer than the value plus the scalars it copies. A site that resolves to nothing is
         // reported at the token, which then has no value.
-        private bool TrySubstitute(ResolvedToken token, ValueLocation location, string type, out RawTokenValue substituted)
+        private bool TrySubstitute(ResolvedToken token, ValueLocation location, int at, string type, out RawTokenValue substituted)
         {
             substituted = default;
             var holder = location.Holder;
@@ -1423,10 +1428,21 @@ internal static class TokenResolver
             }
 
             var length = source.Length;
+            long copied = 0;
             foreach (var (start, end, with) in replacements)
             {
+                copied += Replacement(with).Length;
                 length += Replacement(with).Length - (end - start);
             }
+
+            if (copied > substitutionBytes)
+            {
+                Break(token, token);
+                Report(TokenErrorKind.TypeMismatch, at, token, SubstitutionLimit);
+                return false;
+            }
+
+            substitutionBytes -= copied;
 
             var bytes = new byte[length];
             var from = 0;
