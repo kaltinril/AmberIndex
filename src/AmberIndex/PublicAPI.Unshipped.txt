@@ -390,3 +390,8 @@ AmberIndex.TokenSet.GetDuration(string! path) -> AmberIndex.TokenDuration
 AmberIndex.TokenSet.TryGetDuration(AmberIndex.TokenPath path, out AmberIndex.TokenDuration value) -> bool
 AmberIndex.TokenSet.TryGetDuration(string! path, out AmberIndex.TokenDuration value) -> bool
 AmberIndex.TokenValueKind.Duration = 3 -> AmberIndex.TokenValueKind
+AmberIndex.TokenSet.GetFontWeight(AmberIndex.TokenPath path) -> AmberIndex.TokenFontWeight
+AmberIndex.TokenSet.GetFontWeight(string! path) -> AmberIndex.TokenFontWeight
+AmberIndex.TokenSet.TryGetFontWeight(AmberIndex.TokenPath path, out AmberIndex.TokenFontWeight value) -> bool
+AmberIndex.TokenSet.TryGetFontWeight(string! path, out AmberIndex.TokenFontWeight value) -> bool
+AmberIndex.TokenValueKind.FontWeight = 4 -> AmberIndex.TokenValueKind

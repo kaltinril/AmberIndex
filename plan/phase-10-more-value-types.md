@@ -50,9 +50,9 @@
 
 ### F10.7 `fontWeight`
 
-- [ ] T10.7.1 Write the failing tests (resolution, error kinds) from spec 8.4: numeric weights from 1 to 1000; each named value in the spec's table maps to its number; out-of-range numbers and unknown names are errors; aliases to font weights. **Accept:** red.
-- [ ] T10.7.2 Implement `TokenFontWeight` and `GetFontWeight`. **Accept:** tests green; round trip unchanged.
-- `TokenFontWeight` and `TokenValueParsers.TryParseFontWeight` are done; the alias cases and `GetFontWeight` wait for the resolver.
+- [x] T10.7.1 Write the failing tests (resolution, error kinds) from spec 8.4: numeric weights from 1 to 1000; each named value in the spec's table maps to its number; out-of-range numbers and unknown names are errors; aliases to font weights. **Accept:** red.
+- [x] T10.7.2 Implement `TokenFontWeight` and `GetFontWeight`. **Accept:** tests green; round trip unchanged.
+- Done: `TokenSet.GetFontWeight`/`TryGetFontWeight` (string and `TokenPath`), `TokenValueKind.FontWeight`, tests in `Resolution/FontWeightAccessorTests.cs`. An unknown name is now a `TypeMismatch` error (spec 8.4 "MUST be rejected"), not the cheap check's Violation, which is gone from `ValueShape`.
 
 ### F10.8 `fontFamily`
 

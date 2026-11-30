@@ -15,6 +15,7 @@ internal static class TypedValues
     {
         "dimension" => TokenValueKind.Dimension,
         "duration" => TokenValueKind.Duration,
+        "fontWeight" => TokenValueKind.FontWeight,
         _ => null,
     };
 
@@ -36,6 +37,14 @@ internal static class TypedValues
                 if (TokenValueParsers.TryParseDuration(raw, out var duration, out error))
                 {
                     value = duration;
+                    return true;
+                }
+
+                return false;
+            case TokenValueKind.FontWeight:
+                if (TokenValueParsers.TryParseFontWeight(raw, out var fontWeight, out error))
+                {
+                    value = fontWeight;
                     return true;
                 }
 
@@ -64,6 +73,7 @@ internal static class TypedValues
         {
             "dimension" => ("an object with a number value and a unit, px or rem", "8.2", "px or rem"),
             "duration" => ("an object with a number value and a unit, ms or s", "8.5", "ms or s"),
+            "fontWeight" => ("a number from 1 to 1000 or one of the names its table lists (compared case-sensitively)", "8.4", string.Empty),
             _ => ("a value of its type", "8", string.Empty),
         };
 

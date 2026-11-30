@@ -28,14 +28,6 @@ internal static class ValueShape
             _ => Kind(type, "an object", "8.1"),
         },
         "fontFamily" => kind is RawValueKind.String or RawValueKind.Array ? null : Kind(type, "a string or an array of strings", "8.3"),
-        "fontWeight" => kind switch
-        {
-            RawValueKind.Number => null,
-            RawValueKind.String => TryReadString(utf8, out var name) && !TokenValueParsers.IsFontWeightName(name)
-                ? "This fontWeight is a string that is not one of the names spec 8.4 lists (compared case-sensitively); it is kept as written."
-                : null,
-            _ => Kind(type, "a number or one of the names spec 8.4 lists", "8.4"),
-        },
         "cubicBezier" => kind == RawValueKind.Array ? null : Kind(type, "an array", "8.6"),
         "strokeStyle" => kind switch
         {

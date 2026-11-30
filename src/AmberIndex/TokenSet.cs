@@ -227,6 +227,29 @@ public sealed class TokenSet
     /// <inheritdoc cref="TryGetDuration(string, out TokenDuration)"/>
     public bool TryGetDuration(TokenPath path, out TokenDuration value) => TryGetDuration(path.Text, out value);
 
+    /// <summary>Reads a <c>fontWeight</c> token's value (spec 8.4): a number from 1 to 1000, or one of the spec's names with the number it maps to and the name as written.</summary>
+    /// <param name="path">The dot path, such as <c>typography.bold</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>fontWeight</c>, or it is in error and never had a good value.
+    /// </exception>
+    public TokenFontWeight GetFontWeight(string path) => Typed<TokenFontWeight>(path, TokenValueKind.FontWeight);
+
+    /// <inheritdoc cref="GetFontWeight(string)"/>
+    public TokenFontWeight GetFontWeight(TokenPath path) => GetFontWeight(path.Text);
+
+    /// <summary>Tries to read a <c>fontWeight</c> token's value (spec 8.4).</summary>
+    /// <param name="path">The dot path, such as <c>typography.bold</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>fontWeight</c>, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetFontWeight(string path, out TokenFontWeight value) => TryTyped(path, TokenValueKind.FontWeight, out value);
+
+    /// <inheritdoc cref="TryGetFontWeight(string, out TokenFontWeight)"/>
+    public bool TryGetFontWeight(TokenPath path, out TokenFontWeight value) => TryGetFontWeight(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
@@ -373,6 +396,7 @@ public sealed class TokenSet
     {
         TokenValueKind.Dimension => "dimension",
         TokenValueKind.Duration => "duration",
+        TokenValueKind.FontWeight => "fontWeight",
         _ => NumberType,
     };
 

@@ -18,4 +18,7 @@ public enum TokenValueKind
 
     /// <summary>A <c>duration</c> (spec 8.5), resolved to a <see cref="TokenDuration"/>.</summary>
     Duration,
+
+    /// <summary>A <c>fontWeight</c> (spec 8.4), resolved to a <see cref="TokenFontWeight"/>.</summary>
+    FontWeight,
 }
