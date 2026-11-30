@@ -1231,8 +1231,9 @@ internal static class TokenResolver
         }
 
         // Spec 8, 8.7: a number token's value must be a JSON number, read with the internal parser (D-08; a lexeme with no
-        // finite double is out of range, matrix A30); no type allows null (matrix A22). Every other type stays raw until
-        // Phase 10. A whole-value reference has its target's value, already checked there.
+        // finite double is out of range, matrix A30); no type allows null (matrix A22). Every other official type stays raw
+        // until Phase 10, with only the cheap shape checks (T02.7.3). A whole-value reference has its target's value,
+        // already checked there.
         private void CheckValue(ResolvedToken token)
         {
             if (token.IsWholeReference && token.Target is { } target)
@@ -1250,6 +1251,14 @@ internal static class TokenResolver
                 {
                     Break(token, token);
                     Report(TokenErrorKind.TypeMismatch, at, token, NullValue);
+                }
+                else if (token.Type is { } type && ValueShape.Check(type, location.Holder.Node.Bytes(location.Span), location.Kind) is { } problem)
+                {
+                    // T02.7.3: a Violation, so the token keeps its raw value in both modes (Strict changes severity only).
+                    if (MayName(token))
+                    {
+                        errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, problem);
+                    }
                 }
 
                 return;

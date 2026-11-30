@@ -25,6 +25,9 @@ internal sealed class LayerErrors
     public void Add(int layer, TokenErrorKind kind, int offset, string? path, string message) =>
         collectors[layer].Add(kind, offset, path, message);
 
+    public void AddViolation(int layer, TokenErrorKind kind, int offset, string? path, string message) =>
+        collectors[layer].AddViolation(kind, offset, path, message);
+
     /// <summary>Returns each layer's findings, in source order.</summary>
     public TokenError[][] ToErrors()
     {
