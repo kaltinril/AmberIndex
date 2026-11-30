@@ -14,9 +14,9 @@ Source of truth for statements about the project. One short fact per line. Updat
 - Owner and author: Jeremy Swartwood (GitHub `kaltinril`). Confirmed by the owner.
 - The design doc, [design-token-library.md](design-token-library.md), is by Victor Chelaru (`vchelaru`, author of Gum and FlatRedBall). Confirmed by the owner. It is Victor's original document and is not edited; overrides are recorded in `project_decisions.md`.
 - Git remote `origin` is `https://github.com/kaltinril/AmberIndex.git`; history starts at the initial MIT LICENSE commit.
-- Status: Phase 01 (Design) in progress; the solution scaffold exists (see File Map) but no product code yet.
+- Status: Phase 01 (Design) is done except Victor's sign-off on D-11 (T01.8.11); the solution scaffold exists (see File Map) but no product code yet.
 - License: MIT, in [LICENSE](LICENSE) at the repo root (copyright Jeremy Swartwood). The sibling projects are MIT too.
-- NuGet package ID and root namespace: `AmberIndex` (the core package). The editor-panel and source-generator packages have no names yet (T01.5.3, D-09); `AmberIndex.Generators` in the plan is a working name.
+- NuGet package ID and root namespace: `AmberIndex` (the core package). Every later package and project is named in *Packages and projects* below.
 - Version source of truth: `<Version>` in `Directory.Build.props`.
 
 ## Consumers
@@ -34,16 +34,36 @@ Source of truth for statements about the project. One short fact per line. Updat
 
 - C#. Target frameworks: `netstandard2.0;net10.0` (decided by the owner, agreed by Victor; see `project_decisions.md`). The design doc says "multi-targets `net8.0` and `netstandard2.0`"; `net8.0` was replaced by `net10.0` because .NET 8 left Microsoft support on 2026-11-10.
 - `IsAotCompatible` applies to `net10.0`; `netstandard2.0` cannot declare it.
-- The only allowed package dependency of the core is `System.Text.Json`, on `netstandard2.0` only (it is in-box on `net10.0`). On `netstandard2.0` it brings its own dependency DLLs (`System.Memory`, `System.Buffers`, `System.Runtime.CompilerServices.Unsafe`, `System.Text.Encodings.Web` and others, depending on the version).
+- The only allowed package dependency of the core is `System.Text.Json`, on `netstandard2.0` only (it is in-box on `net10.0`). Its `netstandard2.0` closure is nine DLLs: `System.Text.Json`, `Microsoft.Bcl.AsyncInterfaces`, `System.IO.Pipelines`, `System.Text.Encodings.Web`, `System.Memory`, `System.Numerics.Vectors`, `System.Buffers`, `System.Threading.Tasks.Extensions` and `System.Runtime.CompilerServices.Unsafe`, about 1.38 MiB with the pinned 11.0.0 (about 1.28 MiB with 10.0.x). The 10.0.x and 11.0.0 packages bring the same set.
+- A Unity 2021.2+ consumer (2021 LTS, 2022 LTS, Unity 6, either API compatibility level) ships five of those DLLs: `System.Text.Json`, `System.Text.Encodings.Web`, `System.IO.Pipelines`, `Microsoft.Bcl.AsyncInterfaces` (its `netstandard2.1` build) and `System.Runtime.CompilerServices.Unsafe`, about 1.03 MiB with 11.0.0 (about 0.93 MiB with 10.0.x). The other four are part of Unity's .NET Standard 2.1 profile and must not be shipped: a second `System.Memory` breaks compilation. Unity 2021.1 and older need all nine.
+- The known Unity clash is a second `System.Runtime.CompilerServices.Unsafe.dll` (Unity Collections before 2.6.8 and some other Unity packages ship one), which breaks compilation; a Unity project keeps exactly one copy.
+- `Utf8JsonReader` alone covers the parser's needs on `netstandard2.0` (token start offsets, value spans, comments as tokens, trailing commas), but does not reduce the DLL set: it ships only inside `System.Text.Json.dll`, which references the whole closure. Measurements and sources: `plan/research/netstandard2-unity.md`, section 1.
 - Library code uses a modern C# `LangVersion` on every target; only source-generator output is limited by the consumer's language version.
 - Testing is xUnit v3 + Shouldly in Microsoft.Testing.Platform mode: pass projects as `dotnet test --project <csproj>` or `--solution <sln>`; VSTest flags such as `--logger` do not exist there.
 - Tests run on `net10.0` and `net48`. The `net48` target is the `netstandard2.0` host: it consumes the core's `netstandard2.0` asset, and its `AmberIndexUseNetStandardAssets` target swaps System.Text.Json and its dependency closure to their `lib/netstandard2.0` builds (NuGet would pick `lib/net462`; Unity uses `netstandard2.0`). `TargetAssetTests` asserts this at run time. The `net48` target is added only on Windows by default (`-p:AmberIndexNetFrameworkHost=true|false` overrides).
 - Pinned: SDK 10.0.100 (`global.json`, rollForward `latestFeature`, Microsoft.Testing.Platform runner); System.Text.Json 11.0.0; xunit.v3 4.0.3; Shouldly 4.3.0. Versions live in `Directory.Packages.props` (Central Package Management).
 
+## Packages and projects
+
+Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioning); a project is created only when its phase starts. Each project's tests go in `tests/<Project>.Tests/`.
+
+| Name | What it is | Home | Phase |
+|---|---|---|---|
+| `AmberIndex` | NuGet package: the core (reader, writer, resolver, layers, handles, watcher) and the shared mapping attributes (`AmberIndex.Mapping` namespace) | `src/AmberIndex/` | 01 onward |
+| `AmberIndex.Generators` | NuGet analyzer package holding every source generator: object to token, token to class, typed accessors | `src/AmberIndex.Generators/` | 05, 06, 09 (first one creates it) |
+| `AmberIndex.Editor.Core` | NuGet package: editor view models, no UI dependency, shared by both editors | `src/AmberIndex.Editor.Core/` | 04 |
+| `AmberIndex.Editor.Avalonia` | NuGet package: the Avalonia editor panel for the Gum tool | `src/AmberIndex.Editor.Avalonia/` | 11 |
+| `AmberIndex.Editor` | App: the standalone Gum editor's shared UI (never packed) | `apps/AmberIndex.Editor/` | 04 |
+| `AmberIndex.Editor.Desktop` | App head: Native AOT desktop build, a release artifact | `apps/AmberIndex.Editor.Desktop/` | 04 |
+| `AmberIndex.Editor.Web` | App head: KNI BlazorGL browser build, a release artifact | `apps/AmberIndex.Editor.Web/` | 04 |
+| `AmberIndex.Cli` | .NET tool package, command `amberindex`, plus Native AOT binaries as release artifacts | `tools/AmberIndex.Cli/` | 12 |
+| `AmberIndex.Benchmarks` | BenchmarkDotNet project, never packed | `benchmarks/AmberIndex.Benchmarks/` | 14 |
+| `AmberIndex.Reflection` | Reserved name only: the reflection package on hold until Victor agrees | `src/AmberIndex.Reflection/` | 20 (On Hold) |
+
 ## Unity
 
 - Unity runs .NET code on Mono (JIT) or IL2CPP (ahead-of-time compiled, with managed-code stripping). IL2CPP does not support `System.Reflection.Emit` and strips code reached only by reflection, and several Unity platforms (iOS, WebGL, consoles) are IL2CPP-only, so the library must work under IL2CPP.
-- Unity does not include `System.Text.Json`; a Unity project must contain the package DLL and its `netstandard2.0` dependencies.
+- Unity does not include `System.Text.Json`; a Unity project must contain the DLLs listed under *Stack*.
 - `FileSystemWatcher` is missing or unreliable on some Unity players (WebGL, mobile, consoles); hot reload there goes through `Reload(layerIndex, stream)`.
 - Unity's C# compiler accepts C# 9, which matters only for code a source generator emits into a Unity project.
 - Unity reach is checked by a manual Unity smoke check (Phase 16, F16.5), not by CI.
@@ -86,6 +106,8 @@ Source of truth for statements about the project. One short fact per line. Updat
 | Licence (MIT) | `LICENSE` |
 | Plan conventions | `plan/README.md` |
 | Plan index and phase status | `plan/master-plan.md` |
+| Phase 01 appendices (conformance matrix, object model, public API draft, corpus plan) | `plan/phase-01-appendix/` |
+| Background research (Unity and `netstandard2.0`, the reader spike) | `plan/research/` |
 | Phase doc template | `plan/templates/phase-template.md` |
 | Completed phases | `plan/done/` |
 | Changelog | `CHANGELOG.md` |
@@ -96,5 +118,9 @@ Source of truth for statements about the project. One short fact per line. Updat
 | Core library | `src/AmberIndex/` |
 | Tests | `tests/AmberIndex.Tests/` |
 | Byte-exact fixtures (embedded; `-text` in `.gitattributes`) and the `Fixture` helper | `tests/AmberIndex.Tests/Fixtures/`, `tests/AmberIndex.Tests/Support/Fixture.cs` |
+| Test folders by category (round trip, resolution, errors, edits, events, platform, conformance, numbers) | `tests/AmberIndex.Tests/<Category>/`; convention in `project_rules.md`, Testing |
 | Native AOT smoke | `tests/AmberIndex.AotSmoke/` |
 | CI | `.github/workflows/ci.yml` |
+| Later packages and projects (reserved; created when their phase starts) | `src/AmberIndex.<Area>/`, `apps/`, `tools/`, `benchmarks/`, `tests/<Project>.Tests/`; names in *Packages and projects* |
+| Samples (reserved: Phase 08 spike, Phase 15 samples, `samples/Unity/` for F16.5) | `samples/` |
+| Docs site (reserved, Phase 15) | `docs/` |

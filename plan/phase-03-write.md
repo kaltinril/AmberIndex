@@ -92,7 +92,7 @@ The editor needs to set `$type` when adding tokens and may need to toggle `$depr
 ### F03.10 Edit safety net
 
 - [ ] T03.10.1 Add a generic invariant check run after every edit test: re-loading the saved bytes produces the same model as the in-memory edited model, and bytes outside the edit region are unchanged. **Accept:** wired into every Phase 03 test through a shared helper.
-- [ ] T03.10.2 If T01.6.3 adopted randomized testing, add a randomized edit sequence test over the corpus (random value edits, adds, renames, deletes) checking the invariant. **Accept:** runs in the normal suite with a fixed seed list, plus a documented long-run command.
+- [ ] T03.10.2 Add a seeded randomized edit sequence test over the corpus (random value edits, adds, renames, deletes) checking the invariant, using the in-repo seeded generator in `tests/AmberIndex.Tests/Support/` and no new dependency (T01.6.3; `project_decisions.md`, Testing); a failure prints the seed and the edit sequence. **Accept:** runs in the normal suite with a fixed seed list, plus a documented long-run command.
 
 ### F03.11 Platform coverage
 

@@ -1,6 +1,6 @@
 # AmberIndex: Master Plan
 
-> **Status**: Planning. Phase 01 is in progress (conformance matrix and most decision records done; object model, public API draft, layout and the solution scaffold remain); no code exists yet.
+> **Status**: Planning. Phase 01 is Partial: everything is done except Victor's sign-off on D-11 (T01.8.11, the open question below), so Phase 02 can start. The solution scaffold and CI exist; no product code exists yet.
 
 This is the top-level index. Each phase is detailed in its own document; how phases, features and tasks are organized (file naming, IDs, status values, the phase template) is in [README.md](README.md).
 
@@ -26,7 +26,7 @@ Architecture decisions and their rationale, including every place the owner over
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
-| 01 | [phase-01-design.md](phase-01-design.md) | Spec conformance matrix, object model, public API draft, layout, packaging, testing, AOT and Unity strategy, decision records D-01 to D-12, and the solution-scaffold step (F01.9) | In Progress |
+| 01 | [phase-01-design.md](phase-01-design.md) | Spec conformance matrix, object model, public API draft, layout, packaging, testing, AOT and Unity strategy, decision records D-01 to D-12, and the solution-scaffold step (F01.9). Only T01.8.11 (Victor's sign-off on D-11) remains | Partial |
 | 02 | [phase-02-read.md](phase-02-read.md) | Parse DTCG files into the document model; `$type` inheritance, aliases, `$ref`, `$extends`, `$root`; `number` resolution (every other type kept raw); layers merged as the Resolver Module defines; dot-path queries, `TokenError`s, conformance suite | Planning |
 | 03 | [phase-03-write.md](phase-03-write.md) | Byte-identical save; value edits; structural edits (add, delete, rename, move with alias rewriting); atomic edits; new documents | Planning |
 | 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI (Native AOT desktop on Windows, Linux, macOS, plus a WebAssembly head): load, browse a tree, view, edit values, save. Beyond design doc; Victor to review | Planning |
@@ -65,7 +65,7 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
 
 - The first milestone is **01, 02, 03 (value edits), 07, 16, then 08**: the first prerelease NuGet package and a sample or consumer spike that uses it. Phases 04, 05, 06 and 09 do not block it. The AnimationEditor's switch is Victor's, not a milestone of this plan.
 - Phase 03's structural edits (F03.5 to F03.8) can be built alongside Phase 04 or Phase 19.
-- Phases 05 and 06 share mapping rules, attributes and the generator project (working name `AmberIndex.Generators`, final name pending D-09) with Phase 09; whichever starts first creates them, and they must not edit the same files in parallel.
+- Phases 05 and 06 share mapping rules, attributes and the generator package `AmberIndex.Generators` (D-09) with Phase 09; whichever starts first creates them, and they must not edit the same files in parallel.
 
 ## Future and deferred phases
 
@@ -98,4 +98,4 @@ Work that contradicts the design doc, paused until Victor (its author) agrees. E
 
 Questions that span phases. A question that belongs to one phase lives in that phase's doc.
 
-- [ ] **Victor's review of beyond-doc work and overrides (waiting on Victor, not the owner):** Phases 04, 05, 06, 12 and 19 are not in Victor's design doc (they do not contradict it), and `project_decisions.md` records where the owner overrides or goes beyond the design doc (the lines that say "Overrides the design doc" or "Victor to review", such as `TokenError`'s `Severity`). The owner has decided all of them. Does Victor accept them, including Phases 05 and 06 living in this repo, generator-only so the "no reflection serialization" rule holds, with their attributes in the core? (Phase 01 D-10, D-11.)
+- [ ] **Victor's review of beyond-doc work and overrides (waiting on Victor, not the owner):** Phases 04, 05, 06, 12 and 19 are not in Victor's design doc (they do not contradict it), and `project_decisions.md` records where the owner overrides or goes beyond the design doc (the lines that say "Overrides the design doc" or "Victor to review", such as `TokenError`'s `Severity`). The owner has decided all of them. Does Victor accept them, including Phases 05 and 06 living in this repo, generator-only so the "no reflection serialization" rule holds, with their attributes in the core? (Phase 01 D-09, D-10, D-11.)

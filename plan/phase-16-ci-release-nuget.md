@@ -36,7 +36,7 @@
 
 ### F16.3 Release workflow
 
-- [ ] T16.3.1 Write `release.yml` (its trigger, tag push or manual dispatch, is deliberately undecided; see Open questions): verify the version matches `<Version>`, build, test, pack every package, push with Trusted Publishing, create a GitHub Release with the `CHANGELOG.md` section, attach editor and CLI artifacts when those phases exist. **Accept:** a dry run to a test feed succeeds; the first real `0.1.0-preview` publish succeeds.
+- [ ] T16.3.1 Write `release.yml` (its trigger, tag push or manual dispatch, is deliberately undecided; see Open questions): verify the version matches `<Version>`, build, test, pack every package, push with Trusted Publishing, create a GitHub Release with the `CHANGELOG.md` section, attach editor and CLI artifacts when those phases exist. **Accept:** a dry run to a test feed succeeds; the first real publish, `0.1.0-preview.1` (T01.5.2), succeeds.
 - [ ] T16.3.2 When the owner revisits the `/release` skill (it stays as written until then), align it with `release.yml`: the trigger, the workflow file name, the package list and the Unity smoke step from F16.5. **Accept:** the skill's steps match the workflow; one release cut end to end with it.
 
 ### F16.4 Consumer prerelease channel

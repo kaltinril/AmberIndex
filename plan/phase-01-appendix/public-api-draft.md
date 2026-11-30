@@ -383,7 +383,7 @@ Decided by recommendation (F01.3): the dangling-alias check for `SetAlias`, `Del
 
 ## 4. Threading contract (T01.3.4)
 
-Matches the design doc's *Threading* paragraph and OM 6 (immutable snapshot, one `Volatile.Write` publish, a writer lock, lock-free readers). Review by `platform-compat` is still to do.
+Matches the design doc's *Threading* paragraph and OM 6 (immutable snapshot, one `Volatile.Write` publish, a writer lock, lock-free readers). Reviewed by `platform-compat` during the F01.3 review.
 
 - **No threads or timers in the core.** `Reload`, `ApplyPendingChanges`, layer changes, edits and every event run synchronously on the caller's thread; nothing in `TokenSet` starts a thread, timer or task, because the Unity Web platform has no managed threads. Only the opt-in `TokenFileWatcher` uses `FileSystemWatcher`'s thread, and nothing in `TokenSet` requires it.
 - **Reads are lock-free and safe from any thread**, concurrently with each other and with writers: `Get*`, `TryGet*`, `TryGetInfo`, `handle.Value`, `handle.State`, `Errors`, `GetTokens`, `Layers`. Each does one `Volatile.Read` of the current snapshot and sees it whole. Two separate calls may straddle a swap; `handle.State` gives value and error from one read, and a consumer needing several values from one state reads them on the thread that applies changes.

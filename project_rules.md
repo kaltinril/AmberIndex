@@ -41,11 +41,18 @@ How to work on this project. One short rule per line. These OVERRIDE default beh
 ## Testing
 
 - The test suite pins behavior other tools and people depend on, so it carries the most weight in review.
-- Every fixed bug earns a permanent regression test so it can never silently return.
+- Every behavior has a unit test; a behavior without one is not done.
+- Every fixed bug earns a permanent regression test (red first, per the TDD rule in `CLAUDE.md`) so it can never silently return.
+- **Categories and folders.** Core tests live in `tests/AmberIndex.Tests/<Category>/`, namespace `AmberIndex.Tests.<Category>`: `RoundTrip/` (load, use, save with no edits), `Edits/` (before and after pairs), `Resolution/` (aliases, `$ref`, `$extends`, `$type` inheritance, layers, resolved values), `Errors/` (one test per `TokenErrorKind`), `Events/` (handles, reload, layer switches, change events, watcher), `Platform/` (target assets, culture, line endings, `#if NET` paths, the `net48` host), `Conformance/` (the vendored DTCG test suite, driven by its manifests), `Numbers/` (golden parse and format tables, seeded differential tests). Mapping and generator tests (Phases 05, 06, 09) live in `tests/AmberIndex.Generators.Tests/`. A file that predates this layout moves into its folder when next edited.
+- Plan tasks name their category with these words: round trip, edit before/after, resolution, error kinds, change events, platforms, conformance, numbers, mapping.
+- Shared helpers live in `Support/` (`Fixture.cs` reads the embedded fixtures; the seeded random generator goes there too).
+- Test classes are `sealed`, named `<Subject>Tests` (`AliasResolutionTests`), one per file; methods are underscore-separated sentences stating the behavior (`Embedded_fixture_is_byte_identical_to_the_committed_file`).
+- **Fixtures** live in `tests/AmberIndex.Tests/Fixtures/`, are embedded automatically, and are named for the shape they test (`number-crlf-4space-bom-no-final-newline.tokens.json`). Edit pairs are `Fixtures/Edits/<name>.before.tokens.json` and `<name>.after.tokens.json`; golden number tables go in `Fixtures/Numbers/`; each vendored third-party set has its own folder (`Fixtures/dtcg-test-suite/`, `Fixtures/terrazzo/`) whose `README.md` records source, commit and licence. The corpus plan is `plan/phase-01-appendix/corpus-plan.md`.
+- Randomized tests are seeded from a fixed seed list and print the seed and inputs on failure; they never use an unseeded or time-based source.
 - A test that cannot fail is worse than no test: a soft-skip or a check that reports PASS without actually running is indistinguishable from real coverage.
 - Verify a gate FAILS, not just that it passes: reintroduce the condition, confirm the non-zero exit, then revert.
 - Run the full `dotnet test`, not a filtered subset, when touching the reader, writer, resolver, layers, handles or events.
-- **Round trips:** every fixture in the real-world corpus (varied indentation, CRLF and LF, key orders, number formats, `$extensions`) must load and save byte-identical with no edits. A new fixture shape found in the wild joins the corpus.
+- **Round trips:** every fixture in the corpus (varied indentation, CRLF and LF, key orders, number formats, `$extensions`) must load, be used (values read, resolved, listed, handles created) and save byte-identical with no edits; reading never changes what is saved. A new fixture shape found in the wild joins the corpus.
 - **Edits:** each value and structural edit is a before and after pair asserting that only the expected text changed; compare whole files byte for byte, never a parsed view.
 - **Resolution:** cover aliases, chains, `$ref`, `$extends`, `$type` inheritance, layer overrides and every `TokenError` kind, each with a test that asserts the error's path and kind, not just that an error exists.
 - **Change events:** a reload or layer switch raises exactly the changed paths with correct old and new values, and nothing for unchanged values; assert the full set, not "contains".
