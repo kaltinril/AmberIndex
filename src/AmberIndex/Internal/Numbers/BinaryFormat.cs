@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 
 namespace AmberIndex.Internal.Numbers;
@@ -72,6 +73,7 @@ internal sealed class BinaryFormat
     /// </summary>
     public bool TryCompose(bool negative, ulong significand, int exponent, out ulong bits)
     {
+        Debug.Assert(exponent >= MinExponent, "Callers round to at least the subnormal exponent.");
         if (exponent > MaxExponent)
         {
             bits = 0;
@@ -96,14 +98,21 @@ internal sealed class BinaryFormat
 
     public static int BitLength(ulong value)
     {
+#if NET
+        return 64 - BitOperations.LeadingZeroCount(value);
+#else
         var length = 0;
-        while (value != 0)
+        for (var step = 32; step > 0; step >>= 1)
         {
-            value >>= 1;
-            length++;
+            if (value >> step != 0)
+            {
+                value >>= step;
+                length += step;
+            }
         }
 
-        return length;
+        return length + (int)value;
+#endif
     }
 
     /// <summary>The number of bits of a non-negative <see cref="BigInteger"/> (0 for zero).</summary>

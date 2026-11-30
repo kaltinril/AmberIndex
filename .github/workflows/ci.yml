@@ -25,6 +25,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # A hang (for example a broken exact-arithmetic loop) fails fast instead of running for hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,6 +77,8 @@ jobs:
             rid: osx-arm64
             binary: AmberIndex.AotSmoke
     runs-on: ${{ matrix.os }}
+    # A hang (for example a broken exact-arithmetic loop) fails fast instead of running for hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -100,6 +104,8 @@ jobs:
   wasm-smoke:
     name: browser-wasm publish smoke
     runs-on: ubuntu-latest
+    # A hang (for example a broken exact-arithmetic loop) fails fast instead of running for hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:

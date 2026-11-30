@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Faster number reading and writing: short decimals parse with exact 128-bit integer arithmetic and common values format without `BigInteger`, about 2 to 7 times faster with no allocation beyond the result string; results are identical bit for bit (checked against the exact path).
 - Plan: multi-target `netstandard2.0;net10.0` (`netstandard2.0` for Unity and other older runtimes), with tests on `net10.0` and a `net48` `netstandard2.0` host.
 - Plan: official DTCG types only. `number` resolves first and the other official types follow in a fixed order; `boolean` and `string` move to a later non-standard extensions phase.
 - Plan: override layers merge as the DTCG Resolver Module 2025.10 defines; JSON comments and trailing commas are accepted by default and rejected under `Strict`.

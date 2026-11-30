@@ -73,6 +73,10 @@ public sealed class JsonNumberFormatTests
         { 0x4184CCCDU, "16.6" },
         { 0xC0200000U, "-2.5" },
         { 0x4B800000U, "16777216" },
+
+        // 2097152.75 is exactly halfway between 2097152.7 and 2097152.8; the even last digit wins.
+        { 0x4A000003U, "2097152.8" },
+
         { 0x4CEB79A3U, "123456790" },
         { 0x501502F9U, "10000000000" },
         { 0x6258D727U, "1e+21" },
