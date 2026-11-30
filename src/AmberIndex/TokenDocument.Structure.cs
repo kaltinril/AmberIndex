@@ -158,7 +158,7 @@ public sealed partial class TokenDocument
             }
 
             var parent = node!.Parent!;
-            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), edited => ReferrerOf(current, node, path, ResolvedOf(edited)), resolves: true, structural: true);
+            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), views => ReferrerOf(views, node, path), resolves: true, structural: true);
         }
     }
 
@@ -170,8 +170,10 @@ public sealed partial class TokenDocument
     // A reference whose target the merged view still holds after the delete (an inherited token or group the deleted local
     // one overrode) is skipped: it still resolves, and the path pairing and resolution backstop refuse a target of another
     // type.
-    private TokenError? ReferrerOf(DocumentState current, ObjectNode node, string path, ResolvedTokens after)
+    private TokenError? ReferrerOf(CheckViews views, ObjectNode node, string path)
     {
+        var current = views.Current;
+        var after = views.After;
         var deleted = path.Split('.');
         var aliases = new List<TokenPath>();
         var pointers = new List<string>();
@@ -406,7 +408,7 @@ public sealed partial class TokenDocument
             var splice = MemberWriter.Insert(current.Source, group, position, layout.Format, text);
             // Every add resolves: a new group can turn an alias or pointer that named a missing token into one that names a
             // group, and, where $extends merges groups by path, replace an inherited token.
-            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves: true, structural: true);
+            return Apply(path, current, [splice], token is null ? null : views => VerifyNewToken(views, path), resolves: true, structural: true);
         }
     }
 
@@ -488,12 +490,18 @@ public sealed partial class TokenDocument
         && member.Node is { HasUnaddressableName: false };
 
     // A new token must resolve: no error of its own, and no alias inside an object or array value that names no token.
-    private TokenError? VerifyNewToken(DocumentState edited, string path)
+    private TokenError? VerifyNewToken(CheckViews views, string path)
     {
-        var after = ResolvedOf(edited);
+        var after = views.After;
         if (!after.TryGet(path, out var token))
         {
             return Unplaced(TokenErrorKind.PathNotFound, path, $"The new token '{path}' is not reachable by its path.");
+        }
+
+        // A later layer that defines the same path replaces the new token in the merged view (D-05); the pairing checks it.
+        if (token.Layer != views.Layer)
+        {
+            return null;
         }
 
         if (token.IsBroken)

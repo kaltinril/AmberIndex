@@ -129,7 +129,7 @@ public sealed partial class TokenDocument
         {
             var current = state;
             var refusal = FindValue(current, path, out var token, out var value)
-                ?? CheckNumberType(current, path, token!, value!, strict);
+                ?? CheckNumberType(current, path, token!, value!);
             if (refusal is not null)
             {
                 return TokenEditResult.Refused(refusal);
@@ -153,7 +153,7 @@ public sealed partial class TokenDocument
             // resolves (a slider moved every frame).
             if (value.ValueKind != RawValueKind.Number && HasExtends(current.Root!))
             {
-                return Apply(path, current, [new Splice(span, text)], edited => VerifyValueEdit(current, edited, path, span.Start), resolves: true);
+                return Apply(path, current, [new Splice(span, text)], views => VerifyValueEdit(views, path, span.Start), resolves: true);
             }
 
             return Apply(path, current, [new Splice(span, text)], verify: null);
@@ -191,7 +191,7 @@ public sealed partial class TokenDocument
     // The token must be a number token before the edit and after it, typed as type determination types it in the merged
     // view. Before: its own $type, else its reference target's, else the nearest group's (spec 5.2.2, matrix A05). After:
     // its value is a literal, so its own $type, else the nearest group's after $extends (spec 6.7.3, matrix A12).
-    private static TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value, bool strict)
+    private TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value)
     {
         var offset = value.ValueSpan.Start;
 
@@ -206,7 +206,7 @@ public sealed partial class TokenDocument
         // A literal value (no alias, no $ref object) with no $extends above it is typed by the written tree alone, so the common
         // group-typed edit, such as a slider moved every frame, does not resolve the document, which can cost far more
         // than the edit (a large $extends merge). Through an $extends the merge decides (spec 6.4.2, 6.7.3).
-        if (value.Text is null && value.ValueKind != RawValueKind.Object && WrittenGroupType(token, out var written))
+        if (value.Text is null && value.ValueKind != RawValueKind.Object && WrittenGroupType(current, token, out var written))
         {
             if (written is null)
             {
@@ -221,7 +221,8 @@ public sealed partial class TokenDocument
             return written.Text != NumberType ? NotANumber(current, path, offset) : null;
         }
 
-        var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
+        // In a token set the merged layers type the token: a group's $type may come from another layer (D-05).
+        var resolved = new CheckViews(this, current, current).Before;
         if (!resolved.TryGet(path, out var now))
         {
             return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
@@ -266,27 +267,48 @@ public sealed partial class TokenDocument
         return now.Type != NumberType ? NotANumber(current, path, offset) : null;
     }
 
-    // The $type of the nearest written group above token, or null when none has one; false when the merge may decide
-    // instead. A parent's own $type always applies. Past it, a group without $type takes one inherited by path from the
-    // group its ancestor extends (spec 6.4.2, nested groups merge), so any $extends on the chain up to the root leaves the
-    // type to resolution.
-    private static bool WrittenGroupType(ObjectNode token, out Member? type)
+    // The $type of the nearest group above token, read from the written groups of the document, or of every layer of its
+    // token set (a group's properties are later-layer-wins, D-05), without resolving; null when none has one. False when
+    // the merge may decide instead: the parent's own $type always applies, but past it a group without $type takes one
+    // inherited by path from the group its ancestor extends (spec 6.4.2), so any $extends on the path, in any layer, leaves
+    // the type to resolution.
+    private bool WrittenGroupType(DocumentState current, ObjectNode token, out Member? type)
     {
-        type = token.Parent?.TypeMember;
+        var names = new List<string>();
+        for (var node = token.Parent; node?.Holder is { } holder; node = node.Parent)
+        {
+            names.Add(holder.Name);
+        }
+
+        names.Reverse();
+        var types = new Member?[names.Count + 1];
+        var extends = false;
+        var (layers, index) = SetLayers();
+        for (var i = 0; i < (layers?.Length ?? 1); i++)
+        {
+            var node = layers is null || i == index ? current.Root : layers[i].Root;
+            for (var depth = 0; node is not null && depth <= names.Count; depth++)
+            {
+                types[depth] = node.TypeMember ?? types[depth];
+                extends |= node.ExtendsMember is not null;
+                node = depth < names.Count ? node.FindChild(names[depth]) : null;
+            }
+        }
+
+        type = types[names.Count];
         if (type is not null)
         {
             return true;
         }
 
-        for (var group = token.Parent; group is not null; group = group.Parent)
+        if (extends)
         {
-            if (group.ExtendsMember is not null)
-            {
-                type = null;
-                return false;
-            }
+            return false;
+        }
 
-            type ??= group.TypeMember;
+        for (var depth = names.Count - 1; depth >= 0 && type is null; depth--)
+        {
+            type = types[depth];
         }
 
         return true;
@@ -364,7 +386,7 @@ public sealed partial class TokenDocument
     // errors than the current version holds, verify, given the edited version, returns a refusal, or, for an edit that
     // can change resolution (resolves), resolving it finds more errors. The others never resolve the document, which can
     // cost much more than the edit (a large $extends merge).
-    private TokenEditResult Apply(string? path, DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify, bool resolves = false, bool structural = false)
+    private TokenEditResult Apply(string? path, DocumentState current, IReadOnlyList<Splice> splices, Func<CheckViews, TokenError?>? verify, bool resolves = false, bool structural = false)
     {
         var edited = TextSplice.Replace(current.Source, splices);
 
@@ -384,7 +406,8 @@ public sealed partial class TokenDocument
         }
 
         var next = new DocumentState(edited, errors, root, current.Version + 1);
-        if (verify?.Invoke(next) is { } refusal)
+        var views = new CheckViews(this, current, next);
+        if (verify?.Invoke(views) is { } refusal)
         {
             return TokenEditResult.Refused(refusal);
         }
@@ -395,8 +418,8 @@ public sealed partial class TokenDocument
         // broken after refuses it, even when the edit also fixes another.
         if (resolves)
         {
-            var before = ResolvedOf(current);
-            var after = ResolvedOf(next);
+            var before = views.Before;
+            var after = views.After;
             if (structural && FirstNewlyBrokenByPath(before, after) is { } other)
             {
                 var cause = BreakingError(after, other);
@@ -502,6 +525,22 @@ public sealed partial class TokenDocument
         return null;
     }
 
+    // This document's token set's layers and its index among them, when it is one of two or more layers; otherwise no
+    // layers, and the document is checked alone.
+    private (TokenDocument[]? Layers, int Index) SetLayers()
+    {
+        if (owner?.LayerDocuments is { Length: > 1 } layers)
+        {
+            var index = Array.IndexOf(layers, this);
+            if (index >= 0)
+            {
+                return (layers, index);
+            }
+        }
+
+        return (null, 0);
+    }
+
     // The resolution of a version, computed once: versions are immutable, so a racing second computation gives an equal
     // result, and whichever is published first is kept.
     private ResolvedTokens ResolvedOf(DocumentState version) =>
@@ -514,5 +553,52 @@ public sealed partial class TokenDocument
     {
         var (line, column) = DocumentReader.PositionOf(current.Source, offset);
         return new TokenError(kind, TokenErrorSeverity.Error, path, message, line, column);
+    }
+
+    // The resolutions an edit is checked against: the document alone, or, when it is a layer of a token set, merged with
+    // the set's other layers at their current versions (public API draft, section 3: the check covers the whole set the
+    // document belongs to, evaluated at apply time). Each is resolved once, on first use; the document alone is cached on
+    // its version.
+    private sealed class CheckViews
+    {
+        private readonly TokenDocument document;
+        private readonly TokenDocument[]? layers;
+        private ResolvedTokens? before;
+        private ResolvedTokens? after;
+
+        public CheckViews(TokenDocument document, DocumentState current, DocumentState edited)
+        {
+            this.document = document;
+            Current = current;
+            Edited = edited;
+            (layers, Layer) = document.SetLayers();
+        }
+
+        public DocumentState Current { get; }
+
+        public DocumentState Edited { get; }
+
+        // The document's index among the merged layers; 0 when it is checked alone.
+        public int Layer { get; }
+
+        public ResolvedTokens Before => before ??= Resolve(Current);
+
+        public ResolvedTokens After => after ??= Resolve(Edited);
+
+        private ResolvedTokens Resolve(DocumentState version)
+        {
+            if (layers is null)
+            {
+                return document.ResolvedOf(version);
+            }
+
+            var merged = new ResolveLayer[layers.Length];
+            for (var i = 0; i < layers.Length; i++)
+            {
+                merged[i] = i == Layer ? new ResolveLayer(version.Source, version.Root, document.strict) : layers[i].ToLayer(out _);
+            }
+
+            return TokenResolver.Resolve(merged);
+        }
     }
 }
