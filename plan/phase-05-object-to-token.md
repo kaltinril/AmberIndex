@@ -4,7 +4,7 @@
 
 **Goal:** A consumer turns any of their data objects (for example a `BossEnemyAnimation` instance) into a DTCG token document, either a new file or an update to an existing file that keeps its formatting, with no runtime reflection (source generators only), so it works under Native AOT and trimming.
 
-**Design doc:** Not in the design doc; owner-requested. Beyond design doc; Victor to review (generator-only, so it does not contradict the doc). It builds on Writing token files (structural edits, "New entries copy the indentation ... of their neighbours") and on the Design section's planned "C# source generator", and must respect the platform requirement "no reflection serialization". Decisions D-09 (generator and attribute packaging) and D-10 (reflection policy) in Phase 01 govern it.
+**Design doc:** Not in the design doc; owner-requested. Beyond design doc; owner-approved, and Victor may review it through a GitHub issue (generator-only, so it does not contradict the doc). It builds on Writing token files (structural edits, "New entries copy the indentation ... of their neighbours") and on the Design section's planned "C# source generator", and must respect the platform requirement "no reflection serialization". Decisions D-09 (generator and attribute packaging) and D-10 (reflection policy) in Phase 01 govern it.
 
 **Depends on:** Phase 03 (new documents F03.9, add tokens F03.5, value edits F03.2); Phase 01 decisions D-09 and D-10. Shares its mapping rules and attributes with Phase 06 (whichever starts first creates them; see F05.1).
 
@@ -22,7 +22,7 @@
 ### Out of scope
 
 - Reading tokens back into objects (Phase 06).
-- Reflection-based conversion of any kind, in the core or in an opt-in package: it contradicts the design doc's "no reflection serialization", so it is on hold in Phase 20 until Victor agrees.
+- Reflection-based conversion of any kind, in the core or in an opt-in package: it contradicts the design doc's "no reflection serialization", so it is on hold in Phase 20 until the owner decides to lift that design-doc rule.
 - Generating CSS or other platform code (design non-goal).
 - Typed `dimension`/`duration`/`color` reading (Phase 10); this phase writes their DTCG shapes from converters without needing the reader.
 
@@ -32,7 +32,7 @@
 
 The rules both directions use, written once (shared with Phase 06).
 
-- [ ] T05.1.1 Write the mapping rules table in `plan/phase-05-appendix/mapping-rules.md`, using official DTCG types only: `float`/`double`/`decimal`/integer types to `number`; enums to `number` (the underlying value) by default; `bool` and `string` members have no official DTCG type, so they are a compile-time diagnostic unless a converter or `[TokenType]` maps them to an official type (for example a `string` font name to `fontFamily`), until Phase 18 adds the non-standard `boolean`/`string`; `TimeSpan` to `duration` (`{"value": n, "unit": "ms"}`); nested classes and structs to groups; `Dictionary<string, T>` to a group keyed by entry; nullable and null (omitted); collections (open question); cycles (error); maximum depth. **Accept:** reviewed by the owner and Victor; open choices listed in Open questions.
+- [ ] T05.1.1 Write the mapping rules table in `plan/phase-05-appendix/mapping-rules.md`, using official DTCG types only: `float`/`double`/`decimal`/integer types to `number`; enums to `number` (the underlying value) by default; `bool` and `string` members have no official DTCG type, so they are a compile-time diagnostic unless a converter or `[TokenType]` maps them to an official type (for example a `string` font name to `fontFamily`), until Phase 18 adds the non-standard `boolean`/`string`; `TimeSpan` to `duration` (`{"value": n, "unit": "ms"}`); nested classes and structs to groups; `Dictionary<string, T>` to a group keyed by entry; nullable and null (omitted); collections (open question); cycles (error); maximum depth. **Accept:** reviewed by the owner; open choices listed in Open questions.
 - [ ] T05.1.2 Define naming: token name equals the member name by default (the AnimationEditor's paths such as `Enemy.Speed` are PascalCase), with an optional naming policy (camelCase, kebab-case, snake_case) set per context; names that would be invalid in DTCG (leading `$`, `{`, `}`, `.`) are a compile-time diagnostic in the generator. **Accept:** rules recorded; the same table is linked from Phase 06.
 
 ### F05.2 Mapping attributes (core)

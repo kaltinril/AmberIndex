@@ -14,7 +14,7 @@ Source of truth for statements about the project. One short fact per line. Updat
 - Owner and author: Jeremy Swartwood (GitHub `kaltinril`). Confirmed by the owner.
 - The design doc, [design-token-library.md](design-token-library.md), is by Victor Chelaru (`vchelaru`, author of Gum and FlatRedBall). Confirmed by the owner. It is Victor's original document and is not edited; overrides are recorded in `project_decisions.md`.
 - Git remote `origin` is `https://github.com/kaltinril/AmberIndex.git`; history starts at the initial MIT LICENSE commit.
-- Status: Phase 01 (Design) is done except Victor's sign-off on D-11 (T01.8.11); the solution scaffold exists (see File Map) but no product code yet.
+- Status: Phase 01 (Design) is complete and archived in `plan/done/`; the status of every later phase is in `plan/master-plan.md`.
 - License: MIT, in [LICENSE](LICENSE) at the repo root (copyright Jeremy Swartwood). The sibling projects are MIT too.
 - NuGet package ID and root namespace: `AmberIndex` (the core package). Every later package and project is named in *Packages and projects* below.
 - Version source of truth: `<Version>` in `Directory.Build.props`.
@@ -58,7 +58,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | `AmberIndex.Editor.Web` | App head: KNI BlazorGL browser build, a release artifact | `apps/AmberIndex.Editor.Web/` | 04 |
 | `AmberIndex.Cli` | .NET tool package, command `amberindex`, plus Native AOT binaries as release artifacts | `tools/AmberIndex.Cli/` | 12 |
 | `AmberIndex.Benchmarks` | BenchmarkDotNet project, never packed | `benchmarks/AmberIndex.Benchmarks/` | 14 |
-| `AmberIndex.Reflection` | Reserved name only: the reflection package on hold until Victor agrees | `src/AmberIndex.Reflection/` | 20 (On Hold) |
+| `AmberIndex.Reflection` | Reserved name only: the reflection package on hold until the owner decides to lift the design doc's "no reflection serialization" rule | `src/AmberIndex.Reflection/` | 20 (On Hold) |
 
 ## Unity
 
@@ -82,7 +82,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 - The Format Module says token files are JSON (§4) but never mentions comments or trailing commas in normative text; several of its non-normative examples contain both.
 - `$description` is the spec's place for a human note (§5.2.1) and `$extensions` the place for tool or team data (§5.2.3). A group may contain only tokens, groups and `$`-prefixed properties (§6.1), so a plain `"comment": "..."` member in a group is not valid DTCG.
 - Prior art: [Terrazzo](https://github.com/terrazzoapp/terrazzo) (JavaScript, MIT, actively maintained) is the reference parser and resolver. FnTools.DesignTokens is the only full .NET implementation; it is F# and AGPL-3.0.
-- **DTCG conformance tests.** An official fixture set exists: the DTCG test suite in [design-tokens/community-group `test-suite/`](https://github.com/design-tokens/community-group/tree/main/test-suite) (added September 2026, PR #413), with 220 Format Module 2025.10 fixtures (93 valid, 127 invalid) and 30 Resolver Module fixtures, listed in `manifest.json` files and judged valid or invalid only. Licence: W3C 3-clause BSD for test suites (W3C Software and Document License for reports); vendorable with the notice. Terrazzo (MIT) has spec-area tests written inline in TypeScript (portable as test ideas with attribution) and large real-world token files usable in the round-trip corpus (GitHub Primer and Figma SDS content, MIT upstream). Style Dictionary (Apache-2.0) has no DTCG conformance set. Details: `plan/phase-01-appendix/dtcg-conformance-matrix.md`, section T01.1.3.
+- **DTCG conformance tests.** An official fixture set exists: the DTCG test suite in [design-tokens/community-group `test-suite/`](https://github.com/design-tokens/community-group/tree/main/test-suite) (added September 2026, PR #413), with 220 Format Module 2025.10 fixtures (93 valid, 127 invalid) and 30 Resolver Module fixtures, listed in `manifest.json` files and judged valid or invalid only. Licence: W3C 3-clause BSD for test suites (W3C Software and Document License for reports); vendorable with the notice. Terrazzo (MIT) has spec-area tests written inline in TypeScript (portable as test ideas with attribution) and large real-world token files usable in the round-trip corpus (GitHub Primer and Figma SDS content, MIT upstream). Style Dictionary (Apache-2.0) has no DTCG conformance set. Details: `plan/done/phase-01-appendix/dtcg-conformance-matrix.md`, section T01.1.3.
 
 ## Vocabulary
 
@@ -107,7 +107,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Licence (MIT) | `LICENSE` |
 | Plan conventions | `plan/README.md` |
 | Plan index and phase status | `plan/master-plan.md` |
-| Phase 01 appendices (conformance matrix, object model, public API draft, corpus plan) | `plan/phase-01-appendix/` |
+| Phase 01 appendices (conformance matrix, object model, public API draft, corpus plan) | `plan/done/phase-01-appendix/` |
 | Background research (Unity and `netstandard2.0`, the reader spike) | `plan/research/` |
 | Phase doc template | `plan/templates/phase-template.md` |
 | Completed phases | `plan/done/` |

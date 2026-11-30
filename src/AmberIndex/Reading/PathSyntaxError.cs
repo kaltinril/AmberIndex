@@ -5,7 +5,7 @@ namespace AmberIndex.Reading;
 /// well formed. These are content problems, reported and never thrown; the error-reporting code maps
 /// them onto <c>TokenErrorKind</c> (InvalidName, EmptyName, InvalidAliasSyntax, InvalidPointer,
 /// ExternalReference). "Spec" is the DTCG Format Module 2025.10; "A" numbers are the rulings in
-/// plan/phase-01-appendix/dtcg-conformance-matrix.md.
+/// plan/done/phase-01-appendix/dtcg-conformance-matrix.md.
 /// </summary>
 internal enum PathSyntaxError
 {
