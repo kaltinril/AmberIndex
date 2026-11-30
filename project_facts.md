@@ -32,12 +32,12 @@ Source of truth for statements about the project. One short fact per line. Updat
 
 ## Stack
 
-- C#. Target frameworks: `netstandard2.0;net8.0;net10.0` (decided by the owner; see `project_decisions.md`). The design doc says "multi-targets `net8.0` and `netstandard2.0`"; `net10.0` was added. .NET 8 left Microsoft support on 2026-11-10.
-- `IsAotCompatible` applies to `net8.0` and `net10.0`; `netstandard2.0` cannot declare it.
-- The only allowed package dependency of the core is `System.Text.Json`, on `netstandard2.0` only (it is in-box on `net8.0` and `net10.0`). On `netstandard2.0` it brings its own dependency DLLs (`System.Memory`, `System.Buffers`, `System.Runtime.CompilerServices.Unsafe`, `System.Text.Encodings.Web` and others, depending on the version).
+- C#. Target frameworks: `netstandard2.0;net10.0` (decided by the owner, agreed by Victor; see `project_decisions.md`). The design doc says "multi-targets `net8.0` and `netstandard2.0`"; `net8.0` was replaced by `net10.0` because .NET 8 left Microsoft support on 2026-11-10.
+- `IsAotCompatible` applies to `net10.0`; `netstandard2.0` cannot declare it.
+- The only allowed package dependency of the core is `System.Text.Json`, on `netstandard2.0` only (it is in-box on `net10.0`). On `netstandard2.0` it brings its own dependency DLLs (`System.Memory`, `System.Buffers`, `System.Runtime.CompilerServices.Unsafe`, `System.Text.Encodings.Web` and others, depending on the version).
 - Library code uses a modern C# `LangVersion` on every target; only source-generator output is limited by the consumer's language version.
 - Testing is xUnit v3 + Shouldly in Microsoft.Testing.Platform mode: pass projects as `dotnet test --project <csproj>` or `--solution <sln>`; VSTest flags such as `--logger` do not exist there.
-- Tests run on `net8.0`, `net10.0` and `net48`. The `net48` target is the `netstandard2.0` host: it consumes the core's `netstandard2.0` asset, and its `AmberIndexUseNetStandardAssets` target swaps System.Text.Json and its dependency closure to their `lib/netstandard2.0` builds (NuGet would pick `lib/net462`; Unity uses `netstandard2.0`). `TargetAssetTests` asserts this at run time. The `net48` target is added only on Windows by default (`-p:AmberIndexNetFrameworkHost=true|false` overrides). Running the `net8.0` tests needs the .NET 8 runtime next to the .NET 10 SDK.
+- Tests run on `net10.0` and `net48`. The `net48` target is the `netstandard2.0` host: it consumes the core's `netstandard2.0` asset, and its `AmberIndexUseNetStandardAssets` target swaps System.Text.Json and its dependency closure to their `lib/netstandard2.0` builds (NuGet would pick `lib/net462`; Unity uses `netstandard2.0`). `TargetAssetTests` asserts this at run time. The `net48` target is added only on Windows by default (`-p:AmberIndexNetFrameworkHost=true|false` overrides).
 - Pinned: SDK 10.0.100 (`global.json`, rollForward `latestFeature`, Microsoft.Testing.Platform runner); System.Text.Json 11.0.0; xunit.v3 4.0.3; Shouldly 4.3.0. Versions live in `Directory.Packages.props` (Central Package Management).
 
 ## Unity

@@ -20,8 +20,6 @@ public sealed class TargetAssetTests
     private const string ExpectedCoreFramework = NetStandard20;
 #elif NET10_0
     private const string ExpectedCoreFramework = ".NETCoreApp,Version=v10.0";
-#elif NET8_0
-    private const string ExpectedCoreFramework = ".NETCoreApp,Version=v8.0";
 #else
 #error Add the expected core asset for this test target.
 #endif

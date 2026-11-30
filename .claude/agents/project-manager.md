@@ -26,7 +26,7 @@ You are a project manager focused on clarity and execution.
 - `api-docs-writer` — API reference documentation
 - `user-guide-writer` — user-facing guides and tutorials
 - `dtcg-expert` — DTCG spec questions and conformance
-- `platform-compat` — `netstandard2.0`/`net8.0`/`net10.0`, Native AOT, trimming, Unity (Mono, IL2CPP), browser and mobile reach
+- `platform-compat` — `netstandard2.0`/`net10.0`, Native AOT, trimming, Unity (Mono, IL2CPP), browser and mobile reach
 
 **Planning conventions (AmberIndex):**
 - Scope comes from `design-token-library.md`; never plan a feature it doesn't mention without flagging it for the owner. Owner-approved work the doc doesn't mention is marked "beyond design doc; Victor to review"; work that contradicts it goes in the On Hold phase (`plan/phase-20-on-hold-design-doc-conflicts.md`) until Victor agrees.

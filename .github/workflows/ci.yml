@@ -30,18 +30,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # 8.0.x supplies the net8.0 test runtime; 10.0.x satisfies global.json (SDK 10.0.100+, latestFeature).
+      # 10.0.x satisfies global.json (SDK 10.0.100+, latestFeature) and supplies the net10.0 test runtime.
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          dotnet-version: 10.0.x
 
       - name: Build (warnings are errors)
         run: dotnet build AmberIndex.slnx -c Release
 
       # The test project adds its net48 target (the netstandard2.0 host) only on Windows, so this runs
-      # net8.0 and net10.0 everywhere plus net48 on Windows.
+      # net10.0 everywhere plus net48 on Windows.
       - name: Test
         run: dotnet test --solution AmberIndex.slnx -c Release --no-build
 

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.0;net8.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
     <RootNamespace>AmberIndex</RootNamespace>
     <AssemblyName>AmberIndex</AssemblyName>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -9,11 +9,11 @@
 
   <!--
     Trim and AOT: IsAotCompatible turns on the trim, AOT and single-file analyzers and marks the
-    net8.0 and net10.0 assets trimmable. The SDK does not support these analyzers on netstandard2.0
+    net10.0 asset trimmable. The SDK does not support these analyzers on netstandard2.0
     (setting IsTrimmable there raises NETSDK1212), so that asset carries the IsTrimmable assembly
     metadata directly; trimmed consumers that only see the netstandard2.0 asset still analyze it.
   -->
-  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
@@ -21,7 +21,7 @@
     <AssemblyMetadata Include="IsTrimmable" Value="True" />
   </ItemGroup>
 
-  <!-- The core's only dependency. net8.0 and net10.0 use the in-box System.Text.Json. -->
+  <!-- The core's only dependency. net10.0 uses the in-box System.Text.Json. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
     <PackageReference Include="System.Text.Json" />
   </ItemGroup>

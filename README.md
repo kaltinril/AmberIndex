@@ -97,12 +97,12 @@ A search of NuGet, GitHub and the DTCG tool list found no maintained, spec-compl
 
 ## Platforms
 
-AmberIndex multi-targets `netstandard2.0;net8.0;net10.0`:
+AmberIndex multi-targets `netstandard2.0;net10.0`:
 
-- **.NET 10** (`net10.0`, the current LTS) and **.NET 8** (`net8.0`), both Native AOT and trimming safe (`IsAotCompatible`).
+- **.NET 10** (`net10.0`, the current LTS), Native AOT and trimming safe (`IsAotCompatible`). Projects on other modern .NET versions use the `netstandard2.0` build.
 - **`netstandard2.0`** for Unity (Mono and IL2CPP) and every other older or limited .NET runtime, so it runs wherever the consumers run. No `Reflection.Emit` and no reflection that IL2CPP stripping could break.
-- No dependencies beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0` (in-box on .NET 8 and 10). Unity does not include `System.Text.Json`, so a Unity project ships that package's DLLs next to AmberIndex's. JSON is read with `Utf8JsonReader`/`JsonDocument`, never reflection-based serialization.
-- Tests run on .NET 8, .NET 10 and .NET Framework 4.8 (which exercises the `netstandard2.0` build).
+- No dependencies beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0` (in-box on .NET 10). Unity does not include `System.Text.Json`, so a Unity project ships that package's DLLs next to AmberIndex's. JSON is read with `Utf8JsonReader`/`JsonDocument`, never reflection-based serialization.
+- Tests run on .NET 10 and .NET Framework 4.8 (which exercises the `netstandard2.0` build).
 - `TokenFileWatcher` is unavailable in the browser (`[UnsupportedOSPlatform("browser")]`) and may be unavailable on some Unity platforms; those builds reload through `Reload(...)` instead.
 
 ## Installation
@@ -126,7 +126,7 @@ dotnet build AmberIndex.slnx
 dotnet test --solution AmberIndex.slnx
 ```
 
-Prerequisites: the .NET 10 SDK and the .NET 8 runtime (for the `net8.0` tests). The .NET Framework 4.8 tests run on Windows, where 4.8 is built in.
+Prerequisites: the .NET 10 SDK. The .NET Framework 4.8 tests run on Windows, where 4.8 is built in.
 
 ## Repository layout
 
