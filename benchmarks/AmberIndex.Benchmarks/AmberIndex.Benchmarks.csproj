@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    BenchmarkDotNet harness (Phase 14). Never packed (IsPackable is false in Directory.Build.props) and not
+    a test project, so dotnet test skips it. Run it in Release; README.md has the commands.
+    net48 runs the core's netstandard2.0 asset, the build Unity and other older runtimes use; like the
+    test project it is built where .NET Framework is in-box (Windows), and AmberIndexNetFrameworkHost
+    overrides that.
+  -->
+  <PropertyGroup>
+    <AmberIndexNetFrameworkHost Condition="'$(AmberIndexNetFrameworkHost)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</AmberIndexNetFrameworkHost>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(AmberIndexNetFrameworkHost)' == 'true'">$(TargetFrameworks);net48</TargetFrameworks>
+
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Benchmarks</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The real-world number source; embedded so a run reads the committed bytes from any working directory. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../tests/AmberIndex.Tests/Fixtures/terrazzo/packages/plugin-vanilla-extract/test/fixtures/github-primer-legacy/github-primer.tokens.json" LogicalName="Fixtures/github-primer.tokens.json" Link="Fixtures/github-primer.tokens.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+</Project>

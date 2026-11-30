@@ -1,6 +1,6 @@
 # Phase 14: Benchmarks and per-frame performance
 
-> **Status**: Planning
+> **Status**: In Progress
 
 **Goal:** The per-frame paths (handle reads, path reads, `ApplyPendingChanges()` with nothing pending) are measured, allocation-free and guarded against regression, and load, resolve, reload and edit costs are known for realistic file sizes.
 
@@ -27,6 +27,7 @@
 ### F14.1 Benchmark harness
 
 - [ ] T14.1.1 Create `benchmarks/AmberIndex.Benchmarks` with scenarios: `handle.Value`, `GetSingle(path)`, `TryGetSingle` miss, `ApplyPendingChanges()` idle, `Load` plus resolve (100, 5,000, 50,000 tokens, plus the AnimationEditor's files if Victor shares them), `Reload` with one changed value, `SetValue` on a large file, `Save`. **Accept:** runs with one documented command; results in `plan/phase-14-appendix/baseline.md`.
+  - Exists: the project (net10.0, plus net48 for the `netstandard2.0` asset; in the `.slnx`, skipped by `dotnet test`), run commands in `benchmarks/README.md`, benchmarks for the D-08 number parser and formatter and `RawTokenValue`, and `LoadBenchmarks` over seeded synthetic files of 100, 5,000 and 50,000 tokens with only a `JsonDocument` parse as reference. A `--job short` number run is recorded in `benchmarks/README.md`. Waiting for the reader, handles, edits and `TokenPath`: the scenarios listed as `TODO T14.1.1` and `TODO F14.1` in `benchmarks/AmberIndex.Benchmarks/PendingScenarios.cs`.
 - [ ] T14.1.2 Add a Native AOT and a browser-wasm measurement of the per-frame paths (cold and steady state). **Accept:** numbers recorded with machine details.
 
 ### F14.2 Allocation guards
