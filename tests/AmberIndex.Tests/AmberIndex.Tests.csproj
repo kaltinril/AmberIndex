@@ -70,12 +70,16 @@
   </Target>
 
   <!--
-    Every file under Fixtures/ except README.md is embedded as "Fixtures/<relative path>" with '/'
-    separators on every OS, so a new fixture needs no csproj edit and tests read the committed bytes
-    without touching the disk (Support/Fixture.cs reads them).
+    Every file under Fixtures/ except README.md and the manifest is embedded as "Fixtures/<relative path>"
+    with '/' separators on every OS, so a new fixture needs no csproj edit and tests read the committed
+    bytes without touching the disk (Support/Fixture.cs reads them). The manifest, Fixtures/fixtures.sha256
+    (the corpus-drift guard's recorded hashes), is embedded under its own name outside the "Fixtures/"
+    prefix so it is never enumerated as a fixture (Support/FixtureManifest.cs reads it).
+    eng/Update-FixtureManifest.ps1 skips exactly the files the first item excludes; keep the two in sync.
   -->
   <ItemGroup>
-    <EmbeddedResource Include="Fixtures/**" Exclude="Fixtures/**/README.md;Fixtures/**/.gitkeep" LogicalName="Fixtures/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Fixtures/fixtures.sha256" LogicalName="fixtures.sha256" />
+    <EmbeddedResource Include="Fixtures/**" Exclude="Fixtures/**/README.md;Fixtures/**/.gitkeep;Fixtures/fixtures.sha256" LogicalName="Fixtures/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

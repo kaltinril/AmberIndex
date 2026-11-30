@@ -1,6 +1,6 @@
 # Phase 03: Write and edit
 
-> **Status**: Planning
+> **Status**: In Progress
 
 **Goal:** A consumer saves a `TokenDocument` back to the DTCG file it came from byte for byte, and makes value and structural edits that change only the text they affect, with every edit atomic and refused if it would leave invalid JSON or a dangling alias.
 
@@ -33,7 +33,7 @@ Load then save with no edits returns the exact bytes (design: "Untouched round t
 
 - [ ] T03.1.1 Write the failing tests (round trip): every file in the corpus planned in T01.6.2 (CRLF, LF, mixed endings, tabs, 2 and 4 spaces, BOM, no trailing newline, `1e3`, `-0`, `1.50`, comments, trailing commas, `$extensions`, unknown members, plain `"comment"` members, unknown and non-standard types such as `boolean` and `string`, duplicate keys per D-07) loads and saves byte-identical, compared as raw bytes, never as parsed JSON. **Accept:** red (no `Save` yet).
 - [ ] T03.1.2 Implement `Save(Stream)`, `ToUtf8Bytes()` and `ToString()` writing the retained source bytes. **Accept:** all round-trip tests green.
-- [ ] T03.1.3 Add a corpus-drift guard: a test fails, naming the fixture, if any fixture's bytes changed on disk (for example an editor converted endings), and never rewrites a fixture itself. **Accept:** verified by modifying a fixture copy and observing the failure.
+- [x] T03.1.3 Add a corpus-drift guard: a test fails, naming the fixture, if any fixture's bytes changed on disk (for example an editor converted endings), and never rewrites a fixture itself. **Accept:** verified by modifying a fixture copy and observing the failure.
 
 ### F03.2 Value edits
 

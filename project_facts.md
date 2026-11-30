@@ -119,6 +119,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Core library | `src/AmberIndex/` |
 | Tests | `tests/AmberIndex.Tests/` |
 | Byte-exact fixtures (embedded; `-text` in `.gitattributes`) and the `Fixture` helper | `tests/AmberIndex.Tests/Fixtures/`, `tests/AmberIndex.Tests/Support/Fixture.cs` |
+| Corpus-drift guard: SHA-256 manifest of every non-vendored fixture, its reader and comparison, its test, and the script that records new fixtures | `tests/AmberIndex.Tests/Fixtures/fixtures.sha256`, `tests/AmberIndex.Tests/Support/FixtureManifest.cs`, `tests/AmberIndex.Tests/RoundTrip/CorpusDriftTests.cs`, `eng/Update-FixtureManifest.ps1` |
 | Vendored external fixtures (DTCG test suite Format 2025.10, Terrazzo real-world files; licence and provenance in each folder's `README.md`) and their upstream blob-id table | `tests/AmberIndex.Tests/Fixtures/dtcg-test-suite/`, `tests/AmberIndex.Tests/Fixtures/terrazzo/`, `tests/AmberIndex.Tests/Support/VendoredFixtures.cs` |
 | Test folders by category (round trip, resolution, errors, edits, events, platform, conformance, numbers, robustness) | `tests/AmberIndex.Tests/<Category>/`; convention in `project_rules.md`, Testing |
 | Mutation-test engine, seed corpus and harness (F13.3), and the seeded generator they and the number tests share | `tests/AmberIndex.Tests/Support/Mutator.cs`, `MutationCorpus.cs`, `MutationHarness.cs`, `SplitMix64.cs` |

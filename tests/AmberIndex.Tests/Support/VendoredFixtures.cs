@@ -16,6 +16,27 @@ internal static class VendoredFixtures
     /// <summary>The Terrazzo real-world files folder: <c>terrazzoapp/terrazzo</c> at <c>f4418d2818c3f89f791dc8bd3e7eafe6e77dd6c2</c>.</summary>
     public const string TerrazzoFolder = "terrazzo/";
 
+    /// <summary>
+    /// Every vendored set's folder. Fixtures under these folders are checked against the blob ids recorded here and
+    /// are kept out of <c>Fixtures/fixtures.sha256</c>; <c>eng/Update-FixtureManifest.ps1</c> holds the same list.
+    /// </summary>
+    public static IReadOnlyList<string> Folders { get; } = [DtcgTestSuiteFolder, TerrazzoFolder];
+
+    /// <summary>Returns whether a fixture name lies in a vendored set's folder.</summary>
+    /// <param name="name">The fixture's path relative to <c>Fixtures/</c>, with <c>/</c> separators.</param>
+    public static bool IsVendored(string name)
+    {
+        foreach (var folder in Folders)
+        {
+            if (name.StartsWith(folder, System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The Format Module 2025.10 fixtures and their manifest, upstream <c>test-suite/tests/2025.10/format/</c>.</summary>
     public static IReadOnlyList<VendoredFile> DtcgTestSuite { get; } =
     [
