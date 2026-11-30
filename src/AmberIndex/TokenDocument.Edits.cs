@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -114,7 +116,7 @@ public sealed partial class TokenDocument
                 throw new InvalidOperationException("The span was taken from another version of the document.");
             }
 
-            return Apply(current, span, replacement);
+            return Apply(null, current, [new Splice(span, replacement)], verify: null);
         }
     }
 
@@ -141,37 +143,22 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Success;
             }
 
-            return Apply(current, span, text);
+            return Apply(path, current, [new Splice(span, text)], verify: null);
         }
     }
 
     // Finds the $value member of the token at path, or the reason no edit can address it.
     private static TokenError? FindValue(DocumentState current, string path, out ObjectNode? token, out Member? value)
     {
-        token = null;
         value = null;
-        if (current.Root is null)
+        if (FindObject(current, path, out token) is { } refusal)
         {
-            // A document that could not be read holds exactly that one error (object model section 2).
-            return current.Errors[0];
+            return refusal;
         }
 
-        token = FindNode(current.Root, path);
-        if (token is null || token.Kind == NodeKind.Group)
+        if (token!.Kind == NodeKind.Group)
         {
-            var message = token is null
-                ? $"No token has the path '{path}'."
-                : $"The path '{path}' names a group; only a token has a value.";
-            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
-        }
-
-        // An edit to a duplicated path is refused rather than guessing which occurrence's text to change (D-07).
-        for (var node = token; node.Holder is { } holder; node = node.Parent!)
-        {
-            if (holder.Supersedes is not null)
-            {
-                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{node.Path}' is written more than once in its group, so the edit to '{path}' cannot tell which to change.", holder.KeySpan.Start);
-            }
+            return PathNotFound(path, $"The path '{path}' names a group; only a token has a value.");
         }
 
         if (token.Kind == NodeKind.Reference)
@@ -201,6 +188,24 @@ public sealed partial class TokenDocument
             return own.Text is null
                 ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{path}' is not a string, so the token has no type for a number.", offset)
                 : own.Text != NumberType ? NotANumber(current, path, offset) : null;
+        }
+
+        // A literal value (no alias, no $ref object) with no $extends above it is typed by the written tree alone, so the common
+        // group-typed edit, such as a slider moved every frame, does not resolve the document, which can cost far more
+        // than the edit (a large $extends merge). Through an $extends the merge decides (spec 6.4.2, 6.7.3).
+        if (value.Text is null && value.ValueKind != RawValueKind.Object && WrittenGroupType(token, out var written))
+        {
+            if (written is null)
+            {
+                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+            }
+
+            if (written.Text is null)
+            {
+                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
+            }
+
+            return written.Text != NumberType ? NotANumber(current, path, offset) : null;
         }
 
         var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
@@ -248,6 +253,32 @@ public sealed partial class TokenDocument
         return now.Type != NumberType ? NotANumber(current, path, offset) : null;
     }
 
+    // The $type of the nearest written group above token, or null when none has one; false when the merge may decide
+    // instead. A parent's own $type always applies. Past it, a group without $type takes one inherited by path from the
+    // group its ancestor extends (spec 6.4.2, nested groups merge), so any $extends on the chain up to the root leaves the
+    // type to resolution.
+    private static bool WrittenGroupType(ObjectNode token, out Member? type)
+    {
+        type = token.Parent?.TypeMember;
+        if (type is not null)
+        {
+            return true;
+        }
+
+        for (var group = token.Parent; group is not null; group = group.Parent)
+        {
+            if (group.ExtendsMember is not null)
+            {
+                type = null;
+                return false;
+            }
+
+            type ??= group.TypeMember;
+        }
+
+        return true;
+    }
+
     private static TokenError NotANumber(DocumentState current, string path, int offset) =>
         Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", offset);
 
@@ -285,22 +316,164 @@ public sealed partial class TokenDocument
         return true;
     }
 
-    private TokenEditResult Apply(DocumentState current, TextSpan span, byte[] replacement)
+    // Finds the token or group at path (the empty path is the root group), or the reason no edit can address it.
+    private static TokenError? FindObject(DocumentState current, string path, out ObjectNode? node)
     {
-        var edited = TextSplice.Replace(current.Source, span, replacement);
+        node = null;
+        if (current.Root is null)
+        {
+            // A document that could not be read holds exactly that one error (object model section 2).
+            return current.Errors[0];
+        }
+
+        node = FindNode(current.Root, path);
+        if (node is null)
+        {
+            return PathNotFound(path, $"No token or group has the path '{path}'.");
+        }
+
+        // An edit to a duplicated path is refused rather than guessing which occurrence's text to change (D-07).
+        for (var at = node; at.Holder is { } holder; at = at.Parent!)
+        {
+            if (holder.Supersedes is not null)
+            {
+                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{at.Path}' is written more than once in its group, so the edit to '{path}' cannot tell which to change.", holder.KeySpan.Start);
+            }
+        }
+
+        return null;
+    }
+
+    private static TokenError PathNotFound(string path, string message) =>
+        new(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
+
+    // Applies the splices as the next version, unless the edited text no longer reads as a document, reading it finds more
+    // errors than the current version holds, verify, given the edited version, returns a refusal, or, for an edit that
+    // can change resolution (resolves), resolving it finds more errors. The others never resolve the document, which can
+    // cost much more than the edit (a large $extends merge).
+    private TokenEditResult Apply(string? path, DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify, bool resolves = false, bool structural = false)
+    {
+        var edited = TextSplice.Replace(current.Source, splices);
 
         // Re-reading the whole edited text costs what the copy-on-write copy already costs, gives every later span its new
         // offset and every finding its new line and column, and is the post-edit validation: text that no longer reads as a
-        // document is refused. The dangling-alias check waits for alias resolution (F02.4).
+        // document is refused.
         var (errors, root) = DocumentReader.Read(edited, strict);
         if (root is null)
         {
             return TokenEditResult.Refused(errors[0]);
         }
 
-        state = new DocumentState(edited, errors, root, current.Version + 1);
+        // The backstop behind every edit's own checks: an edit never adds an error to what loading the file reports.
+        if (FirstNewError(current.Errors, errors) is { } added)
+        {
+            return TokenEditResult.Refused(new TokenError(added.Kind, TokenErrorSeverity.Error, path, $"The edit would add an error to the document: {added.Message}", line: 0, column: 0));
+        }
+
+        var next = new DocumentState(edited, errors, root, current.Version + 1);
+        if (verify?.Invoke(next) is { } refusal)
+        {
+            return TokenEditResult.Refused(refusal);
+        }
+
+        // The same backstop for resolution: no edit adds a type or reference error (a pointer or $extends left naming
+        // nothing, a reference that no longer fits), whatever the edit's own checks covered. A structural edit adds or
+        // removes tokens, so its tokens are paired by path, written and inherited alike: one that resolved before and is
+        // broken after refuses it, even when the edit also fixes another.
+        if (resolves)
+        {
+            var before = ResolvedOf(current);
+            var after = ResolvedOf(next);
+            if (structural && FirstNewlyBrokenByPath(before, after) is { } other)
+            {
+                var cause = BreakingError(after, other);
+                return TokenEditResult.Refused(new TokenError(cause.Kind, TokenErrorSeverity.Error, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", line: 0, column: 0));
+            }
+
+            if (FirstNewError(before.Errors, after.Errors) is { } broken)
+            {
+                return TokenEditResult.Refused(new TokenError(broken.Kind, TokenErrorSeverity.Error, path, $"The edit would add an error to the resolved tokens: {broken.Message}", line: 0, column: 0));
+            }
+        }
+
+        state = next;
         return TokenEditResult.Success;
     }
+
+    // The first error-severity finding of after that before does not hold, matched by kind and path (each finding of
+    // before matches one of after), so an edit that fixes one error and makes another is seen. The paths are the ones the
+    // findings already carry.
+    private static TokenError? FirstNewError(IReadOnlyList<TokenError> before, IReadOnlyList<TokenError> after)
+    {
+        var held = new Dictionary<string, List<TokenErrorKind>>(StringComparer.Ordinal);
+        foreach (var error in before)
+        {
+            if (error.Severity != TokenErrorSeverity.Error)
+            {
+                continue;
+            }
+
+            var key = error.Path ?? string.Empty;
+            if (!held.TryGetValue(key, out var kinds))
+            {
+                held[key] = kinds = [];
+            }
+
+            kinds.Add(error.Kind);
+        }
+
+        foreach (var error in after)
+        {
+            if (error.Severity == TokenErrorSeverity.Error
+                && !(held.TryGetValue(error.Path ?? string.Empty, out var kinds) && kinds.Remove(error.Kind)))
+            {
+                return error;
+            }
+        }
+
+        return null;
+    }
+
+    // The first token of the merged view that resolves before an edit and is broken after it, the two versions paired by
+    // path: groups name by name from the root, so a token is matched through its group, written or inherited, and no
+    // path is built. Linear in the merged view.
+    private static ResolvedToken? FirstNewlyBrokenByPath(ResolvedTokens before, ResolvedTokens after)
+    {
+        if (before.Root is null || after.Root is null)
+        {
+            return null;
+        }
+
+        var open = new Stack<(EffectiveGroup Before, EffectiveGroup After)>();
+        open.Push((before.Root, after.Root));
+        while (open.Count > 0)
+        {
+            var (old, now) = open.Pop();
+            foreach (var entry in old.Children)
+            {
+                if (now.Find(entry.Name) is not { } match)
+                {
+                    continue;
+                }
+
+                if (entry.Group is { } oldGroup && match.Group is { } newGroup)
+                {
+                    open.Push((oldGroup, newGroup));
+                }
+                else if (entry.Token is { IsBroken: false } && match.Token is { IsBroken: true } broken)
+                {
+                    return broken;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // The resolution of a version, computed once: versions are immutable, so a racing second computation gives an equal
+    // result, and whichever is published first is kept.
+    private ResolvedTokens ResolvedOf(DocumentState version) =>
+        LazyInitializer.EnsureInitialized(ref version.Resolved, () => TokenResolver.Resolve(version.Source, version.Root, strict))!;
 
     private static TokenEditResult Refuse(DocumentState current, TokenErrorKind kind, string path, string message, int offset) =>
         TokenEditResult.Refused(Refusal(current, kind, path, message, offset));

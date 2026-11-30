@@ -1,0 +1,17 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": {
+      "$value": 120
+    },
+    "Curve": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.25,
+        0.1,
+        0.25,
+        1
+      ]
+    }
+  }
+}

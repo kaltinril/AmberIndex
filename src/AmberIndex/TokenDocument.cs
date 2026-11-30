@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using AmberIndex.Reading;
+using AmberIndex.Resolving;
 
 namespace AmberIndex;
 
@@ -312,5 +313,8 @@ public sealed partial class TokenDocument
         public ObjectNode? Root { get; }
 
         public int Version { get; }
+
+        // This version's resolution, filled in on first use (TokenDocument.ResolvedOf).
+        public ResolvedTokens? Resolved;
     }
 }

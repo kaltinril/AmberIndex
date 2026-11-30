@@ -30,6 +30,11 @@ public sealed class ResolverMutationTests
         "{\"t\": {\"$type\": \"boolean\", \"a\": {\"$value\": true}, \"b\": {\"$value\": \"{t.a}\"}, \"c\": {\"$value\": \"{t.b}\", \"$type\": \"string\"}}, \"u\": {\"$type\": [1], \"v\": {\"$value\": 2}}, \"w\": {\"$value\": \"{u.v}\"}}",
     ];
 
+    // Every fixture but the edit before/after pairs: those are pairs of one small file, not independent token files, and
+    // their many near-copies would skew the seeded draws towards a few tokens per case.
+    private static readonly IReadOnlyList<NamedBytes> TokenFiles =
+        MutationCorpus.Files.Where(file => !file.Name.StartsWith("Edits/", StringComparison.Ordinal)).ToList();
+
     public static TheoryData<ulong> Seeds => MutationHarness.SeedData;
 
     [Theory]
@@ -73,10 +78,10 @@ public sealed class ResolverMutationTests
                 aliases += token.Target is null ? 0 : 1;
                 broken += token.IsBroken ? 1 : 0;
                 resolvedTokens += token.IsBroken ? 0 : 1;
-                // A broken token reports a resolution error at its path, except one with a problem of its own the load reports (a
-                // non-string $type, $ref beside $value, children beside $value), which
-                // the load reports there, and an inherited copy past the path limit (ExtendsTooLarge says so once). A token
-                // that is not broken names no cause and reports no error.
+                // A broken token reports a resolution error at its path, except one with a problem of its own the load reports
+                // there (its own $type not a string, $ref beside $value, children beside $value, an escaped unpaired
+                // surrogate; the resolver breaks those without a second report) and an inherited copy past the path limit
+                // (ExtendsTooLarge says so once). A token that is not broken names no cause and reports no error.
                 if (token.IsBroken)
                 {
                     token.BrokenBy.ShouldNotBeNull(token.Path);
@@ -130,7 +135,7 @@ public sealed class ResolverMutationTests
 
     private static MutationCase<byte[]> Draw(Mutator mutator)
     {
-        var file = mutator.OneIn(2) ? null : mutator.Pick(MutationCorpus.Files);
+        var file = mutator.OneIn(2) ? null : mutator.Pick(TokenFiles);
         var (name, bytes) = file is null
             ? ("synthetic alias file", Encoding.UTF8.GetBytes(mutator.Pick(SyntheticFiles)))
             : (file.Name, file.Bytes);

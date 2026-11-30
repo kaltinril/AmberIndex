@@ -1,0 +1,10 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Boss": {
+      "Speed": {
+        "$value": 120
+      }
+    }
+  }
+}

@@ -18,5 +18,18 @@ if (truncated.Errors.Count != 1 || truncated.Errors[0].Kind != TokenErrorKind.Ma
     return 1;
 }
 
+// T03.11.2: the edit and save paths are published trimmed too.
+var edited = TokenDocument.Load("{\"Enemy\": {\"$type\": \"number\", \"Speed\": {\"$value\": 120}, \"Old\": {\"$value\": 1}}}");
+if (!edited.SetValue("Enemy.Speed", 140).Applied
+    || !edited.Delete("Enemy.Old").Applied
+    || !edited.AddToken("Enemy.Range", null, "300", null).Applied
+    || !edited.SetAlias("Enemy.Range", "Enemy.Speed").Applied
+    || !edited.SetRawValue("Enemy.Speed", "150").Applied
+    || edited.ToString() != "{\"Enemy\": {\"$type\": \"number\", \"Speed\": {\"$value\": 150}, \"Range\": {\"$value\": \"{Enemy.Speed}\"}}}")
+{
+    Console.Error.WriteLine("browser-wasm smoke FAILED: the edits did not give the expected text: " + edited);
+    return 1;
+}
+
 Console.WriteLine("browser-wasm smoke OK");
 return 0;

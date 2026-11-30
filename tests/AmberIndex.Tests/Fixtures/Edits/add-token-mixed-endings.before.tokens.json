@@ -1,0 +1,7 @@
+{
+  "a": {
+    "$type": "number",
+    "x": { "$value": 1 }
+  },
+  "b": { "$type": "number", "$value": 2 }
+}

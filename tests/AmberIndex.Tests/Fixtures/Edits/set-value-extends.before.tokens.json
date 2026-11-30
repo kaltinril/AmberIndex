@@ -1,0 +1,9 @@
+{
+  "base": {
+    "$type": "number",
+    "speed": { "$value": 120 }
+  },
+  "boss": {
+    "$extends": "{base}"
+  }
+}

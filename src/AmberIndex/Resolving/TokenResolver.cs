@@ -297,9 +297,9 @@ internal static class TokenResolver
         private const string BadAlias = "This value is written in braces but is not a valid alias: a dot path of token names, with no empty name, no brace inside, and no name starting with $ except a final $root (spec 7.4.5).";
         private const string NoType = "No type can be determined for this token: it has no $type, its value names no token whose type it takes, and no group above it has a $type (spec 5.2.2). A type is never guessed from the value.";
         private const string NumberType = "number";
-        private const string NullValue = "A $value of null fits no token type (matrix A22).";
+        private const string NullValue = "A $value of null fits no token type; spec 8 and 9 define none that allows it.";
         private const string NotANumber = "This token is a number token, but its value is not a JSON number (spec 8.7).";
-        private const string OutOfRange = "This number has no finite double value; its text is kept as written (matrix A30).";
+        private const string OutOfRange = "This number has no finite double value; its text is kept as written (spec 8.7).";
         private const string UnknownTypeMessage = "This token's type is not one the DTCG format defines (spec 8), so other tools may reject the file; the token is kept as raw JSON.";
 
         // Findings at inherited tokens build those tokens' paths, so the characters they build are limited: a fixed allowance
@@ -1244,15 +1244,14 @@ internal static class TokenResolver
 
             var location = token.Location!;
             var at = location.Holder == token ? location.Span.Start : token.ReferenceAt;
-            if (location.Kind == RawValueKind.Null)
-            {
-                Break(token, token);
-                Report(TokenErrorKind.TypeMismatch, at, token, NullValue);
-                return;
-            }
-
             if (token.Type != NumberType)
             {
+                if (location.Kind == RawValueKind.Null)
+                {
+                    Break(token, token);
+                    Report(TokenErrorKind.TypeMismatch, at, token, NullValue);
+                }
+
                 return;
             }
 

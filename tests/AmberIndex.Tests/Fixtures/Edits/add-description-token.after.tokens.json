@@ -1,0 +1,9 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Spread": {
+      "$value": 1.50,
+      "$description": "Bullet spread."
+    }
+  }
+}
