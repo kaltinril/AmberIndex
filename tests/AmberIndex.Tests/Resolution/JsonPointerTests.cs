@@ -40,8 +40,8 @@ public sealed class JsonPointerTests
     [InlineData("#", "WholeDocumentPointer")]
     [InlineData("#a", "MissingPointerPrefix")]
     [InlineData("#colors/blue", "MissingPointerPrefix")]
-    [InlineData("/a", "MissingPointerPrefix")]
-    [InlineData("/colors/blue/$value", "MissingPointerPrefix")]
+    [InlineData("/a", "ExternalReference")]
+    [InlineData("/colors/blue/$value", "ExternalReference")]
     [InlineData("other.json#/a", "ExternalReference")]
     [InlineData("other.tokens.json", "ExternalReference")]
     [InlineData("https://example.com/tokens.json#/a", "ExternalReference")]
@@ -67,13 +67,13 @@ public sealed class JsonPointerTests
     }
 
     [Theory]
-    [InlineData("#/colors/blue", "Token", "colors.blue")]
-    [InlineData("#/brand colors/primary", "Token", "brand colors.primary")]
-    [InlineData("#/a~1b", "Token", "a/b")]
-    [InlineData("#/opacity/50%", "Token", "opacity.50%")]
-    [InlineData("#/color/accent/$root", "Token", "color.accent.$root")]
-    [InlineData("#/$root", "Token", "$root")]
-    [InlineData("#/色/青", "Token", "色.青")]
+    [InlineData("#/colors/blue", "Node", "colors.blue")]
+    [InlineData("#/brand colors/primary", "Node", "brand colors.primary")]
+    [InlineData("#/a~1b", "Node", "a/b")]
+    [InlineData("#/opacity/50%", "Node", "opacity.50%")]
+    [InlineData("#/color/accent/$root", "Node", "color.accent.$root")]
+    [InlineData("#/$root", "Node", "$root")]
+    [InlineData("#/色/青", "Node", "色.青")]
     [InlineData("#/colors/blue/$value", "Value", "colors.blue")]
     [InlineData("#/color/accent/$root/$value", "Value", "color.accent.$root")]
     [InlineData("#/colors/blue/$value/components/0", "Value", "colors.blue", "components", "0")]
@@ -86,6 +86,10 @@ public sealed class JsonPointerTests
     [InlineData("#/$type", "Metadata", "")]
     [InlineData("#/$value", "Metadata", "")]
     [InlineData("#/$defs/x", "Metadata", "")]
+    [InlineData("#/a/$value/", "Value", "a", "")]
+    [InlineData("#/$root/$value", "Value", "$root")]
+    [InlineData("#/a/$ref", "Metadata", "a")]
+    [InlineData("#/a/$extends", "Metadata", "a")]
     public void Pointer_tokens_map_to_the_token_path_and_value_tail(string reference, string expectedKind, string expectedPath, params string[] expectedTail)
     {
         JsonPointer.TryParse(reference, out var tokens, out _).ShouldBeTrue();
@@ -99,16 +103,19 @@ public sealed class JsonPointerTests
     }
 
     [Theory]
-    [InlineData("#/", "EmptySegment")]
-    [InlineData("#/a//b", "EmptySegment")]
-    [InlineData("#/a/", "EmptySegment")]
-    [InlineData("#//$value", "EmptySegment")]
-    [InlineData("#/a.b", "InvalidCharacter")]
-    [InlineData("#/a/{b}/$value", "InvalidCharacter")]
-    [InlineData("#/a.b/$type", "InvalidCharacter")]
-    [InlineData("#/a/$root/b", "MisplacedRoot")]
-    [InlineData("#/$root/a", "MisplacedRoot")]
-    public void Pointer_tokens_no_path_can_spell_are_unaddressable(string reference, string expectedError)
+    [InlineData("#/", "EmptySegment", "")]
+    [InlineData("#/a//b", "EmptySegment", "a")]
+    [InlineData("#/a/", "EmptySegment", "a")]
+    [InlineData("#/tok//b", "EmptySegment", "tok")]
+    [InlineData("#//$value", "EmptySegment", "")]
+    [InlineData("#/a.b", "InvalidCharacter", "")]
+    [InlineData("#/tok/x.y", "InvalidCharacter", "tok")]
+    [InlineData("#/tok/x.y/$value", "InvalidCharacter", "tok")]
+    [InlineData("#/a/{b}/$value", "InvalidCharacter", "a")]
+    [InlineData("#/a.b/$type", "InvalidCharacter", "")]
+    [InlineData("#/a/$root/b", "MisplacedRoot", "a.$root")]
+    [InlineData("#/$root/a", "MisplacedRoot", "$root")]
+    public void Pointer_tokens_no_path_can_spell_are_unaddressable_with_their_longest_valid_prefix(string reference, string expectedError, string expectedPrefix)
     {
         JsonPointer.TryParse(reference, out var tokens, out _).ShouldBeTrue();
 
@@ -116,8 +123,20 @@ public sealed class JsonPointerTests
 
         target.Kind.ToString().ShouldBe("Unaddressable");
         target.Error.ToString().ShouldBe(expectedError);
+        target.Prefix.Text.ShouldBe(expectedPrefix);
         target.Path.ShouldBe(default(TokenPath));
         target.Tail.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("#/colors/blue")]
+    [InlineData("#/colors/blue/$value/components/0")]
+    [InlineData("#/colors/blue/$type")]
+    public void Addressable_target_has_no_prefix(string reference)
+    {
+        JsonPointer.TryParse(reference, out var tokens, out _).ShouldBeTrue();
+
+        JsonPointer.ToTarget(tokens).Prefix.ShouldBe(default(TokenPath));
     }
 
     [Fact]
@@ -127,6 +146,7 @@ public sealed class JsonPointerTests
 
         target.Kind.ToString().ShouldBe("Unaddressable");
         target.Error.ShouldBe(PathSyntaxError.Empty);
+        target.Prefix.ShouldBe(default(TokenPath));
     }
 
     [Fact]

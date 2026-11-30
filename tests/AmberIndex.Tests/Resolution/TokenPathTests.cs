@@ -106,6 +106,41 @@ public sealed class TokenPathTests
     }
 
     [Fact]
+    public void TryCreate_checks_only_the_first_count_segments()
+    {
+        var segments = new[] { "colors", "blue", "$value", "x.y" };
+
+        TokenPath.TryCreate(segments, 2, out var path, out var error).ShouldBeTrue();
+
+        path.Text.ShouldBe("colors.blue");
+        error.ShouldBe(PathSyntaxError.None);
+        TokenPath.TryCreate(segments, 3, out _, out var third).ShouldBeFalse();
+        third.ShouldBe(PathSyntaxError.LeadingDollar);
+    }
+
+    [Theory]
+    [InlineData(1, "a")]
+    [InlineData(2, "a.b c")]
+    public void TryCreate_joins_segments_with_periods(int count, string expected)
+    {
+        TokenPath.TryCreate(new[] { "a", "b c", "{" }, count, out var path, out _).ShouldBeTrue();
+
+        path.Text.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("a", "a.b", "InvalidCharacter")]
+    [InlineData("a", "", "EmptySegment")]
+    [InlineData("$root", "a", "MisplacedRoot")]
+    public void TryCreate_rejects_an_invalid_segment_within_count(string first, string second, string expectedError)
+    {
+        TokenPath.TryCreate(new[] { first, second }, 2, out var path, out var error).ShouldBeFalse();
+
+        error.ToString().ShouldBe(expectedError);
+        path.ShouldBe(default(TokenPath));
+    }
+
+    [Fact]
     public void Null_text_is_a_programmer_error()
     {
         Should.Throw<ArgumentNullException>(() => TokenPath.TryParse(null!, out _)).ParamName.ShouldBe("dotted");

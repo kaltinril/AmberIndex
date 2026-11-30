@@ -365,7 +365,7 @@ Content problems are `TokenError`s; exceptions are programmer or environment err
 
 | Throws | Exception |
 |---|---|
-| Any null argument, `TryGet*` included | `ArgumentNullException` |
+| Any null argument, `TryGet*` included; also `TokenPath.TryParse` and `TokenPath.TryParseAlias`, deliberately unlike the BCL's `TryParse`, which returns `false` for null | `ArgumentNullException` |
 | `Get*` or handle creation: missing or group path | `KeyNotFoundException` |
 | `Get*` or handle creation: wrong type, or in error with no last good value | `InvalidOperationException` |
 | `GetInt32`, `GetSingle` or handle creation on an unrepresentable number | `FormatException` |

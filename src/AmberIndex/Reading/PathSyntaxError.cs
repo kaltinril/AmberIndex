@@ -51,8 +51,8 @@ internal enum PathSyntaxError
     MisplacedRoot,
 
     /// <summary>
-    /// A <c>$ref</c> that is not in the <c>#/</c> form: a bare RFC 6901 pointer (<c>/a</c>) or a
-    /// fragment that is not a pointer (<c>#a</c>) (spec 7.4.1 "Root reference: #/"; A06 (2)).
+    /// A same-document <c>$ref</c> whose fragment is not a pointer: <c>#</c> not followed by <c>/</c>, as
+    /// in <c>#a</c> (spec 7.4.1 "Root reference: #/"; A06 (2)).
     /// </summary>
     MissingPointerPrefix,
 
@@ -60,8 +60,9 @@ internal enum PathSyntaxError
     WholeDocumentPointer,
 
     /// <summary>
-    /// A <c>$ref</c> to another file or a URL (<c>other.tokens.json#/a</c>, <c>https://...</c>): kept
-    /// raw and never opened or fetched (A06 (1)).
+    /// A <c>$ref</c> that does not start with <c>#</c>, so it names another resource
+    /// (<c>other.tokens.json#/a</c>, <c>https://...</c>, and <c>/a</c>, an absolute-path reference under
+    /// RFC 3986): kept raw and never opened or fetched (A06 (1); object model section 3).
     /// </summary>
     ExternalReference,
 
