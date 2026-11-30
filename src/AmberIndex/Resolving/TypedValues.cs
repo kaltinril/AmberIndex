@@ -1,0 +1,79 @@
+using AmberIndex.Internal.Values;
+
+namespace AmberIndex.Resolving;
+
+/// <summary>
+/// The official types Phase 10 resolves to typed values, their parsers, and what a parse failure is reported as
+/// (plan/phase-10-more-value-types.md, Decisions, the <c>ValueParseError</c> mapping; project_decisions.md, Phase 10 typed
+/// values). A resolved type's full check replaces its cheap check (<see cref="ValueShape"/>), so each problem is reported
+/// once. Messages never quote the value (<see cref="TokenError.Message"/>).
+/// </summary>
+internal static class TypedValues
+{
+    /// <summary>Returns the value kind a type resolves to, or null when the type is kept raw or has its own path (number).</summary>
+    public static TokenValueKind? KindOf(string? type) => type switch
+    {
+        "dimension" => TokenValueKind.Dimension,
+        _ => null,
+    };
+
+    /// <summary>Parses a value of a type <see cref="KindOf"/> resolves; the boxed typed value, or null on failure.</summary>
+    public static bool TryParse(TokenValueKind kind, RawTokenValue raw, out object? value, out ValueParseError error)
+    {
+        value = null;
+        switch (kind)
+        {
+            case TokenValueKind.Dimension:
+                if (TokenValueParsers.TryParseDimension(raw, out var dimension, out error))
+                {
+                    value = dimension;
+                    return true;
+                }
+
+                return false;
+            default:
+                error = ValueParseError.MalformedJson;
+                return false;
+        }
+    }
+
+    /// <summary>Gets whether a failure leaves the token its raw value with a Violation (a later spec may allow it).</summary>
+    public static bool KeepsRaw(ValueParseError error) => error is ValueParseError.UnknownUnit;
+
+    /// <summary>Returns the kind a failure is reported as.</summary>
+    public static TokenErrorKind ErrorKind(ValueParseError error) => error switch
+    {
+        ValueParseError.NumberOutOfRange => TokenErrorKind.NumberOutOfRange,
+        ValueParseError.UnknownUnit => TokenErrorKind.UnknownUnit,
+        _ => TokenErrorKind.TypeMismatch,
+    };
+
+    /// <summary>Returns the message for a failure of a value of <paramref name="type"/>.</summary>
+    public static string Message(string type, ValueParseError error)
+    {
+        var (shape, section, units) = type switch
+        {
+            "dimension" => ("an object with a number value and a unit, px or rem", "8.2", "px or rem"),
+            _ => ("a value of its type", "8", string.Empty),
+        };
+
+        return error switch
+        {
+            ValueParseError.NumberOutOfRange => $"This {type} value holds a number with no finite double value; its text is kept as written (spec {section}).",
+            ValueParseError.UnknownUnit => $"A {type} value's unit must be {units} (spec {section}, compared case-sensitively); this one is another unit, so the token is kept as written.",
+            _ => $"A {type} value must be {shape} (spec {section}); this one {Reason(error)}, so the token has no value.",
+        };
+    }
+
+    private static string Reason(ValueParseError error) => error switch
+    {
+        ValueParseError.WrongJsonKind => "is of the wrong JSON kind, or has a member of the wrong kind",
+        ValueParseError.MissingProperty => "lacks a required member",
+        ValueParseError.InvalidKeyword => "holds a string that is not one of the allowed names (compared case-sensitively)",
+        ValueParseError.OutOfRange => "holds a number outside the allowed range",
+        ValueParseError.WrongArrayLength => "is an array of the wrong length",
+        ValueParseError.ReferenceNotAllowed => "holds an alias in braces inside it, where only a {\"$ref\"} object may stand for a value (spec 7.3)",
+        ValueParseError.InvalidString => "holds a string that cannot be decoded",
+        _ => "cannot be read",
+    };
+}

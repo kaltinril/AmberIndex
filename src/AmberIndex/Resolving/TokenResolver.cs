@@ -307,6 +307,8 @@ internal static class TokenResolver
         private const long PathCharactersAllowance = 1_048_576;
         private const long PathCharactersPerByte = 64;
 
+        private static readonly List<ValueSite> NoSites = [];
+
         private readonly ResolvedTokens resolved;
         private readonly LayerErrors errors;
         private readonly ExtendsMerge merge;
@@ -495,6 +497,20 @@ internal static class TokenResolver
                 token.OwnSiteIndex++;
             }
 
+            var located = token.LocationSites ??= LocationSites(token);
+            while (token.LocationSiteIndex < located.Count)
+            {
+                var site = located[token.LocationSiteIndex];
+                if (site.Visit != Finished)
+                {
+                    token.Need = site;
+                    token.NeedFinished = false;
+                    return site;
+                }
+
+                token.LocationSiteIndex++;
+            }
+
             token.Need = null;
             return null;
         }
@@ -520,6 +536,31 @@ internal static class TokenResolver
 
             all.Sort((a, b) => a.ReferenceAt.CompareTo(b.ReferenceAt));
             return all;
+        }
+
+        // A typed token whose value is a place inside another token's value needs the {"$ref"} sites written in that place
+        // resolved, to substitute them (spec 7.3); its own value's sites are its own sites. The type is the token's own or
+        // its nearest group's, as for any value that is not a whole-value reference.
+        private List<ValueSite> LocationSites(ResolvedToken token)
+        {
+            var location = token.Location;
+            if (token.IsBroken || token.IsWholeReference || location is null || location.Holder == token
+                || location.Kind is not (RawValueKind.Object or RawValueKind.Array)
+                || TypedValues.KindOf(token.Node.TypeMember is { } own ? own.Text : token.NearestGroupType()?.Member.Text) is null)
+            {
+                return NoSites;
+            }
+
+            var sites = new List<ValueSite>();
+            foreach (var site in RefSitesIn(location.Holder))
+            {
+                if (site.ReferenceAt >= location.Span.Start && site.ReferenceAt < location.Span.End)
+                {
+                    sites.Add(site);
+                }
+            }
+
+            return sites;
         }
 
         private List<ValueSite> RefSitesIn(ResolvedToken token)
@@ -1231,15 +1272,16 @@ internal static class TokenResolver
         }
 
         // Spec 8, 8.7: a number token's value must be a JSON number, read with the internal parser (D-08; a lexeme with no
-        // finite double is out of range, matrix A30); no type allows null (matrix A22). Every other official type stays raw
-        // until Phase 10, with only the cheap shape checks (T02.7.3). A whole-value reference has its target's value,
-        // already checked there.
+        // finite double is out of range, matrix A30); no type allows null (matrix A22). A type Phase 10 resolves is parsed in
+        // full (CheckTyped); every other official type stays raw, with only the cheap shape checks (T02.7.3). A whole-value
+        // reference has its target's value, already checked there.
         private void CheckValue(ResolvedToken token)
         {
             if (token.IsWholeReference && token.Target is { } target)
             {
                 token.Kind = target.Kind;
                 token.Number = target.Number;
+                token.Typed = target.Typed;
                 return;
             }
 
@@ -1251,6 +1293,10 @@ internal static class TokenResolver
                 {
                     Break(token, token);
                     Report(TokenErrorKind.TypeMismatch, at, token, NullValue);
+                }
+                else if (TypedValues.KindOf(token.Type) is { } kind)
+                {
+                    CheckTyped(token, location, at, kind);
                 }
                 else if (token.Type is { } type && ValueShape.Check(type, location.Holder.Node.Bytes(location.Span), location.Kind) is { } problem)
                 {
@@ -1281,6 +1327,132 @@ internal static class TokenResolver
             token.Kind = TokenValueKind.Number;
             token.Number = number;
         }
+
+        // Phase 10: a type with a typed value is parsed in full, with each {"$ref"} written inside the value substituted (spec
+        // 7.3). A shape problem is an error and the token has no value; a unit a later spec may add is a Violation and the
+        // token keeps its raw value; the pre-2025.10 string form keeps the cheap check's warning and the raw value until
+        // the LegacyValueForm reading is taken up (project_decisions.md, Phase 10 typed values).
+        private void CheckTyped(ResolvedToken token, ValueLocation location, int at, TokenValueKind kind)
+        {
+            var type = token.Type!;
+            var raw = location.Holder.Node.Raw(location.Span, location.Kind, type);
+            var parsed = TypedValues.TryParse(kind, raw, out var value, out var error);
+            if (!parsed && error == ValueParseError.UnresolvedReference)
+            {
+                if (!TrySubstitute(token, location, type, out raw))
+                {
+                    return;
+                }
+
+                parsed = TypedValues.TryParse(kind, raw, out value, out error);
+            }
+
+            if (parsed && error == ValueParseError.LegacyStringForm)
+            {
+                if (MayName(token))
+                {
+                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, ValueShape.OlderStringForm(type));
+                }
+            }
+            else if (parsed)
+            {
+                token.Kind = kind;
+                token.Typed = value;
+            }
+            else if (TypedValues.KeepsRaw(error))
+            {
+                if (MayName(token))
+                {
+                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, TypedValues.Message(type, error));
+                }
+            }
+            else
+            {
+                Break(token, token);
+                Report(TypedValues.ErrorKind(error), at, token, TypedValues.Message(type, error));
+            }
+        }
+
+        // The value with each {"$ref"} object written inside it replaced by the text it resolves to, every one already
+        // resolved (the token's own sites, or its location sites). A container there is replaced by an empty one of its
+        // kind: no position a single-value type allows a reference at holds one, so the parse reports the wrong kind, and
+        // the substituted text is never longer than the value plus the scalars it copies. A site that resolves to nothing is
+        // reported at the token, which then has no value.
+        private bool TrySubstitute(ResolvedToken token, ValueLocation location, string type, out RawTokenValue substituted)
+        {
+            substituted = default;
+            var holder = location.Holder;
+            var source = holder.Node.Bytes(location.Span);
+            var replacements = new List<(int Start, int End, ValueLocation? With)>();
+            var reader = new Utf8JsonReader(source, ValueReading);
+            try
+            {
+                var top = true;
+                while (reader.Read())
+                {
+                    if (reader.TokenType == JsonTokenType.StartObject && !top
+                        && refSites.TryGetValue(Key(holder.Layer, location.Span.Start + (int)reader.TokenStartIndex), out var site)
+                        && site is { Visit: Finished })
+                    {
+                        if (site.Failure is { } failure)
+                        {
+                            if (failure.Cause is { } cause)
+                            {
+                                Depend(token, cause);
+                            }
+                            else
+                            {
+                                Break(token, token);
+                                Report(failure.Kind, failure.Layer, failure.At, token, failure.Message);
+                            }
+
+                            return false;
+                        }
+
+                        var start = (int)reader.TokenStartIndex;
+                        reader.Skip();
+                        replacements.Add((start, (int)reader.TokenStartIndex + 1, site.Location));
+                    }
+
+                    top = false;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // An escaped unpaired surrogate, reported at load; the parse has already found it an invalid string.
+            }
+
+            var length = source.Length;
+            foreach (var (start, end, with) in replacements)
+            {
+                length += Replacement(with).Length - (end - start);
+            }
+
+            var bytes = new byte[length];
+            var from = 0;
+            var to = 0;
+            foreach (var (start, end, with) in replacements)
+            {
+                source.Slice(from, start - from).CopyTo(bytes.AsSpan(to));
+                to += start - from;
+                var replacement = Replacement(with);
+                replacement.CopyTo(bytes.AsSpan(to));
+                to += replacement.Length;
+                from = end;
+            }
+
+            source.Slice(from).CopyTo(bytes.AsSpan(to));
+            substituted = new RawTokenValue(bytes, 0, bytes.Length, location.Kind, type);
+            return true;
+        }
+
+        private static ReadOnlySpan<byte> Replacement(ValueLocation? with) => with?.Kind switch
+        {
+            RawValueKind.Object => "{}"u8,
+            RawValueKind.Array => "[]"u8,
+            null => "null"u8,
+            _ => with.Holder.Node.Bytes(with.Span),
+        };
 
         private void Depend(ResolvedToken token, ResolvedToken cause)
         {

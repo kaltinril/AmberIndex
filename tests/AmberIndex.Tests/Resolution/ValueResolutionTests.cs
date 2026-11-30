@@ -89,9 +89,8 @@ public sealed class ValueResolutionTests
         }
     }
 
-    // D-04: every other type stays raw, its text exactly the source bytes, escapes and all.
+    // D-04: every type not resolved yet stays raw, its text exactly the source bytes, escapes and all.
     [Theory]
-    [InlineData("dimension", "{\"value\": 4, \"unit\": \"px\"}")]
     [InlineData("color", "{\"colorSpace\": \"srgb\", \"components\": [1, 0, 0], \"alpha\": 0.50}")]
     [InlineData("shadow", "[{\"color\": \"{c}\", \"offsetX\": {\"value\": 0, \"unit\": \"px\"}}]")]
     [InlineData("boolean", "true")]

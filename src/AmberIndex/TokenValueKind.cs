@@ -12,4 +12,7 @@ public enum TokenValueKind
 
     /// <summary>A <c>number</c> (spec 8.7), resolved to a <see cref="double"/>.</summary>
     Number,
+
+    /// <summary>A <c>dimension</c> (spec 8.2), resolved to a <see cref="TokenDimension"/>.</summary>
+    Dimension,
 }

@@ -90,7 +90,7 @@ public sealed class TokenSet
     public bool TryGetDouble(string path, out double value)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out var kind, out var number, out _) && kind == TokenValueKind.Number)
+        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out var kind, out var number, out _, out _) && kind == TokenValueKind.Number)
         {
             value = number;
             return true;
@@ -179,6 +179,30 @@ public sealed class TokenSet
     /// <inheritdoc cref="TryGetInt32(string, out int)"/>
     public bool TryGetInt32(TokenPath path, out int value) => TryGetInt32(path.Text, out value);
 
+    /// <summary>Reads a <c>dimension</c> token's value (spec 8.2): its number and unit as written.</summary>
+    /// <param name="path">The dot path, such as <c>spacing.small</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>dimension</c>, its value is kept raw (such as a unit other than <c>px</c> and <c>rem</c>,
+    /// <see cref="TokenErrorKind.UnknownUnit"/>), or it is in error and never had a good value.
+    /// </exception>
+    public TokenDimension GetDimension(string path) => Typed<TokenDimension>(path, TokenValueKind.Dimension);
+
+    /// <inheritdoc cref="GetDimension(string)"/>
+    public TokenDimension GetDimension(TokenPath path) => GetDimension(path.Text);
+
+    /// <summary>Tries to read a <c>dimension</c> token's value (spec 8.2).</summary>
+    /// <param name="path">The dot path, such as <c>spacing.small</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>dimension</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetDimension(string path, out TokenDimension value) => TryTyped(path, TokenValueKind.Dimension, out value);
+
+    /// <inheritdoc cref="TryGetDimension(string, out TokenDimension)"/>
+    public bool TryGetDimension(TokenPath path, out TokenDimension value) => TryGetDimension(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
@@ -192,7 +216,7 @@ public sealed class TokenSet
     {
         var current = snapshot;
         var token = current.Token(path);
-        return TryValue(token, out _, out _, out var raw) ? raw : throw current.InError(path, token);
+        return TryValue(token, out _, out _, out _, out var raw) ? raw : throw current.InError(path, token);
     }
 
     /// <inheritdoc cref="GetRaw(string)"/>
@@ -206,7 +230,7 @@ public sealed class TokenSet
     public bool TryGetRaw(string path, out RawTokenValue value)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out _, out _, out value))
+        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out _, out _, out _, out value))
         {
             return true;
         }
@@ -260,12 +284,13 @@ public sealed class TokenSet
     }
 
     // The value a read returns: the token's own, or, while it is broken, the last good value a previous state had.
-    private static bool TryValue(ResolvedToken token, out TokenValueKind kind, out double number, out RawTokenValue raw)
+    private static bool TryValue(ResolvedToken token, out TokenValueKind kind, out double number, out object? typed, out RawTokenValue raw)
     {
         if (!token.IsBroken)
         {
             kind = token.Kind;
             number = token.Number;
+            typed = token.Typed;
             raw = token.Value!.Value;
             return true;
         }
@@ -274,21 +299,63 @@ public sealed class TokenSet
         {
             kind = good.Kind;
             number = good.Number;
+            typed = good.Typed;
             raw = good.Raw;
             return true;
         }
 
         kind = default;
         number = 0;
+        typed = null;
         raw = default;
         return false;
     }
+
+    // A typed read: the boxed value the set resolved, unboxed without allocating.
+    private T Typed<T>(string path, TokenValueKind kind)
+        where T : struct
+    {
+        var current = snapshot;
+        var token = current.Token(path);
+        if (TryValue(token, out var actual, out _, out var typed, out _) && actual == kind)
+        {
+            return (T)typed!;
+        }
+
+        var type = TypeName(kind);
+        if (token.Type is { } tokenType && tokenType != type)
+        {
+            throw new InvalidOperationException($"The token '{path}' has the type '{tokenType}', not {type}.");
+        }
+
+        throw current.NotTyped(path, token, type);
+    }
+
+    private bool TryTyped<T>(string path, TokenValueKind kind, out T value)
+        where T : struct
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out var actual, out _, out var typed, out _) && actual == kind)
+        {
+            value = (T)typed!;
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string TypeName(TokenValueKind kind) => kind switch
+    {
+        TokenValueKind.Dimension => "dimension",
+        _ => NumberType,
+    };
 
     private double Number(string path)
     {
         var current = snapshot;
         var token = current.Token(path);
-        if (TryValue(token, out var kind, out var number, out _) && kind == TokenValueKind.Number)
+        if (TryValue(token, out var kind, out var number, out _, out _) && kind == TokenValueKind.Number)
         {
             return number;
         }
@@ -423,7 +490,7 @@ public sealed class TokenSet
 
                     if (entry.Token is { IsBroken: true } token && was.Token is { } previous)
                     {
-                        token.LastGood = previous.IsBroken ? previous.LastGood : new GoodValue(previous.Kind, previous.Number, previous.Value!.Value);
+                        token.LastGood = previous.IsBroken ? previous.LastGood : new GoodValue(previous.Kind, previous.Number, previous.Typed, previous.Value!.Value);
                     }
                     else if (entry.Group is { } group && was.Group is { } earlier)
                     {
@@ -494,6 +561,25 @@ public sealed class TokenSet
             return new InvalidOperationException(token.Type is null
                 ? $"The token '{path}' has no value: its type cannot be determined."
                 : $"The token '{path}' has no value: it is in error.");
+        }
+
+        // A token of a typed type with no typed value: in error, or kept raw with the finding that says why (a Violation).
+        public InvalidOperationException NotTyped(string path, ResolvedToken token, string type)
+        {
+            if (token.IsBroken)
+            {
+                return InError(path, token);
+            }
+
+            foreach (var error in Errors)
+            {
+                if (string.Equals(error.Path, path, StringComparison.Ordinal))
+                {
+                    return new InvalidOperationException($"The token '{path}' has no {type} value; it is kept raw: {error.Kind}: {error.Message}");
+                }
+            }
+
+            return new InvalidOperationException($"The token '{path}' has no {type} value; it is kept raw.");
         }
 
         // What the listing shows for one token or group. No path is built here; the entry builds its own when read.

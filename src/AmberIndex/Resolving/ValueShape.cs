@@ -7,8 +7,8 @@ namespace AmberIndex.Resolving;
 /// <summary>
 /// The checks on official types kept raw that are cheap before Phase 10 resolves them (T02.7.3; owner question 26;
 /// project_decisions.md, Diagnostics and Strict): the JSON kind each type requires, the members a measure needs, and the
-/// enumerated keywords, compared case-sensitively. Full value validation, and the typed check that replaces this one, are
-/// Phase 10's. A <c>{"$ref"}</c> object stands for a value anywhere (spec 7.3), so one in a measure's member is accepted;
+/// enumerated keywords, compared case-sensitively. A type Phase 10 resolves has its full check instead
+/// (<see cref="TypedValues"/>) and is not listed here. A <c>{"$ref"}</c> object stands for a value anywhere (spec 7.3), so one in a measure's member is accepted;
 /// any other object there is reported.
 /// </summary>
 internal static class ValueShape
@@ -26,10 +26,9 @@ internal static class ValueShape
         "color" => kind switch
         {
             RawValueKind.Object => null,
-            RawValueKind.String => OlderStringForm(type, "8.1"),
+            RawValueKind.String => OlderStringForm(type),
             _ => Kind(type, "an object", "8.1"),
         },
-        "dimension" => Measure(utf8, kind, type, "px or rem", "8.2"),
         "fontFamily" => kind is RawValueKind.String or RawValueKind.Array ? null : Kind(type, "a string or an array of strings", "8.3"),
         "fontWeight" => kind switch
         {
@@ -60,10 +59,20 @@ internal static class ValueShape
     private static string Kind(string type, string expected, string section) =>
         $"A {type} value must be {expected} (spec {section}); this one is kept as written.";
 
-    // Spec 6.8, matrix A27: before the 2025.10 format these types were written as strings ("#ff0000", "16px", "200ms");
-    // Phase 10 reads that form with its own warning (LegacyValueForm). Until then, a warning the author can act on.
-    private static string OlderStringForm(string type, string section) =>
-        $"A {type} value must be an object (spec {section}); this one is a string, like the form used before the 2025.10 format (spec 6.8), which is not read yet, so the token is kept as written.";
+    /// <summary>
+    /// Spec 6.8, matrix A27: before the 2025.10 format <c>color</c>, <c>dimension</c> and <c>duration</c> were written as
+    /// strings (<c>"#ff0000"</c>, <c>"16px"</c>, <c>"200ms"</c>). Until the LegacyValueForm reading is taken up, a warning
+    /// the author can act on, and the token is kept raw; the typed check reports that form with the same message.
+    /// </summary>
+    public static string OlderStringForm(string type) =>
+        $"A {type} value must be an object (spec {Section(type)}); this one is a string, like the form used before the 2025.10 format (spec 6.8), which is not read yet, so the token is kept as written.";
+
+    private static string Section(string type) => type switch
+    {
+        "color" => "8.1",
+        "dimension" => "8.2",
+        _ => "8.5",
+    };
 
     // A dimension or duration: an object whose value is a number and whose unit is one of the spec's units, the last of
     // each name read (D-07).
@@ -71,7 +80,7 @@ internal static class ValueShape
     {
         if (kind != RawValueKind.Object)
         {
-            return kind == RawValueKind.String ? OlderStringForm(type, section) : Kind(type, "an object with a value and a unit", section);
+            return kind == RawValueKind.String ? OlderStringForm(type) : Kind(type, "an object with a value and a unit", section);
         }
 
         JsonTokenType? value = null;
