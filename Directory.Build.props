@@ -19,8 +19,8 @@
     <!-- Only projects that ship opt in. -->
     <IsPackable>false</IsPackable>
 
-    <Authors>AmberIndex contributors</Authors>
-    <Copyright>Copyright (c) AmberIndex contributors</Copyright>
+    <Authors>Jeremy Swartwood</Authors>
+    <Copyright>Copyright (c) 2026 Jeremy Swartwood</Copyright>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' or '$(CI)' == 'true'">

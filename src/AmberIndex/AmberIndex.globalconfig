@@ -1,0 +1,19 @@
+# Analyzer severities for the core only (src/AmberIndex). Added to this project as a global analyzer
+# config (AmberIndex.csproj, GlobalAnalyzerConfigFiles), so it covers every file in the compilation,
+# including diagnostics reported against PublicAPI.*.txt, and never reaches the test or smoke projects.
+is_global = true
+
+# T01.7.3: calling an API listed in BannedSymbols.txt fails the build.
+dotnet_diagnostic.RS0030.severity = error
+
+# T01.3.5: a public API that is not in PublicAPI.Unshipped.txt (RS0016), or a listed API that no longer
+# exists (RS0017), fails the build.
+dotnet_diagnostic.RS0016.severity = error
+dotnet_diagnostic.RS0017.severity = error
+
+# T01.4.4 / D-08: culture and string comparison are always explicit, so behavior never depends on the
+# machine's culture (number text is CultureInfo.InvariantCulture; token paths and names compare ordinal).
+dotnet_diagnostic.CA1305.severity = error
+dotnet_diagnostic.CA1307.severity = error
+dotnet_diagnostic.CA1309.severity = error
+dotnet_diagnostic.CA1310.severity = error

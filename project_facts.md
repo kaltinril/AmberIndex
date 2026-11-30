@@ -41,7 +41,7 @@ Source of truth for statements about the project. One short fact per line. Updat
 - Library code uses a modern C# `LangVersion` on every target; only source-generator output is limited by the consumer's language version.
 - Testing is xUnit v3 + Shouldly in Microsoft.Testing.Platform mode: pass projects as `dotnet test --project <csproj>` or `--solution <sln>`; VSTest flags such as `--logger` do not exist there.
 - Tests run on `net10.0` and `net48`. The `net48` target is the `netstandard2.0` host: it consumes the core's `netstandard2.0` asset, and its `AmberIndexUseNetStandardAssets` target swaps System.Text.Json and its dependency closure to their `lib/netstandard2.0` builds (NuGet would pick `lib/net462`; Unity uses `netstandard2.0`). `TargetAssetTests` asserts this at run time. The `net48` target is added only on Windows by default (`-p:AmberIndexNetFrameworkHost=true|false` overrides).
-- Pinned: SDK 10.0.100 (`global.json`, rollForward `latestFeature`, Microsoft.Testing.Platform runner); System.Text.Json 11.0.0; xunit.v3 4.0.3; Shouldly 4.3.0. Versions live in `Directory.Packages.props` (Central Package Management).
+- Pinned: SDK 10.0.100 (`global.json`, rollForward `latestFeature`, Microsoft.Testing.Platform runner); System.Text.Json 11.0.0; xunit.v3 4.0.3; Shouldly 4.3.0; Microsoft.CodeAnalysis.BannedApiAnalyzers and PublicApiAnalyzers 5.6.0 (build-only, `PrivateAssets="all"`, core only). Versions live in `Directory.Packages.props` (Central Package Management).
 
 ## Packages and projects
 

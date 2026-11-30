@@ -9,6 +9,12 @@
     <PackageVersion Include="System.Text.Json" Version="11.0.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Build-only analyzers (core, PrivateAssets=all)">
+    <!-- dotnet/roslyn builds these against Microsoft.CodeAnalysis 4.12 (MicrosoftCodeAnalysisVersionForAnalyzers), so any .NET 10 SDK compiler loads them. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />

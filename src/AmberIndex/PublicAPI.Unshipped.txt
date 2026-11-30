@@ -1,0 +1,3 @@
+#nullable enable
+AmberIndex.AmberIndexInfo
+static AmberIndex.AmberIndexInfo.PackageId.get -> string!
