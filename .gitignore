@@ -115,6 +115,8 @@ docfx/log.txt
 .nuget/
 **/[Pp]ackages/*
 !**/[Pp]ackages/build/
+# Vendored fixtures keep their upstream paths, and Terrazzo's start with packages/: track them.
+!tests/AmberIndex.Tests/Fixtures/**/[Pp]ackages/*
 *.nuget.props
 *.nuget.targets
 
