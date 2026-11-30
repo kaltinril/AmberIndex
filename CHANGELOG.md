@@ -32,3 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan: override layers merge as the DTCG Resolver Module 2025.10 defines; JSON comments and trailing commas are accepted by default and rejected under `Strict`.
 - Plan: the Phase 01 design decisions are settled: the public API is pinned with PublicApiAnalyzers, the platform rules are enforced with BannedApiAnalyzers, package names and metadata are fixed, versions follow SemVer from a first `0.1.0-preview.1` prerelease, and the test layout and round-trip corpus are planned.
 - Plan: the first milestone is the first prerelease NuGet package plus a consumer spike; Victor owns the AnimationEditor's adoption. The editor starts minimal, and reflection-based mapping is on hold pending the design doc author's agreement.
+
+### Fixed
+
+- `TokenDocument.Load` reports `MalformedJson` when a JSON comment stands where a comma or a value is missing (`{"a": 1 /* c */ "b": 2}`, `{"a": /* c */ }`), which `Utf8JsonReader` accepts when comments are read; such a file used to load with no error, or only `StrictJsonViolation` under `Strict`.

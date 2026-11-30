@@ -64,17 +64,36 @@ internal static class DocumentReader
 
         var rootSeen = false;
         var previousEnd = 0;
+        var previous = JsonTokenType.None;
+        var previousInContainer = false;
+        var commentInGap = false;
         try
         {
             while (reader.Read())
             {
                 var start = (int)reader.TokenStartIndex;
+                if (reader.TokenType == JsonTokenType.Comment)
+                {
+                    violations?.Add((start, CommentMessage));
+                    commentInGap = true;
+                    continue;
+                }
+
+                // With comments read as tokens, Utf8JsonReader does not check the comma or the value across a comment
+                // (upstream_outstanding_issues.md), so after one the gap is checked here.
+                if (commentInGap)
+                {
+                    var misplaced = MisplacedOffset(content, previous, previousInContainer, previousEnd, start, reader.TokenType);
+                    if (misplaced >= 0)
+                    {
+                        return [Fatal(TokenErrorKind.MalformedJson, "The text is not valid JSON at this position.", source, contentStart, contentStart + misplaced)];
+                    }
+
+                    commentInGap = false;
+                }
+
                 switch (reader.TokenType)
                 {
-                    case JsonTokenType.Comment:
-                        violations?.Add((start, CommentMessage));
-                        continue;
-
                     case JsonTokenType.StartObject:
                     case JsonTokenType.StartArray:
                         if (reader.CurrentDepth >= MaxDepth)
@@ -107,12 +126,36 @@ internal static class DocumentReader
                     }
                 }
 
+                previous = reader.TokenType;
+                previousInContainer = reader.CurrentDepth > 0;
                 previousEnd = start + TokenLength(ref reader);
             }
         }
         catch (JsonException exception)
         {
             var offset = OffsetOfReaderPosition(content, exception.LineNumber ?? 0, exception.BytePositionInLine ?? 0);
+
+            // A string after a comment is read as a name, so the reader can throw at its missing colon before the gap
+            // check sees it; the wrong token, found by the same rules, comes first.
+            if (commentInGap)
+            {
+                var next = IndexOfNextToken(content, previousEnd);
+                if (next < content.Length)
+                {
+                    var nextType = content[next] switch
+                    {
+                        (byte)'}' => JsonTokenType.EndObject,
+                        (byte)']' => JsonTokenType.EndArray,
+                        _ => JsonTokenType.String,
+                    };
+                    var misplaced = MisplacedOffset(content, previous, previousInContainer, previousEnd, next, nextType);
+                    if (misplaced >= 0 && misplaced < offset)
+                    {
+                        offset = misplaced;
+                    }
+                }
+            }
+
             var message = offset >= content.Length
                 ? "The JSON ends before the document is complete."
                 : "The text is not valid JSON at this position.";
@@ -151,6 +194,38 @@ internal static class DocumentReader
         _ => reader.ValueSpan.Length,
     };
 
+    // The offset of what makes a gap holding a comment invalid, or -1: after a name only a value may follow, with no comma
+    // before it; after a value inside a container, a comma must come before anything but the closing bracket. The reader
+    // still checks a comma after an opening bracket and anything after the root.
+    private static int MisplacedOffset(ReadOnlySpan<byte> content, JsonTokenType previous, bool previousInContainer, int gapStart, int next, JsonTokenType nextType)
+    {
+        var nextCloses = nextType is JsonTokenType.EndObject or JsonTokenType.EndArray;
+        switch (previous)
+        {
+            case JsonTokenType.None:
+            case JsonTokenType.StartObject:
+            case JsonTokenType.StartArray:
+                return -1;
+
+            case JsonTokenType.PropertyName:
+                var comma = IndexOfCommaInGap(content, gapStart, next);
+                if (comma >= 0)
+                {
+                    return comma;
+                }
+
+                return nextCloses || nextType == JsonTokenType.PropertyName ? next : -1;
+
+            default:
+                if (!previousInContainer || nextCloses)
+                {
+                    return -1;
+                }
+
+                return IndexOfCommaInGap(content, gapStart, next) >= 0 ? -1 : next;
+        }
+    }
+
     // The gap between two tokens holds only whitespace, commas, colons and comments the reader has accepted.
     private static int IndexOfCommaInGap(ReadOnlySpan<byte> content, int from, int to)
     {
@@ -163,33 +238,68 @@ internal static class DocumentReader
                 return i;
             }
 
-            if (b == (byte)'/' && i + 1 < to && content[i + 1] == (byte)'/')
-            {
-                i += 2;
-                while (i < to && content[i] != (byte)'\n' && content[i] != (byte)'\r')
-                {
-                    i++;
-                }
+            var end = EndOfComment(content, i, to);
+            i = end > i ? end : i + 1;
+        }
 
+        return -1;
+    }
+
+    // The first byte at or after from that is not whitespace, a comma, a colon or a comment; the length when none is.
+    private static int IndexOfNextToken(ReadOnlySpan<byte> content, int from)
+    {
+        var i = from;
+        while (i < content.Length)
+        {
+            var end = EndOfComment(content, i, content.Length);
+            if (end > i)
+            {
+                i = end;
                 continue;
             }
 
-            if (b == (byte)'/' && i + 1 < to && content[i + 1] == (byte)'*')
+            if (content[i] is not ((byte)' ' or (byte)'\t' or (byte)'\n' or (byte)'\r' or (byte)',' or (byte)':'))
             {
-                i += 2;
-                while (i + 1 < to && !(content[i] == (byte)'*' && content[i + 1] == (byte)'/'))
-                {
-                    i++;
-                }
-
-                i += 2;
-                continue;
+                return i;
             }
 
             i++;
         }
 
-        return -1;
+        return content.Length;
+    }
+
+    // The offset after the comment that starts at i, capped at to; i when no comment starts there.
+    private static int EndOfComment(ReadOnlySpan<byte> content, int i, int to)
+    {
+        if (content[i] != (byte)'/' || i + 1 >= to)
+        {
+            return i;
+        }
+
+        if (content[i + 1] == (byte)'/')
+        {
+            i += 2;
+            while (i < to && content[i] != (byte)'\n' && content[i] != (byte)'\r')
+            {
+                i++;
+            }
+
+            return i;
+        }
+
+        if (content[i + 1] == (byte)'*')
+        {
+            i += 2;
+            while (i + 1 < to && !(content[i] == (byte)'*' && content[i + 1] == (byte)'/'))
+            {
+                i++;
+            }
+
+            return Math.Min(i + 2, to);
+        }
+
+        return i;
     }
 
     // The reader counts lines by LF only and positions in bytes from the start of that line.
