@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RawTokenValue` and `RawValueKind`: a token value's exact UTF-8 source text (`Utf8`, `GetRawText()`, `Type`, `Kind`), a no-copy view over the document's immutable source buffer.
 - `TokenPath`: a token's dotted path (`color.accent.$root`) with ordinal, case-sensitive equality, allocation-free segment enumeration, and parsing from dot paths and `{a.b}` alias text under the DTCG 2025.10 name rules.
 - Docs site skeleton (`docs/`, docfx): a landing page and an API reference generated from the XML doc comments, built in CI with docfx warnings (including broken links between pages) as errors.
+- Value types for the single-value DTCG types, with internal parsers from a token's raw value (not yet reachable from a token set): `TokenDimension` (`px`, `rem`, `ToPixels`), `TokenDuration` (`ms`, `s`, `ToTimeSpan`), `TokenColor` (every Color Module color space, `none` components, alpha, hex fallback), `TokenFontWeight`, `TokenFontFamily` and `TokenCubicBezier`.
 
 ### Changed
 

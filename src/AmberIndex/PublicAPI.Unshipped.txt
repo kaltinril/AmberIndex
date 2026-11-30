@@ -39,3 +39,99 @@ static AmberIndex.TokenPath.TryParse(string! dotted, out AmberIndex.TokenPath pa
 static AmberIndex.TokenPath.TryParseAlias(string! decodedJsonString, out AmberIndex.TokenPath path) -> bool
 static AmberIndex.TokenPath.operator !=(AmberIndex.TokenPath left, AmberIndex.TokenPath right) -> bool
 static AmberIndex.TokenPath.operator ==(AmberIndex.TokenPath left, AmberIndex.TokenPath right) -> bool
+AmberIndex.TokenDimensionUnit
+AmberIndex.TokenDimensionUnit.Px = 0 -> AmberIndex.TokenDimensionUnit
+AmberIndex.TokenDimensionUnit.Rem = 1 -> AmberIndex.TokenDimensionUnit
+AmberIndex.TokenDimension
+AmberIndex.TokenDimension.TokenDimension() -> void
+AmberIndex.TokenDimension.TokenDimension(double value, AmberIndex.TokenDimensionUnit unit) -> void
+AmberIndex.TokenDimension.Value.get -> double
+AmberIndex.TokenDimension.Unit.get -> AmberIndex.TokenDimensionUnit
+AmberIndex.TokenDimension.ToPixels(double rootFontSizePixels) -> double
+AmberIndex.TokenDimension.Equals(AmberIndex.TokenDimension other) -> bool
+override AmberIndex.TokenDimension.Equals(object? obj) -> bool
+override AmberIndex.TokenDimension.GetHashCode() -> int
+override AmberIndex.TokenDimension.ToString() -> string!
+static AmberIndex.TokenDimension.operator ==(AmberIndex.TokenDimension left, AmberIndex.TokenDimension right) -> bool
+static AmberIndex.TokenDimension.operator !=(AmberIndex.TokenDimension left, AmberIndex.TokenDimension right) -> bool
+AmberIndex.TokenDurationUnit
+AmberIndex.TokenDurationUnit.Milliseconds = 0 -> AmberIndex.TokenDurationUnit
+AmberIndex.TokenDurationUnit.Seconds = 1 -> AmberIndex.TokenDurationUnit
+AmberIndex.TokenDuration
+AmberIndex.TokenDuration.TokenDuration() -> void
+AmberIndex.TokenDuration.TokenDuration(double value, AmberIndex.TokenDurationUnit unit) -> void
+AmberIndex.TokenDuration.Value.get -> double
+AmberIndex.TokenDuration.Unit.get -> AmberIndex.TokenDurationUnit
+AmberIndex.TokenDuration.ToTimeSpan() -> System.TimeSpan
+AmberIndex.TokenDuration.Equals(AmberIndex.TokenDuration other) -> bool
+override AmberIndex.TokenDuration.Equals(object? obj) -> bool
+override AmberIndex.TokenDuration.GetHashCode() -> int
+override AmberIndex.TokenDuration.ToString() -> string!
+static AmberIndex.TokenDuration.operator ==(AmberIndex.TokenDuration left, AmberIndex.TokenDuration right) -> bool
+static AmberIndex.TokenDuration.operator !=(AmberIndex.TokenDuration left, AmberIndex.TokenDuration right) -> bool
+AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.Srgb = 0 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.SrgbLinear = 1 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.Hsl = 2 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.Hwb = 3 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.Lab = 4 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.Lch = 5 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.Oklab = 6 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.Oklch = 7 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.DisplayP3 = 8 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.A98Rgb = 9 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.ProphotoRgb = 10 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.Rec2020 = 11 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.XyzD65 = 12 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColorSpace.XyzD50 = 13 -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColor
+AmberIndex.TokenColor.TokenColor() -> void
+AmberIndex.TokenColor.TokenColor(AmberIndex.TokenColorSpace colorSpace, double? component0, double? component1, double? component2, double alpha = 1, string? hex = null) -> void
+AmberIndex.TokenColor.ColorSpace.get -> AmberIndex.TokenColorSpace
+AmberIndex.TokenColor.Component0.get -> double?
+AmberIndex.TokenColor.Component1.get -> double?
+AmberIndex.TokenColor.Component2.get -> double?
+AmberIndex.TokenColor.Alpha.get -> double
+AmberIndex.TokenColor.Hex.get -> string?
+AmberIndex.TokenColor.Equals(AmberIndex.TokenColor other) -> bool
+override AmberIndex.TokenColor.Equals(object? obj) -> bool
+override AmberIndex.TokenColor.GetHashCode() -> int
+override AmberIndex.TokenColor.ToString() -> string!
+static AmberIndex.TokenColor.operator ==(AmberIndex.TokenColor left, AmberIndex.TokenColor right) -> bool
+static AmberIndex.TokenColor.operator !=(AmberIndex.TokenColor left, AmberIndex.TokenColor right) -> bool
+AmberIndex.TokenFontWeight
+AmberIndex.TokenFontWeight.TokenFontWeight() -> void
+AmberIndex.TokenFontWeight.TokenFontWeight(double value) -> void
+AmberIndex.TokenFontWeight.Value.get -> double
+AmberIndex.TokenFontWeight.Keyword.get -> string?
+AmberIndex.TokenFontWeight.Equals(AmberIndex.TokenFontWeight other) -> bool
+override AmberIndex.TokenFontWeight.Equals(object? obj) -> bool
+override AmberIndex.TokenFontWeight.GetHashCode() -> int
+override AmberIndex.TokenFontWeight.ToString() -> string!
+static AmberIndex.TokenFontWeight.operator ==(AmberIndex.TokenFontWeight left, AmberIndex.TokenFontWeight right) -> bool
+static AmberIndex.TokenFontWeight.operator !=(AmberIndex.TokenFontWeight left, AmberIndex.TokenFontWeight right) -> bool
+AmberIndex.TokenFontFamily
+AmberIndex.TokenFontFamily.TokenFontFamily() -> void
+AmberIndex.TokenFontFamily.TokenFontFamily(params string![]! names) -> void
+AmberIndex.TokenFontFamily.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.TokenFontFamily.Equals(AmberIndex.TokenFontFamily other) -> bool
+override AmberIndex.TokenFontFamily.Equals(object? obj) -> bool
+override AmberIndex.TokenFontFamily.GetHashCode() -> int
+override AmberIndex.TokenFontFamily.ToString() -> string!
+static AmberIndex.TokenFontFamily.operator ==(AmberIndex.TokenFontFamily left, AmberIndex.TokenFontFamily right) -> bool
+static AmberIndex.TokenFontFamily.operator !=(AmberIndex.TokenFontFamily left, AmberIndex.TokenFontFamily right) -> bool
+AmberIndex.TokenCubicBezier
+AmberIndex.TokenCubicBezier.TokenCubicBezier() -> void
+AmberIndex.TokenCubicBezier.TokenCubicBezier(double x1, double y1, double x2, double y2) -> void
+AmberIndex.TokenCubicBezier.X1.get -> double
+AmberIndex.TokenCubicBezier.Y1.get -> double
+AmberIndex.TokenCubicBezier.X2.get -> double
+AmberIndex.TokenCubicBezier.Y2.get -> double
+AmberIndex.TokenCubicBezier.Equals(AmberIndex.TokenCubicBezier other) -> bool
+override AmberIndex.TokenCubicBezier.Equals(object? obj) -> bool
+override AmberIndex.TokenCubicBezier.GetHashCode() -> int
+override AmberIndex.TokenCubicBezier.ToString() -> string!
+static AmberIndex.TokenCubicBezier.operator ==(AmberIndex.TokenCubicBezier left, AmberIndex.TokenCubicBezier right) -> bool
+static AmberIndex.TokenCubicBezier.operator !=(AmberIndex.TokenCubicBezier left, AmberIndex.TokenCubicBezier right) -> bool
+AmberIndex.TokenColor.ComponentCount.get -> int
+AmberIndex.TokenColor.GetComponent(int index) -> double?

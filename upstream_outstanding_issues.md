@@ -98,6 +98,15 @@ Ambiguities and errors in the spec itself, for the Design Tokens Community Group
 - **Array references inside composite values contradict each other (A19);** the matrix recommends raising this with the group.
 - **Neither the Format nor the Resolver Module says whether `$extends` applies per file or after layers merge** (owner question 25).
 
+## DTCG Color Module 2025.10 (spec text)
+
+### XYZ components are limited to [0, 1], which excludes the D65 white point
+
+- **Upstream:** DTCG Color Module 2025.10, sections 4.2.13.1 (`xyz-d65`) and 4.2.14.1 (`xyz-d50`): "X: A number between 0 and 1", and the same for Y and Z.
+- **Symptom:** standard XYZ values go above 1. The D65 white point is about (0.9505, 1, 1.0888), so white cannot be written in `xyz-d65`, and bright wide-gamut colors exceed 1 in both XYZ spaces. CSS Color 4 sets no upper bound on XYZ.
+- **Found:** Phase 10, F10.3 (color parser).
+- **Meanwhile:** AmberIndex follows the text and rejects XYZ components outside [0, 1] (`OutOfRange`), pinned by a test in `ColorValueTests`. If the group changes the range, the check goes with it.
+
 ## Terrazzo (reference implementation behavior)
 
 Differences from the spec that other tools reading the same files would see. Recorded for comparison; reporting them is optional.
