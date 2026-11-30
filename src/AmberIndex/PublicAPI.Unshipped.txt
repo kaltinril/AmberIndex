@@ -70,6 +70,10 @@ AmberIndex.TokenDocument
 AmberIndex.TokenDocument.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
 AmberIndex.TokenDocument.GetExtraMembers(string! path) -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenMember>!
 AmberIndex.TokenDocument.Save(System.IO.Stream! destination) -> void
+AmberIndex.TokenDocument.SetAlias(string! path, AmberIndex.TokenPath target) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetAlias(string! path, string! targetPath) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetDescription(string! path, string? description) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetRawValue(string! path, string! json) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, double value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, float value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, int value) -> AmberIndex.TokenEditResult!

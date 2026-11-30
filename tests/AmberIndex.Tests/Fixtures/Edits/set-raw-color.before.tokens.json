@@ -1,0 +1,8 @@
+{
+  "brand": {
+    "$type": "color",
+    "primary": {
+      "$value": { "colorSpace": "srgb", "components": [1, 0, 0] }
+    }
+  }
+}

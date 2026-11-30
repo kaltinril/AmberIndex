@@ -1,0 +1,7 @@
+{
+  "Enemy": {
+    "$description": "Enemy tuning.",
+    "$type": "number",
+    "Speed": { "$value": 120 }
+  }
+}

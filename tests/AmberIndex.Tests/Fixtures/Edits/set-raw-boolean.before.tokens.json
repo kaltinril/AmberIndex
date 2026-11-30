@@ -1,0 +1,6 @@
+{
+  "flags": {
+    "$type": "boolean",
+    "godMode": { "$value": false }
+  }
+}

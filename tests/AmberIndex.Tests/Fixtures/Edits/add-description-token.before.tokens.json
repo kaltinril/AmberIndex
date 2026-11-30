@@ -1,0 +1,8 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Spread": {
+      "$value": 1.50
+    }
+  }
+}

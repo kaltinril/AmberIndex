@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -147,30 +148,15 @@ public sealed partial class TokenDocument
     // Finds the $value member of the token at path, or the reason no edit can address it.
     private static TokenError? FindValue(DocumentState current, string path, out ObjectNode? token, out Member? value)
     {
-        token = null;
         value = null;
-        if (current.Root is null)
+        if (FindObject(current, path, out token) is { } refusal)
         {
-            // A document that could not be read holds exactly that one error (object model section 2).
-            return current.Errors[0];
+            return refusal;
         }
 
-        token = FindNode(current.Root, path);
-        if (token is null || token.Kind == NodeKind.Group)
+        if (token!.Kind == NodeKind.Group)
         {
-            var message = token is null
-                ? $"No token has the path '{path}'."
-                : $"The path '{path}' names a group; only a token has a value.";
-            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
-        }
-
-        // An edit to a duplicated path is refused rather than guessing which occurrence's text to change (D-07).
-        for (var node = token; node.Holder is { } holder; node = node.Parent!)
-        {
-            if (holder.Supersedes is not null)
-            {
-                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{node.Path}' is written more than once in its group, so the edit to '{path}' cannot tell which to change.", holder.KeySpan.Start);
-            }
+            return PathNotFound(path, $"The path '{path}' names a group; only a token has a value.");
         }
 
         if (token.Kind == NodeKind.Reference)
@@ -317,20 +303,62 @@ public sealed partial class TokenDocument
         return true;
     }
 
-    private TokenEditResult Apply(DocumentState current, TextSpan span, byte[] replacement)
+    // Finds the token or group at path (the empty path is the root group), or the reason no edit can address it.
+    private static TokenError? FindObject(DocumentState current, string path, out ObjectNode? node)
     {
-        var edited = TextSplice.Replace(current.Source, span, replacement);
+        node = null;
+        if (current.Root is null)
+        {
+            // A document that could not be read holds exactly that one error (object model section 2).
+            return current.Errors[0];
+        }
+
+        node = FindNode(current.Root, path);
+        if (node is null)
+        {
+            return PathNotFound(path, $"No token or group has the path '{path}'.");
+        }
+
+        // An edit to a duplicated path is refused rather than guessing which occurrence's text to change (D-07).
+        for (var at = node; at.Holder is { } holder; at = at.Parent!)
+        {
+            if (holder.Supersedes is not null)
+            {
+                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{at.Path}' is written more than once in its group, so the edit to '{path}' cannot tell which to change.", holder.KeySpan.Start);
+            }
+        }
+
+        return null;
+    }
+
+    private static TokenError PathNotFound(string path, string message) =>
+        new(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
+
+    private TokenEditResult Apply(DocumentState current, TextSpan span, byte[] replacement) =>
+        Apply(current, [new Splice(span, replacement)], verify: null);
+
+    // Applies the splices as the next version, unless the edited text no longer reads as a document or verify, given the
+    // edited version, returns a refusal.
+    private TokenEditResult Apply(DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify)
+    {
+        var edited = TextSplice.Replace(current.Source, splices);
 
         // Re-reading the whole edited text costs what the copy-on-write copy already costs, gives every later span its new
         // offset and every finding its new line and column, and is the post-edit validation: text that no longer reads as a
-        // document is refused. The dangling-alias check waits for alias resolution (F02.4).
+        // document is refused.
         var (errors, root) = DocumentReader.Read(edited, strict);
         if (root is null)
         {
             return TokenEditResult.Refused(errors[0]);
         }
 
-        state = new DocumentState(edited, errors, root, current.Version + 1);
+        var next = new DocumentState(edited, errors, root, current.Version + 1);
+        if (verify?.Invoke(next) is { } refusal)
+        {
+            return TokenEditResult.Refused(refusal);
+        }
+
+        state = next;
         return TokenEditResult.Success;
     }
 

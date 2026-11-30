@@ -1,0 +1,12 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": {
+      "$value": 120,
+      "$description": "Says \"run\"\tnow \\ é 😀\nline two \u0001"
+    },
+    "Spread": {
+      "$value": 1.50
+    }
+  }
+}
