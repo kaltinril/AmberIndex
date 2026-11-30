@@ -21,6 +21,8 @@ public sealed class CheapValueCheckTests
     [InlineData("dimension", "{\"value\": \"16\", \"unit\": \"px\"}")]
     [InlineData("dimension", "{\"value\": 16, \"unit\": \"em\"}")]
     [InlineData("dimension", "{\"value\": 16, \"unit\": 1}")]
+    [InlineData("dimension", "{\"value\": {\"not\": \"ref\"}, \"unit\": \"px\"}")]
+    [InlineData("duration", "{\"value\": 200, \"unit\": {\"not\": \"ref\"}}")]
     [InlineData("fontFamily", "12")]
     [InlineData("fontWeight", "true")]
     [InlineData("fontWeight", "\"Bold\"")]
@@ -77,6 +79,22 @@ public sealed class CheapValueCheckTests
             new TokenLoadOptions { Strict = true }));
 
         set.Errors.ShouldBeEmpty();
+    }
+
+    // A string where the 2025.10 format has an object is most likely the older string form (spec 6.8, matrix A27), which
+    // Phase 10 reads; the message says so, so an older file gets a warning it can act on.
+    [Theory]
+    [InlineData("color", "\"#ff0000\"")]
+    [InlineData("dimension", "\"16px\"")]
+    [InlineData("duration", "\"200ms\"")]
+    public void A_string_where_an_object_belongs_is_named_as_the_older_string_form(string type, string value)
+    {
+        var set = new TokenSet();
+        set.AddLayer(TokenDocument.Load("{\"t\": {\"$type\": \"" + type + "\", \"$value\": " + value + "}}"));
+
+        var message = set.Errors.Single().Message;
+        message.ShouldContain("before the 2025.10 format", Case.Sensitive);
+        message.ShouldNotContain(value.Trim('"'), Case.Sensitive);
     }
 
     // A whole-value alias takes its target's checked value, so one cause is reported once, at the target.

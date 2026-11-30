@@ -44,6 +44,8 @@ public sealed class TokenSet
     /// <remarks>
     /// The set resolves the document's current version. An edit made to the document afterwards does not update the set
     /// yet: the set keeps reading the version it resolved, and its errors' lines and columns count in that version's text.
+    /// Nothing frees a document from its set yet, so to read the edited document, add a copy of it to a new set:
+    /// <c>TokenDocument.Load(document.ToUtf8Bytes())</c>.
     /// </remarks>
     public void AddLayer(TokenDocument document)
     {
@@ -286,14 +288,18 @@ public sealed class TokenSet
     {
         var current = snapshot;
         var token = current.Token(path);
-        if (!TryValue(token, out var kind, out var number, out var raw))
+        if (TryValue(token, out var kind, out var number, out _) && kind == TokenValueKind.Number)
         {
-            throw current.InError(path, token);
+            return number;
         }
 
-        return kind == TokenValueKind.Number
-            ? number
-            : throw new InvalidOperationException($"The token '{path}' has the type '{raw.Type}', not number.");
+        // The current token's type decides, not that of a last good value from before a type change.
+        if (token.Type is { } type && type != NumberType)
+        {
+            throw new InvalidOperationException($"The token '{path}' has the type '{type}', not number.");
+        }
+
+        throw current.InError(path, token);
     }
 
     private static bool IsInt32(double number) =>

@@ -60,6 +60,22 @@ public sealed class TokenSetContractTests
         set.Errors.Single().Document.ShouldBeSameAs(document);
     }
 
+    // The documented way to read edits before Phase 07: a copy of the edited document in a new set.
+    [Fact]
+    public void A_copy_of_an_edited_document_reads_the_edit_in_a_new_set()
+    {
+        var document = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}}""");
+        var set = new TokenSet();
+        set.AddLayer(document);
+        document.SetValue("a", 2).Applied.ShouldBeTrue();
+
+        var fresh = new TokenSet();
+        fresh.AddLayer(TokenDocument.Load(document.ToUtf8Bytes()));
+
+        fresh.GetDouble("a").ShouldBe(2);
+        set.GetDouble("a").ShouldBe(1);
+    }
+
     // S5, object model section 6 and the accessor table: a layer that breaks a token keeps its previous good value for
     // queries, and the error is still listed; a token depending on it keeps its own.
     [Fact]
@@ -83,6 +99,21 @@ public sealed class TokenSetContractTests
         // Carried across a further rebuild that leaves the token broken.
         set.AddLayer(TokenDocument.Load("""{"c": {"$value": 3}}"""));
         set.GetDouble("a").ShouldBe(1);
+    }
+
+    // A later layer makes a color token a number token in error: the read reports the current token's error, not the
+    // type of the value it last had.
+    [Fact]
+    public void A_broken_number_token_whose_last_good_value_was_a_color_names_its_error()
+    {
+        var set = Set("""{"a": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}}""");
+        set.AddLayer(TokenDocument.Load("""{"a": {"$type": "number", "$value": "x"}}"""));
+
+        var message = Should.Throw<InvalidOperationException>(() => set.GetDouble("a")).Message;
+        message.ShouldContain("TypeMismatch", Case.Sensitive);
+        message.ShouldNotContain("'color'", Case.Sensitive);
+        set.TryGetDouble("a", out _).ShouldBeFalse();
+        set.GetRaw("a").Type.ShouldBe("color");
     }
 
     // The accessor table: a token in error that never had a good value is still InvalidOperation, and TryGet false.

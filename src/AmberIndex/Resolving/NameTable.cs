@@ -17,8 +17,6 @@ internal sealed class NameTable<T>
 
     public int Count => count;
 
-    // Entries looked at by Find and Set, so a test can hold lookups to constant work per name on hostile names.
-    internal long Probes { get; private set; }
 
     public T? Find(string name) => Find(name.AsSpan());
 
@@ -27,7 +25,6 @@ internal sealed class NameTable<T>
         var hash = Hash(name);
         for (var i = buckets[hash & (buckets.Length - 1)] - 1; i >= 0; i = entries[i].Next)
         {
-            Probes++;
             if (entries[i].Hash == hash && name.SequenceEqual(entries[i].Key.AsSpan()))
             {
                 return entries[i].Value;
@@ -37,13 +34,25 @@ internal sealed class NameTable<T>
         return null;
     }
 
+    // How many entries share the bucket a name hashes to, the entries a lookup of it may walk; a diagnostic for tests, so
+    // the lookup path itself writes nothing and concurrent readers share no written memory.
+    internal int ChainLength(string name)
+    {
+        var length = 0;
+        for (var i = buckets[Hash(name.AsSpan()) & (buckets.Length - 1)] - 1; i >= 0; i = entries[i].Next)
+        {
+            length++;
+        }
+
+        return length;
+    }
+
     /// <summary>Adds a name not yet in the table, or replaces the value of one that is.</summary>
     public void Set(string name, T value)
     {
         var hash = Hash(name.AsSpan());
         for (var i = buckets[hash & (buckets.Length - 1)] - 1; i >= 0; i = entries[i].Next)
         {
-            Probes++;
             if (entries[i].Hash == hash && string.Equals(entries[i].Key, name, StringComparison.Ordinal))
             {
                 entries[i].Value = value;

@@ -7,7 +7,7 @@ namespace AmberIndex.Tests.Robustness;
 
 /// <summary>
 /// The name tables a token set merges and looks up through (QA on PR #39, S1): names chosen so an unseeded hash puts them
-/// all in one bucket must still cost constant work per name. Counted (entries looked at), not timed.
+/// all in one bucket must still cost constant work per name. Counted (entries in each name's bucket), not timed.
 /// </summary>
 public sealed class NameTableCollisionTests
 {
@@ -32,12 +32,14 @@ public sealed class NameTableCollisionTests
             table.Set(names[i], names[i]);
         }
 
+        long walked = 0;
         foreach (var name in names)
         {
             table.Find(name.AsSpan()).ShouldBeSameAs(name);
+            walked += table.ChainLength(name);
         }
 
         table.Count.ShouldBe(Count);
-        table.Probes.ShouldBeLessThan(8L * Count, $"{table.Probes} entries looked at for {Count} names set and found");
+        walked.ShouldBeLessThan(8L * Count, $"{walked} entries in the buckets of {Count} names");
     }
 }
