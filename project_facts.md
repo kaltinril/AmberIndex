@@ -58,7 +58,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | `AmberIndex.Editor.Web` | App head: KNI BlazorGL browser build, a release artifact | `apps/AmberIndex.Editor.Web/` | 04 |
 | `AmberIndex.Cli` | .NET tool package, command `amberindex`, plus Native AOT binaries as release artifacts | `tools/AmberIndex.Cli/` | 12 |
 | `AmberIndex.Benchmarks` | BenchmarkDotNet project, never packed | `benchmarks/AmberIndex.Benchmarks/` | 14 |
-| `AmberIndex.Reflection` | Reserved name only: the reflection package on hold until the owner decides to lift the design doc's "no reflection serialization" rule | `src/AmberIndex.Reflection/` | 20 (On Hold) |
+| `AmberIndex.Reflection` | Optional, opt-in NuGet package: reflection-based object-to-token conversion and token-to-class mapping, annotated `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]`, not for Native AOT or IL2CPP; the core never references it | `src/AmberIndex.Reflection/` | 20 |
 
 ## Unity
 
@@ -97,6 +97,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 
 - `.gitattributes` normalizes text to LF (`* text=auto eol=lf`) but marks fixtures (`tests/**/fixtures/**`, `tests/**/Fixtures/**`, `*.tokens`, `*.tokens.json`) `-text`, so git never converts their line endings. The owner's machine runs with `core.autocrlf=true`, which would otherwise turn LF fixtures into CRLF on checkout.
 - `.gitignore` carries `!tests/AmberIndex.Tests/Fixtures/**/[Pp]ackages/*` because the standard Visual Studio rule `**/[Pp]ackages/*` would otherwise silently drop vendored fixtures whose upstream path starts with `packages/` (Terrazzo); the vendored-fixture tests fail if any file is missing.
+- `main` has classic branch protection requiring these 7 status checks, the display names of the `ci.yml` jobs: `Build and test (macos-latest)`, `Build and test (ubuntu-latest)`, `Build and test (windows-latest)`, `Native AOT smoke (linux-x64)`, `Native AOT smoke (osx-arm64)`, `Native AOT smoke (win-x64)`, `browser-wasm publish smoke`. Not strict (a branch need not be up to date with `main`), not enforced for admins, and force pushes and deletion of `main` are disallowed. The docs workflow is not a required check.
 - `.claude/settings.json`, `agents/`, `skills/` and `commands/` are committed; `.claude/settings.local.json` and `.claude/worktrees/` are gitignored.
 
 ## File Map

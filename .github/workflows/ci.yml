@@ -18,6 +18,9 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
 jobs:
+  # Branch protection on main requires every job below by its exact display name (each matrix leg separately; the
+  # list is in project_facts.md, Repo and git). Renaming, adding or removing a job or matrix leg means updating the
+  # required checks in the same PR, or every PR waits forever for a check that never reports.
   build-test:
     name: Build and test (${{ matrix.os }})
     strategy:

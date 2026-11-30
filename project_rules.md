@@ -108,6 +108,7 @@ The next person or agent starts with CLAUDE.md and these three files and nothing
 - **Anything that must be refreshed at release time** goes into the `/release` skill (and the release runbook, once it exists) in the same PR that creates the need.
 - **A new always-on obligation goes in CLAUDE.md, not in a phase doc.**
 - **Before ending a work session, write what you learned into these three files.**
+- **Changing a `ci.yml` job's name, or adding or removing a job or matrix leg, updates `main`'s required status checks in the same PR** (the list is in `project_facts.md`, Repo and git): a required check whose name no job reports blocks every PR forever, and a new job left off the list never gates a merge.
 - **A handoff starts from a clean full run:** `dotnet test` finishes without a hang, and `git status` is clean afterwards.
 
 ## Maintaining the three source-of-truth files
