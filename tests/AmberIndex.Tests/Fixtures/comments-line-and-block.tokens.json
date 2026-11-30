@@ -1,0 +1,20 @@
+// Before the root object.
+/* A block comment
+   over two lines. */
+{ // After the opening brace.
+  /* Before a member. */ "space": {
+    "$type": "number", // After a member.
+    "small": { "$value": /* before a value */ 4 /* after a value */ },
+    // Between members.
+    "large": {
+      "$value": 16
+      // Before a closing brace.
+    }
+  },
+  "curve": {
+    "$type": "cubicBezier",
+    "$value": [ /* in an array */ 0.5, 0, // after an element
+      1, 1 ]
+  }
+} // After the root object.
+/* Last. */

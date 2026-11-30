@@ -1,0 +1,10 @@
+{
+  "boss": {
+    "comment": "tuned for the boss fight",
+    "$type": "number",
+    "health": {
+      "$value": 5000,
+      "comment": "doubled in hard mode"
+    }
+  }
+}

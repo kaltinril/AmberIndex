@@ -1,0 +1,11 @@
+{
+	"size": {
+		"$type": "number",
+		"small": {
+			"$value": 2
+		},
+		"large": {
+			"$value": 16
+		}
+	}
+}

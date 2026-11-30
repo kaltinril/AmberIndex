@@ -1,0 +1,6 @@
+{
+  "gravity": {
+    "$type": "number",
+    "$value": 9.81
+  }
+}

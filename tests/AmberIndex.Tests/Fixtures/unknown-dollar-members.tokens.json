@@ -1,0 +1,9 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "$defs": { "unit": 4 },
+  "grid": {
+    "$type": "number",
+    "$foo": [1, 2],
+    "columns": { "$value": 12, "$bar": null }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "motion": {
+    "$type": "duration",
+    "$extensions": {
+      "com.example.tool": {
+        "string": "text with \"quotes\"",
+        "number": -12.50e+2,
+        "true": true,
+        "false": false,
+        "null": null,
+        "array": [1, [2, [3, [4, { "deep": ["five"] }]]]],
+        "object": { "a": { "b": { "c": { "d": { "e": {} } } } } },
+        "empty": { "array": [], "object": {} }
+      },
+      "org.other": { "modes": { "light": 1, "dark": 2 } }
+    },
+    "fast": {
+      "$value": { "value": 100, "unit": "ms" },
+      "$extensions": { "com.example.tool": { "hidden": true } }
+    }
+  }
+}

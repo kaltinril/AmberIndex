@@ -1,0 +1,1 @@
+{"accent":{"$root":{"$type":"number","$value":-2.5},"light":{"$value":"{accent.$root}","$type":"number"}}}

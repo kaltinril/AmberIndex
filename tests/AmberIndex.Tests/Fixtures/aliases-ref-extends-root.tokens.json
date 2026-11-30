@@ -1,0 +1,22 @@
+{
+  "base": {
+    "$type": "number",
+    "unit": { "$value": 4 },
+    "double": { "$value": "{base.unit}" },
+    "quad": { "$value": "{base.double}" },
+    "pointer": { "$ref": "#/base/unit/$value" }
+  },
+  "accent": {
+    "$type": "number",
+    "$root": { "$value": 1 },
+    "light": { "$value": "{accent.$root}" }
+  },
+  "button": {
+    "$type": "number",
+    "padding": { "$value": 8 }
+  },
+  "buttonLarge": {
+    "$extends": "{button}",
+    "padding": { "$value": 16 }
+  }
+}
