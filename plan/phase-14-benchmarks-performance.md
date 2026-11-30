@@ -43,6 +43,13 @@
 
 - [ ] T14.4.1 Register a benchmark run in CI (scheduled or manual) or the `/release` skill, comparing against the baseline with a stated tolerance. **Accept:** registered with its exact command (a check nobody remembers to run does not exist).
 
+### F14.5 Stream-load allocation
+
+The `LoadBenchmarks` baseline (`benchmarks/README.md`) shows `TokenDocument.Load` from a `Stream` allocating 3.2 to 4.2 times the file size (12.2 MB for the 3.8 MB file): the growing `MemoryStream`, its `ToArray` copy and the 16 KB read chunk. Sizing the buffer up front from a seekable stream's remaining length would bring it close to the span path. Follows F14.3's oracle rule; a non-seekable stream and a stream whose length is wrong must still load exactly its bytes.
+
+- [ ] T14.5.1 Write the failing tests (platforms, round trip): loading from a seekable stream allocates at most a stated small multiple of the file size (`GC.GetAllocatedBytesForCurrentThread` on `net10.0`); seekable, non-seekable, one-byte-per-read and wrong-length streams (`Length` too short or too long, a non-zero `Position`) keep exactly the input bytes and report the same errors as the span path. **Accept:** red on the allocation bound only.
+- [ ] T14.5.2 Size the read buffer from `Length - Position` when the stream can seek, falling back to the growing buffer otherwise or when the stream has more bytes than its length said. **Accept:** tests green on `net10.0` and the `net48` host; `LoadStream` before and after numbers recorded in `benchmarks/README.md`.
+
 ## Done when
 
 - Baseline recorded; per-frame allocation guards green in the normal suite; regression check registered; `CHANGELOG.md` updated if public behavior changed.
