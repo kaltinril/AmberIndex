@@ -107,6 +107,84 @@ public sealed partial class TokenDocument
         return Add(path, token: null, index: -1);
     }
 
+    /// <summary>
+    /// Deletes a token or a group with everything in it, removing its member, the one comma that goes with it and, when it
+    /// has its line to itself, that line.
+    /// </summary>
+    /// <param name="path">The dot path of the token or group, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Case-sensitive.</param>
+    /// <returns>
+    /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused when no token
+    /// or group has the path, or it is empty (the root group cannot be deleted; <see cref="TokenErrorKind.PathNotFound"/>),
+    /// when the path is written more than once (<see cref="TokenErrorKind.DuplicateKey"/>), when an alias outside what is
+    /// deleted names it or anything in it, as a whole value or inside a composite value
+    /// (<see cref="TokenErrorKind.MissingAliasTarget"/>), or, with the document's own load error, when the document could
+    /// not be read.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The last member of an object takes the previous member's comma with it, unless the object ends with a trailing
+    /// comma. Comments stay where they are, including one on the lines above the deleted member or after it on its line;
+    /// an object left with only whitespace inside becomes <c>{}</c>. Aliases inside the deleted group may name each other.
+    /// Only aliases in this document are checked.
+    /// </remarks>
+    public TokenEditResult Delete(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        lock (editLock)
+        {
+            var current = state;
+            if (current.Root is not null && path.Length == 0)
+            {
+                return TokenEditResult.Refused(Unplaced(TokenErrorKind.PathNotFound, path, "The root group cannot be deleted."));
+            }
+
+            var refusal = FindObject(current, path, out var node) ?? ReferrerOf(current, node!, path);
+            if (refusal is not null)
+            {
+                return TokenEditResult.Refused(refusal);
+            }
+
+            var parent = node!.Parent!;
+            return Apply(current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), verify: null);
+        }
+    }
+
+    // The first alias outside node that names node or anything in it: it would name nothing after the delete. A path in
+    // node is the node's path or starts with it and a period, since names hold no period (spec 5.1.1).
+    private TokenError? ReferrerOf(DocumentState current, ObjectNode node, string path)
+    {
+        var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
+        foreach (var token in resolved.Tokens)
+        {
+            foreach (var site in token.References)
+            {
+                var target = site.Target.Text;
+                var inside = target.Length == path.Length
+                    ? target == path
+                    : target.Length > path.Length && target[path.Length] == '.' && target.StartsWith(path, StringComparison.Ordinal);
+                if (inside && !IsWithin(token.Node, node))
+                {
+                    return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{path}' would leave the alias in '{token.Path}' naming '{target}', which would no longer exist.", site.Span.Start);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsWithin(ObjectNode node, ObjectNode ancestor)
+    {
+        for (var at = node; at is not null; at = at.Parent)
+        {
+            if (at == ancestor)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private TokenEditResult Add(string path, NewToken? token, int index)
     {
         lock (editLock)

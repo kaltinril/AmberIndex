@@ -1,0 +1,6 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Boss": {}
+  }
+}

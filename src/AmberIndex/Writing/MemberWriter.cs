@@ -119,9 +119,10 @@ internal static class MemberWriter
             start = LineStart(source, start);
             end = next;
         }
-        else if (comma >= 0)
+        else if (comma >= 0 || StartsLine(source, start))
         {
-            // "a": 1, "b": 2 loses "a": 1, and the gap before "b".
+            // "a": 1, "b": 2 loses "a": 1, and the gap before "b"; a comment after a member that starts its line keeps the
+            // line's indent.
             while (end < close && IsSpace(source[end]))
             {
                 end++;
