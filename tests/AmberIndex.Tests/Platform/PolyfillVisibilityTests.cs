@@ -13,7 +13,7 @@ namespace AmberIndex.Tests.Platform;
 /// </summary>
 public sealed class PolyfillVisibilityTests
 {
-    private static readonly Assembly Core = typeof(AmberIndexInfo).Assembly;
+    private static readonly Assembly Core = typeof(TokenDocument).Assembly;
 
     public static TheoryData<string> PolyfillTypeNames =>
     [
