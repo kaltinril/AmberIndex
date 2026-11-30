@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AmberIndex.Tests.Errors;
 using AmberIndex.Tests.Support;
 using Shouldly;
 using Xunit;
@@ -18,6 +22,12 @@ public sealed class FixturePipelineTests
 
     private const byte Cr = 0x0D;
     private const byte Lf = 0x0A;
+
+    // The DTCG suite's manifest is a JSON file, not a token file: its five top-level arrays are note members (D-03).
+    private const string DtcgManifest = DtcgFormatSuite.Folder + "manifest.json";
+
+    private static readonly HashSet<string> DtcgNegatives =
+        new(DtcgFormatSuite.Manifest.Where(test => !test.Positive).Select(test => DtcgFormatSuite.Folder + test.Input), StringComparer.Ordinal);
 
     [Fact]
     public void Lf_fixture_has_no_cr_no_bom_and_a_final_newline()
@@ -86,6 +96,42 @@ public sealed class FixturePipelineTests
         document.Errors.ShouldNotContain(e => e.Path == null);
         document.Root.ShouldNotBeNull();
         document.Source.ToArray().ShouldBe(expected);
+        TreeErrorKindTests.PathsShouldBeAddressable(document);
+        if (name == DtcgManifest)
+        {
+            document.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(
+                Enumerable.Range(2, 5).Select(line => (TokenErrorKind.InvalidMember, TokenErrorSeverity.Warning, (string?)"", line, 3)));
+        }
+        else if (!DtcgNegatives.Contains(name))
+        {
+            document.Errors.ShouldNotContain(e => e.Severity == TokenErrorSeverity.Error);
+        }
+    }
+
+    // The DTCG suite's negative files that the document tree (F02.2) rejects; the rest wait for later features.
+    [Theory]
+    [InlineData("group/both-value-and-children.json", TokenErrorKind.ValueAndChildren, TokenErrorSeverity.Error, "invalid-group", 10, 5)]
+    [InlineData("metadata/deprecated-number.json", TokenErrorKind.InvalidPropertyValue, TokenErrorSeverity.Error, "invalid-color", 10, 20)]
+    [InlineData("metadata/deprecated-object.json", TokenErrorKind.InvalidPropertyValue, TokenErrorSeverity.Error, "invalid-color", 10, 20)]
+    [InlineData("metadata/description-not-string.json", TokenErrorKind.InvalidPropertyValue, TokenErrorSeverity.Error, "invalid-color", 5, 21)]
+    [InlineData("metadata/extensions-not-object.json", TokenErrorKind.InvalidPropertyValue, TokenErrorSeverity.Error, "invalid-color", 10, 20)]
+    [InlineData("metadata/unsupported-dollar-property.json", TokenErrorKind.UnknownProperty, TokenErrorSeverity.Warning, "invalid-color", 10, 5)]
+    [InlineData("token-name/token-name-curly-brace.json", TokenErrorKind.InvalidName, TokenErrorSeverity.Error, "group", 5, 5)]
+    [InlineData("token-name/token-name-period.json", TokenErrorKind.InvalidName, TokenErrorSeverity.Error, "group", 5, 5)]
+    [InlineData("token-name/token-name-starts-with-dollar.json", TokenErrorKind.UnknownProperty, TokenErrorSeverity.Warning, "group", 5, 5)]
+    public void Dtcg_negative_fixture_in_the_tree_scope_reports_its_finding(
+        string input, TokenErrorKind kind, TokenErrorSeverity lenient, string path, int line, int column)
+    {
+        var name = DtcgFormatSuite.Folder + "negative/" + input;
+        DtcgNegatives.ShouldContain(name);
+
+        foreach (var strict in new[] { false, true })
+        {
+            var document = TokenDocument.Load(Fixture.ReadBytes(name), new TokenLoadOptions { Strict = strict });
+
+            document.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column))
+                .ShouldBe([(kind, strict ? TokenErrorSeverity.Error : lenient, (string?)path, line, column)], strict ? "Strict" : "lenient");
+        }
     }
 
     private static bool StartsWithUtf8Bom(byte[] bytes) =>

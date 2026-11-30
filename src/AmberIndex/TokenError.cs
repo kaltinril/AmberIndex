@@ -25,7 +25,10 @@ public sealed class TokenError
     /// <summary>
     /// Gets the dot path of the token or group the problem belongs to, the empty string for the document's root
     /// object (the top-level group), or <see langword="null"/> for a problem with the document as a whole, such as
-    /// malformed JSON.
+    /// malformed JSON. Every path reaches its token or group (<see cref="TokenDocument.GetExtraMembers(string)"/>
+    /// accepts it) except that of <see cref="TokenErrorKind.InvalidRootToken"/> for a <c>$root</c> object that is not a
+    /// token, such as <c>accent.$root</c>. A problem inside an object no path reaches (a name no path can hold, an
+    /// earlier duplicate, a child of a token) carries the path of the nearest enclosing token or group that one does.
     /// </summary>
     public string? Path { get; }
 

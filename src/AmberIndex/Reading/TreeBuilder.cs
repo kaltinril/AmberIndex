@@ -26,9 +26,6 @@ internal sealed class TreeBuilder
     private const string SurrogateMessage =
         "This string holds an escaped unpaired surrogate (\\uD800 to \\uDFFF without its pair), which is not valid Unicode text.";
 
-    private static readonly Predicate<TokenErrorKind> NotFoundInRawContent =
-        kind => kind is not (TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidUtf8 or TokenErrorKind.StrictJsonViolation);
-
     private readonly byte[] source;
     private readonly int contentStart;
     private readonly ErrorCollector errors;
@@ -174,7 +171,8 @@ internal sealed class TreeBuilder
         if (frame.Node is { } node)
         {
             node.Span = TextSpan.FromBounds(node.Span.Start, end);
-            Classify(node, frame.ErrorsAtOpen);
+            Classify(node);
+            node.Findings = (frame.ErrorsAtOpen, errors.Count);
         }
     }
 
@@ -277,7 +275,7 @@ internal sealed class TreeBuilder
         }
     }
 
-    private void Classify(ObjectNode node, int errorsAtOpen)
+    private void Classify(ObjectNode node)
     {
         var isDocumentRoot = node.Parent is null;
         var isRootToken = node.Holder is { IsNameDecoded: true } holder && string.Equals(holder.Name, RootKey, StringComparison.Ordinal);
@@ -293,15 +291,18 @@ internal sealed class TreeBuilder
         foreach (var member in node.Members)
         {
             member.Role = RoleOf(node, member);
-            if (member.Role == MemberRole.UnknownProperty && member.Node is not null)
+            var effective = member.SupersededBy is null;
+            if (member.Node is { } child && IsRawContent(node, member, child))
             {
-                // A $root in a token is not a property of a token: its object is raw content of this node, not a token,
-                // so only the findings raw content gets are kept, and they belong to this node.
-                member.Node = null;
-                errors.MoveToOwner(errorsAtOpen, NotFoundInRawContent, member.WholeSpan, node.Path);
+                // No path reaches the object, so it is raw content of this node: its own findings would name a path that
+                // does not exist or that belongs to another token. What says why it is unreachable is reported here.
+                errors.Demote(child.Findings.Start, child.Findings.End, node.Path);
+                if (member.Role == MemberRole.UnknownProperty)
+                {
+                    member.Node = null;
+                }
             }
 
-            var effective = member.SupersededBy is null;
             switch (member.Role)
             {
                 case MemberRole.ChildGroup or MemberRole.ChildToken or MemberRole.ChildRefObject:
@@ -324,9 +325,15 @@ internal sealed class TreeBuilder
 
                 case MemberRole.RootToken:
                     hasChildren |= effective;
-                    if (effective && member.Node is null)
+                    if (member.Node is { Kind: NodeKind.Group } rootGroup)
                     {
-                        errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, node.Path,
+                        rootGroup.HasUnaddressableName = true;
+                    }
+
+                    if (effective && member.Node is null or { Kind: NodeKind.Group })
+                    {
+                        // A $root object keeps its own path, the spelling an alias to it would use (spec 6.2).
+                        errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, member.Node?.Path ?? node.Path,
                             "$root must be a token: an object with $value (spec 6.2).");
                     }
 
@@ -367,13 +374,7 @@ internal sealed class TreeBuilder
             return;
         }
 
-        if (isRootToken)
-        {
-            node.HasUnaddressableName = true;
-            errors.Add(TokenErrorKind.InvalidRootToken, node.Holder!.KeySpan.Start, node.Path,
-                "$root must be a token: an object with $value (spec 6.2).");
-        }
-        else if (!hasChildren && node.ExtendsMember is null && (node.TypeMember is not null || noteNamedLikeAToken))
+        if (!isRootToken && !hasChildren && node.ExtendsMember is null && (node.TypeMember is not null || noteNamedLikeAToken))
         {
             errors.Add(TokenErrorKind.IncompleteToken, node.Holder!.KeySpan.Start, node.Path,
                 "This group has no tokens or groups but looks like a token without $value; add $value if it is meant to be a token (spec 6.5).");
@@ -424,9 +425,23 @@ internal sealed class TreeBuilder
         };
     }
 
-    // A non-$ name is a token or group name (spec 5.1.1); $root is the one $ key that names a token (spec 6.2).
+    // A non-$ name is a token or group name (spec 5.1.1); $root is the one $ key that names a token (spec 6.2). The key,
+    // not the name, is tested: a name that cannot be unescaped is kept as its escaped text, which may hide a $ as \u0024.
     private static bool IsNodeName(Member member) =>
-        member.Name.Length == 0 || member.Name[0] != '$' || (member.IsNameDecoded && string.Equals(member.Name, RootKey, StringComparison.Ordinal));
+        member.Key.Length == 0 || member.Key[0] != '$' || (member.IsNameDecoded && string.Equals(member.Name, RootKey, StringComparison.Ordinal));
+
+    // An object no path reaches: a $root in a token, a superseded duplicate, a name no path can hold, a child of a token,
+    // or a $root that is not a token.
+    private static bool IsRawContent(ObjectNode node, Member member, ObjectNode child) =>
+        member.SupersededBy is not null
+        || child.HasUnaddressableName
+        || member.Role switch
+        {
+            MemberRole.UnknownProperty => true,
+            MemberRole.ChildGroup or MemberRole.ChildToken or MemberRole.ChildRefObject => node.Kind != NodeKind.Group,
+            MemberRole.RootToken => child.Kind == NodeKind.Group,
+            _ => false,
+        };
 
     private static string KindName(NodeKind kind) => kind switch
     {

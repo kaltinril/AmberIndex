@@ -114,20 +114,21 @@ public sealed class LoaderMutationTests
     ];
 
     // The neighbours that stay valid, with the line:column of each Strict finding (comments and trailing commas).
-    private static readonly (string Json, string StrictPositions)[] CommentWhereWhitespaceStands =
+    // Each file's other findings, the same in both modes: every member that is not an object is a note member (D-03).
+    private static readonly (string Json, string StrictPositions, string NoteMembers)[] CommentWhereWhitespaceStands =
     [
-        ("{\"a\": [1, /* c */ ]}", "1:9 1:11"),
-        ("{\"a\": 1 /* c */ , \"b\": 2}", "1:9"),
-        ("{\"a\": [/* c */]}", "1:8"),
-        ("{/* c */}", "1:2"),
-        ("{\"a\": [1 /* c */ ]}", "1:10"),
-        ("{\"a\": 1 /* c */ }", "1:9"),
-        ("{\"a\": /* c */ 1}", "1:7"),
-        ("{\"a\": // c\n1}", "1:7"),
-        ("/* a */ {\"a\": 1} // b", "1:1 1:18"),
-        ("{\"a\": [1, /* c */ 2]}", "1:11"),
-        ("{\"a\": [1 /* c */, 2]}", "1:10"),
-        ("{\"a\": {\"b\": [1] /* c */, \"c\": {}} /* d */, \"e\": [[1] /* f */, [2]]}", "1:17 1:35 1:54"),
+        ("{\"a\": [1, /* c */ ]}", "1:9 1:11", "@1:2"),
+        ("{\"a\": 1 /* c */ , \"b\": 2}", "1:9", "@1:2 @1:19"),
+        ("{\"a\": [/* c */]}", "1:8", "@1:2"),
+        ("{/* c */}", "1:2", ""),
+        ("{\"a\": [1 /* c */ ]}", "1:10", "@1:2"),
+        ("{\"a\": 1 /* c */ }", "1:9", "@1:2"),
+        ("{\"a\": /* c */ 1}", "1:7", "@1:2"),
+        ("{\"a\": // c\n1}", "1:7", "@1:2"),
+        ("/* a */ {\"a\": 1} // b", "1:1 1:18", "@1:10"),
+        ("{\"a\": [1, /* c */ 2]}", "1:11", "@1:2"),
+        ("{\"a\": [1 /* c */, 2]}", "1:10", "@1:2"),
+        ("{\"a\": {\"b\": [1] /* c */, \"c\": {}} /* d */, \"e\": [[1] /* f */, [2]]}", "1:17 1:35 1:54", "a@1:8 @1:44"),
     ];
 
     public static TheoryData<string, int, int> CommentInPlaceOfACommaOrAValueFiles
@@ -144,14 +145,14 @@ public sealed class LoaderMutationTests
         }
     }
 
-    public static TheoryData<string, string> CommentWhereWhitespaceStandsFiles
+    public static TheoryData<string, string, string> CommentWhereWhitespaceStandsFiles
     {
         get
         {
-            var data = new TheoryData<string, string>();
-            foreach (var (json, positions) in CommentWhereWhitespaceStands)
+            var data = new TheoryData<string, string, string>();
+            foreach (var (json, positions, notes) in CommentWhereWhitespaceStands)
             {
-                data.Add(json, positions);
+                data.Add(json, positions, notes);
             }
 
             return data;
@@ -250,19 +251,23 @@ public sealed class LoaderMutationTests
 
     [Theory]
     [MemberData(nameof(CommentWhereWhitespaceStandsFiles))]
-    public void Comment_where_whitespace_stands_loads_and_only_Strict_reports_it(string json, string strictPositions)
+    public void Comment_where_whitespace_stands_loads_and_only_Strict_reports_it(string json, string strictPositions, string noteMembers)
     {
         var input = StrictUtf8.GetBytes(json);
 
         var lenient = TokenDocument.Load(input, Lenient);
         var strict = TokenDocument.Load(input, Strict);
 
-        // A scalar member such as "a": 1 is also a note member (D-03), which the tree reports in both modes.
-        lenient.Errors.ShouldNotContain(e => e.Kind == TokenErrorKind.StrictJsonViolation);
-        lenient.Errors.ShouldNotContain(e => e.Path == null);
+        string.Join(" ", lenient.Errors.Select(e => $"{e.Kind} {e.Severity} {e.Path}@{e.Line}:{e.Column}"))
+            .ShouldBe(NoteMembers(noteMembers, TokenErrorSeverity.Warning), "lenient");
+        string.Join(" ", strict.Errors.Where(e => e.Kind != TokenErrorKind.StrictJsonViolation).Select(e => $"{e.Kind} {e.Severity} {e.Path}@{e.Line}:{e.Column}"))
+            .ShouldBe(NoteMembers(noteMembers, TokenErrorSeverity.Error), "Strict, other than comments");
         var violations = strict.Errors.Where(e => e.Kind == TokenErrorKind.StrictJsonViolation);
         string.Join(" ", violations.Select(e => $"{e.Line}:{e.Column}")).ShouldBe(strictPositions, "Strict positions");
     }
+
+    private static string NoteMembers(string positions, TokenErrorSeverity severity) =>
+        string.Join(" ", positions.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(p => $"InvalidMember {severity} {p}"));
 
     // Every property of one byte input; returns whether it loads (no document-level error).
     private static bool CheckBytes(byte[] input, Coverage coverage)

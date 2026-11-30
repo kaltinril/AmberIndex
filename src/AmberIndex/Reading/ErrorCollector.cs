@@ -13,6 +13,7 @@ internal sealed class ErrorCollector
 {
     private readonly List<Finding> findings = [];
     private readonly bool strict;
+    private int dropped;
 
     public ErrorCollector(bool strict)
     {
@@ -20,6 +21,9 @@ internal sealed class ErrorCollector
     }
 
     public int Count => findings.Count;
+
+    // How many findings demotions have looked at, so a test can hold the tree builder to linear work on hostile input.
+    internal long DemotionVisits { get; private set; }
 
     /// <summary>Records a finding; its severity follows from the kind's class and the mode (object model section 5).</summary>
     public void Add(TokenErrorKind kind, int offset, string? path, string message) =>
@@ -33,32 +37,49 @@ internal sealed class ErrorCollector
         findings.Add(new Finding(kind, offset, path, messageBefore, relatedOffset, messageAfter));
 
     /// <summary>
-    /// For the findings recorded since <paramref name="since"/> inside <paramref name="span"/>: drops those whose kind
-    /// <paramref name="drop"/> selects and gives the rest <paramref name="path"/>.
+    /// Makes the findings recorded from <paramref name="start"/> to <paramref name="end"/>, those of one object, the
+    /// findings of raw content: structural ones are dropped, and the lexical ones raw content still gets (duplicate
+    /// names, D-07; escaped unpaired surrogates; Strict comments and trailing commas) are given <paramref name="path"/>.
+    /// Only that range is touched and nothing is removed until <see cref="ToErrors"/>, so each call costs its range.
     /// </summary>
-    public void MoveToOwner(int since, Predicate<TokenErrorKind> drop, TextSpan span, string path)
+    public void Demote(int start, int end, string path)
     {
-        for (var i = findings.Count - 1; i >= since; i--)
+        for (var i = start; i < end; i++)
         {
+            DemotionVisits++;
             var finding = findings[i];
-            if (finding.Offset < span.Start || finding.Offset >= span.End)
+            if (finding.Dropped)
             {
                 continue;
             }
 
-            if (drop(finding.Kind))
+            if (finding.Kind is TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidUtf8 or TokenErrorKind.StrictJsonViolation)
             {
-                findings.RemoveAt(i);
+                findings[i] = finding.With(path, isDropped: false);
             }
             else
             {
-                findings[i] = new Finding(finding.Kind, finding.Offset, path, finding.Message, finding.RelatedOffset, finding.MessageAfter);
+                findings[i] = finding.With(finding.Path, isDropped: true);
+                dropped++;
             }
         }
     }
 
     public TokenError[] ToErrors(byte[] source, int contentStart)
     {
+        var findings = this.findings;
+        if (dropped > 0)
+        {
+            findings = new List<Finding>(this.findings.Count - dropped);
+            foreach (var finding in this.findings)
+            {
+                if (!finding.Dropped)
+                {
+                    findings.Add(finding);
+                }
+            }
+        }
+
         if (findings.Count == 0)
         {
             return [];
@@ -130,8 +151,9 @@ internal sealed class ErrorCollector
 
     private readonly struct Finding
     {
-        public Finding(TokenErrorKind kind, int offset, string? path, string message, int relatedOffset, string? messageAfter)
+        public Finding(TokenErrorKind kind, int offset, string? path, string message, int relatedOffset, string? messageAfter, bool dropped = false)
         {
+            Dropped = dropped;
             Kind = kind;
             Offset = offset;
             Path = path;
@@ -151,5 +173,9 @@ internal sealed class ErrorCollector
         public int RelatedOffset { get; }
 
         public string? MessageAfter { get; }
+
+        public bool Dropped { get; }
+
+        public Finding With(string? path, bool isDropped) => new(Kind, Offset, path, Message, RelatedOffset, MessageAfter, isDropped);
     }
 }

@@ -378,6 +378,158 @@ public sealed class TreeErrorKindTests
         }
     }
 
+    // An object no path reaches is raw content: only the finding that says why stays, on its parent (QA B2).
+    [Fact]
+    public void Findings_inside_a_group_with_an_invalid_name_are_dropped_so_none_lands_on_a_real_token()
+    {
+        const string Json = "{\"a\": {\"b\": {\"$value\": 1, \"$type\": \"number\"}}, \"a.b\": {\"$value\": 2, \"$type\": \"number\", \"$description\": 5}}";
+
+        ShouldReportInBothModes(Json, (TokenErrorKind.InvalidName, Error, Error, "", Column(Json, "\"a.b\"")));
+    }
+
+    [Fact]
+    public void Findings_inside_an_object_with_the_empty_name_are_dropped()
+    {
+        const string Json = "{\"\": {\"$value\": 1, \"$type\": \"number\", \"$description\": 5, \"note\": 1}}";
+
+        ShouldReportInBothModes(Json, (TokenErrorKind.EmptyName, Warning, Warning, "", 2));
+    }
+
+    [Fact]
+    public void Findings_inside_a_superseded_duplicate_are_dropped_and_the_effective_token_is_clean()
+    {
+        const string Json = "{\"a\": {\"$value\": 1, \"$type\": \"number\", \"$description\": 5}, \"a\": {\"$value\": 2, \"$type\": \"number\"}}";
+
+        ShouldReportInBothModes(Json, (TokenErrorKind.DuplicateKey, Warning, Error, "", LastColumn(Json, "\"a\"")));
+    }
+
+    [Fact]
+    public void Findings_nested_inside_a_superseded_duplicate_group_are_dropped()
+    {
+        const string Json = "{\"g\": {\"x\": {\"$value\": 1, \"$type\": \"number\", \"$description\": 5}}, \"g\": {\"y\": {\"$value\": 2, \"$type\": \"number\"}}}";
+
+        ShouldReportInBothModes(Json, (TokenErrorKind.DuplicateKey, Warning, Error, "", LastColumn(Json, "\"g\"")));
+    }
+
+    [Fact]
+    public void Findings_inside_an_escaped_surrogate_name_do_not_land_on_the_name_spelled_like_its_escape()
+    {
+        const string Json = "{\"\\\\ud800\": {\"$value\": 1, \"$type\": \"number\"}, \"\\ud800\": {\"$value\": 2, \"$type\": \"number\", \"$description\": 5}}";
+
+        ShouldReportInBothModes(Json, (TokenErrorKind.InvalidUtf8, Error, Error, "", Column(Json, "\"\\ud800")));
+    }
+
+    [Fact]
+    public void Findings_inside_a_child_of_a_token_are_dropped()
+    {
+        const string Json = "{\"t\": {\"$value\": 1, \"$type\": \"number\", \"c\": {\"$value\": 2, \"$description\": 5, \"n\": 1, \"$foo\": 1}}}";
+
+        ShouldReportInBothModes(Json, (TokenErrorKind.ValueAndChildren, Error, Error, "t", Column(Json, "\"c\"")));
+    }
+
+    [Fact]
+    public void A_child_group_of_a_token_that_looks_incomplete_is_only_ValueAndChildren()
+    {
+        const string Json = "{\"t\": {\"$value\": 1, \"$type\": \"number\", \"c\": {\"$type\": \"number\"}}}";
+
+        ShouldReportInBothModes(Json, (TokenErrorKind.ValueAndChildren, Error, Error, "t", Column(Json, "\"c\"")));
+    }
+
+    [Fact]
+    public void Findings_inside_an_invalid_root_are_dropped_and_InvalidRootToken_keeps_the_root_path()
+    {
+        const string Json = "{\"accent\": {\"$root\": {\"$type\": \"number\", \"n\": 1, \"$foo\": 1, \"$description\": 5}}}";
+
+        ShouldReportInBothModes(Json, (TokenErrorKind.InvalidRootToken, Error, Error, "accent.$root", Column(Json, "\"$root\"")));
+    }
+
+    [Fact]
+    public void Lexical_findings_inside_raw_content_are_kept_with_the_nearest_addressable_path()
+    {
+        const string Json = "{\"g\": {\"a\": {/* c */ \"$value\": 1, \"$description\": \"\\ud800\", \"x\": 1, \"x\": 2}, \"a\": {\"$value\": 2, \"$type\": \"number\"}}}";
+        var comment = Column(Json, "/*");
+        var surrogate = Column(Json, "\"\\ud800");
+        var duplicateX = LastColumn(Json, "\"x\"");
+        var duplicateA = LastColumn(Json, "\"a\"");
+
+        ShouldReport(Json, strict: false,
+            (TokenErrorKind.InvalidUtf8, Error, "g", 1, surrogate),
+            (TokenErrorKind.DuplicateKey, Warning, "g", 1, duplicateX),
+            (TokenErrorKind.DuplicateKey, Warning, "g", 1, duplicateA));
+        ShouldReport(Json, strict: true,
+            (TokenErrorKind.StrictJsonViolation, Error, "g", 1, comment),
+            (TokenErrorKind.InvalidUtf8, Error, "g", 1, surrogate),
+            (TokenErrorKind.DuplicateKey, Error, "g", 1, duplicateX),
+            (TokenErrorKind.DuplicateKey, Error, "g", 1, duplicateA));
+    }
+
+    [Fact]
+    public void A_comment_two_levels_inside_a_child_of_a_token_carries_the_tokens_path()
+    {
+        const string Json = "{\"t\": {\"$value\": 1, \"$type\": \"number\", \"c\": {\"d\": {/* c */}}}}";
+        var child = Column(Json, "\"c\"");
+
+        ShouldReport(Json, strict: false, (TokenErrorKind.ValueAndChildren, Error, "t", 1, child));
+        ShouldReport(Json, strict: true,
+            (TokenErrorKind.ValueAndChildren, Error, "t", 1, child),
+            (TokenErrorKind.StrictJsonViolation, Error, "t", 1, Column(Json, "/*")));
+    }
+
+    // Spec 5.1.1: a name beginning with $ is a property, however it is spelled (QA S3).
+    [Fact]
+    public void An_escaped_dollar_name_with_an_unpaired_surrogate_is_an_unknown_property_not_a_child()
+    {
+        const string Json = "{\"t\": {\"$value\": 1, \"$type\": \"number\", \"\\u0024\\ud800\": {}}}";
+        var column = Column(Json, "\"\\u0024");
+
+        foreach (var strict in new[] { false, true })
+        {
+            ShouldReport(Json, strict,
+                (TokenErrorKind.InvalidUtf8, Error, "t", 1, column),
+                (TokenErrorKind.UnknownProperty, strict ? Error : Warning, "t", 1, column));
+        }
+    }
+
+    private static int Column(string json, string text) => json.IndexOf(text, StringComparison.Ordinal) + 1;
+
+    private static int LastColumn(string json, string text) => json.LastIndexOf(text, StringComparison.Ordinal) + 1;
+
+    private static void ShouldReportInBothModes(
+        string json, (TokenErrorKind Kind, TokenErrorSeverity Lenient, TokenErrorSeverity Strict, string Path, int Column) expected)
+    {
+        ShouldReport(json, strict: false, (expected.Kind, expected.Lenient, expected.Path, 1, expected.Column));
+        ShouldReport(json, strict: true, (expected.Kind, expected.Strict, expected.Path, 1, expected.Column));
+    }
+
+    // The exact list, and every path a finding carries reaches its token or group (QA B2), except InvalidRootToken's
+    // "<group>.$root", which names a $root that is not a token.
+    private static void ShouldReport(
+        string json, bool strict, params (TokenErrorKind Kind, TokenErrorSeverity Severity, string? Path, int Line, int Column)[] expected)
+    {
+        var document = Load(json, strict);
+        var mode = strict ? "Strict" : "lenient";
+
+        document.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column)).ShouldBe(expected, mode);
+        PathsShouldBeAddressable(document);
+    }
+
+    internal static void PathsShouldBeAddressable(TokenDocument document)
+    {
+        foreach (var error in document.Errors)
+        {
+            if (error.Path is null || error.Kind == TokenErrorKind.InvalidRootToken)
+            {
+                continue;
+            }
+
+            document.FindNode(error.Path).ShouldNotBeNull($"{error.Kind} at '{error.Path}'");
+            if (error.Kind is TokenErrorKind.InvalidMember or TokenErrorKind.UnknownProperty)
+            {
+                document.GetExtraMembers(error.Path).ShouldNotBeEmpty($"{error.Kind} at '{error.Path}'");
+            }
+        }
+    }
+
     private static TokenDocument Load(string json, bool strict) =>
         TokenDocument.Load(json, new TokenLoadOptions { Strict = strict });
 

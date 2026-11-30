@@ -249,6 +249,31 @@ public sealed class DocumentTreeTests
         Should.Throw<KeyNotFoundException>(() => TokenDocument.Load("{\"t\": ").GetExtraMembers(string.Empty));
     }
 
+    // Value equality like RawTokenValue's: name (ordinal), kind and bytes, whichever document holds them.
+    [Fact]
+    public void Extra_members_from_different_documents_with_the_same_name_kind_and_text_are_equal()
+    {
+        var first = TokenDocument.Load("{\"g\": {\"comment\": \"x\", \"$foo\": [1, 2]}}").GetExtraMembers("g");
+        var second = TokenDocument.Load("{\"h\": {\"$foo\": [1, 2], \"comment\": \"x\"}}").GetExtraMembers("h");
+        var comparer = EqualityComparer<TokenMember>.Default;
+
+        first[0].ShouldBeAssignableTo<IEquatable<TokenMember>>();
+        comparer.Equals(first[0], second[1]).ShouldBeTrue("notes");
+        comparer.Equals(first[1], second[0]).ShouldBeTrue("unknown properties");
+        comparer.GetHashCode(first[0]).ShouldBe(comparer.GetHashCode(second[1]));
+        first[0].Equals((object)second[1]).ShouldBeTrue();
+        comparer.Equals(first[0], first[1]).ShouldBeFalse();
+        comparer.Equals(first[0], TokenDocument.Load("{\"g\": {\"Comment\": \"x\"}}").GetExtraMembers("g")[0]).ShouldBeFalse("name case");
+        comparer.Equals(first[0], TokenDocument.Load("{\"g\": {\"comment\": \"y\"}}").GetExtraMembers("g")[0]).ShouldBeFalse("text");
+        comparer.Equals(first[0], new TokenMember("comment", TokenMemberKind.UnknownProperty, first[0].Value)).ShouldBeFalse("kind");
+        comparer.Equals(default, default).ShouldBeTrue();
+        first[0].Equals("comment").ShouldBeFalse();
+        (first[0] == second[1]).ShouldBeTrue();
+        (first[0] != second[1]).ShouldBeFalse();
+        (first[0] == first[1]).ShouldBeFalse();
+        (first[0] != first[1]).ShouldBeTrue();
+    }
+
     [Fact]
     public void Spec_6_1_ValueAndChildrenKeepsTheTokenAndDoesNotListTheChildren()
     {

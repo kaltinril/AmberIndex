@@ -43,7 +43,9 @@ public enum TokenErrorKind
 
     /// <summary>
     /// A token or group name contains <c>{</c>, <c>}</c> or <c>.</c> (spec 5.1.1). The member is kept, but no path
-    /// reaches it or anything inside it.
+    /// reaches it or anything inside it. Its content is raw: only duplicate names, escaped unpaired surrogates and
+    /// <see cref="TokenLoadOptions.Strict"/> comment findings inside it are reported, at the enclosing token or group.
+    /// Always an error.
     /// </summary>
     InvalidName,
 
@@ -54,20 +56,25 @@ public enum TokenErrorKind
     CaseOnlyNameCollision,
 
     /// <summary>
-    /// A token or group is named with the empty string: legal JSON, but no alias or dot path can reach it. Always a
-    /// warning.
+    /// A token or group is named with the empty string: legal JSON, but no alias or dot path can reach it. Its content
+    /// is raw: only duplicate names, escaped unpaired surrogates and <see cref="TokenLoadOptions.Strict"/> comment
+    /// findings inside it are reported, at the enclosing group. Always a warning.
     /// </summary>
     EmptyName,
 
     /// <summary>
     /// A token (an object with <c>$value</c>, or a <c>$ref</c> object) also holds a child token or group (spec 6.1).
-    /// The children are kept but not listed.
+    /// The children are kept but not listed, and their content is raw: only duplicate names, escaped unpaired
+    /// surrogates and <see cref="TokenLoadOptions.Strict"/> comment findings inside them are reported, at the token.
+    /// Always an error.
     /// </summary>
     ValueAndChildren,
 
     /// <summary>
     /// A <c>$root</c> member that is not a token with a value, or that holds child tokens or groups (spec 6.2), or a
-    /// <c>$value</c> on the document's root object, which is a group.
+    /// <c>$value</c> on the document's root object, which is a group. A <c>$root</c> object that is not a token is
+    /// reported with its own path, such as <c>accent.$root</c>, which no dot path reaches; its content is raw. Always an
+    /// error.
     /// </summary>
     InvalidRootToken,
 
@@ -94,7 +101,7 @@ public enum TokenErrorKind
     /// <summary>
     /// A DTCG property has the wrong JSON kind: <c>$description</c> not a string (spec 5.2.1), <c>$deprecated</c>
     /// not <c>true</c>, <c>false</c> or a string (spec 5.2.4), or <c>$extensions</c> not an object (spec 5.2.3).
-    /// The property is kept as written, and the token's value is still read.
+    /// The property is kept as written, and the token's value is still read. Always an error.
     /// </summary>
     InvalidPropertyValue,
 

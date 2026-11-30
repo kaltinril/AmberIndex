@@ -71,6 +71,12 @@ internal sealed class ObjectNode
     /// <summary>Gets the object's span, from its opening brace to its closing brace.</summary>
     public TextSpan Span { get; internal set; }
 
+    /// <summary>
+    /// Gets the findings recorded while this object was open, its own included, as indexes into the document's
+    /// <see cref="ErrorCollector"/>; set when the object closes.
+    /// </summary>
+    public (int Start, int End) Findings { get; internal set; }
+
     /// <summary>Gets every member in source order, duplicates included.</summary>
     public IReadOnlyList<Member> Members => members;
 
