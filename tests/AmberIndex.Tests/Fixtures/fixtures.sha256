@@ -26,6 +26,8 @@ e6186afe143bd750cb19ad09d2eaa0da46302cbfa8e0c4c4eedaed10a2bf1fb5  Edits/add-toke
 19220b1a997b2ce5006a37f8af50f651759b3320e91939ca32abf92518ba6568  Edits/add-token-inline-sibling.before.tokens.json
 b01459ad5fe33713e387fd1a1423533449c209b3a93f440db5a3c21fd30a1244  Edits/add-token-mixed-endings.after.tokens.json
 46f3d7999af4d60411b5798d8c6a38b89d3cd58b642137f2e0dcea8fa7ed0865  Edits/add-token-mixed-endings.before.tokens.json
+8a53bc6747d9d2f28d7ed522ee8ea75252d566cca48ec517c650a0e86727136b  Edits/add-token-multiline-value.after.tokens.json
+0c411556e257690f14ce13c9f78a3ee966ae4d225af5276866672a2d651d4a33  Edits/add-token-multiline-value.before.tokens.json
 65b146aca6d09bccde600ea502455b77750ed1f5dd35be805153f1cc57f6378a  Edits/add-token-new-group-trailing-commas.after.tokens.json
 602c89141cf5ea2da2dd5abebf902836001b09f5de31e67905af818322d05058  Edits/add-token-new-group-trailing-commas.before.tokens.json
 1eb0298aac07847510814e78f3a5934fcfa2a215e9eebe415e4e5f0231b3048c  Edits/add-token-new-groups.after.tokens.json
@@ -98,6 +100,8 @@ ef26f7899f20f916fe2044d48c33f238f04a0fa50a910853d264c38e886f6233  Edits/set-raw-
 d97d1cab8a38b7056fbf3e823b460639b8ff0cff773a2af8989255d1a83d918a  Edits/set-raw-color.before.tokens.json
 18bade54f41906430f64f188d286422a8550ffdfcca8191f35c48f3f1903f0ea  Edits/set-raw-multiline-crlf.after.tokens.json
 9f463255df1b16902362da09eff97d9f31a716b0bd9549a4e31b4894c4610444  Edits/set-raw-multiline-crlf.before.tokens.json
+16c9d40c723971b64d6d03565c82cc3ed09766c5999387946d9fa00d425a4ec2  Edits/set-raw-reindent.after.tokens.json
+8b11b2d4e4a91f336d7131cf4218b8e2e23c45cf60d0bd3c5153e0b8ad8d11db  Edits/set-raw-reindent.before.tokens.json
 961387ac6292c58ed7a070fc5d057e273b67471aa633df57b44e4456c65de0cc  Edits/set-root-token.after.tokens.json
 6616d3a31bb888488bf75fbb4da57b7058f85e219fc356d29a5d552238847fe9  Edits/set-root-token.before.tokens.json
 ffe37995bbe0ed6ffca36686e3799b616326bf67faa7f6b53b698e5e965e3ef6  aliases-ref-extends-root.tokens.json

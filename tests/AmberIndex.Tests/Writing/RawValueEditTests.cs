@@ -18,12 +18,13 @@ public sealed class RawValueEditTests
     {
         ["set-raw-color"] = d => d.SetRawValue("brand.primary", "{ \"colorSpace\": \"srgb\", \"components\": [0, 0.5, 1], \"alpha\": 0.5 }"),
         ["set-raw-boolean"] = d => d.SetRawValue("flags.godMode", "true"),
+        ["set-raw-reindent"] = d => d.SetRawValue("brand.sunset", Gradient("\r\n", "    ")),
         ["set-raw-multiline-crlf"] = d => d.SetRawValue("brand.primary", "{\n        \"colorSpace\": \"srgb\",\n        \"components\": [0, 0, 1]\n      }"),
     };
 
     public static TheoryData<string> PairNames { get; } = new(Pairs.Keys);
 
-    public static TheoryData<string, string> LfPairVariants { get; } = EditPairs.WithVariants(["set-raw-color", "set-raw-boolean"]);
+    public static TheoryData<string, string> LfPairVariants { get; } = EditPairs.WithVariants(["set-raw-color", "set-raw-boolean", "set-raw-reindent"]);
 
     [Theory]
     [MemberData(nameof(PairNames))]
@@ -50,6 +51,16 @@ public sealed class RawValueEditTests
             EditPairs.After("set-raw-multiline-crlf"),
             d => d.SetRawValue("brand.primary", ("{\n        \"colorSpace\": \"srgb\",\n        \"components\": [0, 0, 1]\n      }").Replace("\n", written)));
     }
+
+    // Continuation lines are indented by their nesting depth, one file indent unit per level past the line holding
+    // $value, whatever indentation the caller wrote.
+    [Theory]
+    [InlineData("\n", "")]
+    [InlineData("\n", "\t")]
+    [InlineData("\r", "        ")]
+    [InlineData("\r\n", "   ")]
+    public void Multi_line_raw_value_is_indented_like_its_neighbours(string newline, string indent) =>
+        EditPairs.Check("set-raw-reindent", d => d.SetRawValue("brand.sunset", Gradient(newline, indent)));
 
     [Theory]
     [InlineData(" true ", "true")]
@@ -197,12 +208,87 @@ public sealed class RawValueEditTests
         EditAssert.Refused(document, d => d.SetRawValue(path, "false"), kind).Path.ShouldBe(path);
     }
 
+    // An escaped unpaired surrogate is valid JSON syntax but no text; the reader reports it as an InvalidUtf8 error, so a
+    // raw value holding one, as a string or as a member name, would add an error to the document.
+    [Theory]
+    [InlineData("\"a\\ud800b\"")]
+    [InlineData("{\"x\\udc00\": 1}")]
+    [InlineData("[1, {\"y\": \"\\udc00\"}]")]
+    public void Raw_value_with_an_escaped_unpaired_surrogate_is_refused(string raw)
+    {
+        foreach (var strict in new[] { false, true })
+        {
+            var document = TokenDocument.Load("{\"c\": {\"$type\": \"color\", \"$value\": \"#fff\"}}", new TokenLoadOptions { Strict = strict });
+
+            EditAssert.Refused(document, d => d.SetRawValue("c", raw), TokenErrorKind.InvalidUtf8).Path.ShouldBe("c");
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"a\": 1, \"a\": 2}")]
+    [InlineData("[{\"b\": {\"a\": 1, \"\\u0061\": 2}}]")]
+    public void Raw_value_with_a_duplicate_name_is_refused_under_Strict_and_kept_with_a_warning_otherwise(string raw)
+    {
+        const string Json = "{\"c\": {\"$type\": \"color\", \"$value\": \"#fff\"}}";
+        var strict = TokenDocument.Load(Json, new TokenLoadOptions { Strict = true });
+        var lenient = TokenDocument.Load(Json);
+
+        EditAssert.Refused(strict, d => d.SetRawValue("c", raw), TokenErrorKind.DuplicateKey).Path.ShouldBe("c");
+        lenient.SetRawValue("c", raw).Error.ShouldBeNull();
+        lenient.Errors.ShouldContain(e => e.Kind == TokenErrorKind.DuplicateKey && e.Severity == TokenErrorSeverity.Warning);
+    }
+
+    // The resolver lists a composite's aliases only when the rest of the value parses, so every wholly braced string inside
+    // an object or array value is checked, whatever the type and whatever else is wrong with the value.
+    [Theory]
+    [InlineData("b", "{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("b", "{ \"color\": \"{g}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.AliasToGroup)]
+    [InlineData("x", "{\"x\": \"{nope}\"}", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("x", "[[{\"deep\": [\"{g.y.z}\"]}]]", TokenErrorKind.MissingAliasTarget)]
+    public void Alias_inside_any_object_or_array_value_that_names_no_token_is_refused(string path, string raw, TokenErrorKind kind)
+    {
+        var document = TokenDocument.Load(
+            "{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, "
+            + "\"g\": {\"y\": {\"$type\": \"color\", \"$value\": {}}}, "
+            + "\"x\": {\"$type\": \"custom\", \"$value\": {}}, "
+            + "\"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": {\"value\": 1, \"unit\": \"px\"}, \"style\": \"solid\"}}}");
+
+        EditAssert.Refused(document, d => d.SetRawValue(path, raw), kind).Path.ShouldBe(path);
+    }
+
+    [Fact]
+    public void Setting_the_current_text_changes_nothing_even_when_an_alias_in_it_names_no_token()
+    {
+        const string Json = "{\"x\": {\"$type\": \"custom\", \"$value\": {\"a\": \"{nope}\"}}}";
+        var document = TokenDocument.Load(Json);
+
+        document.SetRawValue("x", "{\"a\": \"{nope}\"}").Applied.ShouldBeTrue();
+
+        document.Version.ShouldBe(0);
+        document.ToString().ShouldBe(Json);
+    }
+
     [Fact]
     public void Null_arguments_throw_ArgumentNullException()
     {
         var document = TokenDocument.Load("{}");
 
         Should.Throw<ArgumentNullException>(() => document.SetRawValue(null!, "1")).ParamName.ShouldBe("path");
-        Should.Throw<ArgumentNullException>(() => document.SetRawValue("a", null!)).ParamName.ShouldBe("json");
+        Should.Throw<ArgumentNullException>(() => document.SetRawValue("a", null!)).ParamName.ShouldBe("valueJson");
     }
+
+    // The set-raw-reindent value as a caller might write it: its own line breaks and one indent step per level.
+    private static string Gradient(string newline, string indent) => string.Join(newline,
+    [
+        "[",
+        indent + "{",
+        indent + indent + "\"color\": \"#ff0000\",",
+        indent + indent + "\"position\": 0",
+        indent + "},",
+        indent + "{",
+        indent + indent + "\"color\": \"#0000ff\",",
+        indent + indent + "\"position\": [1, 2]",
+        indent + "}",
+        "]",
+    ]);
 }

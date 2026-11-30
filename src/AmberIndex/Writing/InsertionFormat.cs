@@ -53,4 +53,9 @@ internal sealed class InsertionFormat
 
     /// <summary>Gets a value indicating whether a new last member is followed by a trailing comma.</summary>
     public bool TrailingCommas { get; }
+
+    /// <summary>Returns this format with no trailing comma, which <c>Strict</c> reports as an error.</summary>
+    public InsertionFormat WithoutTrailingCommas() => TrailingCommas
+        ? new(MemberIndent, ClosingIndent, Newline, NameSeparator, InlineGap, ContainerIsSingleLine, MemberOnOwnLine, trailingCommas: false)
+        : this;
 }

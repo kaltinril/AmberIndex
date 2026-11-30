@@ -32,9 +32,13 @@ public sealed class AddEditTests
         ["add-token-compact-new-groups"] = d => d.AddToken("Boss.Phase2.Speed", "number", "80", null),
         ["add-token-comments-end"] = d => d.AddToken("Enemy.Range", null, "300", null),
         ["add-token-comments-position"] = d => d.AddToken("Enemy.Range", null, "300", null, 1),
+        ["add-token-multiline-value"] = d => d.AddToken("Enemy.Curve", "cubicBezier", "[\n    0.25,\n    0.1,\n    0.25,\n    1\n]", null),
         ["add-token-mixed-endings"] = d => d.AddToken("a.y", null, "3", null),
         ["add-token-tabs-crlf-no-final-newline"] = d => d.AddToken("Enemy.Range", null, "300", null),
     };
+
+    // Strict reports trailing commas, so there new text writes none (Strict_document_gets_no_new_trailing_comma).
+    private static readonly HashSet<string> LenientOnly = new(StringComparer.Ordinal) { "add-token-trailing-commas", "add-token-new-group-trailing-commas" };
 
     public static TheoryData<string> PairNames { get; } = new(Pairs.Keys);
 
@@ -43,7 +47,7 @@ public sealed class AddEditTests
 
     [Theory]
     [MemberData(nameof(PairNames))]
-    public void Edit_pair_produces_the_after_file_byte_for_byte(string name) => EditPairs.Check(name, Pairs[name]);
+    public void Edit_pair_produces_the_after_file_byte_for_byte(string name) => EditPairs.Check(name, Pairs[name], LenientOnly.Contains(name));
 
     [Theory]
     [MemberData(nameof(LfPairVariants))]
@@ -51,7 +55,7 @@ public sealed class AddEditTests
     {
         var (before, after) = EditPairs.Variant(name, variant);
 
-        EditPairs.Check($"{name} ({variant})", before, after, Pairs[name]);
+        EditPairs.Check($"{name} ({variant})", before, after, Pairs[name], LenientOnly.Contains(name));
     }
 
     [Fact]
@@ -259,6 +263,79 @@ public sealed class AddEditTests
         EditAssert.Refused(document, d => d.AddToken("a", "number", "1", null), document.Errors[0].Kind).ShouldBeSameAs(document.Errors[0]);
     }
 
+    [Theory]
+    [InlineData("\"\\ud800\"", TokenErrorKind.InvalidUtf8)]
+    [InlineData("{\"\\udc00x\": 1}", TokenErrorKind.InvalidUtf8)]
+    [InlineData("{\"x\": \"{nope}\"}", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
+    public void Value_that_would_add_an_error_or_a_dangling_alias_is_refused(string value, TokenErrorKind kind)
+    {
+        var document = TokenDocument.Load("{\"c\": {\"$type\": \"color\", \"$value\": \"#fff\"}}");
+
+        EditAssert.Refused(document, d => d.AddToken("d", "border", value, null), kind).Path.ShouldBe("d");
+        EditAssert.Refused(document, d => d.AddToken("e", "custom", value, null), kind).Path.ShouldBe("e");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\t")]
+    public void Empty_or_blank_type_is_refused(string type)
+    {
+        var document = TokenDocument.Load("{\"$type\": \"number\"}");
+
+        EditAssert.Refused(document, d => d.AddToken("a", type, "1", null), TokenErrorKind.InvalidPropertyValue).Path.ShouldBe("a");
+    }
+
+    [Fact]
+    public void First_position_when_the_first_member_shares_the_opening_line_goes_on_its_own_line()
+    {
+        var document = TokenDocument.Load("{ \"a\": {\"$type\": \"number\", \"$value\": 1},\n  \"b\": {\"$type\": \"number\", \"$value\": 2}\n}");
+
+        document.AddToken("n", "number", "3", null, 0).Error.ShouldBeNull();
+
+        document.ToString().ShouldBe(
+            "{\n  \"n\": {\"$type\": \"number\", \"$value\": 3},\n  \"a\": {\"$type\": \"number\", \"$value\": 1},\n  \"b\": {\"$type\": \"number\", \"$value\": 2}\n}");
+    }
+
+    [Fact]
+    public void Block_comment_that_follows_the_last_member_stays_with_it()
+    {
+        var document = TokenDocument.Load("{\n  \"a\": {\"$type\": \"number\", \"$value\": 1} /* about a,\n     two lines */\n}");
+
+        document.AddToken("b", "number", "2", null).Error.ShouldBeNull();
+
+        document.ToString().ShouldBe(
+            "{\n  \"a\": {\"$type\": \"number\", \"$value\": 1}, /* about a,\n     two lines */\n  \"b\": {\"$type\": \"number\", \"$value\": 2}\n}");
+    }
+
+    // Strict reports every trailing comma as an error, so new text never writes one there, even in a file that uses them.
+    [Fact]
+    public void Strict_document_gets_no_new_trailing_comma()
+    {
+        var before = EditPairs.Before("add-token-trailing-commas");
+        var options = new TokenLoadOptions { Strict = true };
+
+        var token = TokenDocument.Load(before, options);
+        token.AddToken("Enemy.Range", null, "300", null).Error.ShouldBeNull();
+        EditPairs.Text(token.ToUtf8Bytes()).ShouldBe(EditPairs.Text(before).Replace(
+            "    \"Spread\": { \"$value\": 1.5, },\n", "    \"Spread\": { \"$value\": 1.5, },\n    \"Range\": { \"$value\": 300 }\n"));
+
+        var group = TokenDocument.Load(before, options);
+        group.AddGroup("Boss.Phase").Error.ShouldBeNull();
+        EditPairs.Text(group.ToUtf8Bytes()).ShouldBe(EditPairs.Text(before).Replace(
+            "  },\n}", "  },\n  \"Boss\": {\n    \"Phase\": {}\n  }\n}"));
+
+        foreach (var document in new[] { token, group })
+        {
+            Violations(document).ShouldBeLessThanOrEqualTo(Violations(TokenDocument.Load(before, options)));
+        }
+
+        var described = TokenDocument.Load("{\"g\": {\"a\": {\"$value\": 1,},},}", options);
+        described.SetDescription("g.a", "x").Error.ShouldBeNull();
+        described.ToString().ShouldBe("{\"g\": {\"a\": {\"$value\": 1, \"$description\": \"x\"},},}");
+    }
+
     [Fact]
     public void Null_arguments_throw_ArgumentNullException()
     {
@@ -269,4 +346,6 @@ public sealed class AddEditTests
         Should.Throw<ArgumentNullException>(() => document.AddToken(null!, "number", "1", null, 0)).ParamName.ShouldBe("path");
         Should.Throw<ArgumentNullException>(() => document.AddGroup(null!)).ParamName.ShouldBe("path");
     }
+
+    private static int Violations(TokenDocument document) => document.Errors.Count(e => e.Kind == TokenErrorKind.StrictJsonViolation);
 }

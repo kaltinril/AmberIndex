@@ -93,6 +93,31 @@ public sealed class TextSpliceTests
         EditAssert.Refused(document, d => d.ReplaceText(0, span, Bytes.Utf8(replacement)), TokenErrorKind.MalformedJson);
     }
 
+    // The backstop behind every edit: text that reads as a document but holds more errors than before is refused, with
+    // the kind of the first new error.
+    [Theory]
+    [InlineData("\"\\ud800\"", false, TokenErrorKind.InvalidUtf8)]
+    [InlineData("{\"a\": 1, \"a\": 2}", true, TokenErrorKind.DuplicateKey)]
+    [InlineData("1 /* note */", true, TokenErrorKind.StrictJsonViolation)]
+    public void ReplaceText_that_adds_an_error_is_refused_unchanged(string replacement, bool strict, TokenErrorKind kind)
+    {
+        var document = TokenDocument.Load(Fixture.ReadBytes("Edits/set-int.before.tokens.json"), new TokenLoadOptions { Strict = strict });
+        var span = document.FindNode("Enemy.Speed")!.ValueMember!.ValueSpan;
+
+        EditAssert.Refused(document, d => d.ReplaceText(0, span, Bytes.Utf8(replacement)), kind);
+    }
+
+    [Fact]
+    public void ReplaceText_that_adds_only_a_warning_is_applied()
+    {
+        var document = TokenDocument.Load(Fixture.ReadBytes("Edits/set-int.before.tokens.json"));
+        var span = document.FindNode("Enemy.Speed")!.ValueMember!.ValueSpan;
+
+        document.ReplaceText(0, span, Bytes.Utf8("{\"a\": 1, \"a\": 2}")).Applied.ShouldBeTrue();
+
+        document.Errors.ShouldContain(e => e.Kind == TokenErrorKind.DuplicateKey && e.Severity == TokenErrorSeverity.Warning);
+    }
+
     [Fact]
     public void ReplaceText_that_nests_too_deep_is_refused_unchanged()
     {

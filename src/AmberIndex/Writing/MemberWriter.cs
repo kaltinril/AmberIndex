@@ -49,19 +49,35 @@ internal static class MemberWriter
         }
 
         var previous = position > 0 ? members[position - 1] : null;
+
+        // A comma follows the new member when a member follows it, or when the container ends with a trailing comma and
+        // the format keeps that style (Strict never does).
+        var follows = position < members.Count || format.TrailingCommas ? "," : string.Empty;
         if (format.MemberOnOwnLine)
         {
             var line = newline + format.MemberIndent + member;
             if (previous is null)
             {
-                return Splice.Insert(LineEnd(source, open + 1), JsonText.Utf8(line + ","));
+                var openingLineEnd = LineEnd(source, open + 1);
+                if (IsBreak(source[openingLineEnd]) || openingLineEnd != open + 1)
+                {
+                    return Splice.Insert(openingLineEnd, JsonText.Utf8(line + ","));
+                }
+
+                // The first member shares the opening brace's line: both go on lines of their own.
+                var first = open + 1;
+                while (IsSpace(source[first]))
+                {
+                    first++;
+                }
+
+                return new Splice(TextSpan.FromBounds(open + 1, first), JsonText.Utf8(line + "," + newline + format.MemberIndent));
             }
 
             var comma = CommaAfter(source, previous.ValueSpan.End);
             if (comma >= 0)
             {
-                // Either a member follows or the container ends with a trailing comma; both keep one after the new member.
-                return Splice.Insert(LineEnd(source, comma + 1), JsonText.Utf8(line + ","));
+                return Splice.Insert(LineEnd(source, comma + 1), JsonText.Utf8(line + follows));
             }
 
             // The previous member is the last one and has no comma: it gets one, and the rest of its line stays with it.
@@ -83,7 +99,7 @@ internal static class MemberWriter
 
         var inlineComma = CommaAfter(source, previous.ValueSpan.End);
         return inlineComma >= 0
-            ? Splice.Insert(inlineComma + 1, JsonText.Utf8(format.InlineGap + member + ","))
+            ? Splice.Insert(inlineComma + 1, JsonText.Utf8(format.InlineGap + member + follows))
             : Splice.Insert(previous.ValueSpan.End, JsonText.Utf8("," + format.InlineGap + member));
     }
 
@@ -107,38 +123,44 @@ internal static class MemberWriter
             return [Splice.Remove(open + 1, close)];
         }
 
-        var splices = new List<Splice>(2);
-        if (comma < 0 && index > 0)
-        {
-            var previousComma = CommaAfter(source, members[index - 1].ValueSpan.End);
-            splices.Add(Splice.Remove(previousComma, previousComma + 1));
-        }
-
-        if (StartsLine(source, start) && AfterLineBreak(source, end) is var next && next >= 0)
+        // A last member with no trailing comma takes the previous member's comma.
+        var previousComma = comma < 0 && index > 0 ? CommaAfter(source, members[index - 1].ValueSpan.End) : -1;
+        var startsLine = StartsLine(source, start);
+        var lineEnd = AfterLineBreak(source, end);
+        if (startsLine && lineEnd >= 0)
         {
             start = LineStart(source, start);
-            end = next;
+            end = lineEnd;
         }
-        else if (comma >= 0 || StartsLine(source, start))
+        else if (previousComma >= 0 && IsBlank(source, previousComma + 1, start) && (!startsLine || SkipSpaces(source, end) == close))
+        {
+            // "a": 1, "b": 2} and "a": 1,\n  "b": 2} both become "a": 1}: the closing brace stays where the member ended.
+            return [Splice.Remove(previousComma, end)];
+        }
+        else if (comma >= 0 || startsLine)
         {
             // "a": 1, "b": 2 loses "a": 1, and the gap before "b"; a comment after a member that starts its line keeps the
-            // line's indent.
+            // line's indent; a member whose line ends after its comma takes the spaces before it, so no line ends in one.
             while (end < close && IsSpace(source[end]))
             {
                 end++;
             }
+
+            while (!startsLine && lineEnd >= 0 && IsSpace(source[start - 1]))
+            {
+                start--;
+            }
         }
         else
         {
-            // "a": 1, "b": 2 loses , "b": 2; the comma is the previous member's.
+            // "a": 1, /* c */ "b": 2 loses , and "b": 2, keeping the comment; the comma is the previous member's.
             while (IsSpace(source[start - 1]))
             {
                 start--;
             }
         }
 
-        splices.Add(Splice.Remove(start, end));
-        return splices;
+        return previousComma >= 0 ? [Splice.Remove(previousComma, previousComma + 1), Splice.Remove(start, end)] : [Splice.Remove(start, end)];
     }
 
     /// <summary>
@@ -169,7 +191,7 @@ internal static class MemberWriter
     }
 
     // Where a new line goes after the text at anchor: the line break that ends anchor's line, past spaces, tabs and comments
-    // that stay on that line; anchor itself when other text follows on the line or a block comment runs onto the next.
+    // that start on that line (a block comment may end on a later one); anchor itself when other text follows.
     private static int LineEnd(byte[] source, int anchor)
     {
         var i = anchor;
@@ -191,11 +213,7 @@ internal static class MemberWriter
                     return end;
                 }
 
-                if (source.AsSpan(i, end - i).IndexOfAny((byte)'\n', (byte)'\r') >= 0)
-                {
-                    return anchor;
-                }
-
+                // A block comment that starts on the line belongs to it, even when it runs onto later lines.
                 i = end;
             }
             else
@@ -240,6 +258,35 @@ internal static class MemberWriter
         }
 
         return false;
+    }
+
+    private static int SkipSpaces(byte[] source, int offset)
+    {
+        while (offset < source.Length && IsSpace(source[offset]))
+        {
+            offset++;
+        }
+
+        return offset;
+    }
+
+    /// <summary>Returns the spaces and tabs that start the line holding <paramref name="offset"/>.</summary>
+    public static string LineIndent(byte[] source, int offset)
+    {
+        var start = LineStart(source, offset);
+        var end = start;
+        while (end < source.Length && IsSpace(source[end]))
+        {
+            end++;
+        }
+
+        var chars = new char[end - start];
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = (char)source[start + i];
+        }
+
+        return new string(chars);
     }
 
     private static int LineStart(byte[] source, int offset)

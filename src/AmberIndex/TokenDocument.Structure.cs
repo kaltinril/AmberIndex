@@ -32,21 +32,28 @@ public sealed partial class TokenDocument
     /// is not a valid path for a new token (<see cref="TokenErrorKind.InvalidName"/>), when its group already has a member
     /// of that name, or a name on the path is written more than once or names a member that is not a group
     /// (<see cref="TokenErrorKind.DuplicateKey"/>), when a name on the path is a token
-    /// (<see cref="TokenErrorKind.ValueAndChildren"/>, spec 6.1), when a name, the type, the value or the description holds
-    /// an unpaired surrogate (<see cref="TokenErrorKind.InvalidUtf8"/>), when <paramref name="valueJson"/> is not one strict
-    /// JSON value (<see cref="TokenErrorKind.MalformedJson"/>), when the token would not resolve (the kind of its error, for
-    /// example <see cref="TokenErrorKind.MissingType"/> or <see cref="TokenErrorKind.MissingAliasTarget"/>, or
+    /// (<see cref="TokenErrorKind.ValueAndChildren"/>, spec 6.1), when <paramref name="type"/> is empty or blank
+    /// (<see cref="TokenErrorKind.InvalidPropertyValue"/>), when a name, the type, the value or the description holds an
+    /// unpaired surrogate, written or, in the value, escaped (<see cref="TokenErrorKind.InvalidUtf8"/>), when
+    /// <paramref name="valueJson"/> is not one strict JSON value (<see cref="TokenErrorKind.MalformedJson"/>) or, under
+    /// <see cref="TokenLoadOptions.Strict"/>, uses a member name twice in one object
+    /// (<see cref="TokenErrorKind.DuplicateKey"/>), when the token would not resolve (the kind of its error, for example
+    /// <see cref="TokenErrorKind.MissingType"/> or <see cref="TokenErrorKind.MissingAliasTarget"/>, or
     /// <see cref="TokenErrorKind.TypeMismatch"/> or <see cref="TokenErrorKind.NumberOutOfRange"/> for a <c>number</c>
-    /// value that is not a number within <see cref="double"/> range), when an alias inside a composite value names no token
-    /// or a group, or, with the document's own load error, when the document could not be read.
+    /// value that is not a number within <see cref="double"/> range), when any string inside an object or array value
+    /// reads as an alias that names no token or a group, when the edited text would hold more errors than the document
+    /// holds now (the kind of the first new one), or, with the document's own load error, when the document could not be
+    /// read.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="valueJson"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// The token is written with <c>$type</c>, <c>$value</c> and <c>$description</c>, in that order, those given. It is laid
     /// out like the nearest token in the same group (on one line or one member per line, with its padding, colon spacing,
-    /// indent and trailing comma), and new groups like the group they are added to: on one line in a single-line group or a
-    /// compact file, otherwise one member per line, one indent step deeper per level, with the line break its neighbours
-    /// use. An empty <c>{}</c> group in an expanded file opens onto its own lines.
+    /// indent and trailing comma, except that under <see cref="TokenLoadOptions.Strict"/> no trailing comma is written),
+    /// and new groups like the group they are added to: on one line in a single-line group or a compact file, otherwise
+    /// one member per line, one indent step deeper per level, with the line break its neighbours use. An empty <c>{}</c>
+    /// group in an expanded file opens onto its own lines. A value on several lines is indented as for
+    /// <see cref="SetRawValue(string, string)"/>.
     /// </remarks>
     public TokenEditResult AddToken(string path, string? type, string valueJson, string? description)
     {
@@ -116,7 +123,7 @@ public sealed partial class TokenDocument
     /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused when no token
     /// or group has the path, or it is empty (the root group cannot be deleted; <see cref="TokenErrorKind.PathNotFound"/>),
     /// when the path is written more than once (<see cref="TokenErrorKind.DuplicateKey"/>), when an alias outside what is
-    /// deleted names it or anything in it, as a whole value or inside a composite value
+    /// deleted names it or anything in it, as a whole value or as any string inside an object or array value
     /// (<see cref="TokenErrorKind.MissingAliasTarget"/>), or, with the document's own load error, when the document could
     /// not be read.
     /// </returns>
@@ -145,26 +152,40 @@ public sealed partial class TokenDocument
             }
 
             var parent = node!.Parent!;
-            return Apply(current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), verify: null);
+            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), verify: null);
         }
     }
 
-    // The first alias outside node that names node or anything in it: it would name nothing after the delete. A path in
-    // node is the node's path or starts with it and a period, since names hold no period (spec 5.1.1).
+    // The first alias outside node that names node or anything in it: it would name nothing after the delete. Aliases are
+    // the whole value and every string inside an object or array value that reads as one (ValueAliases), whatever the
+    // token's type. A path in node is the node's path or starts with it and a period, since names hold no period (spec
+    // 5.1.1). One pass over the tokens and their values.
     private TokenError? ReferrerOf(DocumentState current, ObjectNode node, string path)
     {
-        var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
-        foreach (var token in resolved.Tokens)
+        var targets = new List<TokenPath>();
+        foreach (var token in ResolvedOf(current).Tokens)
         {
-            foreach (var site in token.References)
+            if (token.Node.ValueMember is not { } value)
             {
-                var target = site.Target.Text;
+                continue;
+            }
+
+            targets.Clear();
+            if (value is { ValueKind: RawValueKind.String, Text: { } text } && AliasSyntax.Parse(text, out var whole, out _) == CurlyReferenceKind.Reference)
+            {
+                targets.Add(whole);
+            }
+
+            ValueAliases.Collect(current.Source, value, targets);
+            foreach (var aliased in targets)
+            {
+                var target = aliased.Text;
                 var inside = target.Length == path.Length
                     ? target == path
                     : target.Length > path.Length && target[path.Length] == '.' && target.StartsWith(path, StringComparison.Ordinal);
                 if (inside && !IsWithin(token.Node, node))
                 {
-                    return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{path}' would leave the alias in '{token.Path}' naming '{target}', which would no longer exist.", site.Span.Start);
+                    return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{path}' would leave the alias in '{token.Path}' naming '{target}', which would no longer exist.", value.ValueSpan.Start);
                 }
             }
         }
@@ -231,11 +252,12 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Refused(Unplaced(TokenErrorKind.PathNotFound, path, $"The position {index} does not exist in {Named(group.Path)}: a position counts its tokens and groups, from 0 to their count."));
             }
 
-            var layout = NewMemberText.For(current.Source, DocumentFormatting.Infer(current.Source), group, position);
+            var formatting = DocumentFormatting.Infer(current.Source);
+            var layout = NewMemberText.For(current.Source, formatting, group, position, trailingCommas: !strict);
             List<(string Name, string Value)>? members = null;
             if (token is not null)
             {
-                if (token.Members(path, group, layout.Format.Newline, out members) is { } invalid)
+                if (token.Members(path, group, layout.Format.Newline, formatting.Profile.IndentUnit, strict, out members) is { } invalid)
                 {
                     return TokenEditResult.Refused(invalid);
                 }
@@ -243,7 +265,7 @@ public sealed partial class TokenDocument
 
             var text = layout.Member(quoted.GetRange(depth, quoted.Count - depth), members);
             var splice = MemberWriter.Insert(current.Source, group, position, layout.Format, text);
-            return Apply(current, [splice], token is null ? null : edited => VerifyNewToken(edited, path));
+            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path));
         }
     }
 
@@ -324,10 +346,10 @@ public sealed partial class TokenDocument
         && member.SupersededBy is null
         && member.Node is { HasUnaddressableName: false };
 
-    // A new token must resolve: no error of its own, and no alias inside a composite value that names no token.
+    // A new token must resolve: no error of its own, and no alias inside an object or array value that names no token.
     private TokenError? VerifyNewToken(DocumentState edited, string path)
     {
-        var after = TokenResolver.Resolve(edited.Source, edited.Root, strict);
+        var after = ResolvedOf(edited);
         if (!after.TryGet(path, out var token))
         {
             return Unplaced(TokenErrorKind.PathNotFound, path, $"The new token '{path}' is not reachable by its path.");
@@ -339,7 +361,7 @@ public sealed partial class TokenDocument
             return Unplaced(cause.Kind, path, $"The new token '{path}' would not resolve: {cause.Message}");
         }
 
-        return DanglingSubValueAlias(after, token, path) is { } dangling ? Unplaced(dangling.Kind, path, dangling.Message) : null;
+        return DanglingValueAlias(edited, after, token.Node, path) is { } dangling ? Unplaced(dangling.Kind, path, dangling.Message) : null;
     }
 
     // A refusal about text that is not in the document yet, so it has no line and column.
@@ -360,11 +382,16 @@ public sealed partial class TokenDocument
             this.description = description;
         }
 
-        public TokenError? Members(string path, ObjectNode group, string newline, out List<(string Name, string Value)>? members)
+        public TokenError? Members(string path, ObjectNode group, string newline, string indentUnit, bool strict, out List<(string Name, string Value)>? members)
         {
             members = new List<(string Name, string Value)>(3);
             if (type is not null)
             {
+                if (string.IsNullOrWhiteSpace(type))
+                {
+                    return Unplaced(TokenErrorKind.InvalidPropertyValue, path, $"The $type of the new token '{path}' is empty; pass null to write no $type.");
+                }
+
                 if (JsonText.QuoteOrNull(type) is not { } quotedType)
                 {
                     return Unplaced(TokenErrorKind.InvalidUtf8, path, $"The $type of the new token '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.");
@@ -373,21 +400,19 @@ public sealed partial class TokenDocument
                 members.Add(("\"$type\"", quotedType));
             }
 
-            switch (JsonText.TryReadRawValue(valueJson, newline, out var value, out var kind, out var decoded))
+            var read = JsonText.TryReadRawValue(valueJson, newline, indentUnit, strict, out var layout, out var kind, out var decoded);
+            if (RawTextRefusal(read, path) is { } invalid)
             {
-                case RawTextProblem.UnpairedSurrogate:
-                    return Unplaced(TokenErrorKind.InvalidUtf8, path, $"The value of the new token '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.");
-                case RawTextProblem.NotOneValue:
-                    return Unplaced(TokenErrorKind.MalformedJson, path, $"The value of the new token '{path}' is not exactly one JSON value without comments or trailing commas.");
+                return Unplaced(invalid.Kind, path, invalid.Message);
             }
 
             var declared = type ?? TypeDetermination.DeclaringNode(group)?.TypeMember?.Text;
-            if (LiteralProblem(path, declared, value, kind, decoded) is { } problem)
+            if (LiteralProblem(path, declared, JsonText.Utf8(layout), kind, decoded) is { } problem)
             {
                 return Unplaced(problem.Kind, path, problem.Message);
             }
 
-            members.Add(("\"$value\"", JsonText.Text(value)));
+            members.Add(("\"$value\"", layout));
             if (description is not null)
             {
                 if (JsonText.QuoteOrNull(description) is not { } quotedDescription)

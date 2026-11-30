@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -33,7 +34,8 @@ public sealed partial class TokenDocument
     /// </para>
     /// <para>
     /// When the value is already this alias, however its string is escaped, the edit is applied without changing any
-    /// text, so <see cref="Version"/> stays the same.
+    /// text, so <see cref="Version"/> stays the same; this holds even when that alias names no token, because an edit
+    /// that changes nothing leaves no alias dangling that was not already.
     /// </para>
     /// </remarks>
     public TokenEditResult SetAlias(string path, string targetPath)
@@ -59,31 +61,37 @@ public sealed partial class TokenDocument
     /// the library keeps raw, such as <c>color</c> or a non-standard <c>boolean</c>.
     /// </summary>
     /// <param name="path">The token's dot path, such as <c>brand.primary</c>. Case-sensitive.</param>
-    /// <param name="json">
+    /// <param name="valueJson">
     /// Exactly one JSON value, such as <c>true</c> or <c>{ "colorSpace": "srgb", "components": [1, 0, 0] }</c>, in strict
-    /// JSON (no comments, no trailing commas). It is written as given, without its surrounding whitespace, and every line
-    /// break inside it is written as the line break its neighbours use.
+    /// JSON (no comments, no trailing commas). It is written without its surrounding whitespace; a value on several lines
+    /// is written with the line break its neighbours use, each line indented by its nesting depth, one indent step of the
+    /// file per level, past the line that holds <c>$value</c>.
     /// </param>
     /// <returns>
     /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused for the
     /// reasons of <see cref="SetAlias(string, string)"/> that apply (a string that is wholly an alias is checked as one),
-    /// when <paramref name="json"/> is not one strict JSON value (<see cref="TokenErrorKind.MalformedJson"/>) or holds an
-    /// unpaired surrogate (<see cref="TokenErrorKind.InvalidUtf8"/>), when a <c>number</c> token would get a value that is
-    /// not a number (<see cref="TokenErrorKind.TypeMismatch"/>) or one beyond the range of <see cref="double"/>
+    /// when <paramref name="valueJson"/> is not one strict JSON value (<see cref="TokenErrorKind.MalformedJson"/>), holds an
+    /// unpaired surrogate, written or escaped as <c>\ud800</c> in a string or a member name
+    /// (<see cref="TokenErrorKind.InvalidUtf8"/>), or, under <see cref="TokenLoadOptions.Strict"/>, uses a member name
+    /// twice in one object (<see cref="TokenErrorKind.DuplicateKey"/>), when a <c>number</c> token would get a value that
+    /// is not a number (<see cref="TokenErrorKind.TypeMismatch"/>) or one beyond the range of <see cref="double"/>
     /// (<see cref="TokenErrorKind.NumberOutOfRange"/>), when the token would have no type after the edit but has one now
-    /// (<see cref="TokenErrorKind.MissingType"/>), and when an alias inside a composite value names no token
-    /// (<see cref="TokenErrorKind.MissingAliasTarget"/>) or a group (<see cref="TokenErrorKind.AliasToGroup"/>).
+    /// (<see cref="TokenErrorKind.MissingType"/>), when any string inside an object or array value reads as an alias that
+    /// names no token (<see cref="TokenErrorKind.MissingAliasTarget"/>) or a group
+    /// (<see cref="TokenErrorKind.AliasToGroup"/>), and when the edited text would hold more errors than the document
+    /// holds now (the kind of the first new one).
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="json"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="valueJson"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// Except for a <c>number</c> token's value, the value is not checked against the token's type: types other than
     /// <c>number</c> are kept as raw JSON. When the new text is exactly the current text, the edit is applied without
-    /// changing any text, so <see cref="Version"/> stays the same.
+    /// changing any text, so <see cref="Version"/> stays the same, even when an alias in it names no token: an edit that
+    /// changes nothing leaves no alias dangling that was not already.
     /// </remarks>
-    public TokenEditResult SetRawValue(string path, string json)
+    public TokenEditResult SetRawValue(string path, string valueJson)
     {
         ArgumentNullException.ThrowIfNull(path);
-        ArgumentNullException.ThrowIfNull(json);
+        ArgumentNullException.ThrowIfNull(valueJson);
         lock (editLock)
         {
             var current = state;
@@ -93,21 +101,20 @@ public sealed partial class TokenDocument
             }
 
             var offset = value!.ValueSpan.Start;
-            var newline = json.IndexOfAny(['\r', '\n']) >= 0
-                ? DocumentFormatting.Infer(current.Source).ForInsertion(token!.Span.Start).Newline
-                : "\n";
-            switch (JsonText.TryReadRawValue(json, newline, out var text, out var kind, out var decoded))
+            var formatting = valueJson.IndexOfAny(['\r', '\n']) >= 0 ? DocumentFormatting.Infer(current.Source) : null;
+            var newline = formatting?.ForInsertion(token!.Span.Start).Newline ?? "\n";
+            var unit = formatting?.Profile.IndentUnit ?? string.Empty;
+            var problem = JsonText.TryReadRawValue(valueJson, newline, unit, strict, out var layout, out var kind, out var decoded);
+            if (RawTextRefusal(problem, path) is { } invalid)
             {
-                case RawTextProblem.UnpairedSurrogate:
-                    return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The value set on '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.", offset);
-                case RawTextProblem.NotOneValue:
-                    return Refuse(current, TokenErrorKind.MalformedJson, path, $"The value set on '{path}' is not exactly one JSON value without comments or trailing commas.", offset);
+                return Refuse(current, invalid.Kind, path, invalid.Message, offset);
             }
 
+            var text = JsonText.Utf8(JsonText.Indented(layout, newline, MemberWriter.LineIndent(current.Source, value.KeySpan.Start)));
             var declared = TypeDetermination.DeclaringNode(token!)?.TypeMember?.Text;
-            if (LiteralProblem(path, declared, text, kind, decoded) is { } problem)
+            if (LiteralProblem(path, declared, text, kind, decoded) is { } mismatch)
             {
-                return Refuse(current, problem.Kind, path, problem.Message, offset);
+                return Refuse(current, mismatch.Kind, path, mismatch.Message, offset);
             }
 
             if (current.Source.AsSpan(value.ValueSpan.Start, value.ValueSpan.Length).SequenceEqual(text))
@@ -115,7 +122,7 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Success;
             }
 
-            return Apply(current, [new Splice(value.ValueSpan, text)], edited => VerifyValueEdit(current, edited, path, offset));
+            return Apply(path, current, [new Splice(value.ValueSpan, text)], edited => VerifyValueEdit(current, edited, path, offset));
         }
     }
 
@@ -162,7 +169,7 @@ public sealed partial class TokenDocument
             {
                 return existing is null
                     ? TokenEditResult.Success
-                    : Apply(current, MemberWriter.Remove(current.Source, node, IndexOf(node, existing)), verify: null);
+                    : Apply(path, current, MemberWriter.Remove(current.Source, node, IndexOf(node, existing)), verify: null);
             }
 
             if (JsonText.QuoteOrNull(description) is not { } quoted)
@@ -174,13 +181,14 @@ public sealed partial class TokenDocument
             {
                 return existing.ValueKind == RawValueKind.String && existing.Text == description
                     ? TokenEditResult.Success
-                    : Apply(current, [new Splice(existing.ValueSpan, JsonText.Utf8(quoted))], verify: null);
+                    : Apply(path, current, [new Splice(existing.ValueSpan, JsonText.Utf8(quoted))], verify: null);
             }
 
             var position = node.Kind == NodeKind.Group ? FirstChild(node) : node.Members.Count;
             var format = DocumentFormatting.Infer(current.Source).ForInsertion(node.Span.Start);
+            format = strict ? format.WithoutTrailingCommas() : format;
             var member = "\"$description\"" + format.NameSeparator + quoted;
-            return Apply(current, [MemberWriter.Insert(current.Source, node, position, format, member)], verify: null);
+            return Apply(path, current, [MemberWriter.Insert(current.Source, node, position, format, member)], verify: null);
         }
     }
 
@@ -213,9 +221,18 @@ public sealed partial class TokenDocument
                 return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The alias set on '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.", offset);
             }
 
-            return Apply(current, [new Splice(value.ValueSpan, JsonText.Utf8(quoted))], edited => VerifyValueEdit(current, edited, path, offset));
+            return Apply(path, current, [new Splice(value.ValueSpan, JsonText.Utf8(quoted))], edited => VerifyValueEdit(current, edited, path, offset));
         }
     }
+
+    // Why raw JSON text a caller passed cannot be written, as a refusal's kind and message; null when it can.
+    private static (TokenErrorKind Kind, string Message)? RawTextRefusal(RawTextProblem problem, string path) => problem switch
+    {
+        RawTextProblem.UnpairedSurrogate => (TokenErrorKind.InvalidUtf8, $"The value for '{path}' holds an unpaired surrogate, written or escaped, which no text can hold."),
+        RawTextProblem.NotOneValue => (TokenErrorKind.MalformedJson, $"The value for '{path}' is not exactly one JSON value without comments or trailing commas."),
+        RawTextProblem.DuplicateName => (TokenErrorKind.DuplicateKey, $"The value for '{path}' uses a member name twice in one object, which Strict reports as an error."),
+        _ => null,
+    };
 
     // A literal value must fit a number token: a JSON number within double range. Only number is resolved in v1, so no other
     // type is checked; an alias is checked after the edit, by resolution.
@@ -238,17 +255,17 @@ public sealed partial class TokenDocument
     }
 
     // T03.3.2: a value edit must not leave the edited token with a broken alias, must not break a token that resolved before
-    // it, and must not write an alias inside a composite value that names no token. A token that was already broken for
-    // another reason (no type) may stay so; the edit does not make it worse. Tokens pair up by document order, which a
-    // value edit never changes.
+    // it, and must not write an alias inside an object or array value that names no token. A token that was already broken
+    // for another reason (no type) may stay so; the edit does not make it worse.
     private TokenError? VerifyValueEdit(DocumentState current, DocumentState edited, string path, int offset)
     {
-        var before = TokenResolver.Resolve(current.Source, current.Root, strict);
-        var after = TokenResolver.Resolve(edited.Source, edited.Root, strict);
-        if (!after.TryGet(path, out var token) || !before.TryGet(path, out var old))
-        {
-            return null;
-        }
+        var before = ResolvedOf(current);
+        var after = ResolvedOf(edited);
+
+        // A value edit replaces the text of one $value, which never adds, removes or reorders a token or group, so both
+        // versions list the same tokens in the same order and the edited path names a token in both.
+        var found = after.TryGet(path, out var token) & before.TryGet(path, out var old);
+        Debug.Assert(found && before.Tokens.Count == after.Tokens.Count, "A value edit changed which tokens the document holds.");
 
         if (token.IsBroken)
         {
@@ -259,35 +276,40 @@ public sealed partial class TokenDocument
             }
         }
 
-        if (before.Tokens.Count == after.Tokens.Count)
+        for (var i = 0; i < before.Tokens.Count; i++)
         {
-            for (var i = 0; i < before.Tokens.Count; i++)
+            if (!before.Tokens[i].IsBroken && after.Tokens[i].IsBroken)
             {
-                if (!before.Tokens[i].IsBroken && after.Tokens[i].IsBroken)
-                {
-                    var other = after.Tokens[i];
-                    var cause = BreakingError(after, other);
-                    return Refusal(current, cause.Kind, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", offset);
-                }
+                var other = after.Tokens[i];
+                var cause = BreakingError(after, other);
+                return Refusal(current, cause.Kind, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", offset);
             }
         }
 
-        return DanglingSubValueAlias(after, token, path) is { } dangling ? Refusal(current, dangling.Kind, path, dangling.Message, offset) : null;
+        return DanglingValueAlias(edited, after, token.Node, path) is { } dangling ? Refusal(current, dangling.Kind, path, dangling.Message, offset) : null;
     }
 
-    // The resolver reports no error for an alias inside a composite value; one that names no token is refused here.
-    private static (TokenErrorKind Kind, string Message)? DanglingSubValueAlias(ResolvedTokens resolved, ResolvedToken token, string path)
+    // The resolver reports no error for an alias inside an object or array value, and records one only where the value's
+    // type parses (F02.4); every such alias that names no token is refused here, whatever the type.
+    private static (TokenErrorKind Kind, string Message)? DanglingValueAlias(DocumentState version, ResolvedTokens resolved, ObjectNode token, string path)
     {
-        foreach (var site in token.References)
+        if (token.ValueMember is not { } value)
         {
-            if (site.Pointer.Length == 0 || resolved.TryGet(site.Target, out _))
+            return null;
+        }
+
+        var targets = new List<TokenPath>();
+        ValueAliases.Collect(version.Source, value, targets);
+        foreach (var target in targets)
+        {
+            if (resolved.TryGet(target, out _))
             {
                 continue;
             }
 
-            return resolved.FindGroup(site.Target) is not null
-                ? (TokenErrorKind.AliasToGroup, $"The alias at '{site.Pointer}' in the value of '{path}' names the group '{site.Target.Text}'; an alias can only name a token (spec 7.1.1).")
-                : (TokenErrorKind.MissingAliasTarget, $"The alias at '{site.Pointer}' in the value of '{path}' names '{site.Target.Text}', which is not a token in the document (spec 7.4.5).");
+            return resolved.FindGroup(target) is not null
+                ? (TokenErrorKind.AliasToGroup, $"An alias inside the value of '{path}' names the group '{target.Text}'; an alias can only name a token (spec 7.1.1).")
+                : (TokenErrorKind.MissingAliasTarget, $"An alias inside the value of '{path}' names '{target.Text}', which is not a token in the document (spec 7.4.5).");
         }
 
         return null;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -114,7 +115,7 @@ public sealed partial class TokenDocument
                 throw new InvalidOperationException("The span was taken from another version of the document.");
             }
 
-            return Apply(current, span, replacement);
+            return Apply(null, current, [new Splice(span, replacement)], verify: null);
         }
     }
 
@@ -141,7 +142,7 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Success;
             }
 
-            return Apply(current, span, text);
+            return Apply(path, current, [new Splice(span, text)], verify: null);
         }
     }
 
@@ -334,12 +335,9 @@ public sealed partial class TokenDocument
     private static TokenError PathNotFound(string path, string message) =>
         new(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
 
-    private TokenEditResult Apply(DocumentState current, TextSpan span, byte[] replacement) =>
-        Apply(current, [new Splice(span, replacement)], verify: null);
-
-    // Applies the splices as the next version, unless the edited text no longer reads as a document or verify, given the
-    // edited version, returns a refusal.
-    private TokenEditResult Apply(DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify)
+    // Applies the splices as the next version, unless the edited text no longer reads as a document, reading it finds more
+    // errors than the current version holds, or verify, given the edited version, returns a refusal.
+    private TokenEditResult Apply(string? path, DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify)
     {
         var edited = TextSplice.Replace(current.Source, splices);
 
@@ -352,6 +350,12 @@ public sealed partial class TokenDocument
             return TokenEditResult.Refused(errors[0]);
         }
 
+        // The backstop behind every edit's own checks: an edit never adds an error to what loading the file reports.
+        if (FirstNewError(current.Errors, errors) is { } added)
+        {
+            return TokenEditResult.Refused(new TokenError(added.Kind, TokenErrorSeverity.Error, path, $"The edit would add an error to the document: {added.Message}", line: 0, column: 0));
+        }
+
         var next = new DocumentState(edited, errors, root, current.Version + 1);
         if (verify?.Invoke(next) is { } refusal)
         {
@@ -361,6 +365,58 @@ public sealed partial class TokenDocument
         state = next;
         return TokenEditResult.Success;
     }
+
+    // The first error-severity finding of after that before does not hold, when after holds more of them. Findings are in
+    // source order and an edit changes one place, so the two lists pair up in order by kind and path.
+    private static TokenError? FirstNewError(IReadOnlyList<TokenError> before, IReadOnlyList<TokenError> after)
+    {
+        if (CountErrors(after) <= CountErrors(before))
+        {
+            return null;
+        }
+
+        var i = 0;
+        TokenError? last = null;
+        foreach (var error in after)
+        {
+            if (error.Severity != TokenErrorSeverity.Error)
+            {
+                continue;
+            }
+
+            while (i < before.Count && before[i].Severity != TokenErrorSeverity.Error)
+            {
+                i++;
+            }
+
+            if (i < before.Count && before[i].Kind == error.Kind && before[i].Path == error.Path)
+            {
+                i++;
+                last = error;
+                continue;
+            }
+
+            return error;
+        }
+
+        return last;
+    }
+
+    private static int CountErrors(IReadOnlyList<TokenError> errors)
+    {
+        var count = 0;
+        foreach (var error in errors)
+        {
+            count += error.Severity == TokenErrorSeverity.Error ? 1 : 0;
+        }
+
+        return count;
+    }
+
+    // The resolution of a version, computed once: versions are immutable, so a racing second computation gives an equal
+    // result, and whichever is published first is kept.
+    private ResolvedTokens ResolvedOf(DocumentState version) =>
+        LazyInitializer.EnsureInitialized(ref version.Resolved, () => TokenResolver.Resolve(version.Source, version.Root, strict))!;
 
     private static TokenEditResult Refuse(DocumentState current, TokenErrorKind kind, string path, string message, int offset) =>
         TokenEditResult.Refused(Refusal(current, kind, path, message, offset));

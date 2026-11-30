@@ -15,6 +15,9 @@ internal enum RawTextProblem
 
     /// <summary>The text is not exactly one strict JSON value (RFC 8259: no comments, no trailing commas).</summary>
     NotOneValue,
+
+    /// <summary>Under <c>Strict</c>, an object in the value uses a member name twice.</summary>
+    DuplicateName,
 }
 
 /// <summary>
@@ -107,14 +110,22 @@ internal static class JsonText
     public static byte[] Utf8(string text) => StrictUtf8.GetBytes(text);
 
     /// <summary>
-    /// Checks that <paramref name="json"/> is exactly one strict JSON value, and returns its UTF-8 text without the
-    /// surrounding whitespace and with every line break inside it written as <paramref name="newline"/> (outside strings,
-    /// which cannot hold a raw line break, every line break is whitespace). For a string value, <paramref name="text"/> is
-    /// its unescaped content.
+    /// Checks that <paramref name="json"/> is exactly one strict JSON value that adds no finding when read into a document,
+    /// and lays it out for the writer: <paramref name="layout"/> is the value without its surrounding whitespace, with
+    /// every line break written as <paramref name="newline"/>, blank lines and trailing spaces dropped, and each
+    /// continuation line indented by its nesting depth, one <paramref name="indentUnit"/> per level. The caller prefixes
+    /// every continuation line with the indent of the line the value starts on (<see cref="Indented"/>). For a string
+    /// value, <paramref name="text"/> is its unescaped content.
     /// </summary>
-    public static RawTextProblem TryReadRawValue(string json, string newline, out byte[] utf8, out RawValueKind kind, out string? text)
+    /// <remarks>
+    /// Rejected, besides text that is not one strict JSON value: an unpaired surrogate, written or escaped, in a string or
+    /// a member name (the reader reports an escaped one as <see cref="TokenErrorKind.InvalidUtf8"/>), and, under
+    /// <paramref name="strict"/>, a member name used twice in one object (an error under <c>Strict</c>, D-07).
+    /// </remarks>
+    public static RawTextProblem TryReadRawValue(
+        string json, string newline, string indentUnit, bool strict, out string layout, out RawValueKind kind, out string? text)
     {
-        utf8 = [];
+        layout = string.Empty;
         kind = default;
         text = null;
         byte[] bytes;
@@ -128,21 +139,59 @@ internal static class JsonText
         }
 
         var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = Reading.DocumentReader.MaxDepth });
+        var names = strict ? new List<HashSet<string>?>() : null;
         try
         {
-            if (!reader.Read())
+            var first = true;
+            while (reader.Read())
             {
-                return RawTextProblem.NotOneValue;
+                var type = reader.TokenType;
+                if (first)
+                {
+                    kind = KindOf(type);
+                    first = false;
+                }
+
+                switch (type)
+                {
+                    case JsonTokenType.StartObject:
+                        names?.Add(new HashSet<string>(StringComparer.Ordinal));
+                        break;
+                    case JsonTokenType.StartArray:
+                        names?.Add(null);
+                        break;
+                    case JsonTokenType.EndObject:
+                    case JsonTokenType.EndArray:
+                        names?.RemoveAt(names.Count - 1);
+                        break;
+                    case JsonTokenType.PropertyName:
+                        if (reader.ValueIsEscaped || names is not null)
+                        {
+                            if (DecodeOrNull(ref reader) is not { } name)
+                            {
+                                return RawTextProblem.UnpairedSurrogate;
+                            }
+
+                            if (names is not null && !names[names.Count - 1]!.Add(name))
+                            {
+                                return RawTextProblem.DuplicateName;
+                            }
+                        }
+
+                        break;
+                    case JsonTokenType.String:
+                        var decoded = reader.ValueIsEscaped || kind == RawValueKind.String ? DecodeOrNull(ref reader) : string.Empty;
+                        if (decoded is null)
+                        {
+                            return RawTextProblem.UnpairedSurrogate;
+                        }
+
+                        text = kind == RawValueKind.String ? decoded : null;
+                        break;
+                }
             }
 
-            kind = KindOf(reader.TokenType);
-            if (kind == RawValueKind.String)
-            {
-                text = DecodeOrNull(ref reader);
-            }
-
-            reader.Skip();
-            if (reader.Read())
+            if (first)
             {
                 return RawTextProblem.NotOneValue;
             }
@@ -152,11 +201,31 @@ internal static class JsonText
             return RawTextProblem.NotOneValue;
         }
 
-        utf8 = Layout(bytes, newline);
+        layout = Layout(bytes, newline, indentUnit);
         return RawTextProblem.None;
     }
 
-    // An escaped unpaired surrogate (\ud800) is valid JSON with no string form; such a string is no alias.
+    /// <summary>Indents every continuation line of a <see cref="TryReadRawValue"/> layout by <paramref name="indent"/>.</summary>
+    public static string Indented(string layout, string newline, string indent)
+    {
+        var at = indent.Length == 0 ? -1 : layout.IndexOf(newline, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return layout;
+        }
+
+        var builder = new StringBuilder(layout.Length + (indent.Length * 4));
+        var from = 0;
+        for (; at >= 0; at = layout.IndexOf(newline, from, StringComparison.Ordinal))
+        {
+            builder.Append(layout, from, at + newline.Length - from).Append(indent);
+            from = at + newline.Length;
+        }
+
+        return builder.Append(layout, from, layout.Length - from).ToString();
+    }
+
+    // An escaped unpaired surrogate (\ud800) is valid JSON with no string form.
     private static string? DecodeOrNull(ref Utf8JsonReader reader)
     {
         try
@@ -180,8 +249,10 @@ internal static class JsonText
         _ => RawValueKind.Null,
     };
 
-    // The value without its surrounding whitespace, every CRLF, CR or LF inside it written as newline.
-    private static byte[] Layout(byte[] bytes, string newline)
+    // The value without its surrounding whitespace. A line break can only stand between tokens (a JSON string holds none),
+    // so each one ends a line, which is written again as newline plus one indent unit per container still open at the
+    // next line's first token, one fewer when that token closes a container. One pass, no recursion.
+    private static string Layout(byte[] bytes, string newline, string indentUnit)
     {
         var start = 0;
         var end = bytes.Length;
@@ -196,25 +267,76 @@ internal static class JsonText
         }
 
         var result = new List<byte>(end - start);
+        var depth = 0;
+        var inString = false;
         for (var i = start; i < end; i++)
         {
             var b = bytes[i];
-            if (b is (byte)'\r' or (byte)'\n')
-            {
-                foreach (var c in newline)
-                {
-                    result.Add((byte)c);
-                }
-
-                i += b == (byte)'\r' && bytes[i + 1] == (byte)'\n' ? 1 : 0;
-            }
-            else
+            if (inString)
             {
                 result.Add(b);
+                if (b == (byte)'\\')
+                {
+                    result.Add(bytes[++i]);
+                }
+                else if (b == (byte)'"')
+                {
+                    inString = false;
+                }
+
+                continue;
             }
+
+            if (b is (byte)'\r' or (byte)'\n')
+            {
+                while (result.Count > 0 && result[result.Count - 1] is (byte)' ' or (byte)'\t')
+                {
+                    result.RemoveAt(result.Count - 1);
+                }
+
+                while (IsWhitespace(bytes[i + 1]))
+                {
+                    i++;
+                }
+
+                var level = bytes[i + 1] is (byte)'}' or (byte)']' ? depth - 1 : depth;
+                Append(result, newline);
+                for (var l = 0; l < level; l++)
+                {
+                    Append(result, indentUnit);
+                }
+
+                continue;
+            }
+
+            switch (b)
+            {
+                case (byte)'"':
+                    inString = true;
+                    break;
+                case (byte)'{':
+                case (byte)'[':
+                    depth++;
+                    break;
+                case (byte)'}':
+                case (byte)']':
+                    depth--;
+                    break;
+            }
+
+            result.Add(b);
         }
 
-        return result.ToArray();
+        return StrictUtf8.GetString(result.ToArray());
+    }
+
+    // Newlines and indent units are ASCII whitespace.
+    private static void Append(List<byte> result, string ascii)
+    {
+        foreach (var c in ascii)
+        {
+            result.Add((byte)c);
+        }
     }
 
     private static bool IsWhitespace(byte b) => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';

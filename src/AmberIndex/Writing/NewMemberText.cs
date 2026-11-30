@@ -15,6 +15,7 @@ internal sealed class NewMemberText
     private readonly InsertionFormat format;
     private readonly FormattingProfile profile;
     private readonly bool groupsInline;
+    private readonly bool groupTrailingCommas;
 
     // The nearest sibling token's own layout, or null when the container holds no token to copy.
     private readonly bool tokenInline;
@@ -26,16 +27,18 @@ internal sealed class NewMemberText
     private readonly string tokenInlineGap;
     private readonly bool tokenTrailingCommas;
 
-    private NewMemberText(byte[] source, DocumentFormatting formatting, ObjectNode container, int position)
+    private NewMemberText(byte[] source, DocumentFormatting formatting, ObjectNode container, int position, bool trailingCommas)
     {
         format = formatting.ForInsertion(container.Span.Start);
+        format = trailingCommas ? format : format.WithoutTrailingCommas();
         profile = formatting.Profile;
+        groupTrailingCommas = trailingCommas && profile.TrailingCommas;
         groupsInline = !format.MemberOnOwnLine;
         openPad = string.Empty;
         closePad = string.Empty;
         tokenSeparator = format.NameSeparator;
         tokenInlineGap = format.InlineGap;
-        tokenTrailingCommas = profile.TrailingCommas;
+        tokenTrailingCommas = groupTrailingCommas;
         tokenInline = groupsInline;
         if (NearestToken(container.Members, position) is not { } sibling)
         {
@@ -46,7 +49,7 @@ internal sealed class NewMemberText
         tokenInline = groupsInline || own.ContainerIsSingleLine;
         tokenSeparator = own.NameSeparator;
         tokenInlineGap = own.InlineGap;
-        tokenTrailingCommas = own.TrailingCommas;
+        tokenTrailingCommas = trailingCommas && own.TrailingCommas;
         if (own.ContainerIsSingleLine)
         {
             (openPad, closePad) = Padding(source, sibling.Span);
@@ -61,14 +64,18 @@ internal sealed class NewMemberText
     /// <summary>Gets how the container writes a new member.</summary>
     public InsertionFormat Format => format;
 
-    /// <summary>Creates the layout for a new member of <paramref name="container"/> before <c>Members[position]</c>.</summary>
-    public static NewMemberText For(byte[] source, DocumentFormatting formatting, ObjectNode container, int position) =>
-        new(source, formatting, container, position);
+    /// <summary>
+    /// Creates the layout for a new member of <paramref name="container"/> before <c>Members[position]</c>; with
+    /// <paramref name="trailingCommas"/> false (under <c>Strict</c>, which reports them) no trailing comma is written.
+    /// </summary>
+    public static NewMemberText For(byte[] source, DocumentFormatting formatting, ObjectNode container, int position, bool trailingCommas) =>
+        new(source, formatting, container, position, trailingCommas);
 
     /// <summary>
     /// Returns <c>"names[0]": {"names[1]": ... }</c>: each name but the last a new group holding the next, the last holding
     /// a token with <paramref name="tokenMembers"/> (quoted names and JSON values, in order), or an empty group when that is
-    /// null. Every name is already a quoted JSON string.
+    /// null. Every name is already a quoted JSON string; a value on several lines is a <see cref="JsonText.TryReadRawValue"/>
+    /// layout, whose continuation lines are indented here past the line that holds its member.
     /// </summary>
     public string Member(IReadOnlyList<string> names, IReadOnlyList<(string Name, string Value)>? tokenMembers)
     {
@@ -89,9 +96,11 @@ internal sealed class NewMemberText
         if (tokenInline)
         {
             builder.Append(openPad);
+            var line = level == 0 ? format.MemberIndent : Indent(level);
             for (var i = 0; i < members.Count; i++)
             {
-                builder.Append(i == 0 ? string.Empty : "," + tokenInlineGap).Append(members[i].Name).Append(tokenSeparator).Append(members[i].Value);
+                builder.Append(i == 0 ? string.Empty : "," + tokenInlineGap).Append(members[i].Name).Append(tokenSeparator)
+                    .Append(JsonText.Indented(members[i].Value, format.Newline, line));
             }
 
             return builder.Append(tokenTrailingCommas ? "," : string.Empty).Append(closePad).Append('}').ToString();
@@ -102,7 +111,7 @@ internal sealed class NewMemberText
         for (var i = 0; i < members.Count; i++)
         {
             builder.Append(i == 0 ? string.Empty : ",").Append(format.Newline).Append(inner)
-                .Append(members[i].Name).Append(tokenSeparator).Append(members[i].Value);
+                .Append(members[i].Name).Append(tokenSeparator).Append(JsonText.Indented(members[i].Value, format.Newline, inner));
         }
 
         return builder.Append(tokenTrailingCommas ? "," : string.Empty).Append(format.Newline).Append(closing).Append('}').ToString();
@@ -111,7 +120,7 @@ internal sealed class NewMemberText
     // A new group at level holding one member, whose text is already laid out for the level below.
     private string Group(int level, string member) => groupsInline
         ? "{" + member + "}"
-        : "{" + format.Newline + Indent(level + 1) + member + (profile.TrailingCommas ? "," : string.Empty) + format.Newline + Indent(level) + "}";
+        : "{" + format.Newline + Indent(level + 1) + member + (groupTrailingCommas ? "," : string.Empty) + format.Newline + Indent(level) + "}";
 
     private string Indent(int level)
     {

@@ -9,8 +9,8 @@ namespace AmberIndex.Tests.Support;
 
 /// <summary>
 /// Runs an edit over an edit before/after pair under <c>Fixtures/Edits/</c> and checks the result byte for byte, in both
-/// load modes, together with what every applied edit promises: the tree's spans are exact and the edited document reads
-/// exactly like the after file.
+/// load modes, together with what every applied edit promises (T03.10.1): the tree's spans are exact and the edited
+/// document is the model its saved bytes load as, with the same findings.
 /// </summary>
 internal static class EditPairs
 {
@@ -24,12 +24,16 @@ internal static class EditPairs
     public static byte[] After(string name) => Fixture.ReadBytes("Edits/" + name + ".after.tokens.json");
 
     /// <summary>Applies <paramref name="edit"/> to the pair's before file and checks it gives the after file.</summary>
-    public static void Check(string name, Func<TokenDocument, TokenEditResult> edit) => Check(name, Before(name), After(name), edit);
+    public static void Check(string name, Func<TokenDocument, TokenEditResult> edit, bool lenientOnly = false) =>
+        Check(name, Before(name), After(name), edit, lenientOnly);
 
-    /// <summary>Applies <paramref name="edit"/> to <paramref name="before"/> and checks it gives <paramref name="after"/>.</summary>
-    public static void Check(string label, byte[] before, byte[] after, Func<TokenDocument, TokenEditResult> edit)
+    /// <summary>
+    /// Applies <paramref name="edit"/> to <paramref name="before"/> and checks it gives <paramref name="after"/>, in both
+    /// load modes, or only the lenient one for a file whose trailing commas <c>Strict</c> new text does not copy.
+    /// </summary>
+    public static void Check(string label, byte[] before, byte[] after, Func<TokenDocument, TokenEditResult> edit, bool lenientOnly = false)
     {
-        foreach (var strict in new[] { false, true })
+        foreach (var strict in lenientOnly ? new[] { false } : new[] { false, true })
         {
             var options = new TokenLoadOptions { Strict = strict };
             var document = TokenDocument.Load(before, options);
@@ -47,6 +51,7 @@ internal static class EditPairs
             TreeSpans.Check(document);
             var reloaded = TokenDocument.Load(after, options);
             Describe(document.Errors).ShouldBe(Describe(reloaded.Errors), where);
+            ModelSnapshot.Of(document).ShouldBe(ModelSnapshot.Of(reloaded), where);
         }
     }
 

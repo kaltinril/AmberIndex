@@ -72,6 +72,8 @@ public sealed class DeleteEditTests
     [InlineData("{\"$type\": \"number\", \"g\": {\"x\": {\"$value\": 1}}, \"b\": {\"$value\": \"{g}\"}}", "g", "b")]
     [InlineData("{\"$type\": \"number\", \"a\": {\"$value\": \"{b}\"}, \"b\": {\"$value\": \"{a}\"}}", "a", "b")]
     [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, \"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": {\"value\": 1, \"unit\": \"px\"}, \"style\": \"solid\"}}}", "c", "b")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, \"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": 7, \"style\": \"solid\"}}}", "c", "b")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"x\": {\"$type\": \"custom\", \"$value\": {\"x\": [\"{c}\"]}}}", "c", "x")]
     public void Deleting_what_an_alias_names_is_refused(string json, string path, string referrer)
     {
         var document = TokenDocument.Load(json);
@@ -80,6 +82,19 @@ public sealed class DeleteEditTests
 
         error.Path.ShouldBe(path);
         error.Message.ShouldContain($"'{referrer}'", Case.Sensitive);
+    }
+
+    [Theory]
+    [InlineData("{\n  \"a\": {\"$value\": 1},\n  \"b\": {\"$value\": 2}}", "b", "{\n  \"a\": {\"$value\": 1}}")]
+    [InlineData("{ \"a\": {\"$value\": 1},\n  \"b\": {\"$value\": 2}\n}", "a", "{\n  \"b\": {\"$value\": 2}\n}")]
+    [InlineData("{\"a\": {\"$value\": 1},\r\n  \"b\": {\"$value\": 2}\r\n}", "a", "{\r\n  \"b\": {\"$value\": 2}\r\n}")]
+    public void Member_sharing_a_line_with_a_brace_leaves_no_stray_indent_or_space(string json, string path, string expected)
+    {
+        var document = TokenDocument.Load(json);
+
+        document.Delete(path).Error.ShouldBeNull();
+
+        document.ToString().ShouldBe(expected);
     }
 
     [Theory]
