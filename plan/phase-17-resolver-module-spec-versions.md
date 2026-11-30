@@ -8,7 +8,7 @@
 
 **Relation to Phase 02 (reconciled):** the [Resolver Module 2025.10](https://www.designtokens.org/TR/2025.10/resolver/) is published and calls itself stable. Its merge rules (§6.2 ordering, later wins; §6.3 aliases resolve after the merge) are already how Phases 02 and 07 merge layers (D-05). This phase is only about reading resolver **documents** (the JSON file format with sets and modifiers), which stays a v1 non-goal in the design doc.
 
-**Depends on:** Phase 07 (layers as a live API). The spec-stability condition is met (2025.10 says it is stable). Un-defer when Victor agrees to lift the design doc's v1 non-goal and a consumer asks for resolver documents.
+**Depends on:** Phase 07 (layers as a live API). The spec-stability condition is met (2025.10 says it is stable). Un-defer when the owner decides to lift the design doc's v1 non-goal (Victor may weigh in through a GitHub issue) and a consumer asks for resolver documents.
 
 **Can run in parallel with:** anything; it is gated on the spec, not on other phases.
 

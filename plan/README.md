@@ -1,6 +1,6 @@
 # How the plan is organized
 
-This folder holds AmberIndex's implementation plan. The **index** is [master-plan.md](master-plan.md); every phase has its own doc. Scope comes from [../design-token-library.md](../design-token-library.md): a phase never adds a feature the design doc doesn't mention unless the owner approves it, and a gap found there is raised with the owner (see [../project_rules.md](../project_rules.md)). Owner-approved work the design doc does not mention is marked "beyond design doc; Victor to review". Work that **contradicts** the design doc does not go in an active phase: it goes in the `On Hold` phase until Victor agrees.
+This folder holds AmberIndex's implementation plan. The **index** is [master-plan.md](master-plan.md); every phase has its own doc. Scope comes from [../design-token-library.md](../design-token-library.md): a phase never adds a feature the design doc doesn't mention unless the owner approves it, and a gap found there is raised with the owner (see [../project_rules.md](../project_rules.md)). Owner-approved work the design doc does not mention is marked "beyond design doc; owner-approved"; Victor, the design doc's author, may review it after the fact by opening a GitHub issue, and nothing waits for his sign-off. Work that **contradicts** the design doc does not go in an active phase: it goes in the `On Hold` phase until the owner decides to lift the conflicting design-doc rule.
 
 ## Hierarchy: phase, feature, task
 
@@ -48,7 +48,7 @@ Allowed values (the same word goes in the master-plan table):
 | `Complete` | Every feature done and the done-when bar met; the doc moves to `done/` |
 | `Deferred` | Deliberately postponed; say what would un-defer it |
 | `Future` | A known later phase with no commitment yet |
-| `On Hold` | Paused pending the agreement of the design doc's author (Victor), because it contradicts [../design-token-library.md](../design-token-library.md); each item names the section it conflicts with |
+| `On Hold` | Paused until the owner decides to lift the conflicting design-doc rule (Victor, its author, may weigh in through a GitHub issue), because it contradicts [../design-token-library.md](../design-token-library.md); each item names the section it conflicts with |
 
 Tasks use GitHub checkboxes: `- [ ]` open, `- [x]` done. A feature is done when all its tasks are ticked; it has no separate status line.
 

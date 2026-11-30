@@ -4,7 +4,7 @@
 
 **Goal:** The minimal standalone editor from Phase 04 grows into a full token editor: undo and redo, layer stacks, smart search, two-way references, rich previews by type, structural editing, reloading files changed outside the editor, and visual regression checks, still Native AOT, WebAssembly and OS-agnostic.
 
-**Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Writing token files, build order ("structural edits with the editor panel"). Owner-requested standalone editor work: beyond design doc; Victor to review.
+**Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Writing token files, build order ("structural edits with the editor panel"). Owner-requested standalone editor work: beyond design doc; owner-approved, and Victor may review it through a GitHub issue.
 
 **Depends on:** Phase 04 (editor core, both heads); Phase 03 structural edits (F03.5 to F03.8) for F19.6; Phase 07 for F19.7; Phase 10 for typed previews and the color picker in F19.5. Un-defer when Phase 04 has shipped and the owner wants more than the minimal editor.
 

@@ -11,7 +11,7 @@ namespace AmberIndex.Tests.Resolution;
 
 /// <summary>
 /// RawTokenValue (D-04) is a view over the exact UTF-8 slice of a document's immutable source buffer
-/// (plan/phase-01-appendix/object-model.md section 2). That a value survives a later edit or reload is
+/// (plan/done/phase-01-appendix/object-model.md section 2). That a value survives a later edit or reload is
 /// a document property, tested with copy-on-write edits in Phase 03. No reader builds one yet, so these tests construct it over hand-made buffers, the way the
 /// tree builder will: the value's bytes sit between other bytes of the file.
 /// </summary>

@@ -22,7 +22,7 @@ states no expected values or error kinds. Every file, the negative ones included
 ## Not vendored
 
 - `test-suite/tests/2025.10/resolver/` (the 30 Resolver Module fixtures and their `manifest.json`): they wait for
-  Phase 17 (`plan/phase-01-appendix/corpus-plan.md`, section 3).
+  Phase 17 (`plan/done/phase-01-appendix/corpus-plan.md`, section 3).
 - `test-suite/tests/2025.10/manifest.json`: the top-level index; it points at the resolver manifest, which is not
   vendored.
 - `test-suite/README.md`, `CONTRIBUTING.md`, `package.json`: upstream project files, not fixtures (and a

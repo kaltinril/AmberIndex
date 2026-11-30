@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Round-trip corpus: the DTCG test suite's Format Module 2025.10 fixtures and selected Terrazzo real-world token files, vendored byte for byte from pinned upstream commits, with tests that check every file against its upstream git blob id.
 - Corpus-drift guard: every other fixture's SHA-256 is recorded in `tests/AmberIndex.Tests/Fixtures/fixtures.sha256`, and a test fails, naming the fixture, when one changes on disk (for example an editor converts its line endings), disappears or is added without an entry. `eng/Update-FixtureManifest.ps1` records new fixtures and refuses changed ones without `-AcceptChanges`.
 - Internal formatting inference for new text (F03.4): the indent unit, line ending, colon spacing, compact or expanded layout and trailing-comma style of a token file, per document and per insertion point (the container's own members win over the file), read from the file's bytes for the structural edits to copy.
-- Internal number parser and formatter used identically on every target (D-08): correctly rounded parsing straight to `double` or `float`, and shortest round-trip formatting in the ECMAScript `Number::toString` layout.
+- Internal number parser and formatter used identically on every target (D-08): correctly rounded parsing straight to `double` or `float`, and shortest round-trip formatting in the ECMAScript `Number::toString` layout, including the UTF-8 number text the writer will splice into a document (NaN and infinities are refused).
 - `RawTokenValue` and `RawValueKind`: a token value's exact UTF-8 source text (`Utf8`, `GetRawText()`, `Type`, `Kind`), a no-copy view over the document's immutable source buffer.
 - `TokenPath`: a token's dotted path (`color.accent.$root`) with ordinal, case-sensitive equality, allocation-free segment enumeration, and parsing from dot paths and `{a.b}` alias text under the DTCG 2025.10 name rules.
 - Docs site skeleton (`docs/`, docfx): a landing page and an API reference generated from the XML doc comments, built in CI with docfx warnings (including broken links between pages) as errors.
@@ -32,7 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan: official DTCG types only. `number` resolves first and the other official types follow in a fixed order; `boolean` and `string` move to a later non-standard extensions phase.
 - Plan: override layers merge as the DTCG Resolver Module 2025.10 defines; JSON comments and trailing commas are accepted by default and rejected under `Strict`.
 - Plan: the Phase 01 design decisions are settled: the public API is pinned with PublicApiAnalyzers, the platform rules are enforced with BannedApiAnalyzers, package names and metadata are fixed, versions follow SemVer from a first `0.1.0-preview.1` prerelease, and the test layout and round-trip corpus are planned.
-- Plan: the first milestone is the first prerelease NuGet package plus a consumer spike; Victor owns the AnimationEditor's adoption. The editor starts minimal, and reflection-based mapping is on hold pending the design doc author's agreement.
+- Plan: the first milestone is the first prerelease NuGet package plus a consumer spike; Victor owns the AnimationEditor's adoption. The editor starts minimal, and reflection-based mapping is on hold until the owner decides to lift the design doc's "no reflection serialization" rule.
+- Plan: Phase 01 (Design) is complete. Victor, the design doc's author, reviews owner-approved work after the fact by opening GitHub issues; no plan item waits for his sign-off.
 
 ### Fixed
 

@@ -1,6 +1,6 @@
 # DTCG Format Module 2025.10: conformance matrix
 
-> Phase 01, feature F01.1 (tasks T01.1.1, T01.1.2, T01.1.3). Plan appendix; the design doc ([../../design-token-library.md](../../design-token-library.md)) stays the source of truth for scope, and [../../project_decisions.md](../../project_decisions.md) for what was chosen.
+> Phase 01, feature F01.1 (tasks T01.1.1, T01.1.2, T01.1.3). Plan appendix; the design doc ([../../../design-token-library.md](../../../design-token-library.md)) stays the source of truth for scope, and [../../../project_decisions.md](../../../project_decisions.md) for what was chosen.
 
 **Spec read:** [Design Tokens Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) (Final Community Group Report, 28 October 2025), fetched and read in full on 2026-11-29. Section numbers and quotes below are from that text.
 
@@ -24,7 +24,7 @@ Spec section 1 (Conformance): "The key words MAY, MUST, MUST NOT, SHOULD, and SH
   - **kept raw**: the value is kept as raw JSON, round-trips byte-identically and is not validated in v1;
   - **out of scope**: the rule addresses something AmberIndex does not do (HTTP serving, platform code export, design-tool UI).
   "DECIDED (Ann)" means the behavior follows the ruling on ambiguity Ann below.
-- **Phase**: owning phase and feature from [../master-plan.md](../master-plan.md).
+- **Phase**: owning phase and feature from [../../master-plan.md](../../master-plan.md).
 - **Test kind** and **Proposed tests**: the test that proves the row. Kinds follow the owner's list: **Round trip** (load then save with no edits is byte-identical), **Resolution** (resolved values, types and paths), **Error kind** (the exact `TokenErrorKind`, path and severity), **Edit before/after** (an edit changes only the expected text, or is refused with the document unchanged), plus **Change event** for the hot-reload rows. Test names follow `Spec_<section>_<Behavior>`. "None" is used only for rows with no AmberIndex behavior to observe, and says why. Every behavior row also gets a regression test whenever a bug in it is fixed (project rule).
 
 ## T01.1.1 Normative statements, sections 4 to 9
@@ -248,7 +248,7 @@ Rows are one per keyword occurrence, except that three list sentences ("Tools MU
 
 ## T01.1.2 Ambiguities in the spec
 
-Each entry gives the spec text, the behavior AmberIndex adopts, Terrazzo's behavior beside it, and the DTCG test suite's position where it has one. Every entry is **DECIDED**: A01, A02, A04 and A28 by the earlier decisions they cite, and A03 to A30 by the owner adopting every recommended behavior as a set. [../../project_decisions.md](../../project_decisions.md) (Spec ambiguity rulings) points here as the record and repeats the rulings consumers notice most. Terrazzo paths are relative to the repository root at the commit pinned at the top.
+Each entry gives the spec text, the behavior AmberIndex adopts, Terrazzo's behavior beside it, and the DTCG test suite's position where it has one. Every entry is **DECIDED**: A01, A02, A04 and A28 by the earlier decisions they cite, and A03 to A30 by the owner adopting every recommended behavior as a set. [../../../project_decisions.md](../../../project_decisions.md) (Spec ambiguity rulings) points here as the record and repeats the rulings consumers notice most. Terrazzo paths are relative to the repository root at the commit pinned at the top.
 
 ### A01 Comments and trailing commas in the spec's own examples
 
@@ -412,7 +412,7 @@ Each entry gives the spec text, the behavior AmberIndex adopts, Terrazzo's behav
 ### A22 `$value: null`, and shape checks for raw types in v1 (T02.7.3)
 
 - **Spec:** `null` is a JSON value, but no type in section 8 or 9 allows it.
-- **AmberIndex:** DECIDED: in v1 a `null` `$value` is reported for every type (one cheap check that needs no Phase 10 type model), and a `number` token whose value is not a JSON number is a type mismatch; every other shape check waits for Phase 10. T02.7.3 records this. Refinement: Phase 02 also checks the JSON kind and the enumerated keyword values (such as the `fontWeight` keywords) of official types, a Violation that is an error under `Strict` ([../../project_decisions.md](../../project_decisions.md), Diagnostics and `Strict`); full value validation stays in Phase 10.
+- **AmberIndex:** DECIDED: in v1 a `null` `$value` is reported for every type (one cheap check that needs no Phase 10 type model), and a `number` token whose value is not a JSON number is a type mismatch; every other shape check waits for Phase 10. T02.7.3 records this. Refinement: Phase 02 also checks the JSON kind and the enumerated keyword values (such as the `fontWeight` keywords) of official types, a Violation that is an error under `Strict` ([../../../project_decisions.md](../../../project_decisions.md), Diagnostics and `Strict`); full value validation stays in Phase 10.
 - **Terrazzo:** left to the per-type lint rules (`packages/parser/src/lint/plugin-core/rules/valid-*.ts`), not the parser.
 - **DTCG suite:** negative `metadata/value-null.json`.
 - **Tests:** `Spec_8_NullValueIsReported`.
@@ -456,7 +456,7 @@ Each entry gives the spec text, the behavior AmberIndex adopts, Terrazzo's behav
 ### A28 "Throw an error" (6.7.4)
 
 - **Spec:** 6.7.4: "Tools MUST detect and throw an error on circular references".
-- **AmberIndex:** DECIDED: "throw" is read as "report". Load and reload never throw (design doc, Requirements; [../../project_decisions.md](../../project_decisions.md), Architecture: "Never throw during a reload"); the cycle is a `TokenError`.
+- **AmberIndex:** DECIDED: "throw" is read as "report". Load and reload never throw (design doc, Requirements; [../../../project_decisions.md](../../../project_decisions.md), Architecture: "Never throw during a reload"); the cycle is a `TokenError`.
 - **Terrazzo:** throws by default (test "circular $refs throw error", `packages/parser/test/json-refs.test.ts` line 292).
 
 ### A29 Unknown and non-standard types in default mode
@@ -476,7 +476,7 @@ Each entry gives the spec text, the behavior AmberIndex adopts, Terrazzo's behav
 
 ### A31 Override layers (pointer only)
 
-The Format Module says nothing about combining files. Layering follows the Resolver Module (D-05), and the points the Resolver Module leaves open are decided in [../../project_decisions.md](../../project_decisions.md) (Scope and format): a later layer's token replaces the earlier token whole, so it may change `$type`; group-level properties set in several layers take the later layer's value per property; `$extends` applies after the merge. Terrazzo differs: it merges multiple inputs with `mergeDocuments` (`packages/json-schema-tools/src/momoa.ts` line 72 onward), which deep-merges, so in Terrazzo a later file overrides a token member by member.
+The Format Module says nothing about combining files. Layering follows the Resolver Module (D-05), and the points the Resolver Module leaves open are decided in [../../../project_decisions.md](../../../project_decisions.md) (Scope and format): a later layer's token replaces the earlier token whole, so it may change `$type`; group-level properties set in several layers take the later layer's value per property; `$extends` applies after the merge. Terrazzo differs: it merges multiple inputs with `mergeDocuments` (`packages/json-schema-tools/src/momoa.ts` line 72 onward), which deep-merges, so in Terrazzo a later file overrides a token member by member.
 
 ## T01.1.3 Existing DTCG conformance test sets
 
@@ -502,4 +502,4 @@ A third-party implementation (a Rust DTCG runtime found by web search) reports r
 
 ### Where the answer is recorded
 
-The design doc's open question is answered in [../../project_facts.md](../../project_facts.md) (DTCG spec, "DTCG conformance tests"), which summarizes this section.
+The design doc's open question is answered in [../../../project_facts.md](../../../project_facts.md) (DTCG spec, "DTCG conformance tests"), which summarizes this section.
