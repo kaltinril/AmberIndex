@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 
@@ -23,15 +24,68 @@ internal enum TypeSource
 /// <summary>One token of a resolved document: its determined type and how it resolves.</summary>
 internal sealed class ResolvedToken
 {
-    internal ResolvedToken(ObjectNode node)
+    private string? path;
+
+    internal ResolvedToken(ObjectNode node, EffectiveGroup group, string name)
     {
         Node = node;
+        Group = group;
+        Name = name;
     }
 
-    /// <summary>Gets the token or reference object that defines this token.</summary>
+    /// <summary>
+    /// Gets the written token or reference object that defines this token: its own, or for a token inherited through
+    /// <c>$extends</c>, the one it is inherited from, whose text an edit would change (T02.6.2).
+    /// </summary>
     public ObjectNode Node { get; }
 
-    public string Path => Node.Path;
+    /// <summary>Gets the group of the merged view the token sits in.</summary>
+    public EffectiveGroup Group { get; }
+
+    public string Name { get; }
+
+    /// <summary>Gets whether the token exists here only by inheritance (spec 6.4.2).</summary>
+    public bool IsInherited => Node.Parent != Group.Local;
+
+    /// <summary>Gets the dot path in the merged view, built on first use: a written token's own path, else its group's plus its name.</summary>
+    public string Path
+    {
+        get
+        {
+            if (!IsInherited)
+            {
+                return Node.Path;
+            }
+
+            if (Volatile.Read(ref path) is { } built)
+            {
+                return built;
+            }
+
+            var groupPath = Group.Path;
+            built = groupPath.Length == 0 ? Name : groupPath + "." + Name;
+            Volatile.Write(ref path, built);
+            return built;
+        }
+    }
+
+    /// <summary>
+    /// Returns the <c>$type</c> of the nearest group above the token in the merged view, after <c>$extends</c> (spec
+    /// 6.7.3; matrix A12), and the written group it is on; nulls when none has one. The type the token takes when its
+    /// value is a literal and it has no <c>$type</c> of its own.
+    /// </summary>
+    public (Member? Type, ObjectNode? Declarer) NearestGroupType()
+    {
+        for (var group = Group; group is not null; group = group.Parent)
+        {
+            if (group.TypeMember is { } type)
+            {
+                return (type, group.TypeDeclarer);
+            }
+        }
+
+        return (null, null);
+    }
 
     /// <summary>Gets the determined type as written, or null when none could be determined.</summary>
     public string? Type { get; internal set; }

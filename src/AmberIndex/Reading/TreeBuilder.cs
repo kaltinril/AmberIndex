@@ -201,7 +201,7 @@ internal sealed class TreeBuilder
 
         switch (member.Name)
         {
-            case Type or Description or Deprecated or Ref:
+            case Type or Description or Deprecated or Ref or Extends:
                 if (TryGetString(ref reader, out var text))
                 {
                     member.Text = text;
@@ -377,6 +377,7 @@ internal sealed class TreeBuilder
         }
 
         CheckPropertyKind(node, node.TypeMember, RawValueKind.String, "$type must be a JSON string naming a DTCG type (spec 5.2.2).");
+        CheckPropertyKind(node, node.ExtendsMember, RawValueKind.String, "$extends must be a string naming a group, {group.path} or #/group/path (spec 6.4.5); the group inherits nothing.");
         CheckPropertyKind(node, node.DescriptionMember, RawValueKind.String, "$description must be a JSON string (spec 5.2.1).");
         CheckPropertyKind(node, node.ExtensionsMember, RawValueKind.Object, "$extensions must be a JSON object (spec 5.2.3).");
         if (node.DeprecatedMember is { ValueKind: not (RawValueKind.True or RawValueKind.False or RawValueKind.String) } deprecated)

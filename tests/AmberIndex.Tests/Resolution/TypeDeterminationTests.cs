@@ -111,17 +111,26 @@ public sealed class TypeDeterminationTests
         token.TypeSource.ShouldBe(TypeSource.Group);
     }
 
-    // Phase 03's number edits replace the value, so they type a token by its own $type or its nearest group's only.
+    // Phase 03's number edits replace the value, so after an edit a token without its own $type takes its nearest group's,
+    // whatever its alias or its own $type say now.
     [Fact]
-    public void Declaring_node_is_the_token_or_nearest_group_with_a_type_and_ignores_the_alias()
+    public void Nearest_group_type_ignores_the_alias_and_the_own_type()
     {
         var document = TokenDocument.Load(
             "{\"$type\": \"color\", \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{n}\"}, \"u\": {\"$value\": 1, \"$type\": \"duration\"}}, \"n\": {\"$value\": 1, \"$type\": \"dimension\"}, \"v\": {\"$value\": 2}}");
+        var resolved = TokenResolver.Resolve(document);
 
-        TypeDetermination.DeclaringNode(document.FindNode("g.t")!).ShouldBeSameAs(document.FindNode("g"));
-        TypeDetermination.DeclaringNode(document.FindNode("g.u")!).ShouldBeSameAs(document.FindNode("g.u"));
-        TypeDetermination.DeclaringNode(document.FindNode("v")!).ShouldBeSameAs(document.Root);
-        TypeDetermination.DeclaringNode(TokenDocument.Load("{\"t\": {\"$value\": 1}}").FindNode("t")!).ShouldBeNull();
+        Nearest(resolved, "g.t").ShouldBe(("number", document.FindNode("g")));
+        Nearest(resolved, "g.u").ShouldBe(("number", document.FindNode("g")));
+        Nearest(resolved, "v").ShouldBe(("color", document.Root));
+        Nearest(Resolve("{\"t\": {\"$value\": 1}}"), "t").ShouldBe((null, null));
+    }
+
+    private static (string?, AmberIndex.Reading.ObjectNode?) Nearest(ResolvedTokens resolved, string path)
+    {
+        resolved.TryGet(path, out var token).ShouldBeTrue(path);
+        var (type, declarer) = token.NearestGroupType();
+        return (type?.Text, declarer);
     }
 
     [Theory]

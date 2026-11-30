@@ -188,30 +188,30 @@ public sealed partial class TokenDocument
         return null;
     }
 
-    // The token must be a number token before the edit and after it. Before: its type as type determination resolves it,
-    // its own $type, else its alias target's, else the nearest group's (spec 5.2.2, matrix A05). After: its value is a
-    // literal, so its own $type, else the nearest group's. A type that comes through a group's $extends (spec 6.4.2, matrix
-    // A12) is not followed yet (F02.6), so such a token is refused as having no type.
+    // The token must be a number token before the edit and after it, typed as type determination types it in the merged
+    // view. Before: its own $type, else its reference target's, else the nearest group's (spec 5.2.2, matrix A05). After:
+    // its value is a literal, so its own $type, else the nearest group's after $extends (spec 6.7.3, matrix A12).
     private static TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value, bool strict)
     {
         var offset = value.ValueSpan.Start;
-        var declaring = TypeDetermination.DeclaringNode(token);
-        if (ExtendingGroup(token, declaring) is { } extending)
+        var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
+        if (!resolved.TryGet(path, out var now))
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' would come through the $extends of '{extending.Path}', which edits do not follow yet.", offset);
+            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
         }
 
-        if (declaring is null)
+        var literalType = token.TypeMember ?? now.NearestGroupType().Type;
+        if (literalType is null)
         {
             return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
         }
 
-        if (declaring.TypeMember!.Text is not { } literalType)
+        if (literalType.Text is null)
         {
             return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
         }
 
-        if (literalType != NumberType)
+        if (literalType.Text != NumberType)
         {
             return NotANumber(current, path, offset);
         }
@@ -222,12 +222,6 @@ public sealed partial class TokenDocument
         }
 
         // The current value may be an alias or a $ref object (matrix A05), whose target's type is the token's type now.
-        var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
-        if (!resolved.TryGet(path, out var now))
-        {
-            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
-        }
-
         if (now.Type is null)
         {
             var cause = now.BrokenBy!;
@@ -235,26 +229,11 @@ public sealed partial class TokenDocument
             {
                 if (error.Path == cause.Path && error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.DependsOnBrokenToken)
                 {
-                    return Refusal(current, error.Kind, path, $"The token '{path}' takes its type from its alias, which gives none: {error.Message}", offset);
+                    return Refusal(current, error.Kind, path, $"The token '{path}' takes its type from its reference, which gives none: {error.Message}", offset);
                 }
             }
 
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{path}' takes its type from its alias, and '{cause.Path}' has no type.", offset);
-        }
-
-        // The token whose $type decides, at the end of the untyped part of the chain.
-        var decider = now;
-        while (decider.TypeSource == TypeSource.Reference)
-        {
-            decider = decider.Target!;
-        }
-
-        if (decider.TypeSource == TypeSource.Group)
-        {
-            if (ExtendingGroup(decider.Node, TypeDetermination.DeclaringNode(decider.Node)) is { } through)
-            {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $extends of '{through.Path}', which edits do not follow yet.", offset);
-            }
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{path}' takes its type from its reference, and '{cause.Path}' has no type.", offset);
         }
 
         return now.Type != NumberType ? NotANumber(current, path, offset) : null;
@@ -262,20 +241,6 @@ public sealed partial class TokenDocument
 
     private static TokenError NotANumber(DocumentState current, string path, int offset) =>
         Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", offset);
-
-    // The first group with $extends between a token and the object whose $type types it (the root when none does).
-    private static ObjectNode? ExtendingGroup(ObjectNode token, ObjectNode? declaring)
-    {
-        for (var node = token; node is not null && node != declaring; node = node.Parent)
-        {
-            if (node.ExtendsMember is not null)
-            {
-                return node;
-            }
-        }
-
-        return null;
-    }
 
     // Whether the current number text already says what the new text says. Integer text against integer text compares
     // digits, since neighbouring integers beyond 2^53 read as one double; otherwise both must read as the same double, bit

@@ -43,7 +43,7 @@ internal sealed class Member
     public ObjectNode? Node { get; internal set; }
 
     /// <summary>
-    /// Gets the unescaped string value of a <c>$type</c>, <c>$description</c>, <c>$deprecated</c> or <c>$ref</c>
+    /// Gets the unescaped string value of a <c>$type</c>, <c>$description</c>, <c>$deprecated</c>, <c>$ref</c> or <c>$extends</c>
     /// member, or of a <c>$value</c> string wholly in braces (a possible alias, spec 7.1.1); null for any other value, a
     /// value that is not a string, or one that holds an escaped unpaired surrogate.
     /// </summary>

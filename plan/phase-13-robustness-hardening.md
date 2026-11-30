@@ -29,6 +29,7 @@
 ### F13.1 Limits
 
 - [ ] T13.1.1 Write the failing tests (resolution, error kinds): nesting deeper than the limit, a file larger than the limit, an alias chain longer than the limit, and an `$extends` graph whose merged size exceeds the limit each yield a specific `TokenError` within a time budget, never an exception or a hang. **Accept:** red.
+  - The `$extends` merged-size limit exists already (F02.6, `ExtendsMerge`): 65,536 inherited tokens and groups plus 64 per written one, reported once as `ExtendsTooLarge` (beyond the object model, awaiting owner approval). T13.1.2 adds its option and confirms the default.
 - [ ] T13.1.2 Implement the limits with documented defaults and a `TokenReaderOptions` to raise them. **Accept:** tests green; defaults recorded in `project_facts.md`.
 
 ### F13.2 Algorithmic safety

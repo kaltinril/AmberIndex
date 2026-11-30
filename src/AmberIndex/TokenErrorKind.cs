@@ -111,9 +111,8 @@ public enum TokenErrorKind
     /// A token has no type: no <c>$type</c> of its own, no whole-value alias or <c>$ref</c> whose target has a type, and
     /// no <c>$type</c> on a group above it, or the nearest one is not a string (spec 5.2.2, 6.3, 8), including a type
     /// found only on an ancestor of an <c>$extends</c> target (conformance matrix A12). A type is never guessed from the
-    /// value. Always an error. An edit is refused with this kind when the token would have no type after it, when its alias
-    /// chain ends at a token with no type, or, until type determination follows <c>$extends</c>, when its
-    /// current type depends on a <c>$ref</c> token or a group's <c>$extends</c>.
+    /// value. Always an error. An edit is refused with this kind when the token would have no type after it, or when its
+    /// reference chain ends at a token with no type.
     /// </summary>
     MissingType,
 
@@ -199,6 +198,33 @@ public enum TokenErrorKind
     /// error.
     /// </summary>
     ExternalReference,
+
+    /// <summary>
+    /// A group's <c>$extends</c> names no group: nothing has that path (spec 6.4.6). The group keeps its own content and
+    /// inherits nothing. Always an error.
+    /// </summary>
+    MissingExtendsTarget,
+
+    /// <summary>
+    /// A group's <c>$extends</c> names a token or a token's property rather than a group (spec 6.4: "$extends MUST NOT
+    /// reference a token"). The group keeps its own content and inherits nothing. Always an error.
+    /// </summary>
+    ExtendsTargetNotGroup,
+
+    /// <summary>
+    /// Groups inherit from each other in a circle: through <c>$extends</c>, or by extending a group that contains them
+    /// (spec 6.4.4, 6.7.4; conformance matrix A14). Reported at every group in the cycle, each message naming it; their
+    /// <c>$extends</c> are ignored, and each keeps its own content. Always an error.
+    /// </summary>
+    CircularExtends,
+
+    /// <summary>
+    /// The document's <c>$extends</c> would expand to more inherited tokens and groups than the limit, which grows with the
+    /// size of the document: groups that extend groups that themselves hold extending groups can double the merged result
+    /// at every level. Inheriting stops at the limit, so some inherited paths are missing. Reported once, for the whole
+    /// document. Always an error.
+    /// </summary>
+    ExtendsTooLarge,
 
     /// <summary>
     /// A token's alias leads to a token in error, or into a circular chain without being part of it, so it has no value

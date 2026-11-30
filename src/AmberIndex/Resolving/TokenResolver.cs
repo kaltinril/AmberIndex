@@ -11,21 +11,23 @@ namespace AmberIndex.Resolving;
 /// <summary>The tokens of a resolved document, in document order, and the problems resolution found.</summary>
 internal sealed class ResolvedTokens
 {
-    private readonly ObjectNode? root;
-    private readonly Dictionary<ObjectNode, ResolvedToken> byNode;
+    private readonly EffectiveGroup? root;
 
-    internal ResolvedTokens(ObjectNode? root, List<ResolvedToken> tokens, Dictionary<ObjectNode, ResolvedToken> byNode, TokenError[] errors)
+    internal ResolvedTokens(EffectiveGroup? root, List<ResolvedToken> tokens, TokenError[] errors)
     {
         this.root = root;
         Tokens = tokens;
-        this.byNode = byNode;
         Errors = Array.AsReadOnly(errors);
     }
 
+    /// <summary>Gets every token of the merged view, written and inherited, in listing order (matrix A24).</summary>
     public IReadOnlyList<ResolvedToken> Tokens { get; }
 
     /// <summary>Gets the problems resolution found, in source order; the document's own load errors are not repeated.</summary>
     public IReadOnlyList<TokenError> Errors { get; }
+
+    /// <summary>Gets the document's root group in the merged view; null when the document could not be read.</summary>
+    internal EffectiveGroup? Root => root;
 
     public bool TryGet(string path, out ResolvedToken token)
     {
@@ -35,17 +37,12 @@ internal sealed class ResolvedTokens
 
     internal bool TryGet(TokenPath path, out ResolvedToken token)
     {
-        token = null!;
-        return TokenResolver.Navigate(root, path) is { } node && byNode.TryGetValue(node, out token!);
+        token = TokenResolver.Navigate(root, path)?.Token!;
+        return token is not null;
     }
 
-    /// <summary>Returns the addressable group a path names, or null.</summary>
-    internal ObjectNode? FindGroup(TokenPath path) => TokenResolver.Navigate(root, path) is { Kind: NodeKind.Group } group ? group : null;
-
-    /// <summary>Returns the token for an addressable token node, or null.</summary>
-    internal ResolvedToken? Of(ObjectNode node) => byNode.TryGetValue(node, out var token) ? token : null;
-
-    internal ObjectNode? Root => root;
+    /// <summary>Returns the group of the merged view a path names, or null.</summary>
+    internal EffectiveGroup? FindGroup(TokenPath path) => TokenResolver.Navigate(root, path)?.Group;
 }
 
 /// <summary>
@@ -86,13 +83,13 @@ internal static class TokenResolver
     internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict)
     {
         var tokens = new List<ResolvedToken>();
-        var byNode = new Dictionary<ObjectNode, ResolvedToken>();
         var errors = new ErrorCollector(strict);
-        var resolved = new ResolvedTokens(root, tokens, byNode, []);
+        EffectiveGroup? top = null;
         if (root is not null)
         {
-            Collect(root, tokens, byNode);
-            var walker = new Walker(resolved, errors);
+            var merge = ExtendsMerge.Prepare(root, errors, out top);
+            Collect(top, merge, tokens);
+            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors);
             foreach (var token in tokens)
             {
                 if (token.Visit == NotVisited)
@@ -102,54 +99,56 @@ internal static class TokenResolver
             }
         }
 
-        return new ResolvedTokens(root, tokens, byNode, errors.ToErrors(source, DocumentReader.HasUtf8Bom(source) ? 3 : 0));
+        return new ResolvedTokens(top, tokens, errors.ToErrors(source, DocumentReader.HasUtf8Bom(source) ? 3 : 0));
     }
 
-    // The addressable object a path names, found name by name from the root; names never hold a period (spec 5.1.1).
+    // What a path names in the merged view, found name by name from the root; names never hold a period (spec 5.1.1).
     // Paths are never built to look one up, so a long group name is not copied once per token under it.
-    internal static ObjectNode? Navigate(ObjectNode? root, TokenPath path)
+    internal static EffectiveEntry? Navigate(EffectiveGroup? root, TokenPath path)
     {
-        var node = root;
+        EffectiveEntry? entry = null;
+        var group = root;
         foreach (var segment in path.Segments)
         {
-            node = node?.FindChild(segment.ToString());
+            entry = group?.Find(segment.ToString());
+            if (entry is null)
+            {
+                return null;
+            }
+
+            group = entry.Group;
         }
 
-        return node is not null && node != root && node.IsAddressable ? node : null;
+        return entry;
     }
 
-    // Every token a dot path reaches, in document order: groups are entered, tokens are not (their children are raw, spec
-    // 6.1), and superseded duplicates and objects with unaddressable names are skipped.
-    private static void Collect(ObjectNode root, List<ResolvedToken> tokens, Dictionary<ObjectNode, ResolvedToken> byNode)
+    // Every token of the merged view, in listing order: a group's own members in document order, then what it inherits
+    // (matrix A24), each group entered where it appears. Each group is materialized as it is entered.
+    private static void Collect(EffectiveGroup root, ExtendsMerge merge, List<ResolvedToken> tokens)
     {
-        var open = new List<(ObjectNode Group, int Next)> { (root, 0) };
+        merge.Materialize(root);
+        var open = new List<(EffectiveGroup Group, int Next)> { (root, 0) };
         while (open.Count > 0)
         {
             var (group, next) = open[open.Count - 1];
-            if (next == group.Members.Count)
+            if (next == group.Children.Count)
             {
                 open.RemoveAt(open.Count - 1);
                 continue;
             }
 
             open[open.Count - 1] = (group, next + 1);
-            var member = group.Members[next];
-            if (member.SupersededBy is not null
-                || member.Node is not { HasUnaddressableName: false } child
-                || member.Role is not (MemberRole.ChildGroup or MemberRole.ChildToken or MemberRole.ChildRefObject or MemberRole.RootToken))
+            var entry = group.Children[next];
+            if (entry.Group is { } child)
             {
-                continue;
-            }
-
-            if (child.Kind == NodeKind.Group)
-            {
+                merge.Materialize(child);
                 open.Add((child, 0));
             }
             else
             {
-                var token = new ResolvedToken(child);
+                var token = new ResolvedToken(entry.TokenNode!, group, entry.Name);
+                entry.Token = token;
                 tokens.Add(token);
-                byNode.Add(child, token);
             }
         }
     }
@@ -413,7 +412,7 @@ internal static class TokenResolver
             }
             else if (resolved.FindGroup(path) is { } group)
             {
-                var root = group.FindChild("$root") is { Kind: not NodeKind.Group } ? $" To alias its root token, write {{{path.Text}.$root}} (spec 6.2)." : string.Empty;
+                var root = group.Find("$root")?.Token is not null ? $" To alias its root token, write {{{path.Text}.$root}} (spec 6.2)." : string.Empty;
                 BrokenReference(token, TokenErrorKind.AliasToGroup, at,
                     $"The alias in '{token.Path}' names the group '{path.Text}'; an alias can only name a token (spec 7.1.1).{root}");
             }
@@ -446,8 +445,8 @@ internal static class TokenResolver
             }
 
             var target = JsonPointer.ToTarget(segments);
-            var (node, problem) = Find(target);
-            if (node is null || resolved.Of(node) is not { } named)
+            var (named, problem) = Find(target);
+            if (named is null)
             {
                 var message = problem == TokenErrorKind.MissingPointerTarget
                     ? $"The $ref in '{token.Path}' points at a location that does not exist (spec 7.4.5)."
@@ -487,8 +486,9 @@ internal static class TokenResolver
             token.Location = null;
         }
 
-        // What a pointer names, by object model section 3: a token (its value, read whole or walked by the tail), or why not.
-        private (ObjectNode? Token, TokenErrorKind Problem) Find(JsonPointerTarget target)
+        // What a pointer names in the merged view, by object model section 3: a token (its value, read whole or walked by the
+        // tail), or why not.
+        private (ResolvedToken? Token, TokenErrorKind Problem) Find(JsonPointerTarget target)
         {
             switch (target.Kind)
             {
@@ -499,54 +499,62 @@ internal static class TokenResolver
                 case JsonPointerTargetKind.Metadata:
                     return (null, TokenErrorKind.PointerTargetNotToken);
                 default:
-                    if (string.IsNullOrEmpty(target.Prefix.Text))
-                    {
-                        return (null, TokenErrorKind.MissingPointerTarget);
-                    }
-
-                    var (reached, _) = Walk(target.Prefix, valueOf: false, stopAtToken: true);
-                    return (null, reached is not null ? TokenErrorKind.PointerTargetNotToken : TokenErrorKind.MissingPointerTarget);
+                    return (null, !string.IsNullOrEmpty(target.Prefix.Text) && Reaches(target.Prefix)
+                        ? TokenErrorKind.PointerTargetNotToken
+                        : TokenErrorKind.MissingPointerTarget);
             }
         }
 
-        // Walks a path name by name. A token met before the end means the pointer goes into data inside it; a member that is
-        // not a token or group is other data; a missing name is a missing location. A group at the end is not a token, and
-        // has no $value to point into.
-        private (ObjectNode? Node, TokenErrorKind Problem) Walk(TokenPath path, bool valueOf, bool stopAtToken = false)
+        // Walks a path name by name. A token met before the end means the pointer goes into data inside it; a written member
+        // that is not a token or group is other data; a missing name is a missing location. A group at the end is not a
+        // token, and has no $value to point into.
+        private (ResolvedToken? Token, TokenErrorKind Problem) Walk(TokenPath path, bool valueOf)
         {
-            var node = resolved.Root;
-            var count = 0;
+            var group = resolved.Root;
+            ResolvedToken? token = null;
             foreach (var segment in path.Segments)
             {
-                if (node is null || node.Kind != NodeKind.Group)
+                if (token is not null || group is null)
                 {
-                    return stopAtToken ? (node, default) : (null, TokenErrorKind.PointerTargetNotToken);
+                    return (null, TokenErrorKind.PointerTargetNotToken);
                 }
 
                 var name = segment.ToString();
-                var member = node.Find(name);
-                if (member is null)
+                if (group.Find(name) is not { } entry)
                 {
-                    return (null, TokenErrorKind.MissingPointerTarget);
+                    var data = group.Local?.Find(name) is not null;
+                    return (null, data && !valueOf ? TokenErrorKind.PointerTargetNotToken : TokenErrorKind.MissingPointerTarget);
                 }
 
-                if (member.Node is not { } child || !(child.IsAddressable && node.FindChild(name) == child))
-                {
-                    return (null, valueOf ? TokenErrorKind.MissingPointerTarget : TokenErrorKind.PointerTargetNotToken);
-                }
-
-                node = child;
-                count++;
+                token = entry.Token;
+                group = entry.Group;
             }
 
-            if (stopAtToken)
+            return token is not null
+                ? (token, default)
+                : (null, valueOf ? TokenErrorKind.MissingPointerTarget : TokenErrorKind.PointerTargetNotToken);
+        }
+
+        // Whether a path, walked name by name, reaches a token (before or at its end).
+        private bool Reaches(TokenPath path)
+        {
+            var group = resolved.Root;
+            foreach (var segment in path.Segments)
             {
-                return (node is { Kind: not NodeKind.Group } && count > 0 ? node : null, default);
+                if (group?.Find(segment.ToString()) is not { } entry)
+                {
+                    return false;
+                }
+
+                if (entry.Token is not null)
+                {
+                    return true;
+                }
+
+                group = entry.Group;
             }
 
-            return node is null || count == 0 || node.Kind == NodeKind.Group
-                ? (null, valueOf ? TokenErrorKind.MissingPointerTarget : TokenErrorKind.PointerTargetNotToken)
-                : (node, default);
+            return false;
         }
 
         // Moves the token's resolution on as far as it can go: returns the token it waits on, or null when it is done.
@@ -799,7 +807,8 @@ internal static class TokenResolver
         private void SetGroupType(ResolvedToken token, bool reportMissing)
         {
             var key = token.Node.Holder!.KeySpan.Start;
-            if (TypeDetermination.DeclaringNode(token.Node) is not { } group)
+            var (member, group) = token.NearestGroupType();
+            if (member is null)
             {
                 Break(token, token);
                 if (reportMissing)
@@ -811,14 +820,13 @@ internal static class TokenResolver
                 return;
             }
 
-            var member = group.TypeMember!;
             if (member.Text is null)
             {
                 Break(token, token);
                 if (reportMissing)
                 {
                     errors.Add(TokenErrorKind.MissingType, key, token.Path,
-                        $"The nearest $type above '{token.Path}', on {GroupName(group)}, is not a string, so the token has no type (spec 5.2.2).");
+                        $"The nearest $type above '{token.Path}', on {GroupName(group!)}, is not a string, so the token has no type (spec 5.2.2).");
                 }
 
                 return;

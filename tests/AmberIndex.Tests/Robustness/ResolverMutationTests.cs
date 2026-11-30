@@ -55,12 +55,14 @@ public sealed class ResolverMutationTests
             strict.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe(first.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)), "Strict");
             strict.Tokens.Select(Describe).ShouldBe(first.Tokens.Select(Describe), "Strict");
 
-            var oracle = new NaiveResolver(lenient, first);
+            // The naive route reads written paths only; $extends (inherited paths, types from a target) is left to the unit
+            // tests, so a document using it is compared on its own invariants alone.
+            var oracle = UsesExtends(lenient.Root) ? null : new NaiveResolver(lenient, first);
             var errorPaths = new HashSet<string?>(first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             var loadErrorPaths = new HashSet<string?>(lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             foreach (var token in first.Tokens)
             {
-                var (skip, end, type) = oracle.Resolve(token.Path);
+                var (skip, end, type) = oracle?.Resolve(token.Path) ?? (true, null, null);
                 if (!skip)
                 {
                     (token.ValueToken?.Path, token.Type).ShouldBe((end, type), token.Path);
@@ -95,6 +97,30 @@ public sealed class ResolverMutationTests
             () => broken.ShouldBeGreaterThan(result.Cases / 10, "broken tokens"),
             () => resolvedTokens.ShouldBeGreaterThan(result.Cases / 2, "resolved tokens"),
             () => compared.ShouldBeGreaterThan(result.Cases, "tokens compared with the naive route"));
+    }
+
+    private static bool UsesExtends(ObjectNode root)
+    {
+        var open = new Stack<ObjectNode>();
+        open.Push(root);
+        while (open.Count > 0)
+        {
+            var group = open.Pop();
+            if (group.ExtendsMember is not null)
+            {
+                return true;
+            }
+
+            foreach (var member in group.Members)
+            {
+                if (member.Node is { Kind: NodeKind.Group } child)
+                {
+                    open.Push(child);
+                }
+            }
+        }
+
+        return false;
     }
 
     private static MutationCase<byte[]> Draw(Mutator mutator)
