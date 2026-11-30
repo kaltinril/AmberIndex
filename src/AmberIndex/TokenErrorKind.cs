@@ -121,4 +121,43 @@ public enum TokenErrorKind
     /// <see cref="TokenLoadOptions.Strict"/>.
     /// </summary>
     UnknownType,
+
+    /// <summary>
+    /// A value does not fit its token's type: an alias whose token has its own <c>$type</c> names a token of another
+    /// type (spec 7.4.5, "Type mismatches"; types are compared by name, for every type). The token has no value.
+    /// Always an error.
+    /// </summary>
+    TypeMismatch,
+
+    /// <summary>
+    /// A value is written wholly in braces but is not a valid alias (spec 7.4.5): <c>{}</c>, an empty segment
+    /// (<c>{a..b}</c>), a brace inside (<c>{a{b}</c>), or a <c>$</c> segment other than a final <c>$root</c>
+    /// (<c>{a.$value}</c>). The token has no value. Always an error.
+    /// </summary>
+    InvalidAliasSyntax,
+
+    /// <summary>
+    /// An alias names no token: nothing has that path, or it names a member that is not a token, such as a note or an
+    /// array index (spec 7.1.1, 7.4.5, 7.5.2). Reported at the alias. The token has no value. Always an error.
+    /// </summary>
+    MissingAliasTarget,
+
+    /// <summary>
+    /// An alias names a group; an alias can only name a token (spec 7.1.1). For a group with a <c>$root</c> token, the
+    /// message suggests <c>{group.$root}</c> (spec 6.2). The token has no value. Always an error.
+    /// </summary>
+    AliasToGroup,
+
+    /// <summary>
+    /// A token's alias chain leads back to itself (spec 7.2.3). Reported at every token in the cycle, each message
+    /// naming the whole cycle; none of them has a value. Always an error.
+    /// </summary>
+    CircularAlias,
+
+    /// <summary>
+    /// A token's alias leads to a token in error, or into a circular chain without being part of it, so it has no value
+    /// either. Reported at the dependent token, naming the token whose error it depends on (for a cycle, the first
+    /// token of the cycle reached). Always an error.
+    /// </summary>
+    DependsOnBrokenToken,
 }
