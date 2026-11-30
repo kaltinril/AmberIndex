@@ -57,23 +57,26 @@ AMD Ryzen 7 5800X 3.80GHz, 1 CPU, 16 logical and 8 physical cores
 Job=ShortRun  IterationCount=3  LaunchCount=1  WarmupCount=3
 ```
 
-| Method         | Mix    | Mean      | Error     | StdDev    | Gen0   | Allocated |
-|--------------- |------- |----------:|----------:|----------:|-------:|----------:|
-| TryParseDouble | Short  |  83.40 ns |  17.58 ns |  0.964 ns | 0.0021 |      36 B |
-| TryParseSingle | Short  |  68.10 ns |  64.78 ns |  3.551 ns |      - |         - |
-| TryParseDouble | Long   | 481.74 ns | 540.90 ns | 29.648 ns | 0.0229 |     387 B |
-| TryParseSingle | Long   | 441.69 ns | 208.56 ns | 11.432 ns | 0.0167 |     282 B |
-| TryParseDouble | Primer | 254.44 ns | 453.21 ns | 24.842 ns | 0.0119 |     201 B |
-| TryParseSingle | Primer | 288.06 ns | 212.33 ns | 11.638 ns | 0.0093 |     156 B |
+### Number parser and formatter (T14.3.1)
 
-| Method       | Mix    | Mean       | Error      | StdDev    | Gen0   | Allocated |
-|------------- |------- |-----------:|-----------:|----------:|-------:|----------:|
-| FormatDouble | Short  |   393.3 ns |   315.8 ns |  17.31 ns | 0.0277 |     464 B |
-| FormatSingle | Short  |   119.9 ns |   362.1 ns |  19.85 ns | 0.0097 |     164 B |
-| FormatDouble | Long   | 2,277.5 ns | 2,542.1 ns | 139.34 ns | 0.2518 |    4272 B |
-| FormatSingle | Long   |   549.4 ns |   675.5 ns |  37.03 ns | 0.0439 |     744 B |
-| FormatDouble | Primer | 1,180.5 ns |   898.0 ns |  49.22 ns | 0.1011 |    1716 B |
-| FormatSingle | Primer |   236.4 ns |   344.4 ns |  18.88 ns | 0.0122 |     206 B |
+Before is `main` at 4a2f7ea (every non-integer lexeme parsed on the `BigInteger` path; every format on `BigInteger` with a `byte[]` and a `StringBuilder`); after is the exact 128-bit fast paths (`Fixed128`: short decimals in the parser, the same Burger and Dybvig steps in the formatter, the `BigInteger` path kept as fallback and as the test oracle). Both runs on the same machine and day, `--job short`. Mean (Error) per number; allocation per number.
+
+| Method         | Mix    | Before             | After             | Before alloc | After alloc |
+|--------------- |------- |-------------------:|------------------:|-------------:|------------:|
+| TryParseDouble | Short  |   59.81 (79.09) ns |  26.23 (36.13) ns |         36 B |           - |
+| TryParseSingle | Short  |  54.02 (148.63) ns |   24.91 (8.41) ns |            - |           - |
+| TryParseDouble | Long   |  590.89 (771.3) ns | 352.22 (150.0) ns |        387 B |       313 B |
+| TryParseSingle | Long   |  423.65 (943.2) ns | 351.53 (437.9) ns |        282 B |       230 B |
+| TryParseDouble | Primer |  225.69 (609.9) ns |  53.70 (86.84) ns |        201 B |           - |
+| TryParseSingle | Primer |  190.81 (170.5) ns |  43.39 (30.49) ns |        156 B |           - |
+| FormatDouble   | Short  |    307.3 (650.0) ns |   37.44 (7.99) ns |        464 B |        28 B |
+| FormatSingle   | Short  |    125.4 (266.0) ns |  36.49 (17.73) ns |        164 B |        28 B |
+| FormatDouble   | Long   | 2,283.5 (2,129.6) ns | 1,876.2 (2,541.8) ns |     4272 B |      3256 B |
+| FormatSingle   | Long   |   579.6 (1,032.4) ns |  202.78 (142.8) ns |        744 B |       268 B |
+| FormatDouble   | Primer | 1,209.8 (1,063.8) ns |  177.64 (158.6) ns |       1716 B |        48 B |
+| FormatSingle   | Primer |    211.8 (107.1) ns |   96.46 (25.64) ns |        206 B |        37 B |
+
+The remaining allocation is the result string (a 28 B string is the `Short` mix's average) and, in the `Long` mix, the `BigInteger` fallback: lexemes of more than 19 significant digits or decimal exponents outside -27 to 19 in the parser, and in the formatter doubles below about 2^-70 or above about 2^115 (the `Long` mix's `1.7976931348623157e308`, `4.9e-324`, `2.2250738585072014e-308`, `-1.2345678901234567e-89`) and floats below about 2^-99, where the 128-bit integers would overflow.
 
 `TokenPath` (net10.0, same header). The lookup Mean is per lookup (`OperationsPerInvoke` = 5,000); lookup keys are separate string instances, so equality compares characters.
 
@@ -95,27 +98,24 @@ Job=ShortRun  IterationCount=3  LaunchCount=1  WarmupCount=3
 | StringDictionaryLookup    | 11.47 ns | 13.98 ns | 0.766 ns |  1.00 |    0.08 |         - |          NA |
 | TokenPathDictionaryLookup | 16.38 ns | 15.28 ns | 0.838 ns |  1.43 |    0.10 |         - |          NA |
 
-The number benchmarks on the `netstandard2.0` asset (same machine and date):
+The number benchmarks on the `netstandard2.0` asset (same machine and date, same before and after):
 
 ```
   [Host]   : .NET Framework 4.8 (4.8.10008.0), X64 RyuJIT VectorSize=256
   ShortRun : .NET Framework 4.8 (4.8.10008.0), X64 RyuJIT VectorSize=256
 ```
 
-| Method         | Mix    | Mean       | Error      | StdDev   | Gen0   | Allocated |
-|--------------- |------- |-----------:|-----------:|---------:|-------:|----------:|
-| TryParseDouble | Short  |   293.8 ns |   140.8 ns |  7.72 ns | 0.0281 |     177 B |
-| TryParseSingle | Short  |   237.6 ns |   234.7 ns | 12.86 ns | 0.0231 |     146 B |
-| TryParseDouble | Long   | 1,392.5 ns | 1,248.7 ns | 68.45 ns | 0.1602 |    1020 B |
-| TryParseSingle | Long   | 1,125.3 ns | 1,491.1 ns | 81.73 ns | 0.1392 |     881 B |
-| TryParseDouble | Primer |   683.5 ns |   767.7 ns | 42.08 ns | 0.0792 |     499 B |
-| TryParseSingle | Primer |   708.3 ns |   882.8 ns | 48.39 ns | 0.0763 |     480 B |
-
-| Method       | Mix    | Mean       | Error       | StdDev    | Gen0   | Allocated |
-|------------- |------- |-----------:|------------:|----------:|-------:|----------:|
-| FormatDouble | Short  |   957.3 ns |    297.8 ns |  16.32 ns | 0.0935 |     594 B |
-| FormatSingle | Short  |   592.4 ns |    698.3 ns |  38.28 ns | 0.0353 |     227 B |
-| FormatDouble | Long   | 5,723.4 ns | 11,617.6 ns | 636.80 ns | 0.7248 |    4567 B |
-| FormatSingle | Long   | 1,565.4 ns |    768.7 ns |  42.13 ns | 0.1373 |     875 B |
-| FormatDouble | Primer | 4,339.8 ns |  9,659.6 ns | 529.47 ns | 0.3090 |    1966 B |
-| FormatSingle | Primer | 1,506.5 ns |  2,436.3 ns | 133.54 ns | 0.0439 |     282 B |
+| Method         | Mix    | Before               | After                | Before alloc | After alloc |
+|--------------- |------- |---------------------:|---------------------:|-------------:|------------:|
+| TryParseDouble | Short  |    277.2 (80.21) ns |    81.22 (152.4) ns |        177 B |           - |
+| TryParseSingle | Short  |    230.6 (213.8) ns |    83.54 (212.9) ns |        146 B |           - |
+| TryParseDouble | Long   | 1,337.1 (1,543.6) ns |    772.44 (406.0) ns |       1020 B |       804 B |
+| TryParseSingle | Long   |  1,322.6 (875.4) ns |    689.53 (382.8) ns |        881 B |       674 B |
+| TryParseDouble | Primer |    824.0 (717.4) ns |    125.82 (199.4) ns |        499 B |           - |
+| TryParseSingle | Primer |    894.7 (722.5) ns |    113.76 (43.74) ns |        480 B |           - |
+| FormatDouble   | Short  |  1,173.9 (580.4) ns |     213.4 (437.8) ns |        594 B |        32 B |
+| FormatSingle   | Short  |    487.6 (563.4) ns |     186.6 (35.04) ns |        227 B |        32 B |
+| FormatDouble   | Long   | 4,451.3 (1,197.3) ns | 3,362.7 (5,448.2) ns |       4567 B |      3403 B |
+| FormatSingle   | Long   |  1,412.9 (689.9) ns |     681.9 (541.3) ns |        875 B |       292 B |
+| FormatDouble   | Primer | 3,099.8 (1,028.3) ns |     830.1 (414.6) ns |       1966 B |        51 B |
+| FormatSingle   | Primer |  1,106.1 (558.7) ns |    454.2 (68.88) ns |        282 B |        41 B |

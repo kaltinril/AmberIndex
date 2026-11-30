@@ -5,7 +5,9 @@ namespace AmberIndex.Internal.Numbers;
 
 /// <summary>
 /// Converts an RFC 8259 number lexeme to the correctly rounded (round half to even) bits of a binary format.
-/// Only integer arithmetic is used, so the result cannot depend on how a runtime evaluates floating point.
+/// Only integer arithmetic is used, so the result cannot depend on how a runtime evaluates floating point (x87
+/// extended precision on 32-bit Mono, contraction in IL2CPP's C++). Short lexemes take an exact 128-bit path;
+/// the rest, and the tests' oracle, take the <see cref="BigInteger"/> path.
 /// </summary>
 internal static class NumberParser
 {
@@ -22,6 +24,13 @@ internal static class NumberParser
     // and land below -MaxDecimalMagnitude, reading as zero instead of overflowing.
     private const long ExponentSaturation = 100_000_000_000_000L;
 
+    // The fast path divides by 5^n for n up to 27, the largest power of five below 2^63, in pieces of at most
+    // 5^13, the largest below 2^32.
+    private const int MaxFastFractionDigits = 27;
+    private const int MaxFivePowerChunk = 13;
+
+    private static readonly ulong[] PowersOfFive = CreatePowersOfFive(MaxFastFractionDigits);
+
     private static readonly ulong[] PowersOfTen =
     {
         1UL, 10UL, 100UL, 1_000UL, 10_000UL, 100_000UL, 1_000_000UL, 10_000_000UL, 100_000_000UL, 1_000_000_000UL,
@@ -34,7 +43,17 @@ internal static class NumberParser
     /// Returns false when the lexeme is not a JSON number or its value is beyond the finite range of the format.
     /// Values too small for the format round to a signed zero.
     /// </summary>
-    public static bool TryParse(ReadOnlySpan<byte> lexeme, BinaryFormat format, out ulong bits)
+    public static bool TryParse(ReadOnlySpan<byte> lexeme, BinaryFormat format, out ulong bits) =>
+        TryParse(lexeme, format, allowFastPath: true, out bits);
+
+    /// <summary>
+    /// <see cref="TryParse(ReadOnlySpan{byte}, BinaryFormat, out ulong)"/> with every value rounded on the
+    /// <see cref="BigInteger"/> path: the oracle the fast path is tested against.
+    /// </summary>
+    public static bool TryParseExact(ReadOnlySpan<byte> lexeme, BinaryFormat format, out ulong bits) =>
+        TryParse(lexeme, format, allowFastPath: false, out bits);
+
+    private static bool TryParse(ReadOnlySpan<byte> lexeme, BinaryFormat format, bool allowFastPath, out ulong bits)
     {
         bits = 0;
         var length = lexeme.Length;
@@ -183,14 +202,9 @@ internal static class NumberParser
         var decimalExponent = (int)position - digitCount;
         digits = digits.Slice(0, digitCount);
 
-        if (digitCount <= 19 && decimalExponent >= 0 && decimalExponent < PowersOfTen.Length)
+        if (allowFastPath && digitCount <= 19 && decimalExponent >= -MaxFastFractionDigits && decimalExponent < PowersOfTen.Length)
         {
-            var significand = ToUInt64(digits);
-            var power = PowersOfTen[decimalExponent];
-            if (significand <= ulong.MaxValue / power)
-            {
-                return TryRoundInteger(negative, significand * power, format, out bits);
-            }
+            return TryRoundShort(negative, ToUInt64(digits), decimalExponent, format, out bits);
         }
 
         var numerator = ToBigInteger(digits);
@@ -207,21 +221,55 @@ internal static class NumberParser
         return TryRoundRatio(negative, numerator, denominator, format, out bits);
     }
 
-    /// <summary>Rounds a non-zero integer that fits in 64 bits, without big-integer arithmetic.</summary>
-    private static bool TryRoundInteger(bool negative, ulong value, BinaryFormat format, out ulong bits)
+    /// <summary>
+    /// Rounds significand * 10^decimalExponent exactly with 128-bit integers, for a non-zero significand below
+    /// 10^19 and -<see cref="MaxFastFractionDigits"/> &lt;= decimalExponent &lt;= 19. Both bounds keep every
+    /// such value a normal number of either format or an overflow, never a subnormal.
+    /// </summary>
+    private static bool TryRoundShort(bool negative, ulong significand, int decimalExponent, BinaryFormat format, out ulong bits)
     {
-        var length = BinaryFormat.BitLength(value);
+        if (decimalExponent >= 0)
+        {
+            return TryRound(negative, Fixed128.Multiply(significand, PowersOfTen[decimalExponent]), inexact: false, 0, format, out bits);
+        }
+
+        // value = significand * 2^shift / 5^n * 2^(-n - shift). With L the significand's bit length and
+        // 5^n < 2^B, the quotient exceeds 2^(L - 1 + shift - B) >= 2^Precision, so it has more than Precision
+        // bits, and the shifted significand stays below 2^max(L, Precision + 1 + B) <= 2^117. Since
+        // floor(floor(x / a) / b) == floor(x / (a * b)) and x / (a * b) is exact only when both steps are,
+        // dividing by 5^n in 32-bit pieces gives the same quotient and the same inexact flag as one division.
+        var n = -decimalExponent;
+        var shift = Math.Max(0, format.Precision + 1 + BinaryFormat.BitLength(PowersOfFive[n]) - BinaryFormat.BitLength(significand));
+        Fixed128.TryShiftLeft(new Fixed128(0, significand), shift, out var quotient);
+        var inexact = false;
+        for (var remaining = n; remaining > 0; remaining -= MaxFivePowerChunk)
+        {
+            var chunk = Math.Min(remaining, MaxFivePowerChunk);
+            inexact |= Fixed128.DivRem(quotient, (uint)PowersOfFive[chunk], out quotient) != 0;
+        }
+
+        return TryRound(negative, quotient, inexact, -n - shift, format, out bits);
+    }
+
+    /// <summary>
+    /// Rounds (value + delta) * 2^exponent half to even, where delta is 0 when <paramref name="inexact"/> is false
+    /// and strictly between 0 and 1 otherwise. An inexact value must have more than Precision bits, so delta only
+    /// ever decides between the two neighbours as a sticky bit below the rounding bit.
+    /// </summary>
+    private static bool TryRound(bool negative, Fixed128 value, bool inexact, int exponent, BinaryFormat format, out ulong bits)
+    {
+        var length = value.BitLength;
         var precision = format.Precision;
         if (length <= precision)
         {
-            return format.TryCompose(negative, value << (precision - length), length - precision, out bits);
+            return format.TryCompose(negative, value.Low << (precision - length), exponent + length - precision, out bits);
         }
 
         var shift = length - precision;
-        var significand = value >> shift;
-        var remainder = value & ((1UL << shift) - 1);
-        var half = 1UL << (shift - 1);
-        if (remainder > half || (remainder == half && (significand & 1) != 0))
+        var significand = value.ShiftRight(shift).Low;
+        var roundingBit = (value.ShiftRight(shift - 1).Low & 1) != 0;
+        var belowRoundingBit = inexact || !value.LowBitsAreZero(shift - 1);
+        if (roundingBit && (belowRoundingBit || (significand & 1) != 0))
         {
             significand++;
             if (significand >> precision != 0)
@@ -231,7 +279,7 @@ internal static class NumberParser
             }
         }
 
-        return format.TryCompose(negative, significand, shift, out bits);
+        return format.TryCompose(negative, significand, exponent + shift, out bits);
     }
 
     /// <summary>
@@ -279,6 +327,18 @@ internal static class NumberParser
 
         divisor = denominator;
         return BigInteger.DivRem(numerator << -exponent, divisor, out remainder);
+    }
+
+    private static ulong[] CreatePowersOfFive(int maxExponent)
+    {
+        var powers = new ulong[maxExponent + 1];
+        powers[0] = 1;
+        for (var i = 1; i <= maxExponent; i++)
+        {
+            powers[i] = powers[i - 1] * 5;
+        }
+
+        return powers;
     }
 
     private static ulong ToUInt64(ReadOnlySpan<byte> digits)
