@@ -1,6 +1,6 @@
 # Phase 14: Benchmarks and per-frame performance
 
-> **Status**: Planning
+> **Status**: In Progress
 
 **Goal:** The per-frame paths (handle reads, path reads, `ApplyPendingChanges()` with nothing pending) are measured, allocation-free and guarded against regression, and load, resolve, reload and edit costs are known for realistic file sizes.
 
@@ -26,7 +26,8 @@
 
 ### F14.1 Benchmark harness
 
-- [ ] T14.1.1 Create `benchmarks/AmberIndex.Benchmarks` with scenarios: `handle.Value`, `GetSingle(path)`, `TryGetSingle` miss, `ApplyPendingChanges()` idle, `Load` plus resolve (100, 5,000, 50,000 tokens, plus the AnimationEditor's files if Victor shares them), `Reload` with one changed value, `SetValue` on a large file, `Save`. **Accept:** runs with one documented command; results in `plan/phase-14-appendix/baseline.md`.
+- [ ] T14.1.1 Create `benchmarks/AmberIndex.Benchmarks` with scenarios: `handle.Value`, `GetSingle(path)`, `TryGetSingle` miss, `ApplyPendingChanges()` idle, `Load` plus resolve (100, 5,000, 50,000 tokens, plus the AnimationEditor's files if Victor shares them), `Reload` with one changed value, `SetValue` on a large file, `Save`. **Accept:** runs with one documented command; results in `benchmarks/README.md` (Baseline section).
+  - Exists: the project (net10.0, plus net48 for the `netstandard2.0` asset; in the `.slnx`, skipped by `dotnet test`), run commands in `benchmarks/README.md`, benchmarks for the D-08 number parser and formatter, `RawTokenValue` and `TokenPath`, and `LoadBenchmarks` over seeded synthetic files of 100, 5,000 and 50,000 tokens with only a `JsonDocument` parse as reference. `--job short` number and `TokenPath` runs are recorded in `benchmarks/README.md`. Waiting for the reader, handles and edits: the scenarios listed as `TODO T14.1.1` in `benchmarks/AmberIndex.Benchmarks/PendingScenarios.cs`.
 - [ ] T14.1.2 Add a Native AOT and a browser-wasm measurement of the per-frame paths (cold and steady state). **Accept:** numbers recorded with machine details.
 
 ### F14.2 Allocation guards
@@ -36,6 +37,7 @@
 ### F14.3 Optimizations with oracles
 
 - [ ] T14.3.1 For each optimization the baseline justifies, keep the replaced implementation as a test oracle (`Reference*`/`*EquivalenceTests`) and add a mutation that turns the equivalence test red. **Accept:** each optimization PR has its oracle test and before/after numbers.
+  - Found by the first baseline: the D-08 parser takes the `BigInteger` path for every non-integer lexeme (about 83 ns and 36 B for `1.5` on net10.0), and `FormatDouble` allocates a `byte[]` plus a `BigInteger` per call. Candidates: an exact fast path for short decimals (for example Clinger's, with exactly representable powers of ten and integer-only checks so x87 precision does not matter) and a pooled or `stackalloc` formatter buffer, both guarded by the existing golden tables as oracles.
 
 ### F14.4 Regression check
 

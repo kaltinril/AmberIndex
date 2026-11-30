@@ -75,6 +75,9 @@ dotnet pack src/AmberIndex/AmberIndex.csproj -c Release
 dotnet publish tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj -c Release -r win-x64 -o artifacts/aot-smoke
 artifacts/aot-smoke/AmberIndex.AotSmoke.exe   # must print "AOT smoke OK"
 
+# Benchmarks (Release; -f net48 measures the netstandard2.0 asset; see benchmarks/README.md)
+dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- --filter '*'
+
 # browser-wasm publish smoke (no workload needed; not in the .slnx)
 dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release -o artifacts/wasm-smoke
 

@@ -41,7 +41,7 @@ Source of truth for statements about the project. One short fact per line. Updat
 - Library code uses a modern C# `LangVersion` on every target; only source-generator output is limited by the consumer's language version.
 - Testing is xUnit v3 + Shouldly in Microsoft.Testing.Platform mode: pass projects as `dotnet test --project <csproj>` or `--solution <sln>`; VSTest flags such as `--logger` do not exist there.
 - Tests run on `net10.0` and `net48`. The `net48` target is the `netstandard2.0` host: it consumes the core's `netstandard2.0` asset, and its `AmberIndexUseNetStandardAssets` target swaps System.Text.Json and its dependency closure to their `lib/netstandard2.0` builds (NuGet would pick `lib/net462`; Unity uses `netstandard2.0`). `TargetAssetTests` asserts this at run time. The `net48` target is added only on Windows by default (`-p:AmberIndexNetFrameworkHost=true|false` overrides).
-- Pinned: SDK 10.0.100 (`global.json`, rollForward `latestFeature`, Microsoft.Testing.Platform runner); System.Text.Json 11.0.0; xunit.v3 4.0.3; Shouldly 4.3.0; Microsoft.CodeAnalysis.BannedApiAnalyzers and PublicApiAnalyzers 5.6.0 (build-only, `PrivateAssets="all"`, core only). Versions live in `Directory.Packages.props` (Central Package Management).
+- Pinned: SDK 10.0.100 (`global.json`, rollForward `latestFeature`, Microsoft.Testing.Platform runner); System.Text.Json 11.0.0; xunit.v3 4.0.3; Shouldly 4.3.0; BenchmarkDotNet 0.15.8 (MIT, benchmarks project only); Microsoft.CodeAnalysis.BannedApiAnalyzers and PublicApiAnalyzers 5.6.0 (build-only, `PrivateAssets="all"`, core only). Versions live in `Directory.Packages.props` (Central Package Management).
 
 ## Packages and projects
 
@@ -123,8 +123,9 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Test folders by category (round trip, resolution, errors, edits, events, platform, conformance, numbers) | `tests/AmberIndex.Tests/<Category>/`; convention in `project_rules.md`, Testing |
 | Native AOT smoke | `tests/AmberIndex.AotSmoke/` |
 | browser-wasm publish smoke (not in the `.slnx`) | `tests/AmberIndex.WasmSmoke/` |
+| Benchmarks (BenchmarkDotNet, in the `.slnx`, skipped by `dotnet test`; run commands and recorded results in its README) | `benchmarks/AmberIndex.Benchmarks/`, `benchmarks/README.md` |
 | CI (the .NET SDK and NuGet cache setup is one composite action) | `.github/workflows/ci.yml`, `.github/actions/setup-dotnet-cached/` |
 | Build and CI scripts (package dependency check) | `eng/` |
-| Later packages and projects (reserved; created when their phase starts) | `src/AmberIndex.<Area>/`, `apps/`, `tools/`, `benchmarks/`, `tests/<Project>.Tests/`; names in *Packages and projects* |
+| Later packages and projects (reserved; created when their phase starts) | `src/AmberIndex.<Area>/`, `apps/`, `tools/`, `tests/<Project>.Tests/`; names in *Packages and projects* |
 | Samples (reserved: Phase 08 spike, Phase 15 samples, `samples/Unity/` for F16.5) | `samples/` |
 | Docs site (reserved, Phase 15) | `docs/` |
