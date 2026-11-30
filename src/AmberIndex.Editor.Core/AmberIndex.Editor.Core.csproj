@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The editor core (Phase 04, D-11): view models and editing logic shared by the standalone Gum editor
+    (apps/) and the Phase 11 Avalonia panel, with no UI or platform dependency. net10.0 only until Phase 11
+    needs another target. IsAotCompatible runs the trim and AOT analyzers in every build, because the
+    desktop editor is published with Native AOT.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AmberIndex.Editor.Core</RootNamespace>
+    <AssemblyName>AmberIndex.Editor.Core</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+</Project>
