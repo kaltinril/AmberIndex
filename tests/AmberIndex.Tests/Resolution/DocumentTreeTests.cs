@@ -172,6 +172,21 @@ public sealed class DocumentTreeTests
         var b = Node(document, "old.b").Deprecation;
         b.IsDeprecated.ShouldBeFalse();
         b.Origin.ShouldBeSameAs(Node(document, "old.b").Find("$deprecated"));
+        (a.OriginPath, c.OriginPath, b.OriginPath).ShouldBe(("old", "old", "old.b"));
+        Node(document, "old").Parent!.Deprecation.OriginPath.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Every_occurrence_of_a_duplicated_name_is_linked_both_ways_so_an_edit_can_see_the_duplicate()
+    {
+        var document = TokenDocument.Load("{\"a\": {\"$value\": 1}, \"b\": {\"$value\": 3}, \"a\": {\"$value\": 2, \"$value\": 4}}");
+
+        var occurrences = document.Root!.Members.Where(m => m.Name == "a").ToArray();
+        occurrences[1].Supersedes.ShouldBeSameAs(occurrences[0]);
+        occurrences[0].Supersedes.ShouldBeNull();
+        var values = Node(document, "a").Members.Where(m => m.Name == "$value").ToArray();
+        values[1].Supersedes.ShouldBeSameAs(values[0]);
+        document.Root.Find("b")!.Supersedes.ShouldBeNull();
     }
 
     [Fact]

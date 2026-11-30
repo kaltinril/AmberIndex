@@ -33,6 +33,9 @@ internal readonly struct DeprecationInfo
 
     /// <summary>Gets the <c>$deprecated</c> member that decides, or null when no node on the way up has one.</summary>
     public Member? Origin { get; }
+
+    /// <summary>Gets the path of the token or group whose <c>$deprecated</c> decides, or null when none does.</summary>
+    public string? OriginPath { get; }
 }
 
 /// <summary>

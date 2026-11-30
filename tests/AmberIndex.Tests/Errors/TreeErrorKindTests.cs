@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using AmberIndex.Reading;
 using AmberIndex.Tests.Support;
@@ -295,6 +296,33 @@ public sealed class TreeErrorKindTests
         var document = ShouldReportOne(Json, TokenErrorKind.InvalidUtf8, path: "t", line: 5, column: 21, Error, Error);
 
         document.FindNode("t")!.Description.ShouldBeNull();
+    }
+
+    // Every other place the tree unescapes a string: each would throw out of Load if the reader's exception escaped.
+    [Theory]
+    [InlineData("{\"t\": {\"$ref\": \"\\ud800\"}}", "t")]
+    [InlineData("{\"t\": {\"$value\": 1, \"$type\": \"number\", \"$deprecated\": \"\\ud800\"}}", "t")]
+    [InlineData("{\"t\": {\"$type\": \"fontFamily\", \"$value\": \"\\ud800\"}}", "t")]
+    [InlineData("{\"g\": {\"$type\": \"\\ud800\", \"t\": {\"$value\": 1}}}", "g")]
+    [InlineData("{\"$description\": \"\\ud800\"}", "")]
+    [InlineData("{\"t\": {\"$type\": \"dimension\", \"$value\": {\"\\ud800\": 1}}}", "t")]
+    [InlineData("{\"t\": {\"$type\": \"shadow\", \"$value\": [{\"\\ud800\": 1}]}}", "t")]
+    [InlineData("{\"t\": {\"$value\": 1, \"$type\": \"number\", \"$extensions\": {\"\\ud800\": 1}}}", "t")]
+    public void Escaped_unpaired_surrogate_anywhere_the_tree_unescapes_is_InvalidUtf8_at_its_token_or_group(string json, string path)
+    {
+        var column = json.IndexOf("\"\\ud800", StringComparison.Ordinal) + 1;
+
+        ShouldReportOne(json, TokenErrorKind.InvalidUtf8, path, line: 1, column, Error, Error);
+    }
+
+    [Theory]
+    [InlineData("{\"\\\\ud800\": {}, \"\\ud800\": {}}", "")]
+    [InlineData("{\"t\": {\"$value\": 1, \"$type\": \"number\", \"$extensions\": {\"\\\\ud800\": 1, \"\\ud800\": 2}}}", "t")]
+    public void A_name_with_an_escaped_unpaired_surrogate_is_no_duplicate_of_a_name_spelled_like_its_escape(string json, string path)
+    {
+        var column = json.IndexOf("\"\\ud800", StringComparison.Ordinal) + 1;
+
+        ShouldReportOne(json, TokenErrorKind.InvalidUtf8, path, line: 1, column, Error, Error);
     }
 
     [Fact]

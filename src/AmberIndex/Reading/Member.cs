@@ -41,6 +41,9 @@ internal sealed class Member
     /// </summary>
     public string? Text { get; internal set; }
 
+    /// <summary>Gets the previous member of the same object with the same name, or null when this occurrence is the first.</summary>
+    public Member? Supersedes { get; internal set; }
+
     /// <summary>Gets the next member of the same object with the same name, or null when this occurrence is the last.</summary>
     public Member? SupersededBy { get; internal set; }
 
