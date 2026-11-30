@@ -80,6 +80,9 @@ internal sealed class ResolvedToken
 
     // Whether that alias is malformed (spec 7.4.5), so it names no target at all.
     internal bool HasMalformedAlias { get; set; }
+
+    // The message every token depending on this one reports, built once.
+    internal string? DependentMessage { get; set; }
 }
 
 /// <summary>A curly-brace alias written inside a token's <c>$value</c> (object model section 1, <c>ReferenceSite</c>).</summary>

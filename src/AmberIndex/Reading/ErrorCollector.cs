@@ -39,18 +39,18 @@ internal sealed class ErrorCollector
     /// <summary>
     /// Makes the findings recorded from <paramref name="start"/> to <paramref name="end"/>, those of one object, the
     /// findings of raw content: structural ones are dropped, and the lexical ones raw content still gets (duplicate
-    /// names, D-07; escaped unpaired surrogates; Strict comments and trailing commas) are given <paramref name="path"/>.
+    /// names, D-07; escaped unpaired surrogates; Strict comments and trailing commas) are given the path of <paramref name="owner"/>.
     /// </summary>
     /// <remarks>
     /// Applied in <see cref="ToErrors"/>, not here. Object ranges nest like the objects, and raw content nested in raw
     /// content is demoted once per level, but only the outermost range decides each finding (same rule, outermost path),
     /// so each finding is looked at once however deep the nesting.
     /// </remarks>
-    public void Demote(int start, int end, string path)
+    public void Demote(int start, int end, ObjectNode owner)
     {
         if (start < end)
         {
-            demotions.Add(new Demotion(start, end, path));
+            demotions.Add(new Demotion(start, end, owner, demotions.Count));
         }
     }
 
@@ -134,7 +134,11 @@ internal sealed class ErrorCollector
             return 0;
         }
 
-        demotions.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : b.End.CompareTo(a.End));
+        // Outermost first. Equal ranges do not occur (the object holding a raw child records a finding about it before the
+        // child's range or after it), but List.Sort is unstable, so the later demotion, the outer one, wins a tie.
+        demotions.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start)
+            : a.End != b.End ? b.End.CompareTo(a.End)
+            : b.Order.CompareTo(a.Order));
         var dropped = 0;
         var coveredTo = 0;
         foreach (var demotion in demotions)
@@ -151,7 +155,7 @@ internal sealed class ErrorCollector
                 var finding = findings[i];
                 if (finding.Kind is TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidUtf8 or TokenErrorKind.StrictJsonViolation)
                 {
-                    findings[i] = finding.With(demotion.Path, isDropped: false);
+                    findings[i] = finding.With(demotion.Owner.Path, isDropped: false);
                 }
                 else
                 {
@@ -180,18 +184,21 @@ internal sealed class ErrorCollector
 
     private readonly struct Demotion
     {
-        public Demotion(int start, int end, string path)
+        public Demotion(int start, int end, ObjectNode owner, int order)
         {
             Start = start;
             End = end;
-            Path = path;
+            Owner = owner;
+            Order = order;
         }
 
         public int Start { get; }
 
         public int End { get; }
 
-        public string Path { get; }
+        public ObjectNode Owner { get; }
+
+        public int Order { get; }
     }
 
     private readonly struct Finding

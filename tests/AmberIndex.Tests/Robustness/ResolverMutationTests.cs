@@ -54,6 +54,8 @@ public sealed class ResolverMutationTests
             strict.Tokens.Select(Describe).ShouldBe(first.Tokens.Select(Describe), "Strict");
 
             var oracle = new NaiveResolver(lenient, first);
+            var errorPaths = new HashSet<string?>(first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
+            var loadErrorPaths = new HashSet<string?>(lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             foreach (var token in first.Tokens)
             {
                 var (end, type) = oracle.Resolve(token.Path);
@@ -61,8 +63,20 @@ public sealed class ResolverMutationTests
                 aliases += token.Target is null ? 0 : 1;
                 broken += token.IsBroken ? 1 : 0;
                 resolvedTokens += token.IsBroken ? 0 : 1;
-                (token.IsBroken == first.Errors.Any(e => e.Severity == TokenErrorSeverity.Error && e.Path == token.Path)
-                    || token.BrokenBy == token).ShouldBeTrue($"{token.Path}: broken tokens report an error, or carry their own load error");
+                // A broken token reports a resolution error at its path, except one whose own $type is not a string, which
+                // the load reports there; a token that is not broken reports none, and names no cause.
+                if (token.IsBroken)
+                {
+                    token.BrokenBy.ShouldNotBeNull(token.Path);
+                    (errorPaths.Contains(token.Path)
+                        || (token.BrokenBy == token && token.Node.TypeMember is { Text: null } && loadErrorPaths.Contains(token.Path)))
+                        .ShouldBeTrue($"{token.Path}: a broken token reports an error at its path");
+                }
+                else
+                {
+                    token.BrokenBy.ShouldBeNull(token.Path);
+                    errorPaths.ShouldNotContain(token.Path, $"{token.Path}: a token with a value reports no error");
+                }
             }
 
             return true;
@@ -168,7 +182,16 @@ public sealed class ResolverMutationTests
                 return Token(alias) is null ? null : Type(alias, seen);
             }
 
-            return TypeDetermination.DeclaringNode(node)?.TypeMember!.Text;
+            // The nearest group's $type, found here without TypeDetermination, so that rule is checked too.
+            for (var group = node.Parent; group is not null; group = group.Parent)
+            {
+                if (group.TypeMember is { } type)
+                {
+                    return type.Text;
+                }
+            }
+
+            return null;
         }
 
         private ObjectNode? Token(string path) =>

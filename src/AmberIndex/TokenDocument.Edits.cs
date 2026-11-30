@@ -222,7 +222,11 @@ public sealed partial class TokenDocument
 
         // The current value may be an alias, whose target's type is the token's type now.
         var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
-        resolved.TryGet(path, out var now);
+        if (!resolved.TryGet(path, out var now))
+        {
+            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
+        }
+
         if (now.Type is null)
         {
             var cause = now.BrokenBy!;
@@ -237,11 +241,6 @@ public sealed partial class TokenDocument
             return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{path}' takes its type from its alias, and '{cause.Path}' has no type.", offset);
         }
 
-        if (now.Type != NumberType)
-        {
-            return NotANumber(current, path, offset);
-        }
-
         // The token whose $type decides, at the end of the untyped part of the chain.
         var decider = now;
         while (decider.TypeSource == TypeSource.Reference)
@@ -249,9 +248,22 @@ public sealed partial class TokenDocument
             decider = decider.Target!;
         }
 
-        return decider.TypeSource == TypeSource.Group && ExtendingGroup(decider.Node, TypeDetermination.DeclaringNode(decider.Node)) is { } through
-            ? Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $extends of '{through.Path}', which edits do not follow yet.", offset)
-            : null;
+        if (decider.TypeSource == TypeSource.Group)
+        {
+            // Matrix A05: a $ref token's pointer target types it before its group does, and pointers are not followed yet
+            // (F02.5), so the group's $type is not its type.
+            if (decider.Node.Kind == NodeKind.Reference)
+            {
+                return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $ref of '{decider.Path}', which edits do not follow yet.", offset);
+            }
+
+            if (ExtendingGroup(decider.Node, TypeDetermination.DeclaringNode(decider.Node)) is { } through)
+            {
+                return Refusal(current, TokenErrorKind.MissingType, path, $"The type of '{path}' comes through its alias from the $extends of '{through.Path}', which edits do not follow yet.", offset);
+            }
+        }
+
+        return now.Type != NumberType ? NotANumber(current, path, offset) : null;
     }
 
     private static TokenError NotANumber(DocumentState current, string path, int offset) =>

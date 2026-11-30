@@ -120,6 +120,20 @@ public sealed class AliasErrorKindTests
         Resolved(resolved, "ok");
     }
 
+    // A cycle's shared message names its first ten tokens from where the walk entered it, then how many more, and ends back
+    // at the first; each token's own error path says which token it is.
+    [Fact]
+    public void Long_cycle_message_names_ten_tokens_then_how_many_more()
+    {
+        var json = "{" + string.Join(", ", Enumerable.Range(0, 12).Select(i => "\"t" + i + "\": {\"$value\": \"{t" + ((i + 1) % 12) + "}\"}")) + "}";
+
+        var resolved = TypeDeterminationTests.Resolve(json);
+
+        resolved.Errors.Select(e => e.Message).Distinct().ShouldBe(
+            ["The alias chain t0 -> t1 -> t2 -> t3 -> t4 -> t5 -> t6 -> t7 -> t8 -> t9 -> ... (2 more) -> t0 is circular, so none of its tokens has a value (spec 7.2.3)."]);
+        resolved.Errors.Select(e => e.Path).ShouldBe(Enumerable.Range(0, 12).Select(i => (string?)("t" + i)));
+    }
+
     // Matrix A26: a token that leads into a cycle without being in it is not called circular.
     [Fact]
     public void Spec_7_2_3_TokenLeadingIntoCycleGetsUnresolvableError()

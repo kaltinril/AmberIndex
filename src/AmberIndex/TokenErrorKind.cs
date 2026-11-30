@@ -111,9 +111,9 @@ public enum TokenErrorKind
     /// A token has no type: no <c>$type</c> of its own, no whole-value alias or <c>$ref</c> whose target has a type, and
     /// no <c>$type</c> on a group above it, or the nearest one is not a string (spec 5.2.2, 6.3, 8), including a type
     /// found only on an ancestor of an <c>$extends</c> target (conformance matrix A12). A type is never guessed from the
-    /// value. Always an error. An edit is refused with this kind when the token would have no type after it, or, until
-    /// type determination follows <c>$ref</c> and <c>$extends</c>, when its current type depends on a <c>$ref</c>
-    /// target or a group's <c>$extends</c>.
+    /// value. Always an error. An edit is refused with this kind when the token would have no type after it, when its alias
+    /// chain ends at a token with no type, or, until type determination follows <c>$ref</c> and <c>$extends</c>, when its
+    /// current type depends on a <c>$ref</c> token or a group's <c>$extends</c>.
     /// </summary>
     MissingType,
 

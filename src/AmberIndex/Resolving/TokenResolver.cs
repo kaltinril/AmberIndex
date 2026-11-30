@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using AmberIndex.Internal.Values;
@@ -10,12 +11,14 @@ namespace AmberIndex.Resolving;
 /// <summary>The tokens of a resolved document, in document order, and the problems resolution found.</summary>
 internal sealed class ResolvedTokens
 {
-    private readonly Dictionary<string, ResolvedToken> byPath;
+    private readonly ObjectNode? root;
+    private readonly Dictionary<ObjectNode, ResolvedToken> byNode;
 
-    internal ResolvedTokens(List<ResolvedToken> tokens, Dictionary<string, ResolvedToken> byPath, TokenError[] errors)
+    internal ResolvedTokens(ObjectNode? root, List<ResolvedToken> tokens, Dictionary<ObjectNode, ResolvedToken> byNode, TokenError[] errors)
     {
+        this.root = root;
         Tokens = tokens;
-        this.byPath = byPath;
+        this.byNode = byNode;
         Errors = Array.AsReadOnly(errors);
     }
 
@@ -24,7 +27,20 @@ internal sealed class ResolvedTokens
     /// <summary>Gets the problems resolution found, in source order; the document's own load errors are not repeated.</summary>
     public IReadOnlyList<TokenError> Errors { get; }
 
-    public bool TryGet(string path, out ResolvedToken token) => byPath.TryGetValue(path, out token!);
+    public bool TryGet(string path, out ResolvedToken token)
+    {
+        token = null!;
+        return TokenPath.TryParse(path, out var parsed) && TryGet(parsed, out token);
+    }
+
+    internal bool TryGet(TokenPath path, out ResolvedToken token)
+    {
+        token = null!;
+        return TokenResolver.Navigate(root, path) is { } node && byNode.TryGetValue(node, out token!);
+    }
+
+    /// <summary>Returns the addressable group a path names, or null.</summary>
+    internal ObjectNode? FindGroup(TokenPath path) => TokenResolver.Navigate(root, path) is { Kind: NodeKind.Group } group ? group : null;
 }
 
 /// <summary>
@@ -45,18 +61,22 @@ internal static class TokenResolver
     private const int OnWalk = 1;
     private const int Finished = 2;
 
+    // A cycle's message names this many of its tokens, then how many more: every token of the cycle reports the shared
+    // message at its own path, so naming all of them adds nothing and grows with the cycle.
+    private const int CycleNamesShown = 10;
+
     public static ResolvedTokens Resolve(TokenDocument document) => document.Resolve();
 
     internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict)
     {
         var tokens = new List<ResolvedToken>();
-        var byPath = new Dictionary<string, ResolvedToken>(StringComparer.Ordinal);
+        var byNode = new Dictionary<ObjectNode, ResolvedToken>();
         var errors = new ErrorCollector(strict);
+        var resolved = new ResolvedTokens(root, tokens, byNode, []);
         if (root is not null)
         {
-            var groups = new Dictionary<string, ObjectNode>(StringComparer.Ordinal);
-            Collect(root, tokens, byPath, groups);
-            var walker = new Walker(byPath, groups, errors);
+            Collect(root, tokens, byNode);
+            var walker = new Walker(resolved, errors);
             foreach (var token in tokens)
             {
                 if (token.Visit == NotVisited)
@@ -68,12 +88,25 @@ internal static class TokenResolver
             }
         }
 
-        return new ResolvedTokens(tokens, byPath, errors.ToErrors(source, DocumentReader.HasUtf8Bom(source) ? 3 : 0));
+        return new ResolvedTokens(root, tokens, byNode, errors.ToErrors(source, DocumentReader.HasUtf8Bom(source) ? 3 : 0));
+    }
+
+    // The addressable object a path names, found name by name from the root; names never hold a period (spec 5.1.1).
+    // Paths are never built to look one up, so a long group name is not copied once per token under it.
+    internal static ObjectNode? Navigate(ObjectNode? root, TokenPath path)
+    {
+        var node = root;
+        foreach (var segment in path.Segments)
+        {
+            node = node?.FindChild(segment.ToString());
+        }
+
+        return node is not null && node != root && node.IsAddressable ? node : null;
     }
 
     // Every token and group a dot path reaches, tokens in document order: groups are entered, tokens are not (their
     // children are raw, spec 6.1), and superseded duplicates and objects with unaddressable names are skipped.
-    private static void Collect(ObjectNode root, List<ResolvedToken> tokens, Dictionary<string, ResolvedToken> byPath, Dictionary<string, ObjectNode> groups)
+    private static void Collect(ObjectNode root, List<ResolvedToken> tokens, Dictionary<ObjectNode, ResolvedToken> byNode)
     {
         var open = new List<(ObjectNode Group, int Next)> { (root, 0) };
         while (open.Count > 0)
@@ -96,14 +129,13 @@ internal static class TokenResolver
 
             if (child.Kind == NodeKind.Group)
             {
-                groups.Add(child.Path, child);
                 open.Add((child, 0));
             }
             else
             {
                 var token = new ResolvedToken(child);
                 tokens.Add(token);
-                byPath.Add(child.Path, token);
+                byNode.Add(child, token);
             }
         }
     }
@@ -185,15 +217,13 @@ internal static class TokenResolver
 
     private sealed class Walker
     {
-        private readonly Dictionary<string, ResolvedToken> byPath;
-        private readonly Dictionary<string, ObjectNode> groups;
+        private readonly ResolvedTokens resolved;
         private readonly ErrorCollector errors;
         private readonly List<ResolvedToken> walk = [];
 
-        public Walker(Dictionary<string, ResolvedToken> byPath, Dictionary<string, ObjectNode> groups, ErrorCollector errors)
+        public Walker(ResolvedTokens resolved, ErrorCollector errors)
         {
-            this.byPath = byPath;
-            this.groups = groups;
+            this.resolved = resolved;
             this.errors = errors;
         }
 
@@ -250,7 +280,7 @@ internal static class TokenResolver
                 return null;
             }
 
-            if (kind == CurlyReferenceKind.Reference && byPath.TryGetValue(path.Text, out var target))
+            if (kind == CurlyReferenceKind.Reference && resolved.TryGet(path, out var target))
             {
                 token.Target = target;
                 return target;
@@ -264,7 +294,7 @@ internal static class TokenResolver
                 errors.Add(TokenErrorKind.InvalidAliasSyntax, at, token.Path,
                     $"The value of '{token.Path}' is written in braces but is not a valid alias: a dot path of token names, with no empty name, no brace inside, and no name starting with $ except a final $root (spec 7.4.5).");
             }
-            else if (groups.TryGetValue(path.Text, out var group))
+            else if (resolved.FindGroup(path) is { } group)
             {
                 var root = group.FindChild("$root") is { Kind: not NodeKind.Group } ? $" To alias its root token, write {{{path.Text}.$root}} (spec 6.2)." : string.Empty;
                 errors.Add(TokenErrorKind.AliasToGroup, at, token.Path,
@@ -284,10 +314,16 @@ internal static class TokenResolver
         private void FinishCycle(int cycleStart)
         {
             var entry = walk[cycleStart];
+            var length = walk.Count - cycleStart;
             var cycle = new StringBuilder("The alias chain ");
-            for (var i = cycleStart; i < walk.Count; i++)
+            for (var i = cycleStart; i < walk.Count && i - cycleStart < CycleNamesShown; i++)
             {
                 cycle.Append(walk[i].Path).Append(" -> ");
+            }
+
+            if (length > CycleNamesShown)
+            {
+                cycle.Append("... (").Append((length - CycleNamesShown).ToString(CultureInfo.InvariantCulture)).Append(" more) -> ");
             }
 
             var message = cycle.Append(entry.Path).Append(" is circular, so none of its tokens has a value (spec 7.2.3).").ToString();
@@ -304,7 +340,6 @@ internal static class TokenResolver
 
             // An untyped token takes the resolved type of the token it aliases (spec 5.2.2), so types flow backwards round
             // the cycle from its typed tokens; two rounds reach every token.
-            var length = walk.Count - cycleStart;
             for (var step = 0; step < 2 * length; step++)
             {
                 var index = length - 1 - (step % length);
@@ -378,10 +413,13 @@ internal static class TokenResolver
             if (next.IsBroken)
             {
                 var cause = next.BrokenBy!;
-                var why = cause.IsInCycle ? "the circular alias chain at" : "the error at";
+                // One message per cause: the error's path says which dependent it is, and a long cause name is not copied
+                // once per dependent.
                 Break(token, cause);
-                errors.Add(TokenErrorKind.DependsOnBrokenToken, at, token.Path,
-                    $"The alias in '{token.Path}' leads to {why} '{cause.Path}', so it has no value either.");
+                cause.DependentMessage ??= cause.IsInCycle
+                    ? $"This token's alias leads to the circular alias chain at '{cause.Path}', so it has no value either."
+                    : $"This token's alias leads to the error at '{cause.Path}', so it has no value either.";
+                errors.Add(TokenErrorKind.DependsOnBrokenToken, at, token.Path, cause.DependentMessage);
             }
             else if (token.TypeSource == TypeSource.Explicit && !string.Equals(token.Type, next.Type, StringComparison.Ordinal))
             {

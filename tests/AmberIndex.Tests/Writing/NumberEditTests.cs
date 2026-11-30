@@ -354,7 +354,8 @@ public sealed class NumberEditTests
 
     // The token's current type is its alias target's (spec 5.2.2). When the alias gives none, the edit is refused with the
     // kind of the error the chain stops at: a cycle, a missing target, a group; a $ref target (F02.5) or a type that comes
-    // through $extends (F02.6) is not followed yet, so such a target has no type (MissingType).
+    // through $extends (F02.6) is not followed yet, so such a target has no type (MissingType). A $ref token's pointer
+    // target types it before its group does (matrix A05), so its group's $type is never taken in its place.
     [Theory]
     [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.t}\"}}}", TokenErrorKind.CircularAlias)]
     [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.u}\"}, \"u\": {\"$value\": \"{g.t}\"}}}", TokenErrorKind.CircularAlias)]
@@ -364,6 +365,8 @@ public sealed class NumberEditTests
     [InlineData("{\"grp\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{grp}\"}}}", TokenErrorKind.AliasToGroup)]
     [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"r\": {\"$ref\": \"#/a/$value\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{r}\"}}}", TokenErrorKind.MissingType)]
     [InlineData("{\"base\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}, \"ext\": {\"$extends\": \"{base}\", \"q\": {\"$value\": 1}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{ext.q}\"}}}", TokenErrorKind.MissingType)]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{g.r}\"}, \"r\": {\"$ref\": \"#/c/$value\"}}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}", TokenErrorKind.MissingType)]
+    [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{h.r}\"}}, \"h\": {\"$type\": \"number\", \"r\": {\"$ref\": \"#/c/$value\"}}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}", TokenErrorKind.MissingType)]
     public void A_number_is_refused_when_the_alias_it_replaces_gives_no_type(string json, TokenErrorKind kind)
     {
         var document = TokenDocument.Load(json);

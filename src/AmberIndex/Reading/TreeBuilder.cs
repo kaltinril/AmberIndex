@@ -121,7 +121,7 @@ internal sealed class TreeBuilder
     {
         if (depth == 0)
         {
-            Root = new ObjectNode(source, parent: null, holder: null, path: string.Empty, offset);
+            Root = new ObjectNode(source, parent: null, holder: null, offset);
             Push(Root, holder: null, Root, isObject: true);
             return;
         }
@@ -144,8 +144,7 @@ internal sealed class TreeBuilder
         }
 
         var parent = frame.Node!;
-        var path = parent.Path.Length == 0 ? holder.Name : parent.Path + "." + holder.Name;
-        var child = new ObjectNode(source, parent, holder, path, offset);
+        var child = new ObjectNode(source, parent, holder, offset);
         holder.Node = child;
         if (!holder.IsNameDecoded)
         {
@@ -307,7 +306,7 @@ internal sealed class TreeBuilder
             {
                 // No path reaches the object, so it is raw content of this node: its own findings would name a path that
                 // does not exist or that belongs to another token. What says why it is unreachable is reported here.
-                errors.Demote(child.Findings.Start, child.Findings.End, node.Path);
+                errors.Demote(child.Findings.Start, child.Findings.End, node);
                 if (member.Role == MemberRole.UnknownProperty)
                 {
                     member.Node = null;

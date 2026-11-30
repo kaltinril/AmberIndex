@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text;
 using AmberIndex.Resolving;
+using AmberIndex.Tests.Support;
 using Shouldly;
 using Xunit;
 
@@ -159,6 +160,25 @@ public sealed class AliasResolutionTests
         var resolved = Resolve("{\"n\": {\"$value\": 1, \"$type\": \"number\"}, \"d\": {\"$value\": {\"value\": \"{n}\", \"unit\": \"px\"}, \"$type\": \"dimension\"}}");
 
         Get(resolved, "d").References.ShouldBeEmpty();
+    }
+
+    // Resolution findings use the load's positions (QA N7): 1-based lines across CRLF, UTF-16 columns, a tab is one column,
+    // and a BOM is not a column.
+    [Fact]
+    public void Resolution_errors_are_positioned_after_a_bom_across_crlf_lines_tabs_and_non_ascii_names()
+    {
+        var input = Bytes.Concat(
+            Bytes.Hex("EF BB BF"),
+            Bytes.Utf8("{\"x\": {\"$value\": 1},\r\n\t\"é\": {\"$value\": \"{missing}\"},\r\n\t\"g\": {\r\n\t\t\"t\": {\"$value\": 1}\r\n\t}\r\n}"));
+
+        var resolved = TokenResolver.Resolve(TokenDocument.Load(input));
+
+        resolved.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe(
+        [
+            (TokenErrorKind.MissingType, (string?)"x", 1, 2),
+            (TokenErrorKind.MissingAliasTarget, "é", 2, 18),
+            (TokenErrorKind.MissingType, "g.t", 4, 3),
+        ]);
     }
 
     internal static ResolvedTokens Resolve(string json, bool strict = false) => TypeDeterminationTests.Resolve(json, strict);

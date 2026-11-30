@@ -35,6 +35,11 @@ public sealed partial class TokenDocument
     /// A document that is not well-formed UTF-8 JSON with an object at its root holds exactly one entry with
     /// <see cref="TokenErrorSeverity.Error"/>; its bytes are still kept unchanged. After an applied edit the list
     /// describes the edited text; a refused edit leaves it as it was.
+    /// <para>
+    /// The list holds what reading this one file finds. Type and alias problems (such as a token with no type, or an alias
+    /// whose target is missing) depend on the other layers a token set merges with the file, so they are reported by the
+    /// token set, never here; a tool that works on one file reads them from a token set holding that one file.
+    /// </para>
     /// </remarks>
     public IReadOnlyList<TokenError> Errors => state.Errors;
 

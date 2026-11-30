@@ -73,7 +73,7 @@ Minimal viable editor first; everything advanced is Phase 19 (editor UI expansio
 - [ ] T04.4.1 Write the failing tests (editor unit tests): the group tree is built from paths in document order; selecting a node shows its details. **Accept:** red. **Status:** blocked: the F02.2 document tree is internal (`TokenDocument` exposes only `Errors` and `GetExtraMembers`), and the public API draft routes every listing through `TokenSet.GetTokens()`/`TokenInfo` (T02.8.4, with "no queries on `TokenDocument`"), so the editor has no public way to enumerate tokens and groups yet. F04.4 (tree, details pane, errors pane with jump-to-token) starts when that listing, or a public tree API the owner approves, exists.
 - [ ] T04.4.2 Build the tree view: use or adapt Gum's sample `TreeView` component (`Samples\GameUiSamples\Components\Controls\TreeView.cs`) or compose one from `Expander`/`ListBox`; virtualize long lists. **Accept:** a 5,000-token file scrolls without visible stutter on the desktop head (measured frame time recorded).
 - [ ] T04.4.3 Build the details pane: path, type, value, description, deprecated badge, `$extensions` shown read-only as JSON. **Accept:** manual check in both heads.
-- [ ] T04.4.5 Build the errors pane listing every `TokenError` with jump-to-token. **Accept:** clicking an error selects its token.
+- [ ] T04.4.5 Build the errors pane listing every `TokenError` with jump-to-token. It reads `TokenSet.Errors` of a set holding the open file, not `TokenDocument.Errors`, which holds only load and read problems (type and alias problems come from the set, F02.8; `project_decisions.md`). **Accept:** clicking an error selects its token.
 
 ### F04.5 Value display by type
 
