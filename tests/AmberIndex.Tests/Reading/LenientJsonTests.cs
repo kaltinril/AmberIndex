@@ -33,11 +33,11 @@ public sealed class LenientJsonTests
     }
 
     [Theory]
-    [InlineData(LineComment, 2, 3)]
-    [InlineData(BlockComment, 2, 29)]
-    [InlineData(ObjectTrailingComma, 2, 48)]
-    [InlineData(ArrayTrailingComma, 1, 58)]
-    public void Strict_mode_reports_one_StrictJsonViolation_error_and_keeps_the_bytes(string json, int line, int column)
+    [InlineData(LineComment, "", 2, 3)]
+    [InlineData(BlockComment, "Speed", 2, 29)]
+    [InlineData(ObjectTrailingComma, "", 2, 48)]
+    [InlineData(ArrayTrailingComma, "Ease", 1, 58)]
+    public void Strict_mode_reports_one_StrictJsonViolation_error_and_keeps_the_bytes(string json, string path, int line, int column)
     {
         var input = Bytes.Utf8(json);
 
@@ -46,11 +46,27 @@ public sealed class LenientJsonTests
         var error = document.Errors.ShouldHaveSingleItem();
         error.Kind.ShouldBe(TokenErrorKind.StrictJsonViolation);
         error.Severity.ShouldBe(TokenErrorSeverity.Error);
-        error.Path.ShouldBeNull();
+        error.Path.ShouldBe(path);
         error.Line.ShouldBe(line, "line");
         error.Column.ShouldBe(column, "column");
         error.Message.ShouldNotBeNullOrWhiteSpace();
         document.Source.ToArray().ShouldBe(input);
+    }
+
+    // The enclosing token or group's path where one exists (phase-02-read.md Decisions, F02.1); none outside the root.
+    [Fact]
+    public void Strict_violation_carries_the_path_of_the_innermost_enclosing_token_or_group()
+    {
+        var document = LoadStrict(Bytes.Utf8(
+            "// before\n{\"g\": {\"h\": {/* c */}, \"t\": {\"$type\": \"shadow\", \"$value\": {\"x\": [1, /* c */ 2]}}}}\n/* after */"));
+
+        Violations(document).Select(e => (e.Path, e.Line, e.Column)).ShouldBe(
+        [
+            ((string?)null, 1, 1),
+            ("g.h", 2, 14),
+            ("g.t", 2, 69),
+            (null, 3, 1),
+        ]);
     }
 
     [Fact]
@@ -90,12 +106,13 @@ public sealed class LenientJsonTests
     {
         var input = Bytes.Utf8("{\"a\": 12 // c\r,}");
 
-        TokenDocument.Load(input).Errors.ShouldBeEmpty();
+        TokenDocument.Load(input).Errors.ShouldNotContain(e => e.Kind == TokenErrorKind.StrictJsonViolation);
         var strict = LoadStrict(input);
 
         ShouldHaveViolations(strict, (1, 10), (2, 1));
-        strict.Errors[0].Message.ShouldContain("comment", Case.Sensitive);
-        strict.Errors[1].Message.ShouldContain("trailing comma", Case.Sensitive);
+        var violations = Violations(strict);
+        violations[0].Message.ShouldContain("comment", Case.Sensitive);
+        violations[1].Message.ShouldContain("trailing comma", Case.Sensitive);
         strict.Source.ToArray().ShouldBe(input);
     }
 
@@ -159,9 +176,16 @@ public sealed class LenientJsonTests
     private static TokenDocument LoadStrict(byte[] input) =>
         TokenDocument.Load(input, new TokenLoadOptions { Strict = true });
 
+    // Only the comment and trailing-comma findings; a scalar member such as "a": 1 is also a note member (D-03),
+    // which the tree reports with its group's path.
     private static void ShouldHaveViolations(TokenDocument document, params (int Line, int Column)[] expected)
     {
-        document.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.StrictJsonViolation && e.Severity == TokenErrorSeverity.Error && e.Path == null);
-        document.Errors.Select(e => (e.Line, e.Column)).ToArray().ShouldBe(expected);
+        document.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.StrictJsonViolation || e.Path != null);
+        var violations = Violations(document);
+        violations.ShouldAllBe(e => e.Severity == TokenErrorSeverity.Error);
+        violations.Select(e => (e.Line, e.Column)).ToArray().ShouldBe(expected);
     }
+
+    private static TokenError[] Violations(TokenDocument document) =>
+        document.Errors.Where(e => e.Kind == TokenErrorKind.StrictJsonViolation).ToArray();
 }

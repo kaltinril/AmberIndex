@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Text;
 using AmberIndex.Tests.Support;
 using Shouldly;
@@ -243,7 +244,9 @@ public sealed class LoadErrorTests
 
         var document = Load(input, strict: true);
 
-        document.Errors.ShouldBeEmpty();
+        // "a" is a note member (D-03), an error under Strict; nothing is wrong with the document or its text.
+        document.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column))
+            .ShouldBe([(TokenErrorKind.InvalidMember, TokenErrorSeverity.Error, (string?)"", 1, 2)]);
         document.Source.ToArray().ShouldBe(input);
     }
 
@@ -348,7 +351,10 @@ public sealed class LoadErrorTests
 
         var document = Load(input, strict: true);
 
-        document.Errors.ShouldBeEmpty();
+        // "a" is a note member (D-03), an error under Strict; nothing is wrong with the document.
+        document.Errors.Select(e => (e.Kind, e.Severity, e.Path, e.Line, e.Column))
+            .ShouldBe([(TokenErrorKind.InvalidMember, TokenErrorSeverity.Error, (string?)"", 1, 2)]);
+        document.Root.ShouldNotBeNull();
         document.Source.ToArray().ShouldBe(input);
     }
 

@@ -114,20 +114,21 @@ public sealed class LoaderMutationTests
     ];
 
     // The neighbours that stay valid, with the line:column of each Strict finding (comments and trailing commas).
-    private static readonly (string Json, string StrictPositions)[] CommentWhereWhitespaceStands =
+    // Each file's other findings, the same in both modes: every member that is not an object is a note member (D-03).
+    private static readonly (string Json, string StrictPositions, string NoteMembers)[] CommentWhereWhitespaceStands =
     [
-        ("{\"a\": [1, /* c */ ]}", "1:9 1:11"),
-        ("{\"a\": 1 /* c */ , \"b\": 2}", "1:9"),
-        ("{\"a\": [/* c */]}", "1:8"),
-        ("{/* c */}", "1:2"),
-        ("{\"a\": [1 /* c */ ]}", "1:10"),
-        ("{\"a\": 1 /* c */ }", "1:9"),
-        ("{\"a\": /* c */ 1}", "1:7"),
-        ("{\"a\": // c\n1}", "1:7"),
-        ("/* a */ {\"a\": 1} // b", "1:1 1:18"),
-        ("{\"a\": [1, /* c */ 2]}", "1:11"),
-        ("{\"a\": [1 /* c */, 2]}", "1:10"),
-        ("{\"a\": {\"b\": [1] /* c */, \"c\": {}} /* d */, \"e\": [[1] /* f */, [2]]}", "1:17 1:35 1:54"),
+        ("{\"a\": [1, /* c */ ]}", "1:9 1:11", "@1:2"),
+        ("{\"a\": 1 /* c */ , \"b\": 2}", "1:9", "@1:2 @1:19"),
+        ("{\"a\": [/* c */]}", "1:8", "@1:2"),
+        ("{/* c */}", "1:2", ""),
+        ("{\"a\": [1 /* c */ ]}", "1:10", "@1:2"),
+        ("{\"a\": 1 /* c */ }", "1:9", "@1:2"),
+        ("{\"a\": /* c */ 1}", "1:7", "@1:2"),
+        ("{\"a\": // c\n1}", "1:7", "@1:2"),
+        ("/* a */ {\"a\": 1} // b", "1:1 1:18", "@1:10"),
+        ("{\"a\": [1, /* c */ 2]}", "1:11", "@1:2"),
+        ("{\"a\": [1 /* c */, 2]}", "1:10", "@1:2"),
+        ("{\"a\": {\"b\": [1] /* c */, \"c\": {}} /* d */, \"e\": [[1] /* f */, [2]]}", "1:17 1:35 1:54", "a@1:8 @1:44"),
     ];
 
     public static TheoryData<string, int, int> CommentInPlaceOfACommaOrAValueFiles
@@ -144,14 +145,14 @@ public sealed class LoaderMutationTests
         }
     }
 
-    public static TheoryData<string, string> CommentWhereWhitespaceStandsFiles
+    public static TheoryData<string, string, string> CommentWhereWhitespaceStandsFiles
     {
         get
         {
-            var data = new TheoryData<string, string>();
-            foreach (var (json, positions) in CommentWhereWhitespaceStands)
+            var data = new TheoryData<string, string, string>();
+            foreach (var (json, positions, notes) in CommentWhereWhitespaceStands)
             {
-                data.Add(json, positions);
+                data.Add(json, positions, notes);
             }
 
             return data;
@@ -250,17 +251,23 @@ public sealed class LoaderMutationTests
 
     [Theory]
     [MemberData(nameof(CommentWhereWhitespaceStandsFiles))]
-    public void Comment_where_whitespace_stands_loads_and_only_Strict_reports_it(string json, string strictPositions)
+    public void Comment_where_whitespace_stands_loads_and_only_Strict_reports_it(string json, string strictPositions, string noteMembers)
     {
         var input = StrictUtf8.GetBytes(json);
 
         var lenient = TokenDocument.Load(input, Lenient);
         var strict = TokenDocument.Load(input, Strict);
 
-        lenient.Errors.ShouldBeEmpty();
-        strict.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.StrictJsonViolation);
-        string.Join(" ", strict.Errors.Select(e => $"{e.Line}:{e.Column}")).ShouldBe(strictPositions, "Strict positions");
+        string.Join(" ", lenient.Errors.Select(e => $"{e.Kind} {e.Severity} {e.Path}@{e.Line}:{e.Column}"))
+            .ShouldBe(NoteMembers(noteMembers, TokenErrorSeverity.Warning), "lenient");
+        string.Join(" ", strict.Errors.Where(e => e.Kind != TokenErrorKind.StrictJsonViolation).Select(e => $"{e.Kind} {e.Severity} {e.Path}@{e.Line}:{e.Column}"))
+            .ShouldBe(NoteMembers(noteMembers, TokenErrorSeverity.Error), "Strict, other than comments");
+        var violations = strict.Errors.Where(e => e.Kind == TokenErrorKind.StrictJsonViolation);
+        string.Join(" ", violations.Select(e => $"{e.Line}:{e.Column}")).ShouldBe(strictPositions, "Strict positions");
     }
+
+    private static string NoteMembers(string positions, TokenErrorSeverity severity) =>
+        string.Join(" ", positions.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(p => $"InvalidMember {severity} {p}"));
 
     // Every property of one byte input; returns whether it loads (no document-level error).
     private static bool CheckBytes(byte[] input, Coverage coverage)
@@ -276,8 +283,8 @@ public sealed class LoaderMutationTests
         var strictErrors = Describe(strict.Errors);
 
         // Deterministic: a second load reports the same errors.
-        Describe(TokenDocument.Load(input, Lenient).Errors).ShouldBe(lenientErrors, "a second bytes load, lenient");
-        Describe(TokenDocument.Load(input, Strict).Errors).ShouldBe(strictErrors, "a second bytes load, Strict");
+        ShouldMatch(Describe(TokenDocument.Load(input, Lenient).Errors), lenientErrors, "a second bytes load, lenient");
+        ShouldMatch(Describe(TokenDocument.Load(input, Strict).Errors), strictErrors, "a second bytes load, Strict");
 
         // Every route that carries the same bytes reports the same errors and keeps the same bytes.
         foreach (var (route, document) in new[]
@@ -289,7 +296,7 @@ public sealed class LoaderMutationTests
         })
         {
             ShouldKeep(document, input, route);
-            Describe(document.Errors).ShouldBe(route.EndsWith("Strict", StringComparison.Ordinal) ? strictErrors : lenientErrors, route);
+            ShouldMatch(Describe(document.Errors), route.EndsWith("Strict", StringComparison.Ordinal) ? strictErrors : lenientErrors, route);
         }
 
         if (TryDecode(input, out var text))
@@ -299,8 +306,8 @@ public sealed class LoaderMutationTests
             var fromStringStrict = TokenDocument.Load(text, Strict);
             ShouldKeep(fromString, input, "string, lenient");
             ShouldKeep(fromStringStrict, input, "string, Strict");
-            Describe(fromString.Errors).ShouldBe(lenientErrors, "string, lenient");
-            Describe(fromStringStrict.Errors).ShouldBe(strictErrors, "string, Strict");
+            ShouldMatch(Describe(fromString.Errors), lenientErrors, "string, lenient");
+            ShouldMatch(Describe(fromStringStrict.Errors), strictErrors, "string, Strict");
         }
 
         CheckErrors(input, lenient.Errors, "lenient");
@@ -339,8 +346,8 @@ public sealed class LoaderMutationTests
         var lenientErrors = Describe(lenient.Errors);
         var strictErrors = Describe(strict.Errors);
 
-        Describe(TokenDocument.Load(text, Lenient).Errors).ShouldBe(lenientErrors, "a second string load, lenient");
-        Describe(TokenDocument.Load(text, Strict).Errors).ShouldBe(strictErrors, "a second string load, Strict");
+        ShouldMatch(Describe(TokenDocument.Load(text, Lenient).Errors), lenientErrors, "a second string load, lenient");
+        ShouldMatch(Describe(TokenDocument.Load(text, Strict).Errors), strictErrors, "a second string load, Strict");
 
         var surrogate = IndexOfUnpairedSurrogate(text);
         if (surrogate < 0)
@@ -350,8 +357,8 @@ public sealed class LoaderMutationTests
             var bytes = StrictUtf8.GetBytes(text);
             ShouldKeep(lenient, bytes, "string, lenient");
             ShouldKeep(strict, bytes, "string, Strict");
-            lenientErrors.ShouldBe(Describe(TokenDocument.Load(bytes, Lenient).Errors), "the string's UTF-8 bytes, lenient");
-            strictErrors.ShouldBe(Describe(TokenDocument.Load(bytes, Strict).Errors), "the string's UTF-8 bytes, Strict");
+            ShouldMatch(lenientErrors, Describe(TokenDocument.Load(bytes, Lenient).Errors), "the string's UTF-8 bytes, lenient");
+            ShouldMatch(strictErrors, Describe(TokenDocument.Load(bytes, Strict).Errors), "the string's UTF-8 bytes, Strict");
             return DocumentError(lenient.Errors) is null;
         }
 
@@ -425,7 +432,13 @@ public sealed class LoaderMutationTests
             var match = unmatched.FindIndex(s =>
                 s.Kind == error.Kind && s.Line == error.Line && s.Column == error.Column && s.Path == error.Path
                 && (s.Severity == error.Severity || s.Severity == TokenErrorSeverity.Error));
-            match.ShouldBeGreaterThanOrEqualTo(0, $"lenient {Describe(error)} has no Strict counterpart in [{string.Join("; ", Describe(strict))}]");
+            // The message joins every Strict error, so it is built only on a mismatch; built for every error, it would
+            // allocate quadratically in the number of findings and trip the harness's allocation budget.
+            if (match < 0)
+            {
+                throw new ShouldAssertException($"lenient {Describe(error)} has no Strict counterpart in [{string.Join("; ", Describe(strict))}]");
+            }
+
             unmatched.RemoveAt(match);
         }
 
@@ -468,8 +481,10 @@ public sealed class LoaderMutationTests
         }
     }
 
+    // A document-level error has no path (phase-02-read.md Decisions); an InvalidUtf8 for an escaped unpaired surrogate
+    // in one name or string carries its token's or group's path and leaves the document readable.
     private static TokenError? DocumentError(IReadOnlyList<TokenError> errors) =>
-        errors.FirstOrDefault(error => Array.IndexOf(DocumentKinds, error.Kind) >= 0);
+        errors.FirstOrDefault(error => error.Path is null && Array.IndexOf(DocumentKinds, error.Kind) >= 0);
 
     private static void ShouldKeep(TokenDocument document, byte[] expected, string route) =>
         FirstDifference(document.Source.Span, expected).ShouldBe(-1, $"{route}: the first kept byte that differs from the {expected.Length} expected bytes (kept {document.Source.Length})");
@@ -486,6 +501,16 @@ public sealed class LoaderMutationTests
         }
 
         return actual.Length == expected.Length ? -1 : common;
+    }
+
+    // Shouldly's ShouldBe allocates several kilobytes per element even when two arrays are equal, which over a
+    // document with hundreds of findings trips the harness's allocation budget; it runs only to report a mismatch.
+    private static void ShouldMatch(string[] actual, string[] expected, string because)
+    {
+        if (!actual.SequenceEqual(expected, StringComparer.Ordinal))
+        {
+            actual.ShouldBe(expected, because);
+        }
     }
 
     private static string[] Describe(IReadOnlyList<TokenError> errors) => errors.Select(Describe).ToArray();
