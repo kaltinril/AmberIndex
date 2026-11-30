@@ -41,7 +41,7 @@ Load then save with no edits returns the exact bytes (design: "Untouched round t
 
 - [ ] T03.2.1 Write the failing tests (edit before/after): one before/after file pair per case, compared byte for byte: `SetValue("Enemy.Speed", 140)` over `120`; a `float`, `double` and `int`; a `$description` with characters that need escaping; setting a value to an alias (`"{Enemy.Base}"`); setting a raw value for a `color` token and for a non-standard `boolean` token; setting a token whose value is defined via `$extends` (the edit lands on the defining text per T02.6.2); adding, changing and removing `$description`; CRLF files keep CRLF. **Accept:** red.
 - [ ] T03.2.2 Implement the text-splice engine: replace one span, shift later spans, re-index without a full re-parse where possible, else re-parse and verify spans. **Accept:** before/after tests green; untouched bytes before and after the edit are identical (a helper asserts the diff is confined to the expected region).
-- [ ] T03.2.3 Implement number formatting per D-08 (invariant culture, shortest round-trip, `netstandard2.0` parity). **Accept:** tests for `0.1f`, `1e21`, `-0`, `NaN`/infinity refused (not representable in JSON).
+- [x] T03.2.3 Implement number formatting per D-08 (invariant culture, shortest round-trip, `netstandard2.0` parity). **Accept:** tests for `0.1f`, `1e21`, `-0`, `NaN`/infinity refused (not representable in JSON).
 - [ ] T03.2.4 Refuse edits that do not fit: a string value on a `number` token, an alias that would create a cycle, an alias to a missing path, an unknown path. **Accept:** each refusal returns a `TokenError` with the right kind and leaves the document bytes unchanged (asserted byte for byte).
 
 ### F03.3 Edit atomicity and results
