@@ -110,6 +110,14 @@ public sealed class FontFamilyValueTests
     }
 
     [Fact]
+    public void Empty_name_is_accepted()
+    {
+        TokenValueParsers.TryParseFontFamily(RawValues.InFile("[\"\", \"serif\"]", "fontFamily"), out var family, out var error).ShouldBeTrue();
+
+        (family.Names.Count, family.Names[0], error).ShouldBe((2, "", ValueParseError.None));
+    }
+
+    [Fact]
     public void Default_has_no_names()
     {
         default(TokenFontFamily).Names.ShouldBeEmpty();

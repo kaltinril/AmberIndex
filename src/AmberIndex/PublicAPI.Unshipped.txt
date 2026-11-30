@@ -133,3 +133,5 @@ override AmberIndex.TokenCubicBezier.GetHashCode() -> int
 override AmberIndex.TokenCubicBezier.ToString() -> string!
 static AmberIndex.TokenCubicBezier.operator ==(AmberIndex.TokenCubicBezier left, AmberIndex.TokenCubicBezier right) -> bool
 static AmberIndex.TokenCubicBezier.operator !=(AmberIndex.TokenCubicBezier left, AmberIndex.TokenCubicBezier right) -> bool
+AmberIndex.TokenColor.ComponentCount.get -> int
+AmberIndex.TokenColor.GetComponent(int index) -> double?

@@ -180,6 +180,14 @@ public sealed class DimensionValueTests
         (dimension.Value, dimension.Unit).ShouldBe((value, unit));
     }
 
+    [Fact]
+    public void Legacy_string_with_a_number_beyond_double_is_out_of_range()
+    {
+        TokenValueParsers.TryParseDimension(RawValues.InFile("\"1e400px\"", "dimension"), out _, out var error).ShouldBeFalse();
+
+        error.ShouldBe(ValueParseError.NumberOutOfRange);
+    }
+
     [Theory]
     [InlineData("\"16em\"")]
     [InlineData("\"16\"")]
@@ -253,6 +261,14 @@ public sealed class DimensionValueTests
     public void ToPixels_multiplies_rem_by_the_caller_supplied_base(double value, TokenDimensionUnit unit, double rootFontSize, double expected)
     {
         new TokenDimension(value, unit).ToPixels(rootFontSize).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(1e308, TokenDimensionUnit.Rem)]
+    [InlineData(-1e308, TokenDimensionUnit.Rem)]
+    public void ToPixels_throws_when_the_result_is_beyond_double(double value, TokenDimensionUnit unit)
+    {
+        Should.Throw<OverflowException>(() => new TokenDimension(value, unit).ToPixels(16));
     }
 
     [Theory]

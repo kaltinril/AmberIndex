@@ -103,12 +103,30 @@ public sealed class FontWeightValueTests
     }
 
     [Fact]
-    public void Name_and_number_with_the_same_weight_are_equal()
+    public void Name_and_number_with_the_same_weight_are_not_equal()
     {
         TokenValueParsers.TryParseFontWeight(RawValues.InFile("\"bold\"", "fontWeight"), out var named, out _).ShouldBeTrue();
 
-        (named == new TokenFontWeight(700), named.GetHashCode() == new TokenFontWeight(700).GetHashCode(), named == new TokenFontWeight(400))
-            .ShouldBe((true, true, false));
+        (named == new TokenFontWeight(700), named != new TokenFontWeight(700), named.Equals((object)new TokenFontWeight(700))).ShouldBe((false, true, false));
+    }
+
+    [Fact]
+    public void Two_names_for_the_same_weight_are_not_equal()
+    {
+        TokenValueParsers.TryParseFontWeight(RawValues.InFile("\"black\"", "fontWeight"), out var black, out _).ShouldBeTrue();
+        TokenValueParsers.TryParseFontWeight(RawValues.InFile("\"heavy\"", "fontWeight"), out var heavy, out _).ShouldBeTrue();
+
+        (black == heavy, black.Value == heavy.Value).ShouldBe((false, true));
+    }
+
+    [Fact]
+    public void Same_name_or_same_number_is_equal_and_hashes_alike()
+    {
+        TokenValueParsers.TryParseFontWeight(RawValues.InFile("\"bold\"", "fontWeight"), out var a, out _).ShouldBeTrue();
+        TokenValueParsers.TryParseFontWeight(RawValues.InFile("\"b\\u006fld\"", "fontWeight"), out var b, out _).ShouldBeTrue();
+
+        (a == b, a.GetHashCode() == b.GetHashCode(), new TokenFontWeight(700) == new TokenFontWeight(700), new TokenFontWeight(700) == new TokenFontWeight(400))
+            .ShouldBe((true, true, true, false));
     }
 
     [Fact]

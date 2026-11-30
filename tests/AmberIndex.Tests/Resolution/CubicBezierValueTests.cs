@@ -31,6 +31,8 @@ public sealed class CubicBezierValueTests
     [InlineData("[0.42, 0, 1]", nameof(ValueParseError.WrongArrayLength))]
     [InlineData("[0.42, 0, 0.58, 1, 0]", nameof(ValueParseError.WrongArrayLength))]
     [InlineData("[]", nameof(ValueParseError.WrongArrayLength))]
+    [InlineData("[0.42, 0, 0.58, 1, \"x\"]", nameof(ValueParseError.WrongArrayLength))]
+    [InlineData("[0.42, \"x\", 0.58, 1, 0]", nameof(ValueParseError.WrongJsonKind))]
     [InlineData("[\"0.42\", \"0\", \"0.58\", \"1\"]", nameof(ValueParseError.WrongJsonKind))]
     [InlineData("[0.42, null, 0.58, 1]", nameof(ValueParseError.WrongJsonKind))]
     [InlineData("[\"{numbers.number}\", 0, 1, 1]", nameof(ValueParseError.ReferenceNotAllowed))]
@@ -62,6 +64,15 @@ public sealed class CubicBezierValueTests
 
         (a == new TokenCubicBezier(0.42, 0, 0.58, 1), a == new TokenCubicBezier(0.42, 0, 0.58, 1.1), a.GetHashCode() == new TokenCubicBezier(0.42, 0, 0.58, 1).GetHashCode())
             .ShouldBe((true, false, true));
+    }
+
+    [Fact]
+    public void Negative_zero_coordinates_are_equal_and_hash_alike()
+    {
+        var positive = new TokenCubicBezier(0d, 0d, 0d, 0d);
+        var negative = new TokenCubicBezier(-0d, -0d, -0d, -0d);
+
+        (positive == negative, positive.GetHashCode() == negative.GetHashCode()).ShouldBe((true, true));
     }
 
     [Fact]

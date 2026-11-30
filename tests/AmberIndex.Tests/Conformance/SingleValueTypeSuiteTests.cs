@@ -22,13 +22,14 @@ public sealed class SingleValueTypeSuiteTests
     private static readonly string[] TypeFolders = ["colors", "cubicBezier", "dimensions", "durations", "fontFamily", "fontWeight"];
 
     // Every negative fixture the conformance matrix assigns to Phase 10 that a single-value parser can judge alone:
-    // the six type folders and the four curly-brace-in-subvalue references (matrix A18).
+    // the six type folders and the four curly-brace-in-subvalue references (matrix A18). The three hex fixtures parse
+    // with the InvalidHex warning, a Violation, so they are invalid under Strict as the suite expects.
     private static readonly Dictionary<string, (string Path, string Error)> ExpectedNegatives = new(StringComparer.Ordinal)
     {
         ["negative/colors/color-alpha-out-of-range.json"] = ("invalid-color", nameof(ValueParseError.OutOfRange)),
         ["negative/colors/color-component-out-of-range.json"] = ("invalid-color", nameof(ValueParseError.OutOfRange)),
         ["negative/colors/color-components-not-array.json"] = ("invalid-color", nameof(ValueParseError.WrongJsonKind)),
-        ["negative/colors/color-hex-not-string.json"] = ("invalid-color", nameof(ValueParseError.WrongJsonKind)),
+        ["negative/colors/color-hex-not-string.json"] = ("invalid-color", nameof(ValueParseError.InvalidHex)),
         ["negative/colors/color-hex-with-alpha.json"] = ("invalid-color", nameof(ValueParseError.InvalidHex)),
         ["negative/colors/color-hex-wrong-format.json"] = ("invalid-color", nameof(ValueParseError.InvalidHex)),
         ["negative/colors/color-hsl-hue-equals-360.json"] = ("invalid-color", nameof(ValueParseError.OutOfRange)),

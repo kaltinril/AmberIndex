@@ -87,6 +87,40 @@ public sealed class DurationValueTests
         new TokenDuration(value, unit).ToTimeSpan().Ticks.ShouldBe(ticks);
     }
 
+    [Theory]
+    [InlineData(0.00005d, 0L)]
+    [InlineData(0.00025d, 2L)]
+    [InlineData(0.00035d, 4L)]
+    [InlineData(-0.00025d, -2L)]
+    public void ToTimeSpan_rounds_an_exact_tie_to_the_even_tick(double milliseconds, long ticks)
+    {
+        // Each product with 10,000 is exactly a half tick in binary (0.5, 2.5, 3.5).
+        new TokenDuration(milliseconds, TokenDurationUnit.Milliseconds).ToTimeSpan().Ticks.ShouldBe(ticks);
+    }
+
+    [Fact]
+    public void ToTimeSpan_accepts_the_largest_tick_count_below_the_limit()
+    {
+        // 922337203685477.5 ms is 2^63 - 1024 ticks, the largest double below 2^63.
+        new TokenDuration(922337203685477.5, TokenDurationUnit.Milliseconds).ToTimeSpan().Ticks.ShouldBe(9223372036854774784L);
+    }
+
+    [Fact]
+    public void ToTimeSpan_reaches_TimeSpan_MinValue_and_throws_one_step_past_MaxValue()
+    {
+        // TimeSpan.MinValue is -2^63 ticks exactly; +2^63 ticks is one past TimeSpan.MaxValue.
+        new TokenDuration(-922337203685477.5808, TokenDurationUnit.Milliseconds).ToTimeSpan().ShouldBe(TimeSpan.MinValue);
+        Should.Throw<OverflowException>(() => new TokenDuration(922337203685477.5808, TokenDurationUnit.Milliseconds).ToTimeSpan());
+    }
+
+    [Fact]
+    public void Legacy_string_with_a_number_beyond_double_is_out_of_range()
+    {
+        TokenValueParsers.TryParseDuration(RawValues.InFile("\"1e400ms\"", "duration"), out _, out var error).ShouldBeFalse();
+
+        error.ShouldBe(ValueParseError.NumberOutOfRange);
+    }
+
     [Fact]
     public void ToTimeSpan_keeps_fractional_milliseconds_on_every_target()
     {

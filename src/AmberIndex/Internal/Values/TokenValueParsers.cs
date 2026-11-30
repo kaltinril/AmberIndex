@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +10,8 @@ namespace AmberIndex.Internal.Values;
 /// <summary>
 /// Parses the exact raw text of a single-value type (spec 8.1 to 8.6) into its typed value. Comments and trailing
 /// commas are accepted (D-03); numbers go through <see cref="JsonNumber"/> (D-08). Parsers never throw: a problem
-/// is a <see cref="ValueParseError"/>, and on failure <c>value</c> is <c>default</c>.
+/// is a <see cref="ValueParseError"/>, and on failure <c>value</c> is <c>default</c>. A successful parse may still
+/// carry a warning (<see cref="ValueParseError.LegacyStringForm"/>, <see cref="ValueParseError.InvalidHex"/>).
 /// </summary>
 /// <remarks>
 /// References are not followed here. A whole-value alias or a <c>$ref</c> object gives
@@ -19,6 +21,8 @@ namespace AmberIndex.Internal.Values;
 /// </remarks>
 internal static class TokenValueParsers
 {
+    // MaxDepth stays the reader default (64), which must match the depth limit the document loader reads with: a
+    // value nested deeper than this parser allows, inside a file the loader accepted, would come back MalformedJson.
     private static readonly JsonReaderOptions Lenient = new()
     {
         CommentHandling = JsonCommentHandling.Skip,
@@ -43,6 +47,19 @@ internal static class TokenValueParsers
     /// <summary>Parses a <c>dimension</c> (spec 8.2), or its legacy string form (<c>"16px"</c>) with a warning.</summary>
     public static bool TryParseDimension(RawTokenValue raw, out TokenDimension value, out ValueParseError error)
     {
+        try
+        {
+            return ParseDimension(raw, out value, out error);
+        }
+        catch (InvalidOperationException)
+        {
+            value = default;
+            return Fail(ValueParseError.InvalidString, out error);
+        }
+    }
+
+    private static bool ParseDimension(RawTokenValue raw, out TokenDimension value, out ValueParseError error)
+    {
         value = default;
         if (!TryStart(raw, out var reader, out error) || !TryReadMeasure(ref reader, isDuration: false, out var amount, out var unit, out error))
         {
@@ -56,6 +73,19 @@ internal static class TokenValueParsers
     /// <summary>Parses a <c>duration</c> (spec 8.5), or its legacy string form (<c>"200ms"</c>) with a warning.</summary>
     public static bool TryParseDuration(RawTokenValue raw, out TokenDuration value, out ValueParseError error)
     {
+        try
+        {
+            return ParseDuration(raw, out value, out error);
+        }
+        catch (InvalidOperationException)
+        {
+            value = default;
+            return Fail(ValueParseError.InvalidString, out error);
+        }
+    }
+
+    private static bool ParseDuration(RawTokenValue raw, out TokenDuration value, out ValueParseError error)
+    {
         value = default;
         if (!TryStart(raw, out var reader, out error) || !TryReadMeasure(ref reader, isDuration: true, out var amount, out var unit, out error))
         {
@@ -66,8 +96,25 @@ internal static class TokenValueParsers
         return true;
     }
 
-    /// <summary>Parses a <c>color</c> (spec 8.1, Color Module 4), or a legacy CSS hex string (<c>"#ff0000"</c>) with a warning.</summary>
+    /// <summary>
+    /// Parses a <c>color</c> (spec 8.1, Color Module 4), or a legacy CSS hex string (<c>"#ff0000"</c>) with a warning.
+    /// A bad <c>hex</c> fallback does not stop the color: it parses with <see cref="TokenColor.Hex"/> null and the
+    /// <see cref="ValueParseError.InvalidHex"/> warning.
+    /// </summary>
     public static bool TryParseColor(RawTokenValue raw, out TokenColor value, out ValueParseError error)
+    {
+        try
+        {
+            return ParseColor(raw, out value, out error);
+        }
+        catch (InvalidOperationException)
+        {
+            value = default;
+            return Fail(ValueParseError.InvalidString, out error);
+        }
+    }
+
+    private static bool ParseColor(RawTokenValue raw, out TokenColor value, out ValueParseError error)
     {
         value = default;
         if (!TryStart(raw, out var reader, out error))
@@ -134,11 +181,17 @@ internal static class TokenValueParsers
             return Fail(ValueParseError.UnresolvedReference, out error);
         }
 
-        // The component count and ranges depend on the space, so an unknown space (cmyk has four) skips them.
-        error = Worse(Worse(Worse(spaceError, componentsError), alphaError), hexError);
+        // The component count and ranges depend on the space, so an unknown space (cmyk has four) skips them. The hex
+        // fallback is never used by AmberIndex, so a bad one is only a warning on an otherwise good color.
+        error = Worse(Worse(spaceError, componentsError), alphaError);
         if (spaceError == ValueParseError.None && componentsError == ValueParseError.None)
         {
             error = Worse(error, componentCount != 3 ? ValueParseError.WrongArrayLength : ComponentRangeError(space, c0, c1, c2));
+        }
+
+        if (hexError == ValueParseError.UnresolvedReference)
+        {
+            error = Worse(error, hexError);
         }
 
         if (error != ValueParseError.None)
@@ -146,12 +199,26 @@ internal static class TokenValueParsers
             return false;
         }
 
-        value = new TokenColor(space, c0, c1, c2, alpha, hex);
+        value = new TokenColor(space, c0, c1, c2, alpha, hexError == ValueParseError.None ? hex : null);
+        error = hexError;
         return true;
     }
 
     /// <summary>Parses a <c>fontWeight</c> (spec 8.4): a number in [1, 1000] or a name from the spec's table, case-sensitive.</summary>
     public static bool TryParseFontWeight(RawTokenValue raw, out TokenFontWeight value, out ValueParseError error)
+    {
+        try
+        {
+            return ParseFontWeight(raw, out value, out error);
+        }
+        catch (InvalidOperationException)
+        {
+            value = default;
+            return Fail(ValueParseError.InvalidString, out error);
+        }
+    }
+
+    private static bool ParseFontWeight(RawTokenValue raw, out TokenFontWeight value, out ValueParseError error)
     {
         value = default;
         if (!TryStart(raw, out var reader, out error))
@@ -194,6 +261,19 @@ internal static class TokenValueParsers
 
     /// <summary>Parses a <c>fontFamily</c> (spec 8.3): one name, or a non-empty array of names.</summary>
     public static bool TryParseFontFamily(RawTokenValue raw, out TokenFontFamily value, out ValueParseError error)
+    {
+        try
+        {
+            return ParseFontFamily(raw, out value, out error);
+        }
+        catch (InvalidOperationException)
+        {
+            value = default;
+            return Fail(ValueParseError.InvalidString, out error);
+        }
+    }
+
+    private static bool ParseFontFamily(RawTokenValue raw, out TokenFontFamily value, out ValueParseError error)
     {
         value = default;
         if (!TryStart(raw, out var reader, out error))
@@ -253,6 +333,19 @@ internal static class TokenValueParsers
     /// <summary>Parses a <c>cubicBezier</c> (spec 8.6): four numbers, the x coordinates (first and third) in [0, 1].</summary>
     public static bool TryParseCubicBezier(RawTokenValue raw, out TokenCubicBezier value, out ValueParseError error)
     {
+        try
+        {
+            return ParseCubicBezier(raw, out value, out error);
+        }
+        catch (InvalidOperationException)
+        {
+            value = default;
+            return Fail(ValueParseError.InvalidString, out error);
+        }
+    }
+
+    private static bool ParseCubicBezier(RawTokenValue raw, out TokenCubicBezier value, out ValueParseError error)
+    {
         value = default;
         if (!TryStart(raw, out var reader, out error))
         {
@@ -275,12 +368,14 @@ internal static class TokenValueParsers
         var count = 0;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
-            error = Worse(error, ReadNumber(ref reader, out var point));
-            if (count < 4)
+            if (count == 4)
             {
-                points[count] = point;
+                // A fifth element: the length is wrong whatever follows, and the value was checked well-formed.
+                count++;
+                break;
             }
 
+            error = Worse(error, ReadNumber(ref reader, out points[count]));
             count++;
         }
 
@@ -303,38 +398,74 @@ internal static class TokenValueParsers
         return true;
     }
 
-    // Checks the whole value first, so every later read is of well-formed JSON and a problem gives one answer
-    // however far into the value it lies. Leaves the reader on the value's first token.
+    // Checks the whole value first, so every later read is of well-formed JSON whose strings all decode, and a problem
+    // gives one answer however far into the value it lies. Leaves the reader on the value's first token.
     private static bool TryStart(RawTokenValue raw, out Utf8JsonReader reader, out ValueParseError error)
     {
         var utf8 = raw.Utf8.Span;
         reader = new Utf8JsonReader(utf8, Lenient);
-        if (utf8.IsEmpty || !IsOneWellFormedValue(utf8))
+        error = utf8.IsEmpty ? ValueParseError.MalformedJson : CheckValue(utf8);
+        if (error != ValueParseError.None)
         {
-            return Fail(ValueParseError.MalformedJson, out error);
+            return false;
         }
 
         reader.Read();
-        error = ValueParseError.None;
         return true;
     }
 
-    private static bool IsOneWellFormedValue(ReadOnlySpan<byte> utf8)
+    // MalformedJson unless the bytes are exactly one JSON value; then InvalidString if any string or member name
+    // cannot be decoded (an escaped lone surrogate, or bytes that are not UTF-8), which Utf8JsonReader only finds
+    // when a string is read and reports by throwing InvalidOperationException.
+    private static ValueParseError CheckValue(ReadOnlySpan<byte> utf8)
     {
+        var result = ValueParseError.None;
         try
         {
             var check = new Utf8JsonReader(utf8, Lenient);
             if (!check.Read())
             {
-                return false;
+                return ValueParseError.MalformedJson;
             }
 
-            check.Skip();
-            return !check.Read();
+            do
+            {
+                if (check.TokenType is JsonTokenType.String or JsonTokenType.PropertyName && !CanDecode(ref check))
+                {
+                    result = ValueParseError.InvalidString;
+                }
+            }
+            while (check.Read());
         }
         catch (JsonException)
         {
+            return ValueParseError.MalformedJson;
+        }
+
+        return result;
+    }
+
+    private static bool CanDecode(ref Utf8JsonReader reader)
+    {
+        // A decoded string never has more UTF-16 code units than its source has bytes.
+        var length = reader.HasValueSequence ? checked((int)reader.ValueSequence.Length) : reader.ValueSpan.Length;
+        char[]? rented = null;
+        var buffer = length <= 256 ? stackalloc char[256] : (rented = ArrayPool<char>.Shared.Rent(length));
+        try
+        {
+            reader.CopyString(buffer);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
             return false;
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<char>.Shared.Return(rented);
+            }
         }
     }
 
@@ -432,9 +563,14 @@ internal static class TokenValueParsers
         }
 
         var lexeme = Encoding.UTF8.GetBytes(text.Substring(0, text.Length - suffix.Length));
-        if (!JsonNumber.TryParseDouble(lexeme, out amount))
+        if (!IsNumberLexeme(lexeme))
         {
             return Fail(ValueParseError.WrongJsonKind, out error);
+        }
+
+        if (!JsonNumber.TryParseDouble(lexeme, out amount))
+        {
+            return Fail(ValueParseError.NumberOutOfRange, out error);
         }
 
         error = ValueParseError.LegacyStringForm;
@@ -553,22 +689,24 @@ internal static class TokenValueParsers
             ? ValueParseError.OutOfRange
             : ValueParseError.None;
 
+    // Any hex that is not "#" and six hex digits, whatever its JSON kind, is InvalidHex; a $ref object still goes to
+    // the resolver.
     private static ValueParseError ReadHex(ref Utf8JsonReader reader, out string? hex)
     {
         hex = null;
         if (reader.TokenType != JsonTokenType.String)
         {
-            return NotExpectedKind(ref reader);
+            return NotExpectedKind(ref reader) == ValueParseError.UnresolvedReference ? ValueParseError.UnresolvedReference : ValueParseError.InvalidHex;
         }
 
         var text = reader.GetString()!;
-        if (TokenColor.IsHex6(text))
+        if (!TokenColor.IsHex6(text))
         {
-            hex = text;
-            return ValueParseError.None;
+            return ValueParseError.InvalidHex;
         }
 
-        return IsAlias(text) ? ValueParseError.ReferenceNotAllowed : ValueParseError.InvalidHex;
+        hex = text;
+        return ValueParseError.None;
     }
 
     // A number at a position that allows only a number. Leaves the reader on the value's last token.
@@ -611,6 +749,62 @@ internal static class TokenValueParsers
     }
 
     private static bool IsAlias(ref Utf8JsonReader reader) => IsAlias(reader.GetString()!);
+
+    // RFC 8259 section 6: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
+    private static bool IsNumberLexeme(ReadOnlySpan<byte> text)
+    {
+        var i = 0;
+        if (i < text.Length && text[i] == (byte)'-')
+        {
+            i++;
+        }
+
+        if (i < text.Length && text[i] == (byte)'0')
+        {
+            i++;
+        }
+        else if (!SkipDigits(text, ref i))
+        {
+            return false;
+        }
+
+        if (i < text.Length && text[i] == (byte)'.')
+        {
+            i++;
+            if (!SkipDigits(text, ref i))
+            {
+                return false;
+            }
+        }
+
+        if (i < text.Length && text[i] is (byte)'e' or (byte)'E')
+        {
+            i++;
+            if (i < text.Length && text[i] is (byte)'+' or (byte)'-')
+            {
+                i++;
+            }
+
+            if (!SkipDigits(text, ref i))
+            {
+                return false;
+            }
+        }
+
+        return i == text.Length;
+    }
+
+    // Skips one or more ASCII digits; false when there is none.
+    private static bool SkipDigits(ReadOnlySpan<byte> text, ref int i)
+    {
+        var start = i;
+        while (i < text.Length && text[i] is >= (byte)'0' and <= (byte)'9')
+        {
+            i++;
+        }
+
+        return i > start;
+    }
 
     // Object model section 3: a string is alias text when it starts with '{', ends with '}' and is longer than 2.
     private static bool IsAlias(string text) => text.Length > 2 && text[0] == '{' && text[text.Length - 1] == '}';

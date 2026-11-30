@@ -6,10 +6,19 @@ namespace AmberIndex.Internal.Values;
 /// plan/phase-10-more-value-types.md (Decisions).
 /// </summary>
 /// <remarks>
-/// When a value has several problems, a parser reports an error-class member before a Violation-class one
-/// (<see cref="UnknownUnit"/>, <see cref="UnknownColorSpace"/>), so an "unknown but maybe future" spelling never
-/// hides a real error. Within a class the first problem in document order wins. Duplicate members are read last
-/// one wins (D-07), so an earlier bad duplicate is not reported.
+/// <para>
+/// A parse fails with one reason. When a value has several problems, the parser checks its members in a fixed order,
+/// not the order they appear in the file: <c>dimension</c> and <c>duration</c> check <c>value</c>, then <c>unit</c>;
+/// <c>color</c> checks <c>colorSpace</c>, <c>components</c>, <c>alpha</c>, then the component count and ranges.
+/// Inside an array the first bad element in document order wins. Throughout, an error-class reason replaces a
+/// Violation-class one (<see cref="UnknownUnit"/>, <see cref="UnknownColorSpace"/>), so an "unknown but maybe
+/// future" spelling never hides a real error. Duplicate members are read last one wins (D-07), so an earlier bad
+/// duplicate is not reported.
+/// </para>
+/// <para>
+/// <see cref="LegacyStringForm"/> and <see cref="InvalidHex"/> are warnings that accompany a successful parse;
+/// every other member except <see cref="None"/> is a failure.
+/// </para>
 /// </remarks>
 internal enum ValueParseError
 {
@@ -18,8 +27,8 @@ internal enum ValueParseError
 
     /// <summary>
     /// The value parsed, but from a pre-2025.10 string form (<c>"#ff0000"</c> color, <c>"16px"</c> dimension,
-    /// <c>"200ms"</c> duration): spec 6.8 asks for warnings on deprecated patterns (conformance matrix A27). The
-    /// only member that accompanies success.
+    /// <c>"200ms"</c> duration): spec 6.8 asks for warnings on deprecated patterns (conformance matrix A27). A
+    /// warning: the parse succeeds.
     /// </summary>
     LegacyStringForm,
 
@@ -28,6 +37,12 @@ internal enum ValueParseError
     /// value never is; this keeps the parsers total.
     /// </summary>
     MalformedJson,
+
+    /// <summary>
+    /// A string or member name in the value cannot be decoded: an escaped lone surrogate (<c>"\ud800"</c>) or bytes
+    /// that are not UTF-8. RFC 8259 8.1 and 8.2; the text is kept, but no typed value can be read from it.
+    /// </summary>
+    InvalidString,
 
     /// <summary>
     /// The value or one of its members has the wrong JSON kind: a <c>dimension</c> that is not an object (8.2), a
@@ -65,7 +80,7 @@ internal enum ValueParseError
     /// <summary>
     /// A number outside the range the spec sets: a <c>fontWeight</c> outside [1, 1000] (8.4), a <c>cubicBezier</c>
     /// x coordinate outside [0, 1] (8.6), a color component outside its space's range or an <c>alpha</c> outside
-    /// [0, 1] (Color Module 4.1, 4.2).
+    /// [0, 1] (Color Module 4.1, 4.2). Checked on the nearest <see cref="double"/> to the lexeme (A30).
     /// </summary>
     OutOfRange,
 
@@ -75,7 +90,11 @@ internal enum ValueParseError
     /// </summary>
     WrongArrayLength,
 
-    /// <summary>A <c>hex</c> fallback that is not <c>#</c> and six hex digits (Color Module 4.1: "6 digit CSS hex color notation").</summary>
+    /// <summary>
+    /// A <c>hex</c> fallback that is not a string of <c>#</c> and six hex digits (Color Module 4.1: "6 digit CSS hex
+    /// color notation"). A warning: AmberIndex never uses the fallback, so the color parses from its components with
+    /// <see cref="TokenColor.Hex"/> null.
+    /// </summary>
     InvalidHex,
 
     /// <summary>A number lexeme with no finite <see cref="double"/> (<c>1e400</c>): an implementation limit (A30), not a spec error.</summary>

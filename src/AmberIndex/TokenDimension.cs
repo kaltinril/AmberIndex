@@ -60,6 +60,7 @@ public readonly struct TokenDimension : IEquatable<TokenDimension>
     /// <param name="rootFontSizePixels">The size of 1 <c>rem</c> in pixels on the target platform (often 16).</param>
     /// <returns>The size in pixels.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rootFontSizePixels"/> is not a positive finite number.</exception>
+    /// <exception cref="OverflowException">The size in pixels is beyond the finite <see cref="double"/> range.</exception>
     public double ToPixels(double rootFontSizePixels)
     {
         if (!ValueChecks.IsFinite(rootFontSizePixels) || rootFontSizePixels <= 0)
@@ -67,7 +68,8 @@ public readonly struct TokenDimension : IEquatable<TokenDimension>
             throw new ArgumentOutOfRangeException(nameof(rootFontSizePixels), rootFontSizePixels, "The root font size must be a positive finite number of pixels.");
         }
 
-        return Unit == TokenDimensionUnit.Px ? Value : Value * rootFontSizePixels;
+        var pixels = Unit == TokenDimensionUnit.Px ? Value : Value * rootFontSizePixels;
+        return ValueChecks.IsFinite(pixels) ? pixels : throw new OverflowException("The size in pixels is too large for a double.");
     }
 
     /// <summary>Returns whether <paramref name="other"/> has the same value and unit.</summary>

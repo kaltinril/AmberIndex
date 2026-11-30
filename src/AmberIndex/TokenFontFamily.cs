@@ -9,8 +9,15 @@ namespace AmberIndex;
 /// string is a one-name family.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Equality compares the names in order, ordinally, so a single string and a one-element array with the same name
-/// are equal. <c>default(TokenFontFamily)</c> has no names, which no file can hold.
+/// are equal.
+/// </para>
+/// <para>
+/// A name may be any string, the empty string included: spec 8.3 asks only for strings, and AmberIndex does not
+/// judge font names. <c>default(TokenFontFamily)</c> and <c>new TokenFontFamily()</c>, which for a struct is the
+/// same parameterless value rather than an empty <c>params</c> call, have no names, which no file can hold.
+/// </para>
 /// </remarks>
 public readonly struct TokenFontFamily : IEquatable<TokenFontFamily>
 {

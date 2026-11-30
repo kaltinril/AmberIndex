@@ -139,11 +139,9 @@ public sealed class ColorValueTests
     [InlineData("{\"colorSpace\": \"cmyk\", \"components\": [0, 100, 100, 0]}", nameof(ValueParseError.UnknownColorSpace))]
     [InlineData("{\"colorSpace\": \"SRGB\", \"components\": [0, 0, 0]}", nameof(ValueParseError.UnknownColorSpace))]
     [InlineData("{\"colorSpace\": 1, \"components\": [0, 0, 0]}", nameof(ValueParseError.WrongJsonKind))]
-    [InlineData("{\"colorSpace\": \"srgb\", \"components\": [0, 0, 0], \"hex\": 16711680}", nameof(ValueParseError.WrongJsonKind))]
-    [InlineData("{\"colorSpace\": \"srgb\", \"components\": [0, 0, 0], \"hex\": \"#f00\"}", nameof(ValueParseError.InvalidHex))]
-    [InlineData("{\"colorSpace\": \"srgb\", \"components\": [0, 0, 0], \"hex\": \"#ff000080\"}", nameof(ValueParseError.InvalidHex))]
-    [InlineData("{\"colorSpace\": \"srgb\", \"components\": [0, 0, 0], \"hex\": \"ff0000\"}", nameof(ValueParseError.InvalidHex))]
-    [InlineData("{\"colorSpace\": \"srgb\", \"components\": [0, 0, 0], \"hex\": \"#gg0000\"}", nameof(ValueParseError.InvalidHex))]
+    [InlineData("{\"colorSpace\": \"srgb\", \"components\": [0, 0, 0], \"hex\": {\"$ref\": \"#/c/hex\"}}", nameof(ValueParseError.UnresolvedReference))]
+    [InlineData("{\"colorSpace\": \"cmyk\", \"components\": [0, 0, 0, 0], \"hex\": \"#f00\"}", nameof(ValueParseError.UnknownColorSpace))]
+    [InlineData("{\"colorSpace\": \"srgb\", \"components\": [2, 0, 0], \"hex\": \"#f00\"}", nameof(ValueParseError.OutOfRange))]
     [InlineData("[1, 0, 0]", nameof(ValueParseError.WrongJsonKind))]
     [InlineData("\"red\"", nameof(ValueParseError.WrongJsonKind))]
     [InlineData("\"#ff000\"", nameof(ValueParseError.WrongJsonKind))]
@@ -172,6 +170,65 @@ public sealed class ColorValueTests
         TokenValueParsers.TryParseColor(RawValues.InFile("{\"components\": [360, 50, 50], \"colorSpace\": \"hsl\"}", "color"), out _, out var error).ShouldBeFalse();
 
         error.ShouldBe(ValueParseError.OutOfRange);
+    }
+
+    [Theory]
+    [InlineData("16711680")]
+    [InlineData("\"#f00\"")]
+    [InlineData("\"#ff000080\"")]
+    [InlineData("\"ff0000\"")]
+    [InlineData("\"#gg0000\"")]
+    [InlineData("\"{c.hex}\"")]
+    [InlineData("null")]
+    [InlineData("[\"#ff0000\"]")]
+    public void Bad_hex_fallback_is_a_warning_and_the_color_parses_without_it(string hex)
+    {
+        var raw = RawValues.InFile("{\"colorSpace\": \"srgb\", \"components\": [1, 0, 0.5], \"alpha\": 0.5, \"hex\": " + hex + "}", "color");
+
+        var ok = TokenValueParsers.TryParseColor(raw, out var color, out var error);
+
+        (ok, error).ShouldBe((true, ValueParseError.InvalidHex));
+        color.ShouldBe(new TokenColor(TokenColorSpace.Srgb, 1, 0, 0.5, 0.5));
+    }
+
+    [Theory]
+    [InlineData("{\"alpha\": 2, \"components\": \"x\", \"colorSpace\": \"srgb\"}", nameof(ValueParseError.WrongJsonKind))]
+    [InlineData("{\"alpha\": \"x\", \"components\": [0, 0], \"colorSpace\": \"srgb\"}", nameof(ValueParseError.WrongJsonKind))]
+    [InlineData("{\"components\": [0, 0], \"alpha\": 2, \"colorSpace\": \"srgb\"}", nameof(ValueParseError.OutOfRange))]
+    [InlineData("{\"components\": [2, true, 0], \"colorSpace\": \"srgb\"}", nameof(ValueParseError.WrongJsonKind))]
+    [InlineData("{\"components\": [\"x\", true, 0], \"colorSpace\": \"srgb\"}", nameof(ValueParseError.InvalidKeyword))]
+    [InlineData("{\"alpha\": 2, \"colorSpace\": \"cmyk\", \"components\": [0, 0, 0, 0]}", nameof(ValueParseError.OutOfRange))]
+    public void Several_problems_report_the_first_in_the_fixed_member_order(string json, string expected)
+    {
+        // Order: colorSpace, components, alpha, then the component count and ranges; an error beats a Violation.
+        var ok = TokenValueParsers.TryParseColor(RawValues.InFile(json, "color"), out _, out var error);
+
+        (ok, error.ToString()).ShouldBe((false, expected));
+    }
+
+    [Fact]
+    public void GetComponent_reads_each_position_and_ComponentCount_is_three()
+    {
+        var color = new TokenColor(TokenColorSpace.Hsl, 120, null, 50);
+
+        (color.ComponentCount, color.GetComponent(0), color.GetComponent(1), color.GetComponent(2)).ShouldBe((3, (double?)120, (double?)null, (double?)50));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public void GetComponent_rejects_a_position_the_space_does_not_have(int index)
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => new TokenColor(TokenColorSpace.Srgb, 0, 0, 0).GetComponent(index)).ParamName.ShouldBe("index");
+    }
+
+    [Fact]
+    public void Negative_zero_components_and_alpha_are_equal_and_hash_alike()
+    {
+        var positive = new TokenColor(TokenColorSpace.Lab, 0d, 0d, 0d, 0d);
+        var negative = new TokenColor(TokenColorSpace.Lab, -0d, -0d, -0d, -0d);
+
+        (positive == negative, positive.GetHashCode() == negative.GetHashCode()).ShouldBe((true, true));
     }
 
     [Fact]

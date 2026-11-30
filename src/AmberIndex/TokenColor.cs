@@ -17,7 +17,14 @@ namespace AmberIndex;
 /// <c>[0, 1]</c> for the RGB and XYZ spaces; for <c>hsl</c> and <c>hwb</c> a hue in <c>[0, 360)</c> then two values
 /// in <c>[0, 100]</c>; for <c>lab</c> and <c>lch</c> a lightness in <c>[0, 100]</c>; for <c>oklab</c> and
 /// <c>oklch</c> a lightness in <c>[0, 1]</c>; chroma (<c>lch</c>, <c>oklch</c>) at least <c>0</c> and their hue in
-/// <c>[0, 360)</c>; the <c>a</c> and <c>b</c> axes are unbounded.
+/// <c>[0, 360)</c>; the <c>a</c> and <c>b</c> axes are unbounded. Ranges are checked on the nearest
+/// <see cref="double"/> to the number in the file (conformance matrix A30), so a lexeme a hair past a bound that
+/// rounds onto it is accepted.
+/// </para>
+/// <para>
+/// Every color space of the Color Module 2025.10 has three components, so <see cref="ComponentCount"/> is 3 today. A
+/// later Color Module may add spaces with another count; read components through <see cref="ComponentCount"/> and
+/// <see cref="GetComponent"/> to be ready for them.
 /// </para>
 /// <para>
 /// Equality compares every member; <see cref="Hex"/> ordinally, as written. <c>default(TokenColor)</c> is
@@ -83,6 +90,21 @@ public readonly struct TokenColor : IEquatable<TokenColor>
 
     /// <summary>Gets the 6-digit hex fallback as written, or <see langword="null"/> when the file has none.</summary>
     public string? Hex { get; }
+
+    /// <summary>Gets the number of components in <see cref="ColorSpace"/>: 3 for every space of the Color Module 2025.10.</summary>
+    public int ComponentCount => 3;
+
+    /// <summary>Returns a component by position, in the space's order.</summary>
+    /// <param name="index">The position, from 0 to <see cref="ComponentCount"/> minus 1.</param>
+    /// <returns>The component, or <see langword="null"/> for <c>none</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not a component position.</exception>
+    public double? GetComponent(int index) => index switch
+    {
+        0 => Component0,
+        1 => Component1,
+        2 => Component2,
+        _ => throw new ArgumentOutOfRangeException(nameof(index), index, "The color space has no component at this position."),
+    };
 
     /// <summary>Compares two colors; see <see cref="Equals(TokenColor)"/>.</summary>
     /// <param name="left">The first color.</param>

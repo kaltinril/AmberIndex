@@ -9,8 +9,9 @@ namespace AmberIndex;
 /// file either as that number or as one of the spec's names (<c>bold</c> is 700).
 /// </summary>
 /// <remarks>
-/// Equality compares <see cref="Value"/> only: a name is a spelling of its number in the spec's table, so
-/// <c>"bold"</c> equals <c>700</c>. <c>default(TokenFontWeight)</c> has the value 0, which no file can hold.
+/// Equality compares the value as written, like the other value types: <see cref="Value"/> and <see cref="Keyword"/>
+/// (ordinal). So <c>"bold"</c> is not equal to <c>700</c>, nor <c>"black"</c> to <c>"heavy"</c>; compare
+/// <see cref="Value"/> to compare weights. <c>default(TokenFontWeight)</c> has the value 0, which no file can hold.
 /// </remarks>
 public readonly struct TokenFontWeight : IEquatable<TokenFontWeight>
 {
@@ -44,28 +45,34 @@ public readonly struct TokenFontWeight : IEquatable<TokenFontWeight>
     /// <summary>Compares two font weights; see <see cref="Equals(TokenFontWeight)"/>.</summary>
     /// <param name="left">The first weight.</param>
     /// <param name="right">The second weight.</param>
-    /// <returns><see langword="true"/> if the values are equal.</returns>
+    /// <returns><see langword="true"/> if the value and keyword are equal.</returns>
     public static bool operator ==(TokenFontWeight left, TokenFontWeight right) => left.Equals(right);
 
     /// <summary>Compares two font weights; see <see cref="Equals(TokenFontWeight)"/>.</summary>
     /// <param name="left">The first weight.</param>
     /// <param name="right">The second weight.</param>
-    /// <returns><see langword="true"/> if the values differ.</returns>
+    /// <returns><see langword="true"/> if the value or keyword differs.</returns>
     public static bool operator !=(TokenFontWeight left, TokenFontWeight right) => !left.Equals(right);
 
-    /// <summary>Returns whether <paramref name="other"/> has the same <see cref="Value"/>, whatever its <see cref="Keyword"/>.</summary>
+    /// <summary>Returns whether <paramref name="other"/> has the same <see cref="Value"/> and <see cref="Keyword"/> (ordinal).</summary>
     /// <param name="other">The weight to compare with.</param>
-    /// <returns><see langword="true"/> if the values are equal.</returns>
-    public bool Equals(TokenFontWeight other) => Value.Equals(other.Value);
+    /// <returns><see langword="true"/> if the value and keyword are equal.</returns>
+    public bool Equals(TokenFontWeight other) => Value.Equals(other.Value) && string.Equals(Keyword, other.Keyword, StringComparison.Ordinal);
 
     /// <summary>Returns whether <paramref name="obj"/> is an equal <see cref="TokenFontWeight"/>.</summary>
     /// <param name="obj">The object to compare with.</param>
-    /// <returns><see langword="true"/> if <paramref name="obj"/> is a <see cref="TokenFontWeight"/> with the same value.</returns>
+    /// <returns><see langword="true"/> if <paramref name="obj"/> is a <see cref="TokenFontWeight"/> with the same value and keyword.</returns>
     public override bool Equals(object? obj) => obj is TokenFontWeight other && Equals(other);
 
     /// <summary>Returns a hash consistent with <see cref="Equals(TokenFontWeight)"/>.</summary>
     /// <returns>The hash code.</returns>
-    public override int GetHashCode() => Value.GetHashCode();
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Value);
+        hash.Add(Keyword, StringComparer.Ordinal);
+        return hash.ToHashCode();
+    }
 
     /// <summary>Returns the name the file used, or else the shortest round-trip number.</summary>
     /// <returns>The weight as text.</returns>
