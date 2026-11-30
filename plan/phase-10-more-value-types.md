@@ -56,9 +56,9 @@
 
 ### F10.8 `fontFamily`
 
-- [ ] T10.8.1 Write the failing tests (resolution) from spec 8.3: a single family name; an array of names in fallback order; an empty array or a non-string entry is an error; aliases to font families. **Accept:** red.
-- [ ] T10.8.2 Implement `TokenFontFamily` (an ordered list of names) and `GetFontFamily`. **Accept:** tests green.
-- `TokenFontFamily` and `TokenValueParsers.TryParseFontFamily` are done; the alias cases and `GetFontFamily` wait for the resolver.
+- [x] T10.8.1 Write the failing tests (resolution) from spec 8.3: a single family name; an array of names in fallback order; an empty array or a non-string entry is an error; aliases to font families. **Accept:** red.
+- [x] T10.8.2 Implement `TokenFontFamily` (an ordered list of names) and `GetFontFamily`. **Accept:** tests green.
+- Done: `TokenSet.GetFontFamily`/`TryGetFontFamily` (string and `TokenPath`), `TokenValueKind.FontFamily`, a `{"$ref"}` array entry substituted, tests in `Resolution/FontFamilyAccessorTests.cs`. The cheap `fontFamily` check is gone from `ValueShape`.
 
 ### F10.9 `cubicBezier`
 

@@ -68,8 +68,8 @@ AmberIndex follows the official DTCG types only. The first release parses the wh
 | `$ref` JSON Pointer | Yes |
 | `$extends`, `$root` | Yes |
 | `$deprecated`, `$extensions` | Read and exposed, never interpreted |
-| `number`, `dimension`, `duration`, `fontWeight` | Resolved |
-| `fontFamily`, `color`, `cubicBezier` | Raw JSON at first; resolved next |
+| `number`, `dimension`, `duration`, `fontWeight`, `fontFamily` | Resolved |
+| `color`, `cubicBezier` | Raw JSON at first; resolved next |
 | Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Raw JSON at first; resolved after the types above |
 | `boolean`, `string` (not DTCG types; extensions some tools such as [Terrazzo](https://terrazzo.app/docs/reference/tokens/) add) | Raw JSON; planned later as a separate, clearly marked non-standard extension |
 | Math expressions (Tokens Studio extension) | No, not in the spec |

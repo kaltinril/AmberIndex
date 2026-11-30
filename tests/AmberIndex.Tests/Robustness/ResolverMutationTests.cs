@@ -284,6 +284,7 @@ public sealed class ResolverMutationTests
                     || Skip(error == ValueParseError.UnresolvedReference),
                 "duration" => TokenValueParsers.TryParseDuration(raw, out _, out error) || error == ValueParseError.UnknownUnit
                     || Skip(error == ValueParseError.UnresolvedReference),
+                "fontFamily" => TokenValueParsers.TryParseFontFamily(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
                 "fontWeight" => TokenValueParsers.TryParseFontWeight(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
                 _ => true,
             };

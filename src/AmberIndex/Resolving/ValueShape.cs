@@ -27,7 +27,6 @@ internal static class ValueShape
             RawValueKind.String => OlderStringForm(type),
             _ => Kind(type, "an object", "8.1"),
         },
-        "fontFamily" => kind is RawValueKind.String or RawValueKind.Array ? null : Kind(type, "a string or an array of strings", "8.3"),
         "cubicBezier" => kind == RawValueKind.Array ? null : Kind(type, "an array", "8.6"),
         "strokeStyle" => kind switch
         {

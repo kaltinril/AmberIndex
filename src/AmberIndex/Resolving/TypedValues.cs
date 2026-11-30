@@ -16,6 +16,7 @@ internal static class TypedValues
         "dimension" => TokenValueKind.Dimension,
         "duration" => TokenValueKind.Duration,
         "fontWeight" => TokenValueKind.FontWeight,
+        "fontFamily" => TokenValueKind.FontFamily,
         _ => null,
     };
 
@@ -49,6 +50,14 @@ internal static class TypedValues
                 }
 
                 return false;
+            case TokenValueKind.FontFamily:
+                if (TokenValueParsers.TryParseFontFamily(raw, out var fontFamily, out error))
+                {
+                    value = fontFamily;
+                    return true;
+                }
+
+                return false;
             default:
                 error = ValueParseError.MalformedJson;
                 return false;
@@ -73,6 +82,7 @@ internal static class TypedValues
         {
             "dimension" => ("an object with a number value and a unit, px or rem", "8.2", "px or rem"),
             "duration" => ("an object with a number value and a unit, ms or s", "8.5", "ms or s"),
+            "fontFamily" => ("a string or a non-empty array of strings", "8.3", string.Empty),
             "fontWeight" => ("a number from 1 to 1000 or one of the names its table lists (compared case-sensitively)", "8.4", string.Empty),
             _ => ("a value of its type", "8", string.Empty),
         };

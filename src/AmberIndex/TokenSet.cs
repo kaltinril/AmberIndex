@@ -250,6 +250,29 @@ public sealed class TokenSet
     /// <inheritdoc cref="TryGetFontWeight(string, out TokenFontWeight)"/>
     public bool TryGetFontWeight(TokenPath path, out TokenFontWeight value) => TryGetFontWeight(path.Text, out value);
 
+    /// <summary>Reads a <c>fontFamily</c> token's value (spec 8.3): its font names, most preferred first; a single string is a one-name family.</summary>
+    /// <param name="path">The dot path, such as <c>typography.body</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>fontFamily</c>, or it is in error and never had a good value.
+    /// </exception>
+    public TokenFontFamily GetFontFamily(string path) => Typed<TokenFontFamily>(path, TokenValueKind.FontFamily);
+
+    /// <inheritdoc cref="GetFontFamily(string)"/>
+    public TokenFontFamily GetFontFamily(TokenPath path) => GetFontFamily(path.Text);
+
+    /// <summary>Tries to read a <c>fontFamily</c> token's value (spec 8.3).</summary>
+    /// <param name="path">The dot path, such as <c>typography.body</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>fontFamily</c>, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetFontFamily(string path, out TokenFontFamily value) => TryTyped(path, TokenValueKind.FontFamily, out value);
+
+    /// <inheritdoc cref="TryGetFontFamily(string, out TokenFontFamily)"/>
+    public bool TryGetFontFamily(TokenPath path, out TokenFontFamily value) => TryGetFontFamily(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
@@ -397,6 +420,7 @@ public sealed class TokenSet
         TokenValueKind.Dimension => "dimension",
         TokenValueKind.Duration => "duration",
         TokenValueKind.FontWeight => "fontWeight",
+        TokenValueKind.FontFamily => "fontFamily",
         _ => NumberType,
     };
 

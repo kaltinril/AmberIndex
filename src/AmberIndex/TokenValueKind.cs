@@ -21,4 +21,7 @@ public enum TokenValueKind
 
     /// <summary>A <c>fontWeight</c> (spec 8.4), resolved to a <see cref="TokenFontWeight"/>.</summary>
     FontWeight,
+
+    /// <summary>A <c>fontFamily</c> (spec 8.3), resolved to a <see cref="TokenFontFamily"/>.</summary>
+    FontFamily,
 }

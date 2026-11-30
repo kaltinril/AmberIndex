@@ -395,3 +395,8 @@ AmberIndex.TokenSet.GetFontWeight(string! path) -> AmberIndex.TokenFontWeight
 AmberIndex.TokenSet.TryGetFontWeight(AmberIndex.TokenPath path, out AmberIndex.TokenFontWeight value) -> bool
 AmberIndex.TokenSet.TryGetFontWeight(string! path, out AmberIndex.TokenFontWeight value) -> bool
 AmberIndex.TokenValueKind.FontWeight = 4 -> AmberIndex.TokenValueKind
+AmberIndex.TokenSet.GetFontFamily(AmberIndex.TokenPath path) -> AmberIndex.TokenFontFamily
+AmberIndex.TokenSet.GetFontFamily(string! path) -> AmberIndex.TokenFontFamily
+AmberIndex.TokenSet.TryGetFontFamily(AmberIndex.TokenPath path, out AmberIndex.TokenFontFamily value) -> bool
+AmberIndex.TokenSet.TryGetFontFamily(string! path, out AmberIndex.TokenFontFamily value) -> bool
+AmberIndex.TokenValueKind.FontFamily = 5 -> AmberIndex.TokenValueKind
