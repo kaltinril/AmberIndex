@@ -175,6 +175,50 @@ What the numbers say:
 
 - **Load costs about what a `JsonDocument` parse costs.** On `net10.0` it is 0.68 to 1.54 times the baseline, mostly within the short job's error; on `net48` it is 0.66 to 0.91 times. Load reads every byte twice, once in the byte-at-a-time `Utf8Validator` (one implementation on every target, since `Utf8.IsValid` does not exist on `netstandard2.0`) and once in `Utf8JsonReader`, so the validator is the first place to look if load time matters. `net48` is 4 to 6 times slower than `net10.0` for both.
 - **Span and string loads allocate the file once**: the exact-size source copy plus about 120 bytes (164,899 bytes of Primer cost 165,018). That is about 76 bytes per synthetic token, against the near-zero `Allocated` of `JsonDocument`, which rents pooled buffers and returns them on `Dispose` (so its Alloc Ratio is meaningless). A file above 85,000 bytes is one large-object-heap allocation per load (the Gen2 column), which matters for frequent reloads in a game runtime.
-- **Stream loads allocate 3.2 to 4.2 times the file size** (1.43 MB for the 381 KB file, 12.2 MB for 3.8 MB, 32 KB for 8 KB): a growing `MemoryStream`, its `ToArray` copy and the 16 KB read chunk. Pre-sizing from a seekable stream's remaining length would bring that close to the span path.
+- **Stream loads allocate 3.2 to 4.2 times the file size** (1.43 MB for the 381 KB file, 12.2 MB for 3.8 MB, 32 KB for 8 KB): a growing `MemoryStream`, its `ToArray` copy and the 16 KB read chunk. F14.5 sizes the buffer from a seekable stream's remaining length; see Stream load buffer below.
 - **`Strict` has no cost this run can resolve when there are no violations**, and costs about 89 bytes per reported violation (`Trivia5000`: 1,000 comments and 1,000 trailing commas add 89 KB). On `Trivia5000` it takes 1.3 to 1.6 times the lenient load on `net10.0` (about 1.1 on `net48`), for collecting, sorting and positioning 2,000 `TokenError`s. Lenient loads of `Trivia5000` cost the same as `Tokens5000`.
 - On `net48` the `JsonDocument` baseline allocates 14.7 MB at 50,000 tokens, most likely because its buffers for a 3.8 MB file exceed the largest array the .NET Framework `ArrayPool.Shared` pools (1 MB), so each rent allocates. `net48` allocation figures come from AppDomain monitoring and are coarse (some baseline rows read 0 B).
+
+### Stream load buffer (T14.5.2)
+
+`LoadSpan`, `LoadStream` and `LoadStreamStrict` before and after F14.5, same machine and date, `--job short`, the same headers as above. Before is `main` at bf0114b (a growing `MemoryStream` filled in 16 KB chunks, then `ToArray`); after is `Utf8Source.ReadAll`, which sizes one exact array from `Length - Position` when the stream can seek and falls back to a growing buffer, trimmed to the content, when it cannot, when `Length` or `Position` throws, or when the stream holds more bytes than its length said (`ReferenceStreamRead` in the test project keeps the old read as the oracle). Mean (Error) and allocation per load. The before runs shared the machine with test builds for part of their time, so compare the Mean columns with care; the allocation figures are deterministic.
+
+| Method | Input | Before | After | Before alloc | After alloc |
+|---|---|---:|---:|---:|---:|
+| LoadSpan | Tokens100 | 27.84 us (6.453 us) | 29.27 us (7.941 us) | 7.92 KB | 7.92 KB |
+| LoadStream | Tokens100 | 28.39 us (3.539 us) | 30.31 us (7.436 us) | 31.89 KB | 7.95 KB |
+| LoadStreamStrict | Tokens100 | 24.27 us (32.159 us) | 22.54 us (4.348 us) | 31.92 KB | 7.98 KB |
+| LoadSpan | Tokens5000 | 1,270.56 us (1,535.344 us) | 1,012.29 us (1,102.676 us) | 372.15 KB | 372.13 KB |
+| LoadStream | Tokens5000 | 1,606.21 us (211.928 us) | 1,349.85 us (289.791 us) | 1396.59 KB | 372.85 KB |
+| LoadStreamStrict | Tokens5000 | 1,601.69 us (663.196 us) | 1,406.97 us (886.267 us) | 1396.93 KB | 372.92 KB |
+| LoadSpan | Tokens50000 | 13,478.45 us (2,003.596 us) | 12,241.20 us (10,323.824 us) | 3744.79 KB | 3744.79 KB |
+| LoadStream | Tokens50000 | 16,008.11 us (26,755.392 us) | 12,869.17 us (16,007.261 us) | 11937.3 KB | 3744.95 KB |
+| LoadStreamStrict | Tokens50000 | 16,740.99 us (23,562.584 us) | 14,250.22 us (4,085.674 us) | 11937.31 KB | 3745.26 KB |
+| LoadSpan | Trivia5000 | 1,157.20 us (856.711 us) | 1,696.15 us (257.753 us) | 379.35 KB | 379.35 KB |
+| LoadStream | Trivia5000 | 1,237.94 us (1,869.462 us) | 1,496.73 us (238.995 us) | 1403.8 KB | 380.1 KB |
+| LoadStreamStrict | Trivia5000 | 1,443.92 us (1,439.096 us) | 2,017.54 us (442.928 us) | 1490.88 KB | 466.99 KB |
+| LoadSpan | Primer | 417.20 us (416.122 us) | 593.90 us (881.984 us) | 161.15 KB | 161.15 KB |
+| LoadStream | Primer | 458.05 us (164.227 us) | 489.31 us (1,306.390 us) | 673.47 KB | 161.18 KB |
+| LoadStreamStrict | Primer | 595.70 us (161.877 us) | 486.12 us (167.568 us) | 674.72 KB | 161.21 KB |
+
+The same on the `netstandard2.0` asset (.NET Framework 4.8 host):
+
+| Method | Input | Before | After | Before alloc | After alloc |
+|---|---|---:|---:|---:|---:|
+| LoadSpan | Tokens100 | 109.1 us (111.71 us) | 97.70 us (201.27 us) | 7.98 KB | 7.98 KB |
+| LoadStream | Tokens100 | 107.6 us (59.84 us) | 84.29 us (105.42 us) | 32.05 KB | 8.01 KB |
+| LoadStreamStrict | Tokens100 | 112.0 us (83.17 us) | 84.87 us (143.56 us) | 32.09 KB | 8.05 KB |
+| LoadSpan | Tokens5000 | 5,332.7 us (4,027.59 us) | 3,952.45 us (7,853.15 us) | 373.13 KB | 373.23 KB |
+| LoadStream | Tokens5000 | 5,511.9 us (6,003.35 us) | 4,637.08 us (2,930.83 us) | 1401.8 KB | 373.26 KB |
+| LoadStreamStrict | Tokens5000 | 6,026.2 us (1,493.70 us) | 4,841.12 us (6,168.19 us) | 1401.55 KB | 373.28 KB |
+| LoadSpan | Tokens50000 | 52,184.2 us (60,449.15 us) | 61,157.60 us (26,299.77 us) | 3744.68 KB | 3744.68 KB |
+| LoadStream | Tokens50000 | 49,433.4 us (104,570.89 us) | 58,162.62 us (9,952.56 us) | 11938.55 KB | 3744.68 KB |
+| LoadStreamStrict | Tokens50000 | 50,736.1 us (39,971.94 us) | 52,811.59 us (79,822.06 us) | 11938.83 KB | 3744.68 KB |
+| LoadSpan | Trivia5000 | 5,456.1 us (4,157.32 us) | 4,928.61 us (3,849.51 us) | 380.17 KB | 380.36 KB |
+| LoadStream | Trivia5000 | 4,109.9 us (1,489.58 us) | 4,572.90 us (7,713.38 us) | 1409.02 KB | 380.49 KB |
+| LoadStreamStrict | Trivia5000 | 6,921.6 us (9,087.88 us) | 4,762.80 us (2,086.53 us) | 1494.17 KB | 467.55 KB |
+| LoadSpan | Primer | 1,774.6 us (2,350.06 us) | 1,471.47 us (3,848.48 us) | 161.44 KB | 161.45 KB |
+| LoadStream | Primer | 1,488.7 us (1,101.34 us) | 1,335.33 us (1,012.59 us) | 674.63 KB | 161.45 KB |
+| LoadStreamStrict | Primer | 1,778.7 us (5,835.96 us) | 1,394.90 us (1,549.70 us) | 674.63 KB | 161.45 KB |
+
+A seekable stream now allocates within 1 KB of what the span route allocates (32 bytes more for most inputs on `net10.0`, the one-byte read that confirms the length was right): 3.83 MB instead of 12.2 MB for the 3.8 MB file and 165 KB instead of 690 KB for Primer, on both targets. The time difference is inside the short job's error. A non-seekable stream still grows a buffer (about twice the content, plus the final exact copy), and so does a stream whose `Length` is too short.
