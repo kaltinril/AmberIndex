@@ -197,13 +197,20 @@ public sealed class RawTokenHandle    : TokenHandle<RawTokenValue> { public over
 public enum TokenValueKind { Raw, Number }                                                // OM 4; Phase 10 and 18 append members
 
 /// <summary>The exact UTF-8 source text of a token's value; no System.Text.Json type.</summary>
-public readonly struct RawTokenValue                                                     // Decided (D-04); T06.3.1 names it
+public readonly struct RawTokenValue : IEquatable<RawTokenValue>                         // Decided (D-04); T06.3.1 names it
 {
     public ReadOnlyMemory<byte> Utf8 { get; }                                            // no allocation; over the immutable source (OM 2)
     public RawValueKind Kind { get; }                                                    // own enum, from the first significant byte
-    public string? Type { get; }                                                         // the $type string as written
+    public string? Type { get; }                                                         // the effective $type as written; null outside a token's $value
     public string GetRawText();                                                          // allocates
     public override string ToString();                                                   // same as GetRawText()
+    // Byte equality of Utf8 plus ordinal Type; two defaults are equal. Not whitespace-insensitive
+    // (Phase 07, T07.2.3, compares that way separately). Decided by recommendation (QA review)
+    public bool Equals(RawTokenValue other);
+    public override bool Equals(object? obj);
+    public override int GetHashCode();                                                   // content-based, consistent with Equals
+    public static bool operator ==(RawTokenValue left, RawTokenValue right);
+    public static bool operator !=(RawTokenValue left, RawTokenValue right);
 }
 public enum RawValueKind { Object, Array, String, Number, True, False, Null }             // Decided (D-04)
 
