@@ -106,7 +106,7 @@ public sealed partial class TokenDocument
             }
 
             var offset = value!.ValueSpan.Start;
-            var formatting = valueJson.IndexOfAny(['\r', '\n']) >= 0 ? DocumentFormatting.Infer(current.Source) : null;
+            var formatting = valueJson.IndexOfAny(['\r', '\n']) >= 0 ? DocumentFormatting.Infer(current.Source, defaults) : null;
             var newline = formatting?.ForInsertion(token!.Span.Start).Newline ?? "\n";
             var unit = formatting?.Profile.IndentUnit ?? string.Empty;
             var problem = JsonText.TryReadRawValue(valueJson, newline, unit, strict, out var layout, out _, out _);
@@ -186,7 +186,7 @@ public sealed partial class TokenDocument
             }
 
             var position = node.Kind == NodeKind.Group ? FirstChild(node) : node.Members.Count;
-            var format = DocumentFormatting.Infer(current.Source).ForInsertion(node.Span.Start);
+            var format = DocumentFormatting.Infer(current.Source, defaults).ForInsertion(node.Span.Start);
             format = strict ? format.WithoutTrailingCommas() : format;
             var member = "\"$description\"" + format.NameSeparator + quoted;
             return Apply(path, current, [MemberWriter.Insert(current.Source, node, position, format, member)], verify: null);
@@ -269,17 +269,17 @@ public sealed partial class TokenDocument
     }
 
     // T03.3.2: a value edit must not leave the edited token with a broken alias, must not break a token that resolved before
-    // it, and must not write an alias inside an object or array value that names no token. A token that was already broken
-    // for another reason (no type) may stay so; the edit does not make it worse.
+    // it (written or inherited, paired by path), and must not write an alias inside an object or array value that names no
+    // token. A token that was already broken for another reason (no type) may stay so; the edit does not make it worse.
     private TokenError? VerifyValueEdit(DocumentState current, DocumentState edited, string path, int offset)
     {
         var before = ResolvedOf(current);
         var after = ResolvedOf(edited);
 
-        // A value edit replaces the text of one $value, which never adds, removes or reorders a token or group, so both
-        // versions list the same tokens in the same order and the edited path names a token in both.
+        // A value edit replaces the text of one $value, which never adds or removes a written token, so the edited path names
+        // a token in both versions.
         var found = after.TryGet(path, out var token) & before.TryGet(path, out var old);
-        Debug.Assert(found && before.Tokens.Count == after.Tokens.Count, "A value edit changed which tokens the document holds.");
+        Debug.Assert(found, "A value edit changed which written tokens the document holds.");
 
         if (token.IsBroken)
         {
@@ -290,14 +290,11 @@ public sealed partial class TokenDocument
             }
         }
 
-        for (var i = 0; i < before.Tokens.Count; i++)
+        // Tokens pair by path: past the $extends path budget a value edit can change which inherited copies are listed.
+        if (FirstNewlyBrokenByPath(before, after) is { } other)
         {
-            if (!before.Tokens[i].IsBroken && after.Tokens[i].IsBroken)
-            {
-                var other = after.Tokens[i];
-                var cause = BreakingError(after, other);
-                return Refusal(current, cause.Kind, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", offset);
-            }
+            var cause = BreakingError(after, other);
+            return Refusal(current, cause.Kind, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", offset);
         }
 
         var problem = LiteralProblem(path, token) ?? DanglingValueAlias(after, token, path);
@@ -331,20 +328,38 @@ public sealed partial class TokenDocument
         return null;
     }
 
-    // The error that keeps a broken token from resolving, as resolution reported it. A $type that is not a string is
-    // reported when the document loads, not by resolution, so it has no entry there.
+    // The error that keeps a broken token from resolving, as resolution reported it: at the token, else along its break
+    // (the token whose error it depends on), each also at the written token an inherited copy is copied from, since past
+    // the $extends path budget a copy's own error may go unreported. A $type that is not a string is reported when the
+    // document loads, not by resolution, so it has no entry there.
     private static TokenError BreakingError(ResolvedTokens resolved, ResolvedToken token)
     {
+        var at = token;
+        for (var step = 0; at is not null && step < 4; step++)
+        {
+            if ((ErrorAt(resolved, at.Path) ?? (at.IsInherited ? ErrorAt(resolved, at.Node.Path) : null)) is { } error)
+            {
+                return error;
+            }
+
+            at = at.BrokenBy == at ? null : at.BrokenBy;
+        }
+
         var tokenPath = token.Path;
+        return new TokenError(TokenErrorKind.MissingType, TokenErrorSeverity.Error, tokenPath, $"The token '{tokenPath}' has no type.", line: 0, column: 0);
+    }
+
+    private static TokenError? ErrorAt(ResolvedTokens resolved, string path)
+    {
         foreach (var error in resolved.Errors)
         {
-            if (error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.UnknownType && error.Path == tokenPath)
+            if (error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.UnknownType && error.Path == path)
             {
                 return error;
             }
         }
 
-        return new TokenError(TokenErrorKind.MissingType, TokenErrorSeverity.Error, tokenPath, $"The token '{tokenPath}' has no type.", line: 0, column: 0);
+        return null;
     }
 
     // The first token or group member of a group, where a new group property goes; the member count when it has none.
