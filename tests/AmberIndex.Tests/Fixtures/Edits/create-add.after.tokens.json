@@ -1,0 +1,15 @@
+{
+  "$description": "Game tuning.",
+  "Enemy": {
+    "Speed": {
+      "$type": "number",
+      "$value": 120
+    },
+    "Spread": {
+      "$type": "number",
+      "$value": 1.5,
+      "$description": "Bullet spread."
+    }
+  },
+  "Boss": {}
+}

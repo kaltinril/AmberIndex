@@ -68,11 +68,18 @@ if (set.Errors.Count != 0 || set.GetDouble("Enemy.Speed") != 140 || set.GetInt32
     return 1;
 }
 
+var created = TokenDocument.Create(new TokenFormatting { Indent = "\t" });
+if (!created.AddGroup("a").Applied || created.ToString() != "{\n\t\"a\": {}\n}\n")
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the created document gave:\n" + created);
+    return 1;
+}
+
 var error = truncated.Errors[0];
 Console.WriteLine(
     "AOT smoke OK: valid document has 0 errors; truncated document has MalformedJson at line "
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
     + "; 5 edits saved byte for byte; a two-layer token set resolved Enemy.Speed=" + set.GetDouble("Enemy.Speed").ToString(CultureInfo.InvariantCulture)
     + ", Enemy.Base=" + baseValue.ToString(CultureInfo.InvariantCulture) + " (override), Enemy.Range=" + set.GetInt32("Enemy.Range").ToString(CultureInfo.InvariantCulture)
-    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed.");
+    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; a created document edits.");
 return 0;

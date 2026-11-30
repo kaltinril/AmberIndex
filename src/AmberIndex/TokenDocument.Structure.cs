@@ -152,14 +152,13 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Refused(Unplaced(TokenErrorKind.PathNotFound, path, "The root group cannot be deleted."));
             }
 
-            var refusal = FindObject(current, path, out var node) ?? ReferrerOf(current, node!, path);
-            if (refusal is not null)
+            if (FindObject(current, path, out var node) is { } refusal)
             {
                 return TokenEditResult.Refused(refusal);
             }
 
             var parent = node!.Parent!;
-            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), verify: null, resolves: true, structural: true);
+            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), edited => ReferrerOf(current, node, path, ResolvedOf(edited)), resolves: true, structural: true);
         }
     }
 
@@ -168,7 +167,10 @@ public sealed partial class TokenDocument
     // pointer (a $ref token's, or a {"$ref"} object anywhere in a value), or a group's $extends. Matched name by name
     // against the deleted path, so a pointer's ~0 and ~1 escapes and a pointer through a group count. One pass over the
     // written tokens and groups.
-    private TokenError? ReferrerOf(DocumentState current, ObjectNode node, string path)
+    // A reference whose target the merged view still holds after the delete (an inherited token or group the deleted local
+    // one overrode) is skipped: it still resolves, and the path pairing and resolution backstop refuse a target of another
+    // type.
+    private TokenError? ReferrerOf(DocumentState current, ObjectNode node, string path, ResolvedTokens after)
     {
         var deleted = path.Split('.');
         var aliases = new List<TokenPath>();
@@ -201,7 +203,7 @@ public sealed partial class TokenDocument
             var at = (written.ValueMember ?? written.RefMember)?.ValueSpan.Start ?? written.Span.Start;
             foreach (var alias in aliases)
             {
-                if (Names(deleted, alias))
+                if (Names(deleted, alias) && !after.TryGet(alias, out _))
                 {
                     return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{path}' would leave the alias in '{written.Path}' naming '{alias.Text}', which would no longer exist.", at);
                 }
@@ -209,18 +211,24 @@ public sealed partial class TokenDocument
 
             foreach (var pointer in pointers)
             {
-                if (Names(deleted, pointer))
+                if (Names(deleted, pointer) && !StillThere(pointer, after))
                 {
                     return Refusal(current, TokenErrorKind.MissingPointerTarget, path, $"Deleting '{path}' would leave the $ref '{pointer}' in '{written.Path}' pointing at nothing.", at);
                 }
             }
         }
 
-        return ExtendsReferrer(current, node, path, deleted);
+        return ExtendsReferrer(current, node, path, deleted, after);
     }
 
+    // Whether the token a pointer names, or holds the place it points into, is still in the merged view.
+    private static bool StillThere(string pointer, ResolvedTokens after) =>
+        JsonPointer.TryParse(pointer, out var segments, out _)
+        && JsonPointer.ToTarget(segments) is { Kind: JsonPointerTargetKind.Node or JsonPointerTargetKind.Value } target
+        && after.TryGet(target.Path, out _);
+
     // The first group outside node whose $extends names node or anything in it ({group.path} or #/group/path, spec 6.4).
-    private static TokenError? ExtendsReferrer(DocumentState current, ObjectNode node, string path, string[] deleted)
+    private static TokenError? ExtendsReferrer(DocumentState current, ObjectNode node, string path, string[] deleted, ResolvedTokens after)
     {
         var open = new Stack<ObjectNode>();
         open.Push(current.Root!);
@@ -233,7 +241,9 @@ public sealed partial class TokenDocument
             }
 
             if (group.ExtendsMember is { Text: { } target } member
-                && (AliasSyntax.Parse(target, out var aliased, out _) == CurlyReferenceKind.Reference ? Names(deleted, aliased) : Names(deleted, target)))
+                && (AliasSyntax.Parse(target, out var aliased, out _) == CurlyReferenceKind.Reference
+                    ? Names(deleted, aliased) && after.FindGroup(aliased) is null
+                    : Names(deleted, target) && !GroupStillThere(target, after)))
             {
                 return Refusal(current, TokenErrorKind.MissingExtendsTarget, path, $"Deleting '{path}' would leave the $extends of '{group.Path}' naming '{target}', which would no longer exist.", member.ValueSpan.Start);
             }
@@ -249,6 +259,12 @@ public sealed partial class TokenDocument
 
         return null;
     }
+
+    // Whether the group a #/ pointer $extends names is still in the merged view.
+    private static bool GroupStillThere(string pointer, ResolvedTokens after) =>
+        JsonPointer.TryParse(pointer, out var segments, out _)
+        && JsonPointer.ToTarget(segments) is { Kind: JsonPointerTargetKind.Node } target
+        && after.FindGroup(target.Path) is not null;
 
     // Whether an alias's path is the deleted path or runs through it.
     private static bool Names(string[] deleted, TokenPath alias)
@@ -375,7 +391,7 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Refused(Unplaced(TokenErrorKind.PathNotFound, path, $"The position {index} does not exist in {Named(group.Path)}: a position counts its tokens and groups, from 0 to their count."));
             }
 
-            var formatting = DocumentFormatting.Infer(current.Source);
+            var formatting = DocumentFormatting.Infer(current.Source, defaults);
             var layout = NewMemberText.For(current.Source, formatting, group, position, trailingCommas: !strict);
             List<(string Name, string Value)>? members = null;
             if (token is not null)
@@ -388,10 +404,9 @@ public sealed partial class TokenDocument
 
             var text = layout.Member(quoted.GetRange(depth, quoted.Count - depth), members);
             var splice = MemberWriter.Insert(current.Source, group, position, layout.Format, text);
-            // An empty group changes resolution only where $extends merges groups by path (a local group replacing an
-            // inherited token); without one in the document, adding it never resolves.
-            var resolves = token is not null || HasExtends(current.Root);
-            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves, structural: true);
+            // Every add resolves: a new group can turn an alias or pointer that named a missing token into one that names a
+            // group, and, where $extends merges groups by path, replace an inherited token.
+            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves: true, structural: true);
         }
     }
 
