@@ -291,6 +291,11 @@ AmberIndex.TokenMember.Kind.get -> AmberIndex.TokenMemberKind
 AmberIndex.TokenMember.Name.get -> string!
 AmberIndex.TokenMember.TokenMember() -> void
 AmberIndex.TokenMember.Value.get -> AmberIndex.RawTokenValue
+AmberIndex.TokenMember.Equals(AmberIndex.TokenMember other) -> bool
+override AmberIndex.TokenMember.Equals(object? obj) -> bool
+override AmberIndex.TokenMember.GetHashCode() -> int
+static AmberIndex.TokenMember.operator !=(AmberIndex.TokenMember left, AmberIndex.TokenMember right) -> bool
+static AmberIndex.TokenMember.operator ==(AmberIndex.TokenMember left, AmberIndex.TokenMember right) -> bool
 AmberIndex.TokenMemberKind
 AmberIndex.TokenMemberKind.Note = 1 -> AmberIndex.TokenMemberKind
 AmberIndex.TokenMemberKind.UnknownProperty = 0 -> AmberIndex.TokenMemberKind

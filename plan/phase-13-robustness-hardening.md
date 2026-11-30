@@ -35,6 +35,7 @@
 
 - [ ] T13.2.1 Write the failing tests: resolution time grows roughly linearly with tokens for chains, diamonds and wide `$extends` fan-out (a test asserts the operation count, not wall time); no recursion depth proportional to input. **Accept:** red where current code is quadratic or recursive.
 - [ ] T13.2.2 Fix each finding (iterative traversal, memoized resolution). **Accept:** tests green.
+- [ ] T13.2.3 Escaped unpaired surrogates in names and strings (`"\ud800"`): the reader learns that one cannot be unescaped only from the exception `Utf8JsonReader.GetString()` throws, so each costs one caught exception (about 8 s per million names; found in the F02.2 review). Replace the catch with a pre-scan of the escaped bytes, or bound the count with an F13.1 limit. **Accept:** a test counts the slow path (not wall time) over a file of many such names and fails on one exception per name.
 
 ### F13.3 Randomized and mutation testing
 
