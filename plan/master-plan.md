@@ -1,6 +1,6 @@
 # AmberIndex: Master Plan
 
-> **Status**: Planning. Phase 01 is in progress (target-framework, test-host, licence, JSON-comment and reflection decisions recorded); no code exists yet.
+> **Status**: Planning. Phase 01 is Partial: everything is done except Victor's sign-off on D-11 (T01.8.11, the open question below), so Phase 02 can start. The solution scaffold and CI exist; no product code exists yet.
 
 This is the top-level index. Each phase is detailed in its own document; how phases, features and tasks are organized (file naming, IDs, status values, the phase template) is in [README.md](README.md).
 
@@ -26,7 +26,7 @@ Architecture decisions and their rationale, including every place the owner over
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
-| 01 | [phase-01-design.md](phase-01-design.md) | Spec conformance matrix, object model, public API draft, layout, packaging, testing, AOT and Unity strategy, decision records D-01 to D-12, and the solution-scaffold step (F01.9) | In Progress |
+| 01 | [phase-01-design.md](phase-01-design.md) | Spec conformance matrix, object model, public API draft, layout, packaging, testing, AOT and Unity strategy, decision records D-01 to D-12, and the solution-scaffold step (F01.9). Only T01.8.11 (Victor's sign-off on D-11) remains | Partial |
 | 02 | [phase-02-read.md](phase-02-read.md) | Parse DTCG files into the document model; `$type` inheritance, aliases, `$ref`, `$extends`, `$root`; `number` resolution (every other type kept raw); layers merged as the Resolver Module defines; dot-path queries, `TokenError`s, conformance suite | Planning |
 | 03 | [phase-03-write.md](phase-03-write.md) | Byte-identical save; value edits; structural edits (add, delete, rename, move with alias rewriting); atomic edits; new documents | Planning |
 | 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI (Native AOT desktop on Windows, Linux, macOS, plus a WebAssembly head): load, browse a tree, view, edit values, save. Beyond design doc; Victor to review | Planning |
@@ -39,7 +39,7 @@ Architecture decisions and their rationale, including every place the owner over
 | 13 | [phase-13-robustness-hardening.md](phase-13-robustness-hardening.md) | Limits, algorithmic safety, mutation testing, watcher path handling for untrusted token files | Planning |
 | 14 | [phase-14-benchmarks-performance.md](phase-14-benchmarks-performance.md) | BenchmarkDotNet baselines, zero-allocation guards for per-frame paths, regression check | Planning |
 | 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console/MonoGame/KNI web samples, README placeholders replaced | Planning |
-| 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net8.0`, `net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing, manual Unity smoke check | Planning |
+| 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing, manual Unity smoke check | Planning |
 
 ## Ordering and parallel work
 
@@ -65,13 +65,13 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
 
 - The first milestone is **01, 02, 03 (value edits), 07, 16, then 08**: the first prerelease NuGet package and a sample or consumer spike that uses it. Phases 04, 05, 06 and 09 do not block it. The AnimationEditor's switch is Victor's, not a milestone of this plan.
 - Phase 03's structural edits (F03.5 to F03.8) can be built alongside Phase 04 or Phase 19.
-- Phases 05 and 06 share mapping rules, attributes and the `AmberIndex.Generators` project with Phase 09; whichever starts first creates them, and they must not edit the same files in parallel.
+- Phases 05 and 06 share mapping rules, attributes and the generator package `AmberIndex.Generators` (D-09) with Phase 09; whichever starts first creates them, and they must not edit the same files in parallel.
 
 ## Future and deferred phases
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
-| 11 | [phase-11-gum-tool-avalonia-panel.md](phase-11-gum-tool-avalonia-panel.md) | The design doc's Avalonia editor panel embedded inside the Gum tool, reusing Phase 04's editor core. Un-defer when D-11 says it is wanted | Future |
+| 11 | [phase-11-gum-tool-avalonia-panel.md](phase-11-gum-tool-avalonia-panel.md) | The design doc's Avalonia editor panel embedded inside the Gum tool, reusing Phase 04's editor core. Built after Phase 04 (D-11: both editors) | Future |
 | 12 | [phase-12-cli-tool.md](phase-12-cli-tool.md) | `amberindex` CLI: `check` for consumer CI, `list`, `get`, `diff`, `set`, `rename`, `move`. Beyond design doc; Victor to review. Owner approved as a Future phase | Future |
 | 17 | [phase-17-resolver-module-spec-versions.md](phase-17-resolver-module-spec-versions.md) | Reading DTCG Resolver Module documents (sets, modifiers) into layer stacks, and a policy for future Format Module versions. Un-defer when Victor agrees to lift the design doc's v1 non-goal | Future |
 | 18 | [phase-18-non-standard-type-extensions.md](phase-18-non-standard-type-extensions.md) | **Non-standard type extensions**: `boolean` and `string` (not DTCG types; Terrazzo and others add them), resolved with `GetBoolean`/`GetString`. Un-defer when the owner approves | Future |
@@ -98,9 +98,4 @@ Work that contradicts the design doc, paused until Victor (its author) agrees. E
 
 Questions that span phases. A question that belongs to one phase lives in that phase's doc.
 
-- [ ] **Beyond the design doc:** Phases 04, 05, 06, 12 and 19 are not in Victor's design doc (they do not contradict it). Does Victor agree they live in AmberIndex, generator-first so the "no reflection serialization" rule holds? (Phase 01 D-10.)
-- [ ] **Which token editor(s) (D-11):** there are two different editor ideas. Phase 04 is a small **standalone app** built with Gum that runs by itself on Windows, Linux, macOS and in a browser (the owner's idea). Phase 11 is the design doc's **Avalonia panel embedded inside the existing Gum editor tool**, so Gum users edit tokens without leaving it. Build the standalone app, the embedded panel, or both? If both, all editing logic lives once in a shared `AmberIndex.Editor.Core` library and each editor is a thin UI over it. Recommendation: both, sharing `AmberIndex.Editor.Core`; the standalone app comes first (Phase 04, kept minimal) and the panel stays Future. Needs the owner and Victor.
-- [ ] **Layer merging where the spec is silent (D-05):** layers merge as the DTCG Resolver Module 2025.10 defines (later wins; aliases resolve after the merge). The spec does not say whether a later layer may change a token's `$type`, whether an override replaces the whole token or only the members it sets, or how group-level `$type`/`$description`/`$deprecated` combine when a group appears in several layers. These need an answer, ideally Victor's; no rule is invented meanwhile. (Phase 02 F02.8; Phase 07 F07.4.)
-- [ ] **Repository URL:** `origin` is `https://github.com/kaltinril/AmberIndex.git`. Is that the permanent home for package metadata, SourceLink and Trusted Publishing? (Phase 01 T01.5.1; Phase 16.)
-- [ ] **`System.Text.Json` weight on `netstandard2.0`:** keep the package (and the DLLs it pulls into Unity projects), or replace it there with an in-repo `Utf8JsonReader`-style reader if the Unity smoke check (F16.5) shows the DLL set clashes or weighs too much? Recommendation: keep the package until the smoke check shows a real problem. (Phase 01 T01.4.5.)
-- [ ] **Release trigger (deferred):** tag push or manual dispatch for the publish workflow. Deliberately not decided; the `/release` skill stays as written until the owner revisits it. (Phase 16 F16.3.)
+- [ ] **Victor's review of beyond-doc work and overrides (waiting on Victor, not the owner):** Phases 04, 05, 06, 12 and 19 are not in Victor's design doc (they do not contradict it), and `project_decisions.md` records where the owner overrides or goes beyond the design doc (the lines that say "Overrides the design doc" or "Victor to review", such as `TokenError`'s `Severity`). The owner has decided all of them. Does Victor accept them, including Phases 05 and 06 living in this repo, generator-only so the "no reflection serialization" rule holds, with their attributes in the core? (Phase 01 D-09, D-10, D-11.)

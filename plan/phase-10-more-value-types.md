@@ -80,7 +80,7 @@ One feature-sized PR per type, in this order, each after the single-value types 
 ## Done when
 
 - Every official DTCG type is typed, editable and available as a handle, with conformance tests per spec section.
-- Round trips stay byte-identical for every type; tests green on `net8.0`, `net10.0` and the `net48` host; AOT smoke green; `CHANGELOG.md` updated per type.
+- Round trips stay byte-identical for every type; tests green on `net10.0` and the `net48` host; AOT smoke green; `CHANGELOG.md` updated per type.
 
 ## Decisions
 

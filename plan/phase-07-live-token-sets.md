@@ -8,7 +8,7 @@
 
 **Depends on:** Phase 02 (TokenSet, resolved snapshot, errors).
 
-**Can run in parallel with:** Phase 03 (writer), Phase 10, Phase 16. Phase 08 (AnimationEditor migration) needs this phase.
+**Can run in parallel with:** Phase 03 (writer), Phase 10, Phase 16. Phase 08 (first prerelease and consumer spike) needs this phase.
 
 **Why an extra phase:** the six owner-listed phases cover read and write but not the live half of the design doc, which every runtime consumer needs (FRB2 runtimes: "read values by path every frame, hot reload"; AnimationEditor: "reload on change").
 
@@ -37,12 +37,14 @@
 
 - [ ] T07.2.1 Write the failing tests (change events): diffing two snapshots yields exactly the changed paths with old and new values; a change in an alias target reports the target and every token that resolves through it; a text change that alters no resolved value (whitespace, description-only per decision, reordering) yields nothing; added and removed paths are reported with a missing old or new value. **Accept:** red; assertions compare the full set, never "contains".
 - [ ] T07.2.2 Implement the diff over resolved snapshots (not text). **Accept:** tests green.
+- [ ] T07.2.3 Pin how raw values compare (change events): write the failing tests first, then make them pass. A raw-typed token (for example a `color` or `shadow`) whose value text changes only in insignificant whitespace or comments raises no change; a change to its JSON structure or any member value raises one, with old and new raw values; `-0` and `0` compare equal (`project_decisions.md`, Architecture, raw lookup line; object model section 6). **Accept:** red, then green; assertions compare the full change set.
 
 ### F07.3 Reload from a stream
 
 - [ ] T07.3.1 Write the failing tests (change events): `Reload(0, newStream)` raises set `Changed` once with all changes, then per-handle `Changed(old, now)` for affected handles, on the caller's thread; a reload with bad JSON, a deleted token or a new circular alias does not throw, keeps each affected handle at its last good value, and raises `Errors` with the problems; fixing the file clears the errors and raises changes relative to the last good values. **Accept:** red.
 - [ ] T07.3.2 Implement `Reload` with an atomic snapshot swap and event ordering decided in Decisions (set event before or after handle events). **Accept:** tests green.
 - [ ] T07.3.3 Specify and test re-entrancy: an event handler that calls `Reload` or reads values sees the new snapshot and does not deadlock. **Accept:** test green.
+- [ ] T07.3.4 Pin that the set-wide `Errors` event (`ErrorsChanged` in the public API draft) fires when only warnings change (change events): write the failing tests first, then make them pass. A reload that adds, removes or changes only warning-severity findings (for example a new duplicate key or a removed `"comment"` member) and no resolved value raises the errors event once, carrying the whole current list, and no `Changed` event; a reload that changes neither raises nothing (`project_decisions.md`, Diagnostics and `Strict`). **Accept:** red, then green; assertions compare the full error list.
 
 ### F07.4 Layer stack changes
 
@@ -76,15 +78,15 @@
 - Handles, reloads, layer switches and in-process edits raise exactly the changed paths with correct old and new values, and nothing for unchanged values.
 - A broken reload never throws; handles keep last good values; `Errors` reports the problem and clears when fixed.
 - `handle.Value` and `ApplyPendingChanges()` with nothing pending allocate nothing (measured).
-- Full `dotnet test` green on `net8.0`, `net10.0` and the `net48` host (integration tests in CI on Windows, Linux, macOS); AOT smoke green; `CHANGELOG.md` updated.
+- Full `dotnet test` green on `net10.0` and the `net48` host (integration tests in CI on Windows, Linux, macOS); AOT smoke green; `CHANGELOG.md` updated.
 
 ## Decisions
 
 - Chose to diff resolved snapshots, not text, because the design doc requires that "a file change that alters no resolved value raises nothing".
+- A `$description`-only change raises no value event; tools that care (the editor) observe document edits directly.
+- A handle whose path a reload removes keeps its last good value and reports an error until the path returns (public API draft, accessor table).
+- Handle identity and event order follow the public API draft (F01.3): a handle is a cached reference to one path, and within one write the set-wide event fires before the per-handle events, each carrying the snapshot `Generation`.
 
 ## Open questions
 
-- [ ] Does a `$description`-only change count as a change (it is not a value)? Recommendation: no event for values; tools that care (the editor) observe document edits directly.
-- [ ] What happens to a handle whose path is removed by a reload: keep last good value with an error (design: "handles keep their last good value") forever, or until the path returns? Recommendation: keep last good value and report an error until the path returns.
-- [ ] Handle identity: one shared handle per path and type, or a new lightweight handle per call? Recommendation: shared and cached, so per-handle events have one owner.
-- [ ] Event ordering: set-wide `Changed` before or after per-handle events? Recommendation: per-handle first, then set-wide, so set listeners see handles already updated.
+None. Decided by recommendation (recorded in Decisions above and in `plan/phase-01-appendix/public-api-draft.md`).

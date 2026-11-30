@@ -6,7 +6,7 @@
 
 **Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Design ("an Avalonia editor panel" in its own package); Writing token files, build order ("structural edits with the editor panel").
 
-**Depends on:** Phase 03 (value and structural edits); Phase 04 F04.1 (`AmberIndex.Editor.Core`), plus whatever Phase 19 has added to editor core; Phase 01 D-11 (whether this panel exists alongside the standalone editor). Un-defer when D-11 is answered yes and the Gum tool is ready to host it.
+**Depends on:** Phase 03 (value and structural edits); Phase 04 F04.1 (`AmberIndex.Editor.Core`), plus whatever Phase 19 has added to editor core; Phase 01 D-11 (decided: both editors, this panel after the standalone app). Un-defer once Phase 04's editor core exists and the Gum tool is ready to host it.
 
 **Can run in parallel with:** Phase 04 UI work (F04.2 onwards) and Phase 19, once editor core exists.
 
@@ -44,5 +44,4 @@
 
 ## Open questions
 
-- [ ] D-11: build this embedded panel as well as the standalone app (Phase 04), with both sharing `AmberIndex.Editor.Core`? Recommendation: yes, because the Gum tool and the AnimationEditor are Avalonia apps whose users want tokens inside the tool, not in a separate window; it stays Future until the standalone app exists.
 - [ ] Which Avalonia version does the Gum tool pin? The package must match the host's major version.

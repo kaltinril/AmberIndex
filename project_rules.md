@@ -36,20 +36,27 @@ How to work on this project. One short rule per line. These OVERRIDE default beh
 - Search actual identifiers, not guesses.
 - Use WebFetch, not curl, for web research.
 - Check spec behavior against the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) text first and [Terrazzo](https://github.com/terrazzoapp/terrazzo) second; record the answer in `project_facts.md` when it was not obvious.
-- Keep the public API usable from every target (`netstandard2.0`, `net8.0`, `net10.0`); a member that only exists on some targets is a decision, not an accident.
+- Keep the public API usable from every target (`netstandard2.0`, `net10.0`); a member that only exists on some targets is a decision, not an accident.
 
 ## Testing
 
 - The test suite pins behavior other tools and people depend on, so it carries the most weight in review.
-- Every fixed bug earns a permanent regression test so it can never silently return.
+- Every behavior has a unit test; a behavior without one is not done.
+- Every fixed bug earns a permanent regression test (red first, per the TDD rule in `CLAUDE.md`) so it can never silently return.
+- **Categories and folders.** Core tests live in `tests/AmberIndex.Tests/<Category>/`, namespace `AmberIndex.Tests.<Category>`: `RoundTrip/` (load, use, save with no edits), `Edits/` (before and after pairs), `Resolution/` (aliases, `$ref`, `$extends`, `$type` inheritance, layers, resolved values), `Errors/` (one test per `TokenErrorKind`), `Events/` (handles, reload, layer switches, change events, watcher), `Platform/` (target assets, culture, line endings, `#if NET` paths, the `net48` host), `Conformance/` (the vendored DTCG test suite, driven by its manifests), `Numbers/` (golden parse and format tables, seeded differential tests). Mapping and generator tests (Phases 05, 06, 09) live in `tests/AmberIndex.Generators.Tests/`. A file that predates this layout moves into its folder when next edited.
+- Plan tasks name their category with these words: round trip, edit before/after, resolution, error kinds, change events, platforms, conformance, numbers, mapping.
+- Shared helpers live in `Support/` (`Fixture.cs` reads the embedded fixtures; the seeded random generator goes there too).
+- Test classes are `sealed`, named `<Subject>Tests` (`AliasResolutionTests`), one per file; methods are underscore-separated sentences stating the behavior (`Embedded_fixture_is_byte_identical_to_the_committed_file`).
+- **Fixtures** live in `tests/AmberIndex.Tests/Fixtures/`, are embedded automatically, and are named for the shape they test (`number-crlf-4space-bom-no-final-newline.tokens.json`). Edit pairs are `Fixtures/Edits/<name>.before.tokens.json` and `<name>.after.tokens.json`; golden number tables go in `Fixtures/Numbers/`; each vendored third-party set has its own folder (`Fixtures/dtcg-test-suite/`, `Fixtures/terrazzo/`) whose `README.md` records source, commit and licence. The corpus plan is `plan/phase-01-appendix/corpus-plan.md`.
+- Randomized tests are seeded from a fixed seed list and print the seed and inputs on failure; they never use an unseeded or time-based source.
 - A test that cannot fail is worse than no test: a soft-skip or a check that reports PASS without actually running is indistinguishable from real coverage.
 - Verify a gate FAILS, not just that it passes: reintroduce the condition, confirm the non-zero exit, then revert.
 - Run the full `dotnet test`, not a filtered subset, when touching the reader, writer, resolver, layers, handles or events.
-- **Round trips:** every fixture in the real-world corpus (varied indentation, CRLF and LF, key orders, number formats, `$extensions`) must load and save byte-identical with no edits. A new fixture shape found in the wild joins the corpus.
+- **Round trips:** every fixture in the corpus (varied indentation, CRLF and LF, key orders, number formats, `$extensions`) must load, be used (values read, resolved, listed, handles created) and save byte-identical with no edits; reading never changes what is saved. A new fixture shape found in the wild joins the corpus.
 - **Edits:** each value and structural edit is a before and after pair asserting that only the expected text changed; compare whole files byte for byte, never a parsed view.
 - **Resolution:** cover aliases, chains, `$ref`, `$extends`, `$type` inheritance, layer overrides and every `TokenError` kind, each with a test that asserts the error's path and kind, not just that an error exists.
 - **Change events:** a reload or layer switch raises exactly the changed paths with correct old and new values, and nothing for unchanged values; assert the full set, not "contains".
-- **Platforms:** tests run on `net8.0`, `net10.0` and the `net48` `netstandard2.0` host, plus a Native AOT publish smoke test; a change that touches trimming or platform reach is not done until all of them pass.
+- **Platforms:** tests run on `net10.0` and the `net48` `netstandard2.0` host, plus a Native AOT publish smoke test; a change that touches trimming or platform reach is not done until all of them pass.
 - A corpus that cannot see a bug class proves nothing about it: when a bug escapes, widening the corpus is part of the fix, not a follow-up.
 - An output-preserving optimization proves itself against a frozen copy of the code it replaced, kept in the test project as the oracle (`Reference*` / `*EquivalenceTests`), plus a mutation that turns it red. Never "optimize" the oracle.
 - A test never rewrites a tracked file during a normal run: it compares and FAILS on drift, naming what moved and how to regenerate. After any test run, `git status` must be clean.
@@ -76,6 +83,7 @@ How to work on this project. One short rule per line. These OVERRIDE default beh
 - Stay in scope: review, validate and doc requests don't authorize implementation; don't let prior-turn momentum widen a bounded task.
 - Debug then ask: trace the path once and form a hypothesis; if the cause isn't clear, ask what the owner observes rather than re-running static analysis. Scope debug agents narrowly (one file, one theory).
 - Surface decisions in chat with context and a recommendation in plain text before asking; don't bury the question inside a tool batch.
+- Decide by recommendation; ask the owner only what truly needs the owner. When a question has a defensible recommendation consistent with the design doc and the spec, adopt it, record it in `project_decisions.md` and tell the owner in one line. Reserve owner questions for things only the owner (or Victor) can know or choose: business intent, a third party's agreement, irreversible or outward-facing actions. When questions do pile up, give the owner one consolidated list in a single message, then stop and wait.
 - Number questions to the owner uniquely across the whole conversation: a new set either continues the numbering (the last set ended at 7, so the next starts at 8) or uses a letter prefix per set (A1, A2, then B1, B2). Never restart at 1, so the owner can answer "3" without ambiguity.
 - Verify before asserting, and re-check a claim before carrying it forward: a fact copied from a previous session without re-checking is how stale information gets enshrined as truth.
 - The owner's statements are fact: act on them rather than re-verifying. Only if something observed contradicts one, say so.

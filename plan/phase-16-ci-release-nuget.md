@@ -2,9 +2,9 @@
 
 > **Status**: Planning
 
-**Goal:** Every push is built and tested on `net8.0` and `net10.0` (Windows, Linux, macOS) and on the `net48` `netstandard2.0` host (Windows), the AOT and browser smoke tests run, Unity reach is checked by a documented manual smoke check, and a release publishes the packages to nuget.org through Trusted Publishing.
+**Goal:** Every push is built and tested on `net10.0` (Windows, Linux, macOS) and on the `net48` `netstandard2.0` host (Windows), the AOT and browser smoke tests run, Unity reach is checked by a documented manual smoke check, and a release publishes the packages to nuget.org through Trusted Publishing.
 
-**Design doc:** Platform requirements ("Runs on every .NET platform"; "Native AOT and trimming safe"); Testing, Platforms ("tests run on ... a `netstandard2.0` host, plus a Native AOT publish smoke test"). Owner overrides: targets `netstandard2.0;net8.0;net10.0`, tests on `net8.0` and `net10.0` plus a `net48` host (see `project_decisions.md`, Platforms and targets).
+**Design doc:** Platform requirements ("Runs on every .NET platform"; "Native AOT and trimming safe"); Testing, Platforms ("tests run on ... a `netstandard2.0` host, plus a Native AOT publish smoke test"). Owner overrides: targets `netstandard2.0;net10.0`, tests on `net10.0` plus a `net48` host (see `project_decisions.md`, Platforms and targets).
 
 **Depends on:** Phase 01 (scaffold and basic CI, F01.9).
 
@@ -28,15 +28,15 @@
 ### F16.1 CI matrix
 
 - [ ] T16.1.1 Write the failing check first: break a `netstandard2.0`-only code path (caught by the `net48` host) and an integration test, and confirm CI goes red for each. **Accept:** both reds observed, then reverted.
-- [ ] T16.1.2 Extend CI: `net8.0` and `net10.0` on Windows, Linux and macOS; the `net48` `netstandard2.0` host on Windows (a Mono run of `net48` on Linux only if it proves reliable); integration tests; AOT smoke for `win-x64`, `linux-x64`, `osx-arm64`; browser-wasm publish smoke. **Accept:** all jobs green on a PR; required checks configured on `main`.
+- [ ] T16.1.2 Extend CI: `net10.0` on Windows, Linux and macOS; the `net48` `netstandard2.0` host on Windows (a Mono run of `net48` on Linux only if it proves reliable); integration tests; AOT smoke for `win-x64`, `linux-x64`, `osx-arm64`; browser-wasm publish smoke. **Accept:** all jobs green on a PR; required checks configured on `main`.
 
 ### F16.2 Package validation
 
-- [ ] T16.2.1 Enable `EnablePackageValidation` (baseline version once 0.1 ships) and the public API analyzer from T01.3.5; check the package's dependency list in CI (empty for `net8.0` and `net10.0`, only `System.Text.Json` for `netstandard2.0`). **Accept:** adding a dependency to the core fails CI.
+- [ ] T16.2.1 Enable `EnablePackageValidation` (baseline version once 0.1 ships) and the public API analyzer from T01.3.5; check the package's dependency list in CI (empty for `net10.0`, only `System.Text.Json` for `netstandard2.0`). **Accept:** adding a dependency to the core fails CI.
 
 ### F16.3 Release workflow
 
-- [ ] T16.3.1 Write `release.yml` (its trigger, tag push or manual dispatch, is deliberately undecided; see Open questions): verify the version matches `<Version>`, build, test, pack every package, push with Trusted Publishing, create a GitHub Release with the `CHANGELOG.md` section, attach editor and CLI artifacts when those phases exist. **Accept:** a dry run to a test feed succeeds; the first real `0.1.0-preview` publish succeeds.
+- [ ] T16.3.1 Write `release.yml` (its trigger, tag push or manual dispatch, is deliberately undecided; see Open questions): verify the version matches `<Version>`, build, test, pack every package, push with Trusted Publishing, create a GitHub Release with the `CHANGELOG.md` section, attach editor and CLI artifacts when those phases exist. **Accept:** a dry run to a test feed succeeds; the first real publish, `0.1.0-preview.1` (T01.5.2), succeeds.
 - [ ] T16.3.2 When the owner revisits the `/release` skill (it stays as written until then), align it with `release.yml`: the trigger, the workflow file name, the package list and the Unity smoke step from F16.5. **Accept:** the skill's steps match the workflow; one release cut end to end with it.
 
 ### F16.4 Consumer prerelease channel
@@ -54,7 +54,7 @@
 
 ## Done when
 
-- CI covers every platform promise in the design doc on `net8.0`, `net10.0` and the `net48` host; package validation guards the dependency rule and the public API; a prerelease has been published through Trusted Publishing; the Unity smoke procedure exists and has been run once; `CHANGELOG.md` updated.
+- CI covers every platform promise in the design doc on `net10.0` and the `net48` host; package validation guards the dependency rule and the public API; a prerelease has been published through Trusted Publishing; the Unity smoke procedure exists and has been run once; `CHANGELOG.md` updated.
 
 ## Decisions
 
@@ -62,6 +62,5 @@
 
 ## Open questions
 
-- [ ] `origin` is `https://github.com/kaltinril/AmberIndex.git`. Is that the permanent home for Trusted Publishing and SourceLink?
 - [ ] Release trigger: tag push or manual dispatch? Deferred by the owner; the `/release` skill stays as written until he revisits it.
 - [ ] nuget.org prereleases for consumers, or a separate feed? Recommendation: nuget.org prereleases.

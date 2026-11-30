@@ -92,7 +92,7 @@ The editor needs to set `$type` when adding tokens and may need to toggle `$depr
 ### F03.10 Edit safety net
 
 - [ ] T03.10.1 Add a generic invariant check run after every edit test: re-loading the saved bytes produces the same model as the in-memory edited model, and bytes outside the edit region are unchanged. **Accept:** wired into every Phase 03 test through a shared helper.
-- [ ] T03.10.2 If T01.6.3 adopted randomized testing, add a randomized edit sequence test over the corpus (random value edits, adds, renames, deletes) checking the invariant. **Accept:** runs in the normal suite with a fixed seed list, plus a documented long-run command.
+- [ ] T03.10.2 Add a seeded randomized edit sequence test over the corpus (random value edits, adds, renames, deletes) checking the invariant, using the in-repo seeded generator in `tests/AmberIndex.Tests/Support/` and no new dependency (T01.6.3; `project_decisions.md`, Testing); a failure prints the seed and the edit sequence. **Accept:** runs in the normal suite with a fixed seed list, plus a documented long-run command.
 
 ### F03.11 Platform coverage
 
@@ -104,12 +104,13 @@ The editor needs to set `$type` when adding tokens and may need to toggle `$depr
 - Every corpus fixture loads and saves byte-identical on every test target.
 - Every value and structural edit case has a before/after pair proving only the expected text changed.
 - Refused edits leave every affected document unchanged, including multi-document renames.
-- Full `dotnet test` green on `net8.0`, `net10.0` and the `net48` `netstandard2.0` host; AOT smoke green.
+- Full `dotnet test` green on `net10.0` and the `net48` `netstandard2.0` host; AOT smoke green.
 - `CHANGELOG.md` `[Unreleased]` and XML docs updated.
 
 ## Decisions
 
 - Chose to make rename and move `TokenSet` operations rather than `TokenDocument` operations, because the design doc requires aliases in other loaded layers to be rewritten, and only the set knows the other layers.
+- Chose to apply an edit to a token that groups inherit through `$extends` where the token is defined (the base group's text), with the edit result reporting every token path whose resolved value changed so the editor can show the extending groups it affected, rather than refusing the edit or writing an override into the extending group, because the token has one definition in the file, which `$extends` copies into each extending group (spec 6.4.2), refusing would leave inherited tokens uneditable, and reporting the changed paths keeps the wider effect visible. Writing an override into the extending group is not in v1.
 
 ## Open questions
 

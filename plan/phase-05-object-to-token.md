@@ -75,7 +75,6 @@ The rules both directions use, written once (shared with Phase 06).
 
 ## Open questions
 
-- [ ] Owner and Victor: confirm this phase belongs in AmberIndex (not in the design doc). Recommendation: yes, generator-only by default.
 - [ ] DTCG has no array type for general data. How should `List<T>`/arrays map: groups with index names (`"0"`, `"1"`), raw JSON, or unsupported? Recommendation: unsupported (diagnostic) in v1, except where a DTCG type is an array (`fontFamily`, `cubicBezier`, `shadow` layers) via converters.
 - [ ] Enums: the underlying `number` is the only official-type mapping today. When Phase 18 adds `string`, should the default switch to the name (readable, stable across reorders)? Recommendation: keep `number` as the default and offer the name as an opt-in, so existing files do not change.
 - [ ] Should generated output include `$type` on every token, or put a shared `$type` on the group when all children share it? Recommendation: on every token (simplest, unambiguous).

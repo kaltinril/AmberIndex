@@ -24,14 +24,27 @@ The target list is decided (`project_decisions.md`, Platforms and targets); do n
 - **Input is a `Stream` or a string.** No core API may require a file path; only `TokenFileWatcher` touches the file system, and it carries `[UnsupportedOSPlatform("browser")]`. Nothing else may depend on it: `FileSystemWatcher` is also missing or unreliable on some Unity players (WebGL, mobile, consoles), where `Reload(layerIndex, stream)` is the hot-reload path.
 - **Same behavior on every target.** APIs missing on `netstandard2.0` (span overloads, `HashCode`, `Index`/`Range`, newer `JsonElement` members, nullable attributes) are guarded with `#if NET` or an internal polyfill; the `netstandard2.0` path must produce identical results, proven by running the tests on the `net48` host.
 - **Language version.** Library code uses a modern `LangVersion` on every target (with internal polyfills for compiler-required attributes). Only source-generator output is limited: it compiles inside the consumer's project, so it must build at C# 9 for Unity, and the generator must target a Roslyn version the host compiler loads.
-- **Number handling is culture-invariant** on every target: parse and format with `CultureInfo.InvariantCulture`, and never re-format number text the writer only needs to copy.
+- **Numbers go through AmberIndex's own parser and formatter** on every target (D-08), never `double.Parse`/`ToString` or `System.Text.Json`'s number APIs, which differ between `net10.0` and the `netstandard2.0` asset; never re-format number text the writer only needs to copy. Every other formatting or comparison call passes `CultureInfo.InvariantCulture` or `StringComparison.Ordinal` (CA1305, CA1307, CA1309, CA1310 are errors).
 - **Line endings come from the file**, never from `Environment.NewLine`: the writer copies the neighbours' line endings.
+- **Polyfills** (T01.4.4): internal `#if !NET` copies of compiler attributes under `src/AmberIndex/Polyfills/`; internal C# 14 extension blocks for missing members; `#if NET` only for speed-only paths with identical output; `StringComparer.Ordinal` for every path-keyed collection; switch helpers, never `Enum.GetValues`/`Enum.ToString`.
+- **Banned APIs** are enforced by `BannedApiAnalyzers` in the core (`project_decisions.md`, Platforms and targets, has the list); a new ban goes in `BannedSymbols.txt`, not only in review.
+
+## Unity constraints
+
+The core and everything a runtime consumer references (`project_decisions.md`, Platforms and targets; detail in `plan/research/netstandard2-unity.md` section 3):
+
+- Runs at Unity's *High* managed code stripping with no `link.xml`: no `Reflection.Emit`, compiled expressions, `Activator.CreateInstance` or `MakeGenericType` on runtime types, and no reflection over strippable members.
+- No generic virtual or generic interface method instantiated over a value type on a public API path (Unity 2021.3's IL2CPP throws `ExecutionEngineException`); use concrete accessors such as `GetSingle`.
+- No threads or timers in the core (the Unity Web platform has no managed threads); events fire on the caller's thread.
+- `FileSystemWatcher` only inside `TokenFileWatcher`; `Reload(layerIndex, stream)` is the portable path.
+- Unity 2021.2+ consumers ship five DLLs (`System.Text.Json`, `System.Text.Encodings.Web`, `System.IO.Pipelines`, the `netstandard2.1` build of `Microsoft.Bcl.AsyncInterfaces`, and exactly one `System.Runtime.CompilerServices.Unsafe`) and never `System.Memory`, `System.Buffers`, `System.Numerics.Vectors` or `System.Threading.Tasks.Extensions` (`project_facts.md`, Stack).
+- Generator output compiles at C# 9 without init-only setters, records or module initializers; the generator never references `System.Text.Json`.
 
 ## Checks you run
 
 - Build every target with warnings as errors: `dotnet build -c Release`.
 - Tests on `net10.0` and the `net48` `netstandard2.0` host (Windows; optionally Mono on Linux).
-- Native AOT publish of the smoke project for the host RID (for example `dotnet publish <smoke project> -c Release -r win-x64` or `linux-x64`), confirming zero IL2xxx/IL3xxx warnings and that the published binary runs its checks.
+- Native AOT publish of the smoke project for the host RID, `dotnet publish tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj -c Release -r win-x64 -o artifacts/aot-smoke` (or `-r linux-x64`), never with `-p:PublishAot=true` on the command line (NETSDK1207; the smoke csproj sets it), confirming zero IL2xxx/IL3xxx warnings and that the published binary runs its checks.
 - CI matrix: `ubuntu-latest`, `windows-latest`, `macos-latest`; `fail-fast: false`.
 
 ## Common bugs to look for

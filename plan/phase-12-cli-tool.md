@@ -49,8 +49,8 @@
 
 ## Decisions
 
-- None yet.
+- The tool package is `AmberIndex.Cli` and its command is `amberindex`, lowercase only because command names are (T01.5.3; `project_facts.md`, Packages and projects).
 
 ## Open questions
 
-- [ ] Tool command name: `amberindex`? Recommendation: yes, lowercase only because command names are.
+- None yet.

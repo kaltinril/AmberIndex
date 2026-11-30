@@ -83,7 +83,6 @@
 
 ## Open questions
 
-- [ ] Owner and Victor: confirm this phase belongs in AmberIndex. Recommendation: yes, generator-first.
 - [ ] Default matching: exact case-sensitive (spec-faithful) or case-insensitive (friendlier for camelCase files and PascalCase classes)? Recommendation: exact by default, naming policy opt-in.
 - [ ] Should a member be able to bind to a handle type (`TokenHandle<float>`) instead of a value, so the consumer reads `.Value` each frame? Recommendation: yes, as a cheap extension once Phase 07 exists; it overlaps Phase 09.
 - [ ] Collections: map `List<T>` from groups with index names, or leave unsupported? Recommendation: unsupported in v1, matching Phase 05.
