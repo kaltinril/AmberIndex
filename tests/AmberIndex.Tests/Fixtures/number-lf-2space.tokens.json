@@ -1,0 +1,16 @@
+{
+  "spacing": {
+    "$type": "number",
+    "$description": "Spacing scale multipliers.",
+    "base": {
+      "$value": 4
+    },
+    "large": {
+      "$value": 1.5,
+      "$description": "Multiplier for large gaps."
+    },
+    "gap": {
+      "$value": "{spacing.base}"
+    }
+  }
+}

@@ -48,13 +48,11 @@ Work arrives from a previous session you did not see. Two obligations, both non-
 | `.claude/` | Agents, skills, commands, shared settings |
 | `AmberIndex.svg`, `AmberIndex-icon.svg` | Logo and icon |
 
-**No code exists yet.** The planned layout (created by the solution-scaffold phase) is `src/AmberIndex/` (the core package), `tests/AmberIndex.Tests/` (xUnit + Shouldly) with the byte-exact fixture corpus under `tests/AmberIndex.Tests/Fixtures/`, and a Native AOT publish smoke project. Later packages (the Avalonia editor panel and the source generator) get their own `src/` projects when their phases start.
+The solution (`AmberIndex.slnx`) holds `src/AmberIndex/` (the core package), `tests/AmberIndex.Tests/` (xUnit v3 + Shouldly on Microsoft.Testing.Platform) with the byte-exact fixture corpus under `tests/AmberIndex.Tests/Fixtures/` (embedded into the test assembly; a new file needs no csproj edit), and `tests/AmberIndex.AotSmoke/` (Native AOT publish smoke). Later packages (the Avalonia editor panel and the source generator) get their own `src/` projects when their phases start.
 
-**Stack (planned):** C#, multi-targeting `netstandard2.0;net8.0;net10.0` (`netstandard2.0` exists for Unity and other older or limited runtimes), tests on `net8.0`, `net10.0` and a `net48` `netstandard2.0` host, nullable enabled, warnings as errors, Central Package Management (`Directory.Packages.props`), xUnit v3 on Microsoft.Testing.Platform + Shouldly (**FluentAssertions is banned**; licence, see [project_decisions.md](project_decisions.md)). Package ID and root namespace: `AmberIndex`.
+**Stack:** C#, multi-targeting `netstandard2.0;net10.0` (`netstandard2.0` exists for Unity and other older or limited runtimes), tests on `net10.0` and a `net48` `netstandard2.0` host, nullable enabled, warnings as errors, Central Package Management (`Directory.Packages.props`), xUnit v3 on Microsoft.Testing.Platform + Shouldly (**FluentAssertions is banned**; licence, see [project_decisions.md](project_decisions.md)). Package ID and root namespace: `AmberIndex`.
 
 ## Build & Test
-
-The commands below become valid once the solution-scaffold phase creates the solution.
 
 ```bash
 # Build
@@ -66,11 +64,18 @@ dotnet test --solution AmberIndex.slnx
 # Run one test project
 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj
 
+# Run only the net48 netstandard2.0 host (Windows)
+dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release -f net48
+
 # Pack
 dotnet pack src/AmberIndex/AmberIndex.csproj -c Release
+
+# Native AOT smoke (Windows needs MSVC; Linux needs clang + zlib1g-dev and -r linux-x64)
+dotnet publish tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj -c Release -r win-x64 -o artifacts/aot-smoke
+artifacts/aot-smoke/AmberIndex.AotSmoke.exe   # must print "AOT smoke OK"
 ```
 
-**The bar for any change to the reader, writer, resolver, layers, handles or events is the FULL `dotnet test`, never a filtered subset.** The byte-identical round-trip corpus and the change-event tests are the product promise; a filtered run can stay green while a whole class of token file stops round-tripping. Changes that touch trimming or platform reach also need the Native AOT publish smoke test (its exact command goes here when the smoke project exists).
+**The bar for any change to the reader, writer, resolver, layers, handles or events is the FULL `dotnet test`, never a filtered subset.** The byte-identical round-trip corpus and the change-event tests are the product promise; a filtered run can stay green while a whole class of token file stops round-tripping. Changes that touch trimming or platform reach also need the Native AOT publish smoke test (the `dotnet publish` command above; it must finish with zero IL2xxx/IL3xxx warnings and the binary must print `AOT smoke OK`. Do not pass `-p:PublishAot=true` on the command line: it reaches the core's `netstandard2.0` restore and fails with NETSDK1207).
 
 ## Context Management
 
@@ -121,7 +126,7 @@ The red, green cycle is mandatory, not ceremonial:
 - **Errors follow the design doc**: problems in token content are `TokenError` values (path, kind, message) in the `Errors` list and event, never exceptions during load or reload. Exceptions are for programmer errors (a handle for a missing path, a null argument).
 - **Keep raw text.** Never discard the source text or position of a value, member or unknown construct; the writer needs it for in-place edits.
 - Public API accessors follow .NET runtime type names (`GetSingle`, `GetDouble`, `GetInt32`), like `JsonElement`. `GetBoolean`/`GetString` wait for the non-standard type extensions phase.
-- `netstandard2.0` lacks APIs `net8.0` and `net10.0` have: guard modern APIs with `#if NET` or an internal polyfill, and never let the `netstandard2.0` build silently behave differently. Library code uses a modern `LangVersion` on every target; only source-generator output must compile at the consumer's language version (C# 9 in Unity).
+- `netstandard2.0` lacks APIs `net10.0` has: guard modern APIs with `#if NET` or an internal polyfill, and never let the `netstandard2.0` build silently behave differently. Library code uses a modern `LangVersion` on every target; only source-generator output must compile at the consumer's language version (C# 9 in Unity).
 - **Assertions use Shouldly; never FluentAssertions** (banned, licence). Never add the package and never write `.Should()`. On string receivers pass `Case.Sensitive` to `ShouldContain`/`ShouldNotContain`; Shouldly's default is case-*insensitive*, which silently weakens assertions over token paths and JSON text.
 - Unit tests are pure (no disk, no timers); file-watcher tests are tagged `[Trait("Category","Integration")]`; no `Thread.Sleep` in tests.
 
@@ -136,7 +141,7 @@ The red, green cycle is mandatory, not ceremonial:
 | `refactoring-specialist` | Structure-only changes with behavior preserved |
 | `migration-engineer` | Framework/dependency upgrades and codebase-wide systematic changes |
 | `dtcg-expert` | DTCG Format Module questions: aliases, `$ref`, `$extends`, `$type` inheritance, type values, spec conformance |
-| `platform-compat` | `netstandard2.0`/`net8.0`/`net10.0` multi-targeting, the `net48` test host, Native AOT, trimming, Unity (Mono, IL2CPP), browser-wasm, mobile |
+| `platform-compat` | `netstandard2.0`/`net10.0` multi-targeting, the `net48` test host, Native AOT, trimming, Unity (Mono, IL2CPP), browser-wasm, mobile |
 | `security-auditor` | Untrusted-input review: deep nesting, huge files, alias/`$ref`/`$extends` cycles, file-watcher paths |
 | `repo-analyst` | Answering questions about the repo's structure |
 | `project-manager` | Breaking work down into phases and tasks, coordinating agents |

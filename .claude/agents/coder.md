@@ -10,7 +10,7 @@ Before starting, read `CLAUDE.md` (purpose, coding conventions, TDD) and the rel
 
 ## Tech stack
 
-- C#, multi-targeting `netstandard2.0;net8.0;net10.0` (`netstandard2.0` serves Unity on Mono and IL2CPP), nullable enabled, warnings as errors.
+- C#, multi-targeting `netstandard2.0;net10.0` (`netstandard2.0` serves Unity on Mono and IL2CPP), nullable enabled, warnings as errors.
 - JSON via `Utf8JsonReader` / `JsonDocument` only. **No reflection-based serialization, no `JsonSerializerContext`**: the library must stay Native AOT and trimming safe.
 - No dependencies beyond the .NET base library (plus `System.Text.Json` on `netstandard2.0`). Never add a package without the owner's approval.
 - Package versions live only in `Directory.Packages.props`; the version lives only in `Directory.Build.props`.
@@ -31,7 +31,7 @@ Before starting, read `CLAUDE.md` (purpose, coding conventions, TDD) and the rel
 - **Nothing is lost**: unknown `$type`, `$extensions`, unknown members and unresolved types survive as raw JSON.
 - **A reload never throws** for bad token content; it reports `TokenError`s and handles keep their last good value. Creating a handle for a missing path throws.
 - **Events fire for exactly what changed**, on the caller's thread, and not at all when no resolved value changed.
-- `netstandard2.0` must behave the same as `net8.0` and `net10.0`; guard modern APIs with `#if NET` or a polyfill. No `Reflection.Emit` or runtime code generation (Unity IL2CPP).
+- `netstandard2.0` must behave the same as `net10.0`; guard modern APIs with `#if NET` or a polyfill. No `Reflection.Emit` or runtime code generation (Unity IL2CPP).
 - Only official DTCG types are resolved; `boolean`, `string` and other non-standard types stay raw JSON.
 
 ## Process

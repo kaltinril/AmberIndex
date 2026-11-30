@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <RootNamespace>AmberIndex</RootNamespace>
+    <AssemblyName>AmberIndex</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!--
+    Trim and AOT: IsAotCompatible turns on the trim, AOT and single-file analyzers and marks the
+    net10.0 asset trimmable. The SDK does not support these analyzers on netstandard2.0
+    (setting IsTrimmable there raises NETSDK1212), so that asset carries the IsTrimmable assembly
+    metadata directly; trimmed consumers that only see the netstandard2.0 asset still analyze it.
+  -->
+  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <AssemblyMetadata Include="IsTrimmable" Value="True" />
+  </ItemGroup>
+
+  <!-- The core's only dependency. net10.0 uses the in-box System.Text.Json. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
+  <PropertyGroup Label="Package">
+    <IsPackable>true</IsPackable>
+    <PackageId>AmberIndex</PackageId>
+    <Description>Reads, resolves, writes and hot-reloads DTCG design token files (Format Module 2025.10), keeping every file byte-identical except for the text an edit changes.</Description>
+    <!-- TODO(T01.5.1): tags are not decided yet. -->
+    <PackageTags>dtcg;design-tokens;tokens</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- Placeholder: whether this repository URL is permanent is an open owner question (phase 01, question 17). -->
+    <PackageProjectUrl>https://github.com/kaltinril/AmberIndex</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/kaltinril/AmberIndex</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- TODO(T01.5.1): the icon is AmberIndex-icon.svg, but NuGet needs a PNG; add PackageIcon once the PNG render exists. -->
+    <!-- TODO(T01.5.1): the package README is not written yet; the repository README uses relative links and an SVG that do not render on nuget.org. -->
+
+    <!-- SourceLink is built into the .NET 8+ SDK; no package reference is needed. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+</Project>

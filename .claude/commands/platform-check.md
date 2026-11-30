@@ -21,7 +21,7 @@ Verify: nothing outside TokenFileWatcher depends on it (FileSystemWatcher is mis
 Verify: every public load path accepts a Stream or a string
 ```
 
-3. **Target-specific APIs (netstandard2.0 vs net8.0 / net10.0):**
+3. **Target-specific APIs (netstandard2.0 vs net10.0):**
 ```
 Search for: #if NET / #if NETSTANDARD blocks; check both branches do the same thing
 Search for: span-based overloads, HashCode, Index/Range ([^1], [..]), string.Contains(char), newer JsonElement members
@@ -41,7 +41,7 @@ Verify: events are raised on the thread calling ApplyPendingChanges() or Reload(
 
 6. **Dependencies:**
 ```
-Check: the core csproj targets netstandard2.0;net8.0;net10.0 and references nothing beyond System.Text.Json (netstandard2.0 only)
+Check: the core csproj targets netstandard2.0;net10.0 and references nothing beyond System.Text.Json (netstandard2.0 only)
 ```
 
 ## Report format

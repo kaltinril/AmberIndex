@@ -61,4 +61,4 @@ You are a debugging specialist focused on systematic bug investigation and root 
 - Round-trip drift: source spans or offsets off by one, line endings (CRLF vs LF) or a BOM handled differently from the input, number text re-formatted instead of copied
 - Resolution: alias chains through override layers, `$type` inheritance from the wrong group, `$ref`/`$extends` cycles
 - Events: a change reported for an unchanged value, or a value compared by reference instead of by resolved value
-- `netstandard2.0` vs `net8.0`/`net10.0`: an API that behaves differently between targets (the `net48` test host shows the `netstandard2.0` side)
+- `netstandard2.0` vs `net10.0`: an API that behaves differently between targets (the `net48` test host shows the `netstandard2.0` side)
