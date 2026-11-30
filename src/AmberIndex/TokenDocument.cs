@@ -7,34 +7,56 @@ using AmberIndex.Reading;
 namespace AmberIndex;
 
 /// <summary>One parsed DTCG token file, keeping its exact original bytes.</summary>
-public sealed class TokenDocument
+/// <remarks>
+/// Reading members (<see cref="Errors"/>, <see cref="Version"/>, <see cref="Save(Stream)"/>, <see cref="ToUtf8Bytes"/>,
+/// <see cref="ToString"/>, <see cref="GetExtraMembers(string)"/>) each see one whole version of the document and are
+/// safe from any thread, also while another thread edits it. Edits are applied one at a time.
+/// </remarks>
+public sealed partial class TokenDocument
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly UTF8Encoding ReplacingUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
 
-    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root, bool isStrict)
+    private readonly object editLock = new();
+    private readonly bool strict;
+
+    // Every read takes this reference once; an applied edit publishes a whole new version with one write (object model
+    // section 6), so a reader never sees new bytes with an old tree.
+    private volatile DocumentState state;
+
+    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root, bool strict)
     {
-        IsStrict = isStrict;
-        Source = source;
-        Errors = Array.AsReadOnly(errors);
-        Root = root;
+        state = new DocumentState(source, errors, root, version: 0);
+        this.strict = strict;
     }
 
-    /// <summary>Gets the problems found while loading, in source order. Empty when there are none.</summary>
+    /// <summary>Gets the problems found in the document's current text, in source order. Empty when there are none.</summary>
     /// <remarks>
     /// A document that is not well-formed UTF-8 JSON with an object at its root holds exactly one entry with
-    /// <see cref="TokenErrorSeverity.Error"/>; its bytes are still kept unchanged.
+    /// <see cref="TokenErrorSeverity.Error"/>; its bytes are still kept unchanged. After an applied edit the list
+    /// describes the edited text; a refused edit leaves it as it was.
     /// </remarks>
-    public IReadOnlyList<TokenError> Errors { get; }
+    public IReadOnlyList<TokenError> Errors => state.Errors;
 
-    // The exact input bytes, BOM included, in an exact-size array that is never mutated after construction.
-    internal ReadOnlyMemory<byte> Source { get; }
+    /// <summary>
+    /// Gets the number of applied edits that changed the document's text since it was loaded: 0 after loading, and one
+    /// more after each such edit. A refused edit, or one that sets a value the token already has, leaves it unchanged.
+    /// </summary>
+    public int Version => state.Version;
 
-    // Whether the document was loaded with TokenLoadOptions.Strict, which sets the severity of its findings.
-    internal bool IsStrict { get; }
+    // The exact current bytes, BOM included, in an exact-size array that is never mutated after construction.
+    internal ReadOnlyMemory<byte> Source => state.Source;
+
+    // Resolves the current version: its bytes and tree are read from one state, so an edit on another thread cannot pair
+    // new bytes with an old tree.
+    internal Resolving.ResolvedTokens Resolve()
+    {
+        var current = state;
+        return Resolving.TokenResolver.Resolve(current.Source, current.Root, strict);
+    }
 
     // The root group, or null when the document could not be read (no partial tree, object model section 2).
-    internal ObjectNode? Root { get; }
+    internal ObjectNode? Root => state.Root;
 
     /// <summary>
     /// Returns the members of a token or group that are not part of the DTCG structure: unknown <c>$</c>
@@ -78,15 +100,49 @@ public sealed class TokenDocument
         return extra.ToArray();
     }
 
-    // Walks the tree one name at a time; names never contain a period (spec 5.1.1), so splitting is exact.
-    internal ObjectNode? FindNode(string path)
+    /// <summary>Writes the document's current bytes to a stream: exactly the loaded bytes when nothing was edited.</summary>
+    /// <param name="destination">The stream, written at its current position. It is not flushed or disposed.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> does not support writing.</exception>
+    /// <remarks>
+    /// Nothing is re-serialized: indentation, key order, number text, line endings, a byte order mark, comments and
+    /// everything else stay as they were, except the text an applied edit replaced. A document that could not be read
+    /// writes its original bytes. An exception the stream throws while being written propagates unchanged.
+    /// </remarks>
+    public void Save(Stream destination)
     {
-        if (Root is null || path.Length == 0)
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!destination.CanWrite)
         {
-            return Root;
+            throw new ArgumentException("The stream does not support writing.", nameof(destination));
         }
 
-        var node = Root;
+        var source = state.Source;
+        destination.Write(source, 0, source.Length);
+    }
+
+    /// <summary>Returns a copy of the document's current bytes, the same bytes <see cref="Save(Stream)"/> writes.</summary>
+    /// <returns>A new array the caller owns.</returns>
+    public byte[] ToUtf8Bytes() => (byte[])state.Source.Clone();
+
+    /// <summary>Returns the document's current text: its bytes decoded as UTF-8.</summary>
+    /// <returns>
+    /// The text, starting with U+FEFF when the file has a UTF-8 byte order mark, so loading the string again gives the
+    /// same bytes. For a document whose bytes are not valid UTF-8, each invalid sequence becomes U+FFFD.
+    /// </returns>
+    public override string ToString() => ReplacingUtf8.GetString(state.Source);
+
+    // Walks the tree one name at a time; names never contain a period (spec 5.1.1), so splitting is exact.
+    internal ObjectNode? FindNode(string path) => FindNode(Root, path);
+
+    private static ObjectNode? FindNode(ObjectNode? root, string path)
+    {
+        if (root is null || path.Length == 0)
+        {
+            return root;
+        }
+
+        var node = root;
         foreach (var name in path.Split('.'))
         {
             node = node.FindChild(name);
@@ -223,5 +279,25 @@ public sealed class TokenDocument
         }
 
         return -1;
+    }
+
+    // One version of the document. Immutable, so the bytes, tree and errors a reader gets always belong together.
+    private sealed class DocumentState
+    {
+        public DocumentState(byte[] source, TokenError[] errors, ObjectNode? root, int version)
+        {
+            Source = source;
+            Errors = Array.AsReadOnly(errors);
+            Root = root;
+            Version = version;
+        }
+
+        public byte[] Source { get; }
+
+        public IReadOnlyList<TokenError> Errors { get; }
+
+        public ObjectNode? Root { get; }
+
+        public int Version { get; }
     }
 }

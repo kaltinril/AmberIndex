@@ -108,9 +108,12 @@ public enum TokenErrorKind
     InvalidPropertyValue,
 
     /// <summary>
-    /// No type can be determined for a token: it has no <c>$type</c>, its value is not a reference, and no group above it
-    /// has a <c>$type</c>, or the nearest one is not a string (spec 5.2.2, 8). The type is never guessed from the value.
-    /// Always an error.
+    /// A token has no type: no <c>$type</c> of its own, no whole-value alias or <c>$ref</c> whose target has a type, and
+    /// no <c>$type</c> on a group above it, or the nearest one is not a string (spec 5.2.2, 6.3, 8), including a type
+    /// found only on an ancestor of an <c>$extends</c> target (conformance matrix A12). A type is never guessed from the
+    /// value. Always an error. An edit is refused with this kind when the token would have no type after it, or, until
+    /// type determination follows <c>$ref</c> and <c>$extends</c>, when its current type depends on a <c>$ref</c>
+    /// target or a group's <c>$extends</c>.
     /// </summary>
     MissingType,
 
@@ -123,11 +126,21 @@ public enum TokenErrorKind
     UnknownType,
 
     /// <summary>
-    /// A value does not fit its token's type: an alias whose token has its own <c>$type</c> names a token of another
-    /// type (spec 7.4.5, "Type mismatches"; types are compared by name, for every type). The token has no value.
-    /// Always an error.
+    /// A value does not fit its token's resolved type: a <c>number</c> token whose value is not a number (spec 8.7), a
+    /// <c>$value</c> of <c>null</c> for any type, or an alias or pointer whose token has its own <c>$type</c> and whose
+    /// target has another type (spec 7.4.5; types are compared by name, for every type); under
+    /// <see cref="TokenLoadOptions.Strict"/>, also the cheap checks on official types kept raw (their JSON kind and
+    /// enumerated keywords). The token has no value. Always an error. An edit is refused with this kind when the value
+    /// does not fit the token's type, and when it sets a value on a token whose value comes from a <c>$ref</c> pointer.
     /// </summary>
     TypeMismatch,
+
+    /// <summary>
+    /// A <c>number</c> has no finite <see cref="double"/>: a lexeme such as <c>1e400</c>, an implementation limit rather
+    /// than a spec error (conformance matrix A30). The text is kept as written. Always an error. An edit is refused with
+    /// this kind when the number to write is NaN or an infinity, which JSON cannot represent (RFC 8259 section 6).
+    /// </summary>
+    NumberOutOfRange,
 
     /// <summary>
     /// A value is written wholly in braces but is not a valid alias (spec 7.4.5): <c>{}</c>, an empty segment
@@ -138,7 +151,8 @@ public enum TokenErrorKind
 
     /// <summary>
     /// An alias names no token: nothing has that path, or it names a member that is not a token, such as a note or an
-    /// array index (spec 7.1.1, 7.4.5, 7.5.2). Reported at the alias. The token has no value. Always an error.
+    /// array index (spec 7.1.1, 7.4.5, 7.5.2). Reported at the alias. The token has no value. Always an error. An edit
+    /// is refused with this kind when the token's type depends on such an alias.
     /// </summary>
     MissingAliasTarget,
 
@@ -150,7 +164,8 @@ public enum TokenErrorKind
 
     /// <summary>
     /// A token's alias chain leads back to itself (spec 7.2.3). Reported at every token in the cycle, each message
-    /// naming the whole cycle; none of them has a value. Always an error.
+    /// naming the whole cycle; none of them has a value. Always an error. An edit is refused with this kind when the
+    /// token's type depends on such a cycle.
     /// </summary>
     CircularAlias,
 
@@ -160,4 +175,10 @@ public enum TokenErrorKind
     /// token of the cycle reached). Always an error.
     /// </summary>
     DependsOnBrokenToken,
+
+    /// <summary>
+    /// An edit was refused because no token has its path: the path is unknown, empty or malformed, or names a group.
+    /// Paths are case-sensitive dot paths, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Always an error.
+    /// </summary>
+    PathNotFound,
 }

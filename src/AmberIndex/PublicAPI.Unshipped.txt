@@ -299,11 +299,24 @@ static AmberIndex.TokenMember.operator ==(AmberIndex.TokenMember left, AmberInde
 AmberIndex.TokenMemberKind
 AmberIndex.TokenMemberKind.Note = 1 -> AmberIndex.TokenMemberKind
 AmberIndex.TokenMemberKind.UnknownProperty = 0 -> AmberIndex.TokenMemberKind
+AmberIndex.TokenDocument.Save(System.IO.Stream! destination) -> void
+AmberIndex.TokenDocument.SetValue(string! path, double value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, float value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, int value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, long value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.ToUtf8Bytes() -> byte[]!
+AmberIndex.TokenDocument.Version.get -> int
+AmberIndex.TokenEditResult
+AmberIndex.TokenEditResult.Applied.get -> bool
+AmberIndex.TokenEditResult.Error.get -> AmberIndex.TokenError?
+override AmberIndex.TokenDocument.ToString() -> string!
 AmberIndex.TokenErrorKind.MissingType = 16 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.UnknownType = 17 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.TypeMismatch = 18 -> AmberIndex.TokenErrorKind
-AmberIndex.TokenErrorKind.InvalidAliasSyntax = 19 -> AmberIndex.TokenErrorKind
-AmberIndex.TokenErrorKind.MissingAliasTarget = 20 -> AmberIndex.TokenErrorKind
-AmberIndex.TokenErrorKind.AliasToGroup = 21 -> AmberIndex.TokenErrorKind
-AmberIndex.TokenErrorKind.CircularAlias = 22 -> AmberIndex.TokenErrorKind
-AmberIndex.TokenErrorKind.DependsOnBrokenToken = 23 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.NumberOutOfRange = 19 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.InvalidAliasSyntax = 20 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.MissingAliasTarget = 21 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.AliasToGroup = 22 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.CircularAlias = 23 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.DependsOnBrokenToken = 24 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.PathNotFound = 25 -> AmberIndex.TokenErrorKind

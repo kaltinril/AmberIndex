@@ -106,9 +106,18 @@ public sealed class JsonNumberUtf8FormatTests
 
     [Theory]
     [MemberData(nameof(Integers))]
-    public void FormatInt32Utf8_writes_every_digit(int value, string expected)
+    public void FormatInt64Utf8_writes_every_digit_of_an_int(int value, string expected)
     {
-        Encoding.UTF8.GetString(JsonNumber.FormatInt32Utf8(value)).ShouldBe(expected);
+        Encoding.UTF8.GetString(JsonNumber.FormatInt64Utf8(value)).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(long.MinValue, "-9223372036854775808")]
+    [InlineData(long.MaxValue, "9223372036854775807")]
+    [InlineData(9007199254740993L, "9007199254740993")]
+    public void FormatInt64Utf8_writes_every_digit_of_a_long_even_beyond_double_precision(long value, string expected)
+    {
+        Encoding.UTF8.GetString(JsonNumber.FormatInt64Utf8(value)).ShouldBe(expected);
     }
 
     [Fact]
@@ -125,7 +134,7 @@ public sealed class JsonNumberUtf8FormatTests
 
         foreach (var value in samples)
         {
-            var integer = JsonNumber.FormatInt32Utf8(value);
+            var integer = JsonNumber.FormatInt64Utf8(value);
             JsonNumber.TryFormatDoubleUtf8(value, out var asDouble).ShouldBeTrue();
             if (!integer.SequenceEqual(asDouble))
             {
@@ -150,7 +159,7 @@ public sealed class JsonNumberUtf8FormatTests
 
             Utf8Double(-1.5).ShouldBe("-1.5");
             Utf8Single(-16.6f).ShouldBe("-16.6");
-            Encoding.UTF8.GetString(JsonNumber.FormatInt32Utf8(int.MinValue)).ShouldBe("-2147483648");
+            Encoding.UTF8.GetString(JsonNumber.FormatInt64Utf8(int.MinValue)).ShouldBe("-2147483648");
         }
         finally
         {

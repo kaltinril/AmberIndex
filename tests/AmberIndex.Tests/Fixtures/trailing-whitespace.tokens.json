@@ -1,0 +1,9 @@
+{  
+  "blur": {	
+    "$type": "number", 	 
+   
+	
+    "soft": { "$value": 4 }   
+  }	
+}  
+  	

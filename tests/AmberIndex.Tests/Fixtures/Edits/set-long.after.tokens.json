@@ -1,0 +1,12 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": {
+      "$value": 9007199254740993,
+      "$description": "Walk speed in pixels per second."
+    },
+    "Spread": {
+      "$value": 1.50
+    }
+  }
+}

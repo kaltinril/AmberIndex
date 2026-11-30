@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using AmberIndex.Internal.Values;
@@ -46,11 +45,7 @@ internal static class TokenResolver
     private const int OnWalk = 1;
     private const int Finished = 2;
 
-    public static ResolvedTokens Resolve(TokenDocument document)
-    {
-        MemoryMarshal.TryGetArray(document.Source, out var source);
-        return Resolve(source.Array!, document.Root, document.IsStrict);
-    }
+    public static ResolvedTokens Resolve(TokenDocument document) => document.Resolve();
 
     internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict)
     {

@@ -1,0 +1,6 @@
+{
+  "huge": {
+    "$type": "number",
+    "$value": 1e400
+  }
+}

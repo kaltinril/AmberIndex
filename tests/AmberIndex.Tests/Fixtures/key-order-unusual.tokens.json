@@ -1,0 +1,8 @@
+{
+  "layout": {
+    "gutter": { "$value": 24, "$type": "number" },
+    "$description": "Metadata between children.",
+    "margin": { "$description": "Type last.", "$value": 8, "$type": "number" },
+    "$type": "number"
+  }
+}

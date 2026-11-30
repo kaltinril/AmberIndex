@@ -1,0 +1,5 @@
+{
+  "opacity": {
+    "$type": "number",    "faint": { "$value": 0.2 },
+    "strong": { "$value": 0.9 }
+  }}

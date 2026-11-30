@@ -5,6 +5,9 @@ never converts their line endings, and they are embedded into the test assembly 
 except this README), so tests read them without touching the disk. Write new fixtures as exact
 bytes and never "fix" their indentation, line endings or BOM.
 
+Edit before/after pairs live in `Edits/` as `<name>.before.tokens.json` and `<name>.after.tokens.json`: loading the
+first and applying the edit its test names must give the second byte for byte.
+
 Third-party sets live in their own folders (`dtcg-test-suite/`, `terrazzo/`), each with a `README.md` holding
 the source, pinned commit, licence and re-vendoring steps. Their upstream lengths and git blob ids are recorded
 in `../Support/VendoredFixtures.cs` and checked by `../RoundTrip/VendoredFixtureTests.cs`. A set's licence file

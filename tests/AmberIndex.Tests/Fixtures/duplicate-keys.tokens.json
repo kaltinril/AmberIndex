@@ -1,0 +1,12 @@
+{
+  "speed": {
+    "$type": "number",
+    "walk": { "$value": 1 },
+    "walk": { "$value": 2 },
+    "run": { "$value": 4, "$value": 5 }
+  },
+  "speed": {
+    "$type": "number",
+    "crawl": { "$value": 0.5 }
+  }
+}

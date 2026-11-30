@@ -49,6 +49,10 @@ internal static class DocumentReader
     public static TokenError UnpairedSurrogate(byte[] source, int byteOffset) =>
         Fatal(TokenErrorKind.InvalidUtf8, "The text contains an unpaired surrogate, which has no UTF-8 form.", source, HasUtf8Bom(source) ? 3 : 0, byteOffset);
 
+    /// <summary>The 1-based line and UTF-16 column of a byte offset in a document's source, as a <see cref="TokenError"/> reports it.</summary>
+    public static (int Line, int Column) PositionOf(byte[] source, int offset) =>
+        TextPosition.FromOffset(source, HasUtf8Bom(source) ? 3 : 0, offset);
+
     private static (TokenError[] Errors, ObjectNode? Root) Parse(byte[] source, int contentStart, bool strict)
     {
         var content = new ReadOnlySpan<byte>(source, contentStart, source.Length - contentStart);

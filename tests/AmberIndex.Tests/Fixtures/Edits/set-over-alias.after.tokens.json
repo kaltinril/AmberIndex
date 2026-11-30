@@ -1,0 +1,7 @@
+{
+  "spacing": {
+    "$type": "number",
+    "base": { "$value": 4 },
+    "gap": { "$value": 8 }
+  }
+}

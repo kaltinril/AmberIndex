@@ -1,0 +1,7 @@
+// Enemy tuning.
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": /* px/s */ 95.5, }, // walk
+  },
+}
