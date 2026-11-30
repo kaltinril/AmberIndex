@@ -1,6 +1,6 @@
 # AmberIndex: Master Plan
 
-> **Status**: Planning. Phase 01 is Partial: everything is done except Victor's sign-off on D-11 (T01.8.11, the open question below), so Phase 02 can start. The solution scaffold and CI exist; no product code exists yet.
+> **Status**: In Progress. Phase 01 is Partial: everything is done except Victor's sign-off on D-11 (T01.8.11, the open question below). The solution scaffold and CI exist, as do the core reading types (raw values, token paths, the number parser and the typed value parsers) and the document loader; the token tree, resolver, writer and live token sets do not exist yet.
 
 This is the top-level index. Each phase is detailed in its own document; how phases, features and tasks are organized (file naming, IDs, status values, the phase template) is in [README.md](README.md).
 
@@ -39,7 +39,7 @@ Architecture decisions and their rationale, including every place the owner over
 | 13 | [phase-13-robustness-hardening.md](phase-13-robustness-hardening.md) | Limits, algorithmic safety, mutation testing, watcher path handling for untrusted token files | In Progress |
 | 14 | [phase-14-benchmarks-performance.md](phase-14-benchmarks-performance.md) | BenchmarkDotNet baselines, zero-allocation guards for per-frame paths, regression check | In Progress |
 | 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console/MonoGame/KNI web samples, README placeholders replaced | In Progress |
-| 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing, manual Unity smoke check | Planning |
+| 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing, manual Unity smoke check | In Progress |
 
 ## Ordering and parallel work
 

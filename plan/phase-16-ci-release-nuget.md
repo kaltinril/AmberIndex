@@ -1,6 +1,6 @@
 # Phase 16: CI, release and NuGet publishing
 
-> **Status**: Planning
+> **Status**: In Progress
 
 **Goal:** Every push is built and tested on `net10.0` (Windows, Linux, macOS) and on the `net48` `netstandard2.0` host (Windows), the AOT and browser smoke tests run, Unity reach is checked by a documented manual smoke check, and a release publishes the packages to nuget.org through Trusted Publishing.
 
@@ -32,7 +32,7 @@
 
 ### F16.2 Package validation
 
-- [ ] T16.2.1 Enable `EnablePackageValidation` (baseline version once 0.1 ships) and the public API analyzer from T01.3.5; check the package's dependency list in CI (empty for `net10.0`, only `System.Text.Json` for `netstandard2.0`). **Accept:** adding a dependency to the core fails CI.
+- [x] T16.2.1 Enable `EnablePackageValidation` (baseline version once 0.1 ships) and the public API analyzer from T01.3.5; check the package's dependency list in CI (empty for `net10.0`, only `System.Text.Json` for `netstandard2.0`). **Accept:** adding a dependency to the core fails CI. Done: both are on in `src/AmberIndex/AmberIndex.csproj` (setting the baseline is a `/release` step); `ci.yml` runs `eng/Test-PackageDependencies.ps1` on the packed package.
 
 ### F16.3 Release workflow
 
