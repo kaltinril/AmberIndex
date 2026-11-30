@@ -1,0 +1,99 @@
+name: Editor
+
+# The Gum-based token editor (apps/) has its own solution and packages, so it builds here and never in
+# ci.yml; the core CI and AmberIndex.slnx stay free of KNI and Gum.
+on:
+  pull_request:
+    paths:
+      - 'apps/**'
+      - '.config/**'
+      - '.github/workflows/editor.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - '.config/**'
+      - '.github/workflows/editor.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: editor-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  GUM_PROJECT: apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj
+
+jobs:
+  check-build:
+    name: Gum check and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # gumcli is a local tool pinned in .config/dotnet-tools.json.
+      - name: Restore tools
+        run: dotnet tool restore
+
+      # Exit code 0 is clean, 1 is errors in the project, 2 is a project that could not be loaded; bash
+      # fails the step on either non-zero code.
+      - name: Gum project check
+        run: dotnet gumcli check "$GUM_PROJECT" --json
+
+      - name: Build
+        run: dotnet build apps/AmberIndex.Editor.slnx -c Release
+
+  aot-publish:
+    name: Desktop Native AOT publish (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Native AOT prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      # Report-only until F04.9 makes the desktop head AOT-clean: trim (IL2xxx) and AOT (IL3xxx) warnings are
+      # counted into the job summary instead of failing the step. A publish error still fails it.
+      - name: Publish
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -r ${{ matrix.rid }} \
+            -p:PublishAot=true -p:TreatWarningsAsErrors=false -p:MSBuildTreatWarningsAsErrors=false \
+            -o artifacts/editor-aot | tee publish.log
+          count=$(grep -oE 'warning IL[23][0-9]{3}' publish.log | sort -u -k2 | wc -l || true)
+          total=$(grep -cE 'warning IL[23][0-9]{3}' publish.log || true)
+          {
+            echo "### Desktop AOT publish (${{ matrix.rid }})"
+            echo ""
+            echo "Trim and AOT warning lines: $total (distinct codes: $count). Not failing yet; F04.9 owns this."
+            echo ""
+            echo '```'
+            grep -oE 'warning IL[23][0-9]{3}' publish.log | sort | uniq -c | sort -rn || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

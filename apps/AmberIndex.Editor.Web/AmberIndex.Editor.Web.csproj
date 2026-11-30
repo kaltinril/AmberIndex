@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- Adapted from Gum's Samples/KniGumFromFile/KniGumFromFile.BlazorGL: gumcli scaffolds no web head. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AmberIndex.Editor.Web</RootNamespace>
+    <KniPlatform>BlazorGL</KniPlatform>
+    <BlazorEnableTimeZoneSupport>false</BlazorEnableTimeZoneSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="nkast.Kni.Platform.Blazor.GL" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AmberIndex.Editor/AmberIndex.Editor.csproj" />
+  </ItemGroup>
+
+  <!-- The browser fetches content over HTTP, so the Gum project must be a static web asset under wwwroot. -->
+  <ItemGroup>
+    <Content Include="../AmberIndex.Editor/Content/**" Link="wwwroot/Content/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
