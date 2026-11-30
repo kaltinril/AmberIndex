@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 
 namespace AmberIndex.Internal.Numbers;
@@ -72,6 +73,7 @@ internal sealed class BinaryFormat
     /// </summary>
     public bool TryCompose(bool negative, ulong significand, int exponent, out ulong bits)
     {
+        Debug.Assert(exponent >= MinExponent, "Callers round to at least the subnormal exponent.");
         if (exponent > MaxExponent)
         {
             bits = 0;

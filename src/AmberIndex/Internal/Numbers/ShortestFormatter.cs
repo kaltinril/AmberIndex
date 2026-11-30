@@ -22,7 +22,6 @@ internal static class ShortestFormatter
     private const int Log10Of2Numerator = 78913;
     private const int Log10Of2Shift = 18;
 
-    private const ulong MaxPowerOfTen = 10_000_000_000_000_000_000UL;
     private const int MaxPowerOfTenExponent = 19;
 
     /// <summary>Formats finite bits. Zero of either sign is written <c>0</c>.</summary>
@@ -155,9 +154,16 @@ internal static class ShortestFormatter
             }
 
             // Repeated subtraction is the exact division; the quotient is a digit because r < s before r *= 10.
+            // This guard, and the digit-count guards below, cannot fire while the arithmetic is right; they turn a
+            // fault in it into a fallback to the BigInteger path instead of a loop that never ends.
             byte digit = 0;
             while (Fixed128.Compare(r, s) >= 0)
             {
+                if (digit == 9)
+                {
+                    return false;
+                }
+
                 r = Fixed128.Subtract(r, s);
                 digit++;
             }
@@ -173,6 +179,11 @@ internal static class ShortestFormatter
             var highReached = inclusive ? highComparison >= 0 : highComparison > 0;
             if (!lowReached && !highReached)
             {
+                if (digitCount == digits.Length)
+                {
+                    return false;
+                }
+
                 digits[digitCount++] = digit;
                 continue;
             }
@@ -195,6 +206,11 @@ internal static class ShortestFormatter
                 digit++;
             }
 
+            if (digitCount == digits.Length)
+            {
+                return false;
+            }
+
             digits[digitCount++] = digit;
             decimalExponent = k;
             return true;
@@ -208,19 +224,13 @@ internal static class ShortestFormatter
     {
         for (; exponent > MaxPowerOfTenExponent; exponent -= MaxPowerOfTenExponent)
         {
-            if (!Fixed128.TryMultiply(value, MaxPowerOfTen, out value))
+            if (!Fixed128.TryMultiply(value, NumberParser.PowersOfTen[MaxPowerOfTenExponent], out value))
             {
                 return false;
             }
         }
 
-        var power = 1UL;
-        for (var i = 0; i < exponent; i++)
-        {
-            power *= 10;
-        }
-
-        return Fixed128.TryMultiply(value, power, out value);
+        return Fixed128.TryMultiply(value, NumberParser.PowersOfTen[exponent], out value);
     }
 
     /// <summary>
@@ -319,8 +329,8 @@ internal static class ShortestFormatter
             }
 
             // The loop invariant r + mPlus < s (or <= s) before this step keeps digit + 1 at most 9 when highReached.
-            // A binary value is never exactly halfway between two decimal candidates of the same length, so the
-            // even-digit tie-break (the ECMAScript rule) is unreachable; it is kept so the choice never depends on that.
+            // When both candidates are equally close, the even digit wins (the ECMAScript rule): the float
+            // 2097152.75 lies exactly between 2097152.7 and 2097152.8 and is written 2097152.8.
             if (lowReached && highReached)
             {
                 var comparison = (r * 2).CompareTo(s);

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Numerics;
 
 namespace AmberIndex.Internal.Numbers;
@@ -31,7 +32,7 @@ internal static class NumberParser
 
     private static readonly ulong[] PowersOfFive = CreatePowersOfFive(MaxFastFractionDigits);
 
-    private static readonly ulong[] PowersOfTen =
+    internal static readonly ulong[] PowersOfTen =
     {
         1UL, 10UL, 100UL, 1_000UL, 10_000UL, 100_000UL, 1_000_000UL, 10_000_000UL, 100_000_000UL, 1_000_000_000UL,
         10_000_000_000UL, 100_000_000_000UL, 1_000_000_000_000UL, 10_000_000_000_000UL, 100_000_000_000_000UL,
@@ -240,7 +241,8 @@ internal static class NumberParser
         // dividing by 5^n in 32-bit pieces gives the same quotient and the same inexact flag as one division.
         var n = -decimalExponent;
         var shift = Math.Max(0, format.Precision + 1 + BinaryFormat.BitLength(PowersOfFive[n]) - BinaryFormat.BitLength(significand));
-        Fixed128.TryShiftLeft(new Fixed128(0, significand), shift, out var quotient);
+        var shifted = Fixed128.TryShiftLeft(new Fixed128(0, significand), shift, out var quotient);
+        Debug.Assert(shifted, "The shifted significand is below 2^117.");
         var inexact = false;
         for (var remaining = n; remaining > 0; remaining -= MaxFivePowerChunk)
         {
@@ -262,6 +264,7 @@ internal static class NumberParser
         var precision = format.Precision;
         if (length <= precision)
         {
+            Debug.Assert(!inexact, "An inexact quotient has more than Precision bits.");
             return format.TryCompose(negative, value.Low << (precision - length), exponent + length - precision, out bits);
         }
 
