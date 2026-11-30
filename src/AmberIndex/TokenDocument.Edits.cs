@@ -190,6 +190,24 @@ public sealed partial class TokenDocument
                 : own.Text != NumberType ? NotANumber(current, path, offset) : null;
         }
 
+        // A literal value (no alias, no $ref object) with no $extends above it is typed by the written tree alone, so the common
+        // group-typed edit, such as a slider moved every frame, does not resolve the document, which can cost far more
+        // than the edit (a large $extends merge). Through an $extends the merge decides (spec 6.4.2, 6.7.3).
+        if (value.Text is null && value.ValueKind != RawValueKind.Object && WrittenGroupType(token, out var written))
+        {
+            if (written is null)
+            {
+                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+            }
+
+            if (written.Text is null)
+            {
+                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
+            }
+
+            return written.Text != NumberType ? NotANumber(current, path, offset) : null;
+        }
+
         var resolved = TokenResolver.Resolve(current.Source, current.Root, strict);
         if (!resolved.TryGet(path, out var now))
         {
@@ -233,6 +251,32 @@ public sealed partial class TokenDocument
         }
 
         return now.Type != NumberType ? NotANumber(current, path, offset) : null;
+    }
+
+    // The $type of the nearest written group above token, or null when none has one; false when the merge may decide
+    // instead. A parent's own $type always applies. Past it, a group without $type takes one inherited by path from the
+    // group its ancestor extends (spec 6.4.2, nested groups merge), so any $extends on the chain up to the root leaves the
+    // type to resolution.
+    private static bool WrittenGroupType(ObjectNode token, out Member? type)
+    {
+        type = token.Parent?.TypeMember;
+        if (type is not null)
+        {
+            return true;
+        }
+
+        for (var group = token.Parent; group is not null; group = group.Parent)
+        {
+            if (group.ExtendsMember is not null)
+            {
+                type = null;
+                return false;
+            }
+
+            type ??= group.TypeMember;
+        }
+
+        return true;
     }
 
     private static TokenError NotANumber(DocumentState current, string path, int offset) =>
@@ -307,7 +351,7 @@ public sealed partial class TokenDocument
     // errors than the current version holds, verify, given the edited version, returns a refusal, or, for an edit that
     // can change resolution (resolves), resolving it finds more errors. The others never resolve the document, which can
     // cost much more than the edit (a large $extends merge).
-    private TokenEditResult Apply(string? path, DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify, bool resolves = false)
+    private TokenEditResult Apply(string? path, DocumentState current, IReadOnlyList<Splice> splices, Func<DocumentState, TokenError?>? verify, bool resolves = false, bool structural = false)
     {
         var edited = TextSplice.Replace(current.Source, splices);
 
@@ -333,61 +377,97 @@ public sealed partial class TokenDocument
         }
 
         // The same backstop for resolution: no edit adds a type or reference error (a pointer or $extends left naming
-        // nothing, a reference that no longer fits), whatever the edit's own checks covered.
-        if (resolves && FirstNewError(ResolvedOf(current).Errors, ResolvedOf(next).Errors) is { } broken)
+        // nothing, a reference that no longer fits), whatever the edit's own checks covered. A structural edit adds or
+        // removes tokens, so its tokens are paired by path, written and inherited alike: one that resolved before and is
+        // broken after refuses it, even when the edit also fixes another.
+        if (resolves)
         {
-            return TokenEditResult.Refused(new TokenError(broken.Kind, TokenErrorSeverity.Error, path, $"The edit would add an error to the resolved tokens: {broken.Message}", line: 0, column: 0));
+            var before = ResolvedOf(current);
+            var after = ResolvedOf(next);
+            if (structural && FirstNewlyBrokenByPath(before, after) is { } other)
+            {
+                var cause = BreakingError(after, other);
+                return TokenEditResult.Refused(new TokenError(cause.Kind, TokenErrorSeverity.Error, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", line: 0, column: 0));
+            }
+
+            if (FirstNewError(before.Errors, after.Errors) is { } broken)
+            {
+                return TokenEditResult.Refused(new TokenError(broken.Kind, TokenErrorSeverity.Error, path, $"The edit would add an error to the resolved tokens: {broken.Message}", line: 0, column: 0));
+            }
         }
 
         state = next;
         return TokenEditResult.Success;
     }
 
-    // The first error-severity finding of after that before does not hold, when after holds more of them. Findings are in
-    // source order and an edit changes one place, so the two lists pair up in order by kind and path.
+    // The first error-severity finding of after that before does not hold, matched by kind and path (each finding of
+    // before matches one of after), so an edit that fixes one error and makes another is seen. The paths are the ones the
+    // findings already carry.
     private static TokenError? FirstNewError(IReadOnlyList<TokenError> before, IReadOnlyList<TokenError> after)
     {
-        if (CountErrors(after) <= CountErrors(before))
-        {
-            return null;
-        }
-
-        var i = 0;
-        TokenError? last = null;
-        foreach (var error in after)
+        var held = new Dictionary<string, List<TokenErrorKind>>(StringComparer.Ordinal);
+        foreach (var error in before)
         {
             if (error.Severity != TokenErrorSeverity.Error)
             {
                 continue;
             }
 
-            while (i < before.Count && before[i].Severity != TokenErrorSeverity.Error)
+            var key = error.Path ?? string.Empty;
+            if (!held.TryGetValue(key, out var kinds))
             {
-                i++;
+                held[key] = kinds = [];
             }
 
-            if (i < before.Count && before[i].Kind == error.Kind && before[i].Path == error.Path)
-            {
-                i++;
-                last = error;
-                continue;
-            }
-
-            return error;
+            kinds.Add(error.Kind);
         }
 
-        return last;
+        foreach (var error in after)
+        {
+            if (error.Severity == TokenErrorSeverity.Error
+                && !(held.TryGetValue(error.Path ?? string.Empty, out var kinds) && kinds.Remove(error.Kind)))
+            {
+                return error;
+            }
+        }
+
+        return null;
     }
 
-    private static int CountErrors(IReadOnlyList<TokenError> errors)
+    // The first token of the merged view that resolves before an edit and is broken after it, the two versions paired by
+    // path: groups name by name from the root, so a token is matched through its group, written or inherited, and no
+    // path is built. Linear in the merged view.
+    private static ResolvedToken? FirstNewlyBrokenByPath(ResolvedTokens before, ResolvedTokens after)
     {
-        var count = 0;
-        foreach (var error in errors)
+        if (before.Root is null || after.Root is null)
         {
-            count += error.Severity == TokenErrorSeverity.Error ? 1 : 0;
+            return null;
         }
 
-        return count;
+        var open = new Stack<(EffectiveGroup Before, EffectiveGroup After)>();
+        open.Push((before.Root, after.Root));
+        while (open.Count > 0)
+        {
+            var (old, now) = open.Pop();
+            foreach (var entry in old.Children)
+            {
+                if (now.Find(entry.Name) is not { } match)
+                {
+                    continue;
+                }
+
+                if (entry.Group is { } oldGroup && match.Group is { } newGroup)
+                {
+                    open.Push((oldGroup, newGroup));
+                }
+                else if (entry.Token is { IsBroken: false } && match.Token is { IsBroken: true } broken)
+                {
+                    return broken;
+                }
+            }
+        }
+
+        return null;
     }
 
     // The resolution of a version, computed once: versions are immutable, so a racing second computation gives an equal

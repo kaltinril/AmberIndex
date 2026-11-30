@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `TokenDocument.SetValue` types a group-typed token holding a literal from the written tree when no `$extends` is above it, so the common edit no longer resolves the whole document (on a 5.5 MB file it allocated about 64 MB per edit).
 - `TokenDocument.Load` from a seekable `Stream` sizes its buffer from the stream's remaining length, so it allocates about the file once (as the span and string loads do) instead of 3 to 5 times its size; non-seekable streams and streams whose length is wrong or refused still load exactly their bytes.
 - Faster number reading and writing: short decimals parse with exact 128-bit integer arithmetic and common values format without `BigInteger`, about 2 to 7 times faster with no allocation beyond the result string; results are identical bit for bit (checked against the exact path).
 - Plan: multi-target `netstandard2.0;net10.0` (`netstandard2.0` for Unity and other older runtimes), with tests on `net10.0` and a `net48` `netstandard2.0` host.

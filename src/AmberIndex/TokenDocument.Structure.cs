@@ -156,7 +156,7 @@ public sealed partial class TokenDocument
             }
 
             var parent = node!.Parent!;
-            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), verify: null, resolves: true);
+            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), verify: null, resolves: true, structural: true);
         }
     }
 
@@ -288,6 +288,31 @@ public sealed partial class TokenDocument
         return true;
     }
 
+    // Whether any addressable group of the document has $extends.
+    private static bool HasExtends(ObjectNode root)
+    {
+        var open = new Stack<ObjectNode>();
+        open.Push(root);
+        while (open.Count > 0)
+        {
+            var group = open.Pop();
+            if (group.ExtendsMember is not null)
+            {
+                return true;
+            }
+
+            foreach (var child in group.Members)
+            {
+                if (child is { Role: MemberRole.ChildGroup, SupersededBy: null, Node: { HasUnaddressableName: false } next })
+                {
+                    open.Push(next);
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static bool IsWithin(ObjectNode node, ObjectNode ancestor)
     {
         for (var at = node; at is not null; at = at.Parent)
@@ -360,7 +385,10 @@ public sealed partial class TokenDocument
 
             var text = layout.Member(quoted.GetRange(depth, quoted.Count - depth), members);
             var splice = MemberWriter.Insert(current.Source, group, position, layout.Format, text);
-            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves: token is not null);
+            // An empty group changes resolution only where $extends merges groups by path (a local group replacing an
+            // inherited token); without one in the document, adding it never resolves.
+            var resolves = token is not null || HasExtends(current.Root);
+            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves, structural: true);
         }
     }
 

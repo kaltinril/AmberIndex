@@ -59,6 +59,56 @@ public sealed class ReferenceEditTests
         document.Delete("base.q").Error.ShouldBeNull();
     }
 
+    // QA B1: the delete removes an error (base.sub.bad has no type) and makes another (r's alias names the inherited copy
+    // x.sub.t, which goes with base.sub), so counting errors cannot see it; pairing tokens by path does.
+    [Fact]
+    public void Delete_that_fixes_one_error_and_breaks_another_token_is_refused()
+    {
+        var document = TokenDocument.Load(
+            "{\"base\":{\"sub\":{\"bad\":{\"$value\":1},\"t\":{\"$type\":\"number\",\"$value\":1}}},\"x\":{\"$extends\":\"{base}\"},\"r\":{\"$type\":\"number\",\"$value\":\"{x.sub.t}\"}}");
+
+        var error = EditAssert.Refused(document, d => d.Delete("base.sub"), TokenErrorKind.MissingAliasTarget);
+
+        error.Path.ShouldBe("base.sub");
+        error.Message.ShouldContain("'r'", Case.Sensitive);
+    }
+
+    // QA B1: the new local x.t (a color) fixes w and breaks r, whose own $type is number.
+    [Fact]
+    public void Add_that_fixes_one_error_and_breaks_another_token_is_refused()
+    {
+        var document = TokenDocument.Load(
+            "{\"base\":{\"t\":{\"$type\":\"number\",\"$value\":1}},\"x\":{\"$extends\":\"{base}\"},\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"},\"w\":{\"$type\":\"color\",\"$value\":\"{x.t}\"}}");
+
+        var error = EditAssert.Refused(document, d => d.AddToken("x.t", "color", "\"#fff\"", null), TokenErrorKind.TypeMismatch);
+
+        error.Path.ShouldBe("x.t");
+        error.Message.ShouldContain("'r'", Case.Sensitive);
+    }
+
+    // QA B2: an empty group can change resolution where $extends merges by path: a local group x.t replaces the inherited
+    // token x.t that r names.
+    [Theory]
+    [InlineData("\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"}", TokenErrorKind.AliasToGroup)]
+    [InlineData("\"r\":{\"$ref\":\"#/x/t\"}", TokenErrorKind.PointerTargetNotToken)]
+    public void Group_that_replaces_an_inherited_token_a_reference_names_is_refused(string referrer, TokenErrorKind kind)
+    {
+        var document = TokenDocument.Load("{\"base\":{\"t\":{\"$type\":\"number\",\"$value\":1}},\"x\":{\"$extends\":\"{base}\"}," + referrer + "}");
+
+        var error = EditAssert.Refused(document, d => d.AddGroup("x.t"), kind);
+
+        error.Path.ShouldBe("x.t");
+        error.Message.ShouldContain("'r'", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Group_added_where_extends_merges_nothing_a_reference_names_is_applied()
+    {
+        var document = TokenDocument.Load("{\"base\":{\"t\":{\"$type\":\"number\",\"$value\":1}},\"x\":{\"$extends\":\"{base}\"},\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"}}");
+
+        document.AddGroup("x.u").Error.ShouldBeNull();
+    }
+
     [Fact]
     public void Deleting_a_group_with_the_extends_that_names_it_is_applied()
     {

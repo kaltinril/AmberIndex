@@ -503,6 +503,62 @@ public sealed class NumberEditTests
 #endif
     }
 
+    // QA perf: a group-typed literal token, the common layout (and a per-frame slider edit), is typed from the written tree
+    // when no $extends lies between it and the group whose $type applies, so the edit does not resolve the document.
+    [Fact]
+    public void An_edit_to_a_group_typed_literal_token_does_not_resolve_the_document()
+    {
+        var json = new System.Text.StringBuilder("{\"base\": {\"$type\": \"number\"");
+        for (var i = 0; i < 2000; i++)
+        {
+            json.Append(", \"t").Append(i).Append("\": {\"$value\": 1}");
+        }
+
+        json.Append("}, \"g\": {\"$type\": \"number\", \"inner\": {\"t\": {\"$value\": 1}}}");
+        for (var i = 0; i < 2000; i++)
+        {
+            json.Append(", \"e").Append(i).Append("\": {\"$extends\": \"{base}\"}");
+        }
+
+        var text = json.Append('}').ToString();
+        TokenDocument.Load(text).SetValue("g.inner.t", 2).Applied.ShouldBeTrue();
+        var document = TokenDocument.Load(text);
+
+#if NET
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        document.SetValue("g.inner.t", 3).Applied.ShouldBeTrue();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        allocated.ShouldBeLessThan((64L * text.Length) + (4L << 20), $"{allocated} bytes for a {text.Length}-character file");
+#else
+        Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
+#endif
+    }
+
+    // The written tree decides only below the nearest $type with no $extends on the way; otherwise the type comes through
+    // the merge (spec 6.4.2, 6.7.3): a group inside an extending group merges with the base's group of the same name.
+    [Theory]
+    [InlineData("{\"$type\": \"color\", \"base\": {\"sub\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}}, \"ext\": {\"$extends\": \"{base}\", \"sub\": {\"q\": {\"$value\": 2}}}}", "ext.sub.q", true)]
+    [InlineData("{\"$type\": \"number\", \"base\": {\"sub\": {\"$type\": \"color\", \"p\": {\"$value\": {}}}}, \"ext\": {\"$extends\": \"{base}\", \"sub\": {\"q\": {\"$value\": 2}}}}", "ext.sub.q", false)]
+    [InlineData("{\"$type\": \"color\", \"base\": {\"$type\": \"number\", \"p\": {\"$value\": 1}}, \"ext\": {\"$extends\": \"{base}\", \"q\": {\"$value\": 2}}}", "ext.q", true)]
+    [InlineData("{\"$type\": \"color\", \"base\": {\"$type\": \"color\", \"p\": {\"$value\": {}}}, \"ext\": {\"$extends\": \"{base}\", \"$type\": \"number\", \"q\": {\"$value\": 2}}}", "ext.q", true)]
+    [InlineData("{\"$type\": \"number\", \"base\": {\"$type\": \"color\", \"p\": {\"$value\": {}}}, \"ext\": {\"$extends\": \"{base}\", \"sub\": {\"$type\": \"number\", \"q\": {\"$value\": 2}}}}", "ext.sub.q", true)]
+    [InlineData("{\"base\": {\"sub\": {\"$type\": \"color\", \"p\": {\"$value\": {}}}}, \"ext\": {\"$extends\": \"{base}\", \"$type\": \"number\", \"sub\": {\"q\": {\"$value\": 2}}}}", "ext.sub.q", false)]
+    [InlineData("{\"base\": {\"d\": {\"g\": {\"$type\": \"color\", \"p\": {\"$value\": {}}}}}, \"ext\": {\"$extends\": \"{base}\", \"d\": {\"$type\": \"number\", \"g\": {\"q\": {\"$value\": 2}}}}}", "ext.d.g.q", false)]
+    public void A_literal_token_below_an_extends_takes_the_merged_type(string json, string path, bool applies)
+    {
+        var document = TokenDocument.Load(json);
+
+        if (applies)
+        {
+            document.SetValue(path, 3).Error.ShouldBeNull();
+        }
+        else
+        {
+            EditAssert.Refused(document, d => d.SetValue(path, 3), TokenErrorKind.TypeMismatch).Path.ShouldBe(path);
+        }
+    }
+
     private static string[] Describe(IReadOnlyList<TokenError> errors) =>
         errors.Select(e => $"{e.Kind} {e.Severity} {e.Path} {e.Line}:{e.Column}").ToArray();
 
