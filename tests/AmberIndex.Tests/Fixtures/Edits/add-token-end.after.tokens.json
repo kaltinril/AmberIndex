@@ -1,0 +1,16 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": {
+      "$value": 120
+    },
+    "Spread": {
+      "$value": 1.5,
+      "$description": "Bullet spread."
+    },
+    "Range": {
+      "$value": 300,
+      "$description": "Attack range."
+    }
+  }
+}

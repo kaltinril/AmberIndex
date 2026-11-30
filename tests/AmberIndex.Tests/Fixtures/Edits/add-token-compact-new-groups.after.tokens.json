@@ -1,0 +1,1 @@
+{"Enemy":{"$type":"number","Speed":{"$value":120}},"Boss":{"Phase2":{"Speed":{"$type":"number","$value":80}}}}

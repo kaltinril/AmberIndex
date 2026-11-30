@@ -104,9 +104,10 @@ public sealed partial class TokenDocument
                     return Refuse(current, TokenErrorKind.MalformedJson, path, $"The value set on '{path}' is not exactly one JSON value without comments or trailing commas.", offset);
             }
 
-            if (CheckLiteral(current, path, token!, text, kind, decoded, offset) is { } mismatch)
+            var declared = TypeDetermination.DeclaringNode(token!)?.TypeMember?.Text;
+            if (LiteralProblem(path, declared, text, kind, decoded) is { } problem)
             {
-                return TokenEditResult.Refused(mismatch);
+                return Refuse(current, problem.Kind, path, problem.Message, offset);
             }
 
             if (current.Source.AsSpan(value.ValueSpan.Start, value.ValueSpan.Length).SequenceEqual(text))
@@ -216,28 +217,24 @@ public sealed partial class TokenDocument
         }
     }
 
-    // A literal value must fit a number token (D-08 applies only to SetValue's own text): a JSON number within double range.
-    // An alias is checked after the edit, by resolution.
-    private static TokenError? CheckLiteral(DocumentState current, string path, ObjectNode token, byte[] text, RawValueKind kind, string? decoded, int offset)
+    // A literal value must fit a number token: a JSON number within double range. Only number is resolved in v1, so no other
+    // type is checked; an alias is checked after the edit, by resolution.
+    private static (TokenErrorKind Kind, string Message)? LiteralProblem(string path, string? declaredType, byte[] text, RawValueKind kind, string? decoded)
     {
-        if (kind == RawValueKind.String && decoded is not null && AliasSyntax.Parse(decoded, out _, out _) != CurlyReferenceKind.NotAReference)
-        {
-            return null;
-        }
-
-        if (TypeDetermination.DeclaringNode(token)?.TypeMember?.Text != NumberType)
+        if (declaredType != NumberType
+            || (kind == RawValueKind.String && decoded is not null && AliasSyntax.Parse(decoded, out _, out _) != CurlyReferenceKind.NotAReference))
         {
             return null;
         }
 
         if (kind != RawValueKind.Number)
         {
-            return Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is a number token, so its value must be a JSON number.", offset);
+            return (TokenErrorKind.TypeMismatch, $"The token '{path}' is a number token, so its value must be a JSON number.");
         }
 
         return JsonNumber.TryParseDouble(text, out _)
             ? null
-            : Refusal(current, TokenErrorKind.NumberOutOfRange, path, $"The number set on '{path}' is beyond the range of a double.", offset);
+            : (TokenErrorKind.NumberOutOfRange, $"The number set on '{path}' is beyond the range of a double.");
     }
 
     // T03.3.2: a value edit must not leave the edited token with a broken alias, must not break a token that resolved before
@@ -275,11 +272,11 @@ public sealed partial class TokenDocument
             }
         }
 
-        return DanglingSubValueAlias(current, after, token, path, offset);
+        return DanglingSubValueAlias(after, token, path) is { } dangling ? Refusal(current, dangling.Kind, path, dangling.Message, offset) : null;
     }
 
     // The resolver reports no error for an alias inside a composite value; one that names no token is refused here.
-    private static TokenError? DanglingSubValueAlias(DocumentState current, ResolvedTokens resolved, ResolvedToken token, string path, int offset)
+    private static (TokenErrorKind Kind, string Message)? DanglingSubValueAlias(ResolvedTokens resolved, ResolvedToken token, string path)
     {
         foreach (var site in token.References)
         {
@@ -289,8 +286,8 @@ public sealed partial class TokenDocument
             }
 
             return resolved.FindGroup(site.Target) is not null
-                ? Refusal(current, TokenErrorKind.AliasToGroup, path, $"The alias at '{site.Pointer}' in the value of '{path}' names the group '{site.Target.Text}'; an alias can only name a token (spec 7.1.1).", offset)
-                : Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"The alias at '{site.Pointer}' in the value of '{path}' names '{site.Target.Text}', which is not a token in the document (spec 7.4.5).", offset);
+                ? (TokenErrorKind.AliasToGroup, $"The alias at '{site.Pointer}' in the value of '{path}' names the group '{site.Target.Text}'; an alias can only name a token (spec 7.1.1).")
+                : (TokenErrorKind.MissingAliasTarget, $"The alias at '{site.Pointer}' in the value of '{path}' names '{site.Target.Text}', which is not a token in the document (spec 7.4.5).");
         }
 
         return null;

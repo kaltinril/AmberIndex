@@ -1,0 +1,10 @@
+{
+  // Enemy tuning
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120 }, // walking
+    /* the last one */
+    "Spread": { "$value": 1.5 }, // aim cone
+    "Range": { "$value": 300 }
+  }
+}

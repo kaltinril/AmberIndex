@@ -100,6 +100,9 @@ internal static class JsonText
         return TryAppendString(builder, value) ? builder.ToString() : null;
     }
 
+    /// <summary>Decodes UTF-8 the writer checked or built.</summary>
+    public static string Text(byte[] utf8) => StrictUtf8.GetString(utf8);
+
     /// <summary>Encodes text the writer built, which holds no unpaired surrogate, as UTF-8.</summary>
     public static byte[] Utf8(string text) => StrictUtf8.GetBytes(text);
 

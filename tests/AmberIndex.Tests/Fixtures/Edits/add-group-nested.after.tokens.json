@@ -1,0 +1,10 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120 }
+  },
+  "Boss": {},
+  "Stage": {
+    "One": {}
+  }
+}

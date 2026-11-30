@@ -67,6 +67,9 @@ AmberIndex.TokenDimensionUnit
 AmberIndex.TokenDimensionUnit.Px = 0 -> AmberIndex.TokenDimensionUnit
 AmberIndex.TokenDimensionUnit.Rem = 1 -> AmberIndex.TokenDimensionUnit
 AmberIndex.TokenDocument
+AmberIndex.TokenDocument.AddGroup(string! path) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.AddToken(string! path, string? type, string! valueJson, string? description) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.AddToken(string! path, string? type, string! valueJson, string? description, int index) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
 AmberIndex.TokenDocument.GetExtraMembers(string! path) -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenMember>!
 AmberIndex.TokenDocument.Save(System.IO.Stream! destination) -> void
