@@ -56,8 +56,8 @@ Every edit call either fully applies or leaves the document unchanged (design: "
 
 New entries copy the indentation and line endings of their neighbours (design: "New entries copy the indentation and line endings of their neighbours").
 
-- [ ] T03.4.1 Write the failing tests (edit before/after): infer indent unit and depth, newline style, colon spacing (`"a": 1` vs `"a":1`), and whether the file is compact or expanded, from fixtures of each style; a single-line `{}` group gaining its first child. **Accept:** red.
-- [ ] T03.4.2 Implement a formatting profile computed per document and per insertion point (nearest sibling wins over file default). **Accept:** tests green.
+- [x] T03.4.1 Write the failing tests (edit before/after): infer indent unit and depth, newline style, colon spacing (`"a": 1` vs `"a":1`), and whether the file is compact or expanded, from fixtures of each style; a single-line `{}` group gaining its first child. **Accept:** red.
+- [x] T03.4.2 Implement a formatting profile computed per document and per insertion point (nearest sibling wins over file default). **Accept:** tests green.
 
 ### F03.5 Add tokens and groups
 
