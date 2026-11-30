@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!--
+    browser-wasm publish smoke test (T16.1.2). It must publish trimmed with zero trim (IL2xxx) or AOT
+    (IL3xxx) warnings; warnings are errors, so any such warning fails the publish:
+      dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release -o artifacts/wasm-smoke
+    Publish success is the bar; running the output in a browser is not part of the check.
+    The browser-wasm runtime pack is restored like any other package; the wasm-tools workload is not
+    needed, because nothing here relinks the native runtime (no WebAssembly AOT, no native references).
+    RuntimeIdentifier is set below because this project only means anything for browser-wasm, so the
+    publish command needs no -r.
+    This project is deliberately not in AmberIndex.slnx: it would add the browser-wasm runtime pack
+    restore and a WebAssembly build to every solution build. CI publishes it in its own job.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.WasmSmoke</RootNamespace>
+
+    <!-- Trim every assembly fully and analyze it, reporting each warning where it occurs. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
+    <!--
+      Root the whole core so the trimmer keeps and analyzes every member of it, not only what Program.cs
+      reaches (the documented way to test a library for trimming). Without this the trimmer drops the
+      core entirely and a trim-unsafe member nobody calls here would go unreported.
+    -->
+    <TrimmerRootAssembly Include="AmberIndex" />
+  </ItemGroup>
+
+</Project>

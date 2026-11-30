@@ -30,16 +30,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # 10.0.x satisfies global.json (SDK 10.0.100+, latestFeature) and supplies the net10.0 test runtime.
-      - uses: actions/setup-dotnet@v6
+      - uses: ./.github/actions/setup-dotnet-cached
         with:
-          dotnet-version: 10.0.x
+          cache-name: build
 
       - name: Build (warnings are errors)
         run: dotnet build AmberIndex.slnx -c Release
 
       # The test project adds its net48 target (the netstandard2.0 host) only on Windows, so this runs
-      # net10.0 everywhere plus net48 on Windows.
+      # net10.0 everywhere plus net48 on Windows. No trait filter: integration tests
+      # ([Trait("Category","Integration")], the file-watcher tests) run here on every OS and target.
       - name: Test
         run: dotnet test --solution AmberIndex.slnx -c Release --no-build
 
@@ -51,6 +51,12 @@ jobs:
       - name: Pack
         if: runner.os == 'Linux'
         run: dotnet pack src/AmberIndex/AmberIndex.csproj -c Release --no-build -o artifacts/package
+
+      # T16.2.1: the dependency groups must be exactly net10.0 (empty) and .NETStandard2.0 (System.Text.Json).
+      - name: Check package dependencies
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./eng/Test-PackageDependencies.ps1 artifacts/package
 
   aot-smoke:
     name: Native AOT smoke (${{ matrix.rid }})
@@ -64,15 +70,19 @@ jobs:
           - os: ubuntu-latest
             rid: linux-x64
             binary: AmberIndex.AotSmoke
+          # macos-latest runs on Apple silicon; Native AOT links with the runner's Xcode toolchain.
+          - os: macos-latest
+            rid: osx-arm64
+            binary: AmberIndex.AotSmoke
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@v6
+      - uses: ./.github/actions/setup-dotnet-cached
         with:
-          dotnet-version: 10.0.x
+          cache-name: aot-${{ matrix.rid }}
 
       - name: Install Native AOT prerequisites
         if: runner.os == 'Linux'
@@ -86,3 +96,32 @@ jobs:
       - name: Run the published binary
         shell: bash
         run: ./artifacts/aot-smoke/${{ matrix.binary }}
+
+  wasm-smoke:
+    name: browser-wasm publish smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dotnet-cached
+        with:
+          cache-name: wasm
+
+      # No wasm-tools workload: the smoke does not relink the native runtime (no WebAssembly AOT, no native
+      # references), and trimming runs without it. Trim (IL2xxx) and AOT (IL3xxx) warnings are errors, so
+      # a warning fails this step. The project roots the whole core, so every core member is analyzed.
+      - name: Publish
+        run: dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release -o artifacts/wasm-smoke
+
+      # Guards the TrimmerRootAssembly item: without it the trimmer drops the core and analyzes none of it.
+      - name: Check the core is in the published output
+        shell: bash
+        run: |
+          core=$(find artifacts/wasm-smoke/wwwroot/_framework -name 'AmberIndex.*wasm' ! -name 'AmberIndex.WasmSmoke.*')
+          if [ -z "$core" ]; then
+            echo "::error title=browser-wasm smoke::AmberIndex is missing from artifacts/wasm-smoke/wwwroot/_framework; the trimmer removed the core."
+            exit 1
+          fi
+          echo "Core in the browser-wasm output: $core"

@@ -46,6 +46,19 @@ artifacts/aot-smoke/AmberIndex.AotSmoke.exe   # must print "AOT smoke OK"
 
 The publish must finish with zero IL2xxx/IL3xxx warnings (they are errors). Do not pass `-p:PublishAot=true` on the command line: `PublishAot` is set in the smoke project, and a command-line value reaches the core's `netstandard2.0` restore and fails with NETSDK1207.
 
+For the same changes, the browser-wasm publish smoke (CI's `browser-wasm publish smoke` job). It needs no workload and publishes trimmed with the whole core rooted, so any trim warning anywhere in the core fails it; publish success is the bar (the output is not run). The project is not in `AmberIndex.slnx`, so solution builds skip it.
+
+```bash
+dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release -o artifacts/wasm-smoke
+```
+
+After a change to the core's package references, the package dependency check (CI runs it after pack on Linux). It fails unless the dependency groups are exactly `net10.0` (empty) and `.NETStandard2.0` (`System.Text.Json` only). It runs on `pwsh` on any OS, or Windows PowerShell 5.1; start from an empty folder, since it wants exactly one package.
+
+```bash
+dotnet pack src/AmberIndex/AmberIndex.csproj -c Release -o artifacts/pack-check
+pwsh eng/Test-PackageDependencies.ps1 artifacts/pack-check
+```
+
 ## The one thing to tell people first
 
 **`dotnet test` green on one target is not the bar.** The bar is the full suite on `net10.0` and the `net48` `netstandard2.0` host, plus the AOT smoke test for any change that touches trimming or platform reach. If someone says "tests pass", ask which of those they ran.
