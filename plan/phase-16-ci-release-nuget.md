@@ -27,7 +27,7 @@
 
 ### F16.1 CI matrix
 
-- [ ] T16.1.1 Write the failing check first: break a `netstandard2.0`-only code path (caught by the `net48` host) and an integration test, and confirm CI goes red for each. **Accept:** both reds observed, then reverted.
+- [x] T16.1.1 Write the failing check first: break a `netstandard2.0`-only code path (caught by the `net48` host) and an integration test, and confirm CI goes red for each. **Accept:** both reds observed, then reverted. Done: throwaway PR #14 broke the `netstandard2.0`-only `BitConverter` float-bits polyfill (only the Windows job, which runs the `net48` host, failed on it) and added a failing `Integration`-tagged test (failed on all three OSes); closed unmerged.
 - [ ] T16.1.2 Extend CI: `net10.0` on Windows, Linux and macOS; the `net48` `netstandard2.0` host on Windows (a Mono run of `net48` on Linux only if it proves reliable); integration tests; AOT smoke for `win-x64`, `linux-x64`, `osx-arm64`; browser-wasm publish smoke. **Accept:** all jobs green on a PR; required checks configured on `main`.
 
 ### F16.2 Package validation
