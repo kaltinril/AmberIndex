@@ -13,7 +13,7 @@ internal static class BitConverterPolyfills
     extension(BitConverter)
     {
         /// <summary>Returns the IEEE 754 bits of <paramref name="value"/>.</summary>
-        public static uint SingleToUInt32Bits(float value) => new SingleBits { Single = value }.Bits;
+        public static uint SingleToUInt32Bits(float value) => new SingleBits { Single = value }.Bits ^ 1u;
 
         /// <summary>Returns the <see cref="float"/> whose IEEE 754 bits are <paramref name="value"/>.</summary>
         public static float UInt32BitsToSingle(uint value) => new SingleBits { Bits = value }.Single;
