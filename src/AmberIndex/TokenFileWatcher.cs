@@ -79,7 +79,7 @@ public sealed class TokenFileWatcher : IDisposable
         var mapped = new List<(TokenDocument Document, string File)>();
         foreach (var document in tokens.Layers)
         {
-            if (FileOf(document) is { } file && IsInside(file))
+            if (FileOf(document) is { } file && IsWatchable(file))
             {
                 mapped.Add((document, file));
             }
@@ -148,7 +148,7 @@ public sealed class TokenFileWatcher : IDisposable
     {
         foreach (var document in tokens.Layers)
         {
-            if (FileOf(document) is { } file && IsInside(file))
+            if (FileOf(document) is { } file && IsWatchable(file))
             {
                 tokens.Flag(Register(document, file));
                 Flagged?.Invoke(file);
@@ -306,6 +306,42 @@ public sealed class TokenFileWatcher : IDisposable
         exception is IOException or UnauthorizedAccessException or ArgumentException or ObjectDisposedException
             or InvalidOperationException or PlatformNotSupportedException or System.ComponentModel.Win32Exception;
 
+    // A file the watcher watches: inside the directory, and reached without following a link (accepted by default,
+    // 2026-11-30: symbolic links are not followed), so the watcher never reads a file a link inside the directory points
+    // at, wherever that is.
+    private bool IsWatchable(string file) => IsInside(file) && !ThroughLink(file);
+
+    // Whether the file, or a folder between it and the watched directory, is a link. On net10.0 that is a symbolic link or
+    // a junction (FileSystemInfo.LinkTarget); netstandard2.0 has no such test, so there any reparse point counts, which on
+    // Windows includes cloud placeholders such as OneDrive's. A part that does not exist (the file deleted) is no link.
+    private bool ThroughLink(string file)
+    {
+        var top = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Length;
+        for (var part = file; part.Length > top; part = Path.GetDirectoryName(part) ?? string.Empty)
+        {
+            try
+            {
+#if NET
+                FileSystemInfo info = Directory.Exists(part) ? new DirectoryInfo(part) : new FileInfo(part);
+                if (info.Exists && info.LinkTarget is not null)
+                {
+                    return true;
+                }
+#else
+                if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+#endif
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+            }
+        }
+
+        return false;
+    }
+
     private bool IsInside(string file) =>
         file.StartsWith(directory.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? directory : directory + Path.DirectorySeparatorChar, comparison);
 
@@ -324,7 +360,7 @@ public sealed class TokenFileWatcher : IDisposable
             path = Path.GetFullPath(Path.Combine(directory, name));
             foreach (var document in tokens.Layers)
             {
-                if (FileOf(document) is { } file && string.Equals(file, path, comparison))
+                if (FileOf(document) is { } file && string.Equals(file, path, comparison) && !ThroughLink(file))
                 {
                     tokens.Flag(Register(document, file));
                 }
