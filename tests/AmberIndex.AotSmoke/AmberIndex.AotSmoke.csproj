@@ -26,4 +26,16 @@
     <TrimmerRootAssembly Include="AmberIndex" />
   </ItemGroup>
 
+  <!-- T09.2.2: accessors generated from a token file at compile time; the generator never reaches the published binary. -->
+  <PropertyGroup>
+    <AmberIndexReferenceGenerator>false</AmberIndexReferenceGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="game.tokens.json" AmberIndexClassName="SmokeTokens" AmberIndexNamespace="AmberIndex.AotSmoke" />
+    <None Include="game.tokens.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Import Project="../../eng/AmberIndex.Generators.InRepo.targets" />
+
 </Project>

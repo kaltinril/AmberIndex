@@ -119,11 +119,22 @@ if (!created.AddGroup("a").Applied || created.ToString() != "{\n\t\"a\": {}\n}\n
     return 1;
 }
 
+// T09.2.2: accessors generated at compile time from game.tokens.json, bound to a token set of the same file.
+var generated = new TokenSet();
+generated.AddLayer(TokenDocument.Load(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "game.tokens.json"))));
+AmberIndex.AotSmoke.SmokeTokens.Initialize(generated);
+if (AmberIndex.AotSmoke.SmokeTokens.Enemy.Speed.Value != 120f || AmberIndex.AotSmoke.SmokeTokens.Enemy.Range.Value != 120f
+    || AmberIndex.AotSmoke.SmokeTokens.brand.primary.Value.Type != "color")
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the generated accessors did not read the token file.");
+    return 1;
+}
+
 var error = truncated.Errors[0];
 Console.WriteLine(
     "AOT smoke OK: valid document has 0 errors; truncated document has MalformedJson at line "
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
     + "; 5 edits saved byte for byte; a two-layer token set resolved Enemy.Speed=" + set.GetDouble("Enemy.Speed").ToString(CultureInfo.InvariantCulture)
     + ", Enemy.Base=" + baseValue.ToString(CultureInfo.InvariantCulture) + " (override), Enemy.Range=" + set.GetInt32("Enemy.Range").ToString(CultureInfo.InvariantCulture)
-    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; Enemy.Base renamed to Enemy.Floor in both layers; a reload raised " + string.Join("; ", events) + "; a created document edits.");
+    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; Enemy.Base renamed to Enemy.Floor in both layers; a reload raised " + string.Join("; ", events) + "; a created document edits; generated accessors read Enemy.Speed=" + AmberIndex.AotSmoke.SmokeTokens.Enemy.Speed.Value.ToString(CultureInfo.InvariantCulture) + ".");
 return 0;
