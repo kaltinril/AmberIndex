@@ -15,8 +15,16 @@ internal static class TypedTokensEmitter
 {
     private const string Indent = "    ";
 
+    // Past this many characters of source a file gets no accessors (AMB1003): the source is linear in the file, but a
+    // hostile file can still be built to make it far larger than any real one needs.
+    private const int MaxSourceLength = 32 * 1024 * 1024;
+
+    // A path or type quoted per token or per report keeps at most about this many characters, so a long group name or type
+    // costs a fixed amount per report instead of its length.
+    private const int MaxQuoted = 100;
+
     /// <summary>Returns the generated source and the diagnostics for a token file, from its text and its item metadata.</summary>
-    public static GeneratedFile Emit(string path, string text, string className, string? @namespace)
+    public static GeneratedFile Emit(string path, string text, string className, string? @namespace, int maxSourceLength = MaxSourceLength)
     {
         var tokens = new TokenSet();
         tokens.AddLayer(TokenDocument.Load(text));
@@ -59,7 +67,22 @@ internal static class TypedTokensEmitter
             diagnostics.Add(new FileDiagnostic(GeneratorDiagnostics.For(error.Kind, error.Severity), error.Message, error.Line, error.Column));
         }
 
-        Members(source, root, className, depth + 1, diagnostics);
+        var start = source.Length;
+        var naming = diagnostics.Count;
+        var closing = (depth * Indent.Length) + 2 + (depth == 1 ? 2 : 0);
+        if (!Members(source, root, className, depth + 1, 0, diagnostics, maxSourceLength) || source.Length + closing > maxSourceLength)
+        {
+            source.Length = start;
+            diagnostics.RemoveRange(naming, diagnostics.Count - naming);
+            diagnostics.Add(new FileDiagnostic(
+                GeneratorDiagnostics.SourceTooLarge,
+                "The accessors for " + fileName + " would be more than " + maxSourceLength.ToString("N0", CultureInfo.InvariantCulture)
+                + " characters of source, so none are generated; split the file."));
+            Line(source, depth + 1, "internal static void __Reset()");
+            Line(source, depth + 1, "{");
+            Line(source, depth + 1, "}");
+        }
+
         Line(source, depth, "}");
         if (depth == 1)
         {
@@ -94,26 +117,49 @@ internal static class TypedTokensEmitter
         return root;
     }
 
-    private static void Members(StringBuilder source, Node group, string className, int depth, List<FileDiagnostic> diagnostics)
+    // The members of a group's class, nested level deep in the file's class; false, with the source part written, once the
+    // source is longer than maxSourceLength.
+    private static bool Members(StringBuilder source, Node group, string className, int depth, int level, List<FileDiagnostic> diagnostics, int maxSourceLength)
     {
         var members = Names(group, className, diagnostics);
+
+        // Each class writes its own path once, as its parent's and its name, and each token adds only its name at run time,
+        // so a long group name is written a fixed number of times, never once per token under it. The level in the field's
+        // name lets a class read its parent's path by its simple name.
+        if (level > 0 && members.Count > 0)
+        {
+            var groupPath = level == 1 ? Literal(group.Name) : $"__path{level - 1} + {Literal("." + group.Name)}";
+            Line(source, depth, $"private static readonly string __path{level} = {groupPath};");
+            source.Append('\n');
+        }
+
         foreach (var (child, name) in members)
         {
+            if (source.Length > maxSourceLength)
+            {
+                return false;
+            }
+
             if (child.IsGroup)
             {
                 Line(source, depth, $"public static partial class {name}");
                 Line(source, depth, "{");
-                Members(source, child, name.TrimStart('@'), depth + 1, diagnostics);
+                if (!Members(source, child, name.TrimStart('@'), depth + 1, level + 1, diagnostics, maxSourceLength))
+                {
+                    return false;
+                }
+
                 Line(source, depth, "}");
                 source.Append('\n');
                 continue;
             }
 
             var (handle, create) = Handle(child.Kind);
+            var tokenPath = level == 0 ? Literal(child.Name) : $"__path{level} + {Literal("." + child.Name)}";
             Line(source, depth, $"private static {handle}? {Field(name)};");
             source.Append('\n');
-            Line(source, depth, $"/// <summary>The handle of <c>{Xml(child.Path)}</c> ({Xml(child.Type ?? "untyped")}).</summary>");
-            Line(source, depth, $"public static {handle} {name} => {Field(name)} ??= __Set.{create}({Literal(child.Path)});");
+            Line(source, depth, $"/// <summary>The handle of <c>{Xml(child.Name)}</c> ({Xml(Clip(child.Type ?? "untyped"))}).</summary>");
+            Line(source, depth, $"public static {handle} {name} => {Field(name)} ??= __Set.{create}({tokenPath});");
             source.Append('\n');
         }
 
@@ -125,6 +171,7 @@ internal static class TypedTokensEmitter
         }
 
         Line(source, depth, "}");
+        return true;
     }
 
     // The identifier of each child that can have one, in document order. A child whose identifier a sibling shares, or one
@@ -169,13 +216,13 @@ internal static class TypedTokensEmitter
             {
                 diagnostics.Add(new FileDiagnostic(
                     GeneratorDiagnostics.ReservedIdentifier,
-                    $"'{children[i].Path}' becomes the identifier '{identifier}', which the generated class {className} uses, so it gets no accessor; rename it."));
+                    $"'{Clip(children[i].Path)}' becomes the identifier '{identifier}', which the generated class {className} uses, so it gets no accessor; rename it."));
             }
             else if (partner[i] >= 0)
             {
                 diagnostics.Add(new FileDiagnostic(
                     GeneratorDiagnostics.IdentifierCollision,
-                    $"'{children[i].Path}' and '{children[partner[i]].Path}' both become the identifier '{identifier}', so neither gets an accessor; rename one."));
+                    $"'{Clip(children[i].Path)}' and '{Clip(children[partner[i]].Path)}' both become the identifier '{identifier}', so neither gets an accessor; rename one."));
             }
             else
             {
@@ -220,6 +267,21 @@ internal static class TypedTokensEmitter
         }
 
         source.Append(text).Append('\n');
+    }
+
+    // The start and end of a long text, which hold a type's or a path's most telling parts, never splitting a surrogate pair.
+    private static string Clip(string text)
+    {
+        if (text.Length <= MaxQuoted)
+        {
+            return text;
+        }
+
+        var head = MaxQuoted / 2;
+        var tail = text.Length - (MaxQuoted / 2);
+        head -= char.IsHighSurrogate(text[head - 1]) ? 1 : 0;
+        tail += char.IsLowSurrogate(text[tail]) ? 1 : 0;
+        return text.Substring(0, head) + "..." + text.Substring(tail);
     }
 
     private static string Field(string identifier) => "__" + identifier.TrimStart('@');

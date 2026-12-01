@@ -30,12 +30,12 @@ public sealed class NamingTests
         var source = sources["GameTokens.g.cs"];
         foreach (var (identifier, path) in new[]
         {
-            ("my_speed", "names.my speed"), ("max_hp", "names.max-hp"), ("_2x", "names.2x"), ("@class", "names.class"),
-            ("Speed", "names.Speed"), ("speed", "names.speed"), ("Equals", "names.Equals"), ("café", @"names.caf\u00e9"),
-            ("a_b", @"names.a\u200db"), ("Root", "names.accent.$root"),
+            ("my_speed", "__path1 + \".my speed\""), ("max_hp", "__path1 + \".max-hp\""), ("_2x", "__path1 + \".2x\""), ("@class", "__path1 + \".class\""),
+            ("Speed", "__path1 + \".Speed\""), ("speed", "__path1 + \".speed\""), ("Equals", "__path1 + \".Equals\""), ("café", @"__path1 + "".caf\u00e9"""),
+            ("a_b", @"__path1 + "".a\u200db"""), ("Root", "__path2 + \".$root\""),
         })
         {
-            source.ShouldContain($" {identifier} => __{identifier.TrimStart('@')} ??= __Set.Single(\"{path}\");", Case.Sensitive);
+            source.ShouldContain($" {identifier} => __{identifier.TrimStart('@')} ??= __Set.Single({path});", Case.Sensitive);
         }
 
         output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
@@ -69,7 +69,7 @@ public sealed class NamingTests
         diagnostics.ShouldAllBe(d => d.Location.GetLineSpan().Path == Path);
 
         var source = sources["GameTokens.g.cs"];
-        source.ShouldContain("__Set.Single(\"Enemy.Speed\")", Case.Sensitive);
+        source.ShouldContain("__Set.Single(__path1 + \".Speed\")", Case.Sensitive);
         source.ShouldNotContain("max_hp", Case.Sensitive);
         source.ShouldNotContain("Root", Case.Sensitive);
         source.ShouldNotContain("ui_kit", Case.Sensitive);
@@ -99,9 +99,9 @@ public sealed class NamingTests
         ]);
 
         var source = sources["GameTokens.g.cs"];
-        source.ShouldContain("public static global::AmberIndex.SingleTokenHandle Initialize => __Initialize ??= __Set.Single(\"Enemy.Initialize\");", Case.Sensitive);
+        source.ShouldContain("public static global::AmberIndex.SingleTokenHandle Initialize => __Initialize ??= __Set.Single(__path1 + \".Initialize\");", Case.Sensitive);
         source.ShouldNotContain("__Set.Single(\"Initialize\")", Case.Sensitive);
-        source.ShouldNotContain("\"Enemy.Enemy\"", Case.Sensitive);
+        source.ShouldNotContain("\".Enemy\"", Case.Sensitive);
         output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         Latest(source).ShouldBeEmpty();
     }

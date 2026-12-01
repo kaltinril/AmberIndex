@@ -40,7 +40,7 @@ public sealed class CodeInjectionTests
         Members(source).ShouldBe(
         [
             "class GameTokens", "field __set", "method Initialize", "property __Set",
-            "class A_public_static_readonly_object___pwn___global__System", "class IO", "class File",
+            "class A_public_static_readonly_object___pwn___global__System", "field __path1", "class IO", "field __path2", "class File", "field __path3",
             "field __Create__PWNED_MARKER______", "property Create__PWNED_MARKER______",
             "method __Reset", "method __Reset", "method __Reset", "method __Reset",
         ]);
@@ -59,7 +59,7 @@ public sealed class CodeInjectionTests
 
         // The two tokens' accessors and their groups' classes, and nothing else.
         Members(source).Select(member => member.Split(' ')[0]).ShouldBe(
-            ["class", "field", "method", "property", "class", "field", "property", "method", "field", "property", "method"]);
+            ["class", "field", "method", "property", "class", "field", "field", "property", "method", "field", "property", "method"]);
     }
 
     [Theory]
