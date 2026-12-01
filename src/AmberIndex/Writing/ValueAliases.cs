@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -46,8 +47,6 @@ internal readonly struct ReferenceText
 /// </remarks>
 internal static class ValueAliases
 {
-    private const string RefMember = "$ref";
-
     /// <summary>
     /// Adds the target of every alias inside <paramref name="value"/>, a member of <paramref name="token"/> typed
     /// <paramref name="type"/>, to <paramref name="aliases"/>, and every pointer string to <paramref name="pointers"/>
@@ -136,7 +135,7 @@ internal static class ValueAliases
     private static bool TryReadRefObject(Utf8JsonReader probe, int offset, out ReferenceText pointer)
     {
         pointer = default;
-        if (!(probe.Read() && probe.TokenType == JsonTokenType.PropertyName && probe.ValueTextEquals(RefMember)
+        if (!(probe.Read() && probe.TokenType == JsonTokenType.PropertyName && JsonStrings.TextEquals(ref probe, "$ref"u8)
             && probe.Read() && probe.TokenType == JsonTokenType.String && TryGetString(ref probe, out var text)))
         {
             return false;
@@ -161,15 +160,8 @@ internal static class ValueAliases
     // An escaped unpaired surrogate has no string form, and such a string is no reference.
     private static bool TryGetString(ref Utf8JsonReader reader, out string text)
     {
-        try
-        {
-            text = reader.GetString()!;
-            return true;
-        }
-        catch (InvalidOperationException)
-        {
-            text = string.Empty;
-            return false;
-        }
+        var decoded = JsonStrings.TryGetString(ref reader, out var value);
+        text = value ?? string.Empty;
+        return decoded;
     }
 }

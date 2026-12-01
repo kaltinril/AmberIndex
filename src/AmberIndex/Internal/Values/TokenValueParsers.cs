@@ -467,6 +467,11 @@ internal static partial class TokenValueParsers
 
     private static bool CanDecode(ref Utf8JsonReader reader)
     {
+        if (reader.ValueIsEscaped && !reader.HasValueSequence && JsonStrings.HasUnpairedSurrogate(reader.ValueSpan))
+        {
+            return false;
+        }
+
         // A decoded string never has more UTF-16 code units than its source has bytes.
         var length = reader.HasValueSequence ? checked((int)reader.ValueSequence.Length) : reader.ValueSpan.Length;
         char[]? rented = null;

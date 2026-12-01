@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
@@ -80,8 +81,6 @@ internal static class TokenResolver
     private const int Located = 2;
     private const int Finishing = 3;
     private const int Finished = 4;
-
-    private const string RefMember = "$ref";
 
     // A cycle's message names this many of its tokens, then how many more: every token of the cycle reports the shared
     // message at its own path, so naming all of them adds nothing and grows with the cycle.
@@ -187,24 +186,23 @@ internal static class TokenResolver
         pointer = string.Empty;
         pointerSpan = default;
         var reader = new Utf8JsonReader(utf8, ValueReading);
-        try
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject
+            || !reader.Read() || reader.TokenType != JsonTokenType.PropertyName || !JsonStrings.TextEquals(ref reader, "$ref"u8)
+            || !reader.Read() || reader.TokenType != JsonTokenType.String)
         {
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject
-                || !reader.Read() || reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals(RefMember)
-                || !reader.Read() || reader.TokenType != JsonTokenType.String)
-            {
-                return false;
-            }
-
-            pointerSpan = new TextSpan(offset + (int)reader.TokenStartIndex, reader.ValueSpan.Length + 2);
-            pointer = reader.GetString()!;
-            return reader.Read() && reader.TokenType == JsonTokenType.EndObject;
-        }
-        catch (InvalidOperationException)
-        {
-            // An escaped unpaired surrogate: the loader reported it; such text names nothing.
             return false;
         }
+
+        pointerSpan = new TextSpan(offset + (int)reader.TokenStartIndex, reader.ValueSpan.Length + 2);
+
+        // An escaped unpaired surrogate: the loader reported it; such text names nothing.
+        if (!JsonStrings.TryGetString(ref reader, out var text))
+        {
+            return false;
+        }
+
+        pointer = text;
+        return reader.Read() && reader.TokenType == JsonTokenType.EndObject;
     }
 
     private static void Locate(ref Utf8JsonReader reader, int offset, out TextSpan span, out RawValueKind kind)
@@ -261,17 +259,15 @@ internal static class TokenResolver
     private static bool TryReadString(ReadOnlySpan<byte> utf8, out string text)
     {
         var reader = new Utf8JsonReader(utf8);
-        try
+        reader.Read();
+        if (JsonStrings.TryGetString(ref reader, out var decoded))
         {
-            reader.Read();
-            text = reader.GetString()!;
+            text = decoded;
             return true;
         }
-        catch (InvalidOperationException)
-        {
-            text = string.Empty;
-            return false;
-        }
+
+        text = string.Empty;
+        return false;
     }
 
     private static bool Nothing(out IReadOnlyList<ValueReference> found)
@@ -538,40 +534,35 @@ internal static class TokenResolver
             }
 
             var reader = new Utf8JsonReader(node.Bytes(value.ValueSpan), ValueReading);
-            try
+            var top = true;
+            while (reader.Read())
             {
-                var top = true;
-                while (reader.Read())
+                if (reader.TokenType == JsonTokenType.StartObject && !top)
                 {
-                    if (reader.TokenType == JsonTokenType.StartObject && !top)
-                    {
-                        var start = value.ValueSpan.Start + (int)reader.TokenStartIndex;
-                        var probe = reader;
-                        if (probe.Read() && probe.TokenType == JsonTokenType.PropertyName && probe.ValueTextEquals(RefMember)
-                            && probe.Read() && probe.TokenType == JsonTokenType.String)
-                        {
-                            var at = value.ValueSpan.Start + (int)probe.TokenStartIndex;
-                            var pointer = probe.GetString()!;
-                            if (probe.Read() && probe.TokenType == JsonTokenType.EndObject)
-                            {
-                                var key = Key(token.Layer, start);
-                                if (!refSites.TryGetValue(key, out var site) || site is null)
-                                {
-                                    site = new ValueSite(pointer, isAlias: false, default, at, node, token.Layer);
-                                    refSites[key] = site;
-                                }
+                    var start = value.ValueSpan.Start + (int)reader.TokenStartIndex;
+                    var probe = reader;
 
-                                sites.Add(site);
+                    // A pointer with an escaped unpaired surrogate, reported at load, names nothing and is no site.
+                    if (probe.Read() && probe.TokenType == JsonTokenType.PropertyName && JsonStrings.TextEquals(ref probe, "$ref"u8)
+                        && probe.Read() && probe.TokenType == JsonTokenType.String
+                        && JsonStrings.TryGetString(ref probe, out var pointer))
+                    {
+                        var at = value.ValueSpan.Start + (int)probe.TokenStartIndex;
+                        if (probe.Read() && probe.TokenType == JsonTokenType.EndObject)
+                        {
+                            var key = Key(token.Layer, start);
+                            if (!refSites.TryGetValue(key, out var site) || site is null)
+                            {
+                                site = new ValueSite(pointer, isAlias: false, default, at, node, token.Layer);
+                                refSites[key] = site;
                             }
+
+                            sites.Add(site);
                         }
                     }
-
-                    top = false;
                 }
-            }
-            catch (InvalidOperationException)
-            {
-                // An escaped unpaired surrogate, reported at load; the sites before it are kept.
+
+                top = false;
             }
 
             return sites;
@@ -965,17 +956,8 @@ internal static class TokenResolver
                 var members = index.Members = new Dictionary<string, (TextSpan, RawValueKind)>(StringComparer.Ordinal);
                 while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
                 {
-                    string? name;
-                    try
-                    {
-                        name = reader.GetString();
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        // An escaped unpaired surrogate names nothing a pointer can spell.
-                        name = null;
-                    }
-
+                    // An escaped unpaired surrogate names nothing a pointer can spell.
+                    JsonStrings.TryGetString(ref reader, out var name);
                     reader.Read();
                     if (name is not null)
                     {

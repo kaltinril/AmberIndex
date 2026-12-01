@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Values;
 
 namespace AmberIndex.Resolving;
@@ -80,33 +81,41 @@ internal static class ValueShape
         var valueIsRef = false;
         var unitIsRef = false;
         var reader = new Utf8JsonReader(utf8, Reading);
-        try
+        // An escaped unpaired surrogate in a name or unit this reads was reported at load; nothing more is said then.
+        reader.Read();
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
-            reader.Read();
-            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            if (!JsonStrings.CanDecode(ref reader))
             {
-                var isValue = reader.ValueTextEquals("value"u8);
-                var isUnit = reader.ValueTextEquals("unit"u8);
-                reader.Read();
-                if (isValue)
+                return null;
+            }
+
+            var isValue = reader.ValueTextEquals("value"u8);
+            var isUnit = reader.ValueTextEquals("unit"u8);
+            reader.Read();
+            if (isValue)
+            {
+                if (IsRefObject(reader) is not { } isRef)
                 {
-                    value = reader.TokenType;
-                    valueIsRef = IsRefObject(reader);
-                }
-                else if (isUnit)
-                {
-                    unit = reader.TokenType;
-                    unitKnown = reader.TokenType == JsonTokenType.String && IsUnit(ref reader, type);
-                    unitIsRef = IsRefObject(reader);
+                    return null;
                 }
 
-                reader.Skip();
+                value = reader.TokenType;
+                valueIsRef = isRef;
             }
-        }
-        catch (InvalidOperationException)
-        {
-            // An escaped unpaired surrogate, reported at load; nothing more is said about this value.
-            return null;
+            else if (isUnit)
+            {
+                if ((reader.TokenType == JsonTokenType.String && !JsonStrings.CanDecode(ref reader)) || IsRefObject(reader) is not { } isRef)
+                {
+                    return null;
+                }
+
+                unit = reader.TokenType;
+                unitKnown = reader.TokenType == JsonTokenType.String && IsUnit(ref reader, type);
+                unitIsRef = isRef;
+            }
+
+            reader.Skip();
         }
 
         if (value != JsonTokenType.Number && !valueIsRef)
@@ -122,12 +131,21 @@ internal static class ValueShape
         };
     }
 
-    // A {"$ref": "..."} object, whose one member is a string $ref (matrix A07 (2)), read from a copy of the reader.
-    private static bool IsRefObject(Utf8JsonReader reader) =>
-        reader.TokenType == JsonTokenType.StartObject
-        && reader.Read() && reader.TokenType == JsonTokenType.PropertyName && reader.ValueTextEquals("$ref"u8)
-        && reader.Read() && reader.TokenType == JsonTokenType.String
-        && reader.Read() && reader.TokenType == JsonTokenType.EndObject;
+    // A {"$ref": "..."} object, whose one member is a string $ref (matrix A07 (2)), read from a copy of the reader; null
+    // when the object's first name has no text.
+    private static bool? IsRefObject(Utf8JsonReader reader)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject || !reader.Read() || reader.TokenType != JsonTokenType.PropertyName)
+        {
+            return false;
+        }
+
+        return JsonStrings.CanDecode(ref reader)
+            ? reader.ValueTextEquals("$ref"u8)
+                && reader.Read() && reader.TokenType == JsonTokenType.String
+                && reader.Read() && reader.TokenType == JsonTokenType.EndObject
+            : null;
+    }
 
     private static bool IsUnit(ref Utf8JsonReader reader, string type) => type == "duration"
         ? reader.ValueTextEquals("ms"u8) || reader.ValueTextEquals("s"u8)
@@ -137,16 +155,9 @@ internal static class ValueShape
     private static bool TryReadString(ReadOnlySpan<byte> utf8, out string text)
     {
         var reader = new Utf8JsonReader(utf8, Reading);
-        try
-        {
-            reader.Read();
-            text = reader.GetString()!;
-            return true;
-        }
-        catch (InvalidOperationException)
-        {
-            text = string.Empty;
-            return false;
-        }
+        reader.Read();
+        var decoded = JsonStrings.TryGetString(ref reader, out var value);
+        text = value ?? string.Empty;
+        return decoded;
     }
 }

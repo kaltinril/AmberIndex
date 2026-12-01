@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
+using AmberIndex.Internal;
 
 namespace AmberIndex.Reading;
 
@@ -518,16 +519,9 @@ internal sealed class TreeBuilder
     // grammar, already past the UTF-8 check, but no text. A load never throws, so that becomes a finding.
     private static bool TryGetString(ref Utf8JsonReader reader, out string text)
     {
-        try
-        {
-            text = reader.GetString()!;
-            return true;
-        }
-        catch (InvalidOperationException)
-        {
-            text = string.Empty;
-            return false;
-        }
+        var decoded = JsonStrings.TryGetString(ref reader, out var value);
+        text = value ?? string.Empty;
+        return decoded;
     }
 
     private sealed class Frame
