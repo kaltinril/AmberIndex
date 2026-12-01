@@ -31,11 +31,14 @@ public sealed class UnityBuildTests
         var unity = UnityGenerator();
         unity.GetType().Assembly.Location.ShouldContain("roslyn3.8", Case.Sensitive);
 
-        var expected = Run(file).Sources.Single().Value;
+        var (sources, _, diagnostics) = Run(file);
         var driver = CSharpGeneratorDriver.Create([unity], [file], new CSharpParseOptions(LanguageVersion.CSharp9), OptionsFor(file))
             .RunGenerators(Compilation(), TestContext.Current.CancellationToken);
 
-        driver.GetRunResult().Results.Single().GeneratedSources.Single().SourceText.ToString().ShouldBe(expected);
+        var result = driver.GetRunResult().Results.Single();
+        result.GeneratedSources.Single().SourceText.ToString().ShouldBe(sources.Single().Value);
+        diagnostics.Select(d => d.Id).ShouldBe(["AMB0036"]);
+        result.Diagnostics.Select(d => d.ToString()).ShouldBe(diagnostics.Select(d => d.ToString()));
     }
 
     // The Unity build of AmberIndex.Generators from its own folder; Roslyn and System.Text.Json come from this process, as a

@@ -110,7 +110,8 @@ public sealed class ClassTreeTests
     {
         var (sources, output, diagnostics) = Run(new TokenFile("C:/game/game.tokens.json", Game, "GameTokens", "Game.Tokens"));
 
-        diagnostics.ShouldBeEmpty();
+        // The core keeps the dimension in em raw and says so (F09.4).
+        diagnostics.Select(d => d.Id).ShouldBe(["AMB0036"]);
         sources.Keys.ShouldBe(["GameTokens.g.cs"]);
         sources["GameTokens.g.cs"].ReplaceLineEndings("\n").ShouldBe(Expected.ReplaceLineEndings("\n"));
         output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();

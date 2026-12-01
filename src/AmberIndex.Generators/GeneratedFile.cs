@@ -26,8 +26,11 @@ internal sealed class GeneratedFile : IEquatable<GeneratedFile>
 
     public FileDiagnostic[] Diagnostics { get; }
 
-    public Diagnostic ToDiagnostic(FileDiagnostic diagnostic) =>
-        Diagnostic.Create(diagnostic.Descriptor, Location.Create(Path, default(TextSpan), default(LinePositionSpan)), diagnostic.Message);
+    public Diagnostic ToDiagnostic(FileDiagnostic diagnostic)
+    {
+        var start = diagnostic.Line > 0 ? new LinePosition(diagnostic.Line - 1, Math.Max(diagnostic.Column - 1, 0)) : default;
+        return Diagnostic.Create(diagnostic.Descriptor, Location.Create(Path, default(TextSpan), new LinePositionSpan(start, start)), diagnostic.Message);
+    }
 
     public bool Equals(GeneratedFile? other)
     {
@@ -52,20 +55,31 @@ internal sealed class GeneratedFile : IEquatable<GeneratedFile>
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Source);
 }
 
-/// <summary>A diagnostic about a token file, kept as its descriptor and message until it is reported.</summary>
+/// <summary>
+/// A diagnostic about a token file, kept as its descriptor, message and 1-based line and column (0 for none) until it is
+/// reported.
+/// </summary>
 internal readonly struct FileDiagnostic : IEquatable<FileDiagnostic>
 {
-    public FileDiagnostic(DiagnosticDescriptor descriptor, string message)
+    public FileDiagnostic(DiagnosticDescriptor descriptor, string message, int line = 0, int column = 0)
     {
         Descriptor = descriptor;
         Message = message;
+        Line = line;
+        Column = column;
     }
 
     public DiagnosticDescriptor Descriptor { get; }
 
     public string Message { get; }
 
-    public bool Equals(FileDiagnostic other) => Descriptor.Id == other.Descriptor.Id && Message == other.Message;
+    public int Line { get; }
+
+    public int Column { get; }
+
+    public bool Equals(FileDiagnostic other) =>
+        Descriptor.Id == other.Descriptor.Id && Descriptor.DefaultSeverity == other.Descriptor.DefaultSeverity
+        && Message == other.Message && Line == other.Line && Column == other.Column;
 
     public override bool Equals(object? obj) => obj is FileDiagnostic other && Equals(other);
 
