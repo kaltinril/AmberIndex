@@ -179,6 +179,25 @@ public sealed class UpdateFromTests
         document.Version.ShouldBe(0);
     }
 
+    // A $ref token the document lacks is added keeping its reference, as an alias is (Phase 05 keeps references), in the
+    // {"$ref"} value form AddToken writes; before, its missing $value was written as null and the add refused.
+    [Fact]
+    public void A_missing_ref_token_is_added_with_its_reference()
+    {
+        var document = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}}""");
+
+        var result = document.UpdateFrom(TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}, "r": {"$type": "number", "$ref": "#/a"}}"""));
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Added.ShouldBe(["r"]);
+        document.ToString().ShouldContain("\"$value\": {\"$ref\": \"#/a\"}", Case.Sensitive);
+        var tokens = new TokenSet();
+        tokens.AddLayer(document);
+        tokens.GetDouble("r").ShouldBe(1);
+        document.SetValue("a", 2).Applied.ShouldBeTrue();
+        tokens.GetDouble("r").ShouldBe(2);
+    }
+
     // A new empty group is added and reported (finding 5).
     [Fact]
     public void A_new_empty_group_is_added_and_reported()
