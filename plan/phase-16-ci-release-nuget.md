@@ -1,6 +1,6 @@
 # Phase 16: CI, release and NuGet publishing
 
-> **Status**: In Progress
+> **Status**: In Progress (CI matrix, package validation and the prerelease channel done; open: the Unity smoke project and its procedure (T16.5.1, T16.5.3); owner items: the release trigger and `release.yml`, the `/release` revision, the Unity run)
 
 **Goal:** Every push is built and tested on `net10.0` (Windows, Linux, macOS) and on the `net48` `netstandard2.0` host (Windows), the AOT and browser smoke tests run, Unity reach is checked by a documented manual smoke check, and a release publishes the packages to nuget.org through Trusted Publishing.
 
@@ -41,7 +41,7 @@
 
 ### F16.4 Consumer prerelease channel
 
-- [ ] T16.4.1 Decide how consumers get previews before a release (nuget.org prereleases versus a GitHub Packages feed). **Accept:** decision recorded; Phase 08 uses it.
+- [x] T16.4.1 Decide how consumers get previews before a release (nuget.org prereleases versus a GitHub Packages feed). **Accept:** decision recorded; Phase 08 uses it. Done: nuget.org prereleases (Open questions; `project_decisions.md`, Release and docs), which T08.6.2 publishes to.
 
 ### F16.5 Unity smoke check (manual)
 

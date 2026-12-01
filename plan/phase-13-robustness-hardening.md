@@ -1,6 +1,6 @@
 # Phase 13: Robustness and untrusted-input hardening
 
-> **Status**: In Progress
+> **Status**: In Progress (the limits T13.1.x, paths built on demand T13.2.4 and the symlink policy T13.4.x are being built on `owner-decisions-2`; the `security-auditor` review of the watcher follows them)
 
 **Goal:** No token file, however malformed, huge or hostile, can crash, hang or exhaust the memory of a game or tool that loads it; every such file produces `TokenError`s within bounded time and memory.
 
