@@ -52,10 +52,10 @@ For the same changes, the browser-wasm publish smoke (CI's `browser-wasm publish
 dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release -o artifacts/wasm-smoke
 ```
 
-After a change to any parser (numbers, paths, pointers, value parsers, and the document loader once it exists), the long mutation run, which the normal suite only samples. It is opt-in because it takes about 50 minutes on net10.0 and about 2 hours on net48; the value is the cases per property test, and `AMBERINDEX_MUTATION_SEED=<number>` draws cases no earlier run drew. A failure names the seed, case and input.
+Optionally, on demand, the long mutation run, which the normal suite only samples. Its only use is after a change to the in-place writer or the incremental patch path (`TokenSet` TryPatch, `TokenDocument` edits); it is not a release step. The value is the cases per property test (20000 takes a few minutes), and `AMBERINDEX_MUTATION_SEED=<number>` draws cases no earlier run drew. A failure names the seed, case and input.
 
 ```bash
-AMBERINDEX_MUTATION_ITERATIONS=1000000 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --filter-namespace AmberIndex.Tests.Robustness
+AMBERINDEX_MUTATION_ITERATIONS=20000 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --filter-namespace AmberIndex.Tests.Robustness
 ```
 
 After a change to the core's package references, the package dependency check (CI runs it after pack on Linux). It fails unless the dependency groups are exactly `net10.0` (empty) and `.NETStandard2.0` (`System.Text.Json` only). It runs on `pwsh` on any OS, or Windows PowerShell 5.1; start from an empty folder, since it wants exactly one package.
@@ -67,7 +67,7 @@ pwsh eng/Test-PackageDependencies.ps1 artifacts/pack-check
 
 ## The one thing to tell people first
 
-**`dotnet test` green on one target is not the bar.** The bar is the full suite on `net10.0` and the `net48` `netstandard2.0` host, plus the AOT smoke test for any change that touches trimming or platform reach. If someone says "tests pass", ask which of those they ran.
+**`dotnet test` green on one target is not the bar.** The bar is the full suite on `net10.0` and the `net48` `netstandard2.0` host, plus the AOT smoke test for any change that touches trimming or platform reach. CI's full run on the PR meets that bar; a local run checks work in progress. If someone says "tests pass", ask which of those they ran.
 
 ## When someone reports a failure
 

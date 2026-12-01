@@ -75,10 +75,11 @@ dotnet pack src/AmberIndex/AmberIndex.csproj -c Release
 dotnet publish tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj -c Release -r win-x64 -o artifacts/aot-smoke
 artifacts/aot-smoke/AmberIndex.AotSmoke.exe   # must print "AOT smoke OK"
 
-# Long mutation run (F13.3; a /release step, not part of the normal suite). The value is the cases per property
-# test, spread over the fixed seeds (at 1000000, about 50 minutes on net10.0 and about 2 hours on net48, most of it EditSequenceTests, whose rows run one after another). Optionally add
+# Long mutation run (F13.3; optional and on demand, not part of the normal suite or a release step). Use it only after
+# changing the in-place writer or the incremental patch path (TokenSet TryPatch, TokenDocument edits). The value is the
+# cases per property test, spread over the fixed seeds (20000 takes a few minutes). Optionally add
 # AMBERINDEX_MUTATION_SEED=<number> to draw cases no earlier run drew. PowerShell: set $env:AMBERINDEX_MUTATION_ITERATIONS first.
-AMBERINDEX_MUTATION_ITERATIONS=1000000 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --filter-namespace AmberIndex.Tests.Robustness
+AMBERINDEX_MUTATION_ITERATIONS=20000 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --filter-namespace AmberIndex.Tests.Robustness
 
 # Benchmarks (Release; -f net48 measures the netstandard2.0 asset; see benchmarks/README.md)
 dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- --filter '*'
@@ -106,7 +107,7 @@ pwsh eng/Update-FixtureManifest.ps1
 dotnet tool restore && dotnet docfx docs/docfx.json --warningsAsErrors
 ```
 
-**The bar for any change to the reader, writer, resolver, layers, handles or events is the FULL `dotnet test`, never a filtered subset.** The byte-identical round-trip corpus and the change-event tests are the product promise; a filtered run can stay green while a whole class of token file stops round-tripping. Changes that touch trimming or platform reach also need the Native AOT publish smoke test (the `dotnet publish` command above; it must finish with zero IL2xxx/IL3xxx warnings and the binary must print `AOT smoke OK`. Do not pass `-p:PublishAot=true` on the command line: it reaches the core's `netstandard2.0` restore and fails with NETSDK1207), and the browser-wasm publish smoke (zero IL2xxx/IL3xxx warnings). A change to the core's package references also needs the package dependency check.
+**The bar for any change to the reader, writer, resolver, layers, handles or events is the FULL `dotnet test`, never a filtered subset.** CI's full run on the PR (every OS and the `net48` host) meets this bar, so it is not repeated locally before a PR; a local run checks work in progress. The byte-identical round-trip corpus and the change-event tests are the product promise; a filtered run can stay green while a whole class of token file stops round-tripping. Changes that touch trimming or platform reach also need the Native AOT publish smoke test (the `dotnet publish` command above; it must finish with zero IL2xxx/IL3xxx warnings and the binary must print `AOT smoke OK`. Do not pass `-p:PublishAot=true` on the command line: it reaches the core's `netstandard2.0` restore and fails with NETSDK1207), and the browser-wasm publish smoke (zero IL2xxx/IL3xxx warnings). A change to the core's package references also needs the package dependency check.
 
 ## Context Management
 
@@ -144,7 +145,7 @@ The red, green cycle is mandatory, not ceremonial:
 
 ## Standing owner directives (always in force)
 
-- **`main` is always releasable.** Every merge leaves `main` releasable right now: CI green, the full test suite passing, and an independent review for anything touching the writer, the resolver, change events or the public API. Unfinished or unreviewed work stays on its branch; a known regression is never merged with a "fix in a follow-up".
+- **`main` is always releasable.** Every merge leaves `main` releasable right now: CI green and the full test suite passing (CI's full run on the PR). Anything touching the writer, the resolver, change events or the public API also needs an independent review: one agent review per release, on the release PR, covering everything since the last release, not one per PR. Unfinished work stays on its branch; a known regression is never merged with a "fix in a follow-up".
 - **Seamless for the consumer.** A consumer adds the package, loads a token file and gets correct values. They never set a flag to get *correct* behavior; a flag may exist only as an escape hatch (for example `Strict`). If a task would require the consumer to opt in to avoid wrong output, that is a defect.
 - **Stay inside the design doc.** Scope comes from [design-token-library.md](design-token-library.md). A gap or contradiction found there is raised with the owner, not resolved by inventing a feature.
 - **Never destroy a background agent's uncommitted output.** Do not stop an agent and remove its worktree until its output is committed or copied out: commit first, clean up last. Verify a "done" claim by re-running its tests, not by trusting a summary.

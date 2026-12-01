@@ -1,7 +1,7 @@
 # Unity smoke project (not yet run in Unity)
 
 A ready-made Unity 2022.3 project for the manual Unity smoke check ([../README.md](../README.md), F16.5), including the
-generated accessors. **It has not been run in Unity yet** (T16.5.2 is deferred, see `plan/phase-16-ci-release-nuget.md`).
+generated accessors. **It has not been run in Unity yet** (T16.5.2 is deferred, see `plan/done/phase-16-ci-release-nuget.md`).
 It was checked only outside Unity: the smoke script compiles at C# 9 and passes on .NET 10 against stand-in UnityEngine
 types, and the .NET SDK's compiler hands the token file and its `Default.globalconfig` metadata to the generator's
 Unity build. The first real run is itself part of the check.
