@@ -53,7 +53,8 @@ The rules both directions use, written once (shared with Phase 06).
 - [x] T05.4.2 Create `src/AmberIndex.Generators` (Roslyn incremental generator, `netstandard2.0`, packed under `analyzers/dotnet/cs`) per D-09 and implement the writer generator for public readable properties and fields. **Accept:** tests green; generated code compiles with nullable warnings as errors, and also at C# 9 so it builds inside Unity projects (only generator output is limited; library code uses a modern `LangVersion`).
 - [x] T05.4.3 Emit diagnostics (IDs in a reserved `AMB` range, documented): unsupported member type without a converter; invalid token name; duplicate token names after naming policy; cycles detectable at compile time. **Accept:** one test per diagnostic.
 - Done: `ObjectTokensGenerator` in `src/AmberIndex.Generators/ObjectTokens/` (the project Phase 09 created; both builds, Roslyn 4.4 incremental and the Unity Roslyn 3.8 `ISourceGenerator`, which generate the same source); diagnostics `AMB0501` to `AMB0508`, listed in the mapping-rules appendix (`AMB0505`, a type graph nesting past 60 levels, has no test); tests in `tests/AmberIndex.Generators.Tests/ObjectTokensTests.cs`.
-- [ ] T05.4.4 Add generated conversion to the AOT smoke project. **Accept:** zero trim or AOT warnings; output bytes match the JIT run.
+- [x] T05.4.4 Add generated conversion to the AOT smoke project. **Accept:** zero trim or AOT warnings; output bytes match the JIT run.
+- Done: `tests/AmberIndex.AotSmoke/ObjectTokensSmoke.cs` writes and updates a `SmokeBoss` through a generated context; the published binary and the JIT run print the same and match the expected text.
 
 ### F05.5 Converters
 
@@ -86,7 +87,6 @@ The rules both directions use, written once (shared with Phase 06).
 ## Open questions
 
 - [ ] The owner's review of the rest of the mapping rules appendix (T05.1.1's acceptance); its three questions below are accepted by default.
-- [ ] T05.4.4 (the AOT smoke runs generated conversion) waits for Phase 09's in-repo generator wiring (`eng/AmberIndex.Generators.InRepo.targets`, on its branch), which loads this generator too; then the smoke gets a `[TokenSerializable]` context.
 - [x] DTCG has no array type for general data. How should `List<T>`/arrays map: groups with index names (`"0"`, `"1"`), raw JSON, or unsupported? Recommendation: unsupported (diagnostic) in v1, except where a DTCG type is an array (`fontFamily`, `cubicBezier`, `shadow` layers) via converters. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): unsupported (a diagnostic) in v1, except where a DTCG type is an array (`fontFamily`, `cubicBezier`, `shadow` layers), through converters.
 - [x] Enums: the underlying `number` is the only official-type mapping today. When Phase 18 adds `string`, should the default switch to the name (readable, stable across reorders)? Recommendation: keep `number` as the default and offer the name as an opt-in, so existing files do not change. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): keep `number` as the default and offer the name as an opt-in.
 - [x] Should generated output include `$type` on every token, or put a shared `$type` on the group when all children share it? Recommendation: on every token (simplest, unambiguous). Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): `$type` on every token.
