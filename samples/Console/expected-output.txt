@@ -1,0 +1,38 @@
+Loaded 2 layers with 0 problems.
+Enemy.Speed = 180 (the hard layer wins)
+Enemy.Boss.Speed = 180 (an alias to Enemy.Speed)
+size.gap = 8 px; size.body = 20 px (1.25 rem)
+color.accent = rgba(255, 102, 0, 255)
+motion.fast = 150 ms
+Reloading the hard layer with a faster enemy:
+  changed: Enemy.Speed
+  changed: Enemy.Boss.Speed
+  handle: Enemy.Speed 180 -> 240
+speed.Value = 240
+Setting Enemy.Spread to 0.5 in the base file:
+  changed: Enemy.Spread
+  applied: True
+Aliasing Enemy.Spread to Enemy.Nowhere: applied False, refused with MissingAliasTarget
+The base file as it would be saved:
+{
+  // Tuning shared by every difficulty.
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120, "$description": "Walk speed in pixels per second" },
+    "Spread": { "$value": 0.5 },
+    "Boss": {
+      "Speed": { "$value": "{Enemy.Speed}" }
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "gap": { "$value": { "value": 8, "unit": "px" } },
+    "body": { "$value": { "value": 1.25, "unit": "rem" } }
+  },
+  "color": {
+    "accent": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 0.4, 0] } }
+  },
+  "motion": {
+    "fast": { "$type": "duration", "$value": { "value": 150, "unit": "ms" } }
+  }
+}
