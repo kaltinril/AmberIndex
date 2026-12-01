@@ -58,7 +58,7 @@ public sealed partial class TokenDocument
     /// A path that exists only because its group inherits it through <c>$extends</c> can be added: the new local token
     /// replaces the inherited one whole in that group (spec 6.4.3), and the token it was inherited from is unchanged.
     /// </para>
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult AddToken(string path, string? type, string valueJson, string? description)
     {
@@ -88,7 +88,7 @@ public sealed partial class TokenDocument
     /// <remarks>
     /// Members that are neither tokens nor groups (<c>$type</c>, <c>$extensions</c>, notes) are not counted; a new member
     /// at position 0 goes after the group's own properties that come before its first token or group.
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult AddToken(string path, string? type, string valueJson, string? description, int index)
     {
@@ -113,7 +113,7 @@ public sealed partial class TokenDocument
     /// which names a token (<see cref="TokenErrorKind.InvalidRootToken"/>, spec 6.2).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <remarks>Groups are laid out as for <see cref="AddToken(string, string, string, string)"/>.<para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para></remarks>
+    /// <remarks>Groups are laid out as for <see cref="AddToken(string, string, string, string)"/>.<para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para></remarks>
     public TokenEditResult AddGroup(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -139,12 +139,12 @@ public sealed partial class TokenDocument
     /// comma. Comments stay where they are, including one on the lines above the deleted member or after it on its line;
     /// an object left with only whitespace inside becomes <c>{}</c>. Aliases inside the deleted group may name each other.
     /// Only aliases in this document are checked.
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult Delete(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        lock (editLock)
+        using (EditLock())
         {
             var current = state;
             if (current.Root is not null && path.Length == 0)
@@ -347,7 +347,7 @@ public sealed partial class TokenDocument
 
     private TokenEditResult Add(string path, NewToken? token, int index)
     {
-        lock (editLock)
+        using (EditLock())
         {
             var current = state;
             if (current.Root is null)

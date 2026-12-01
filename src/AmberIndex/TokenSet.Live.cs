@@ -200,6 +200,25 @@ public sealed partial class TokenSet
         events.Raise();
     }
 
+    // F07.5: an applied edit to one of the set's documents; the set resolves again and raises what a reload with the edited
+    // bytes would. Called with no document lock held.
+    internal void DocumentEdited(TokenDocument document)
+    {
+        PendingEvents events;
+        lock (layerLock)
+        {
+            var current = snapshot;
+            if (Array.IndexOf(current.Documents, document) < 0)
+            {
+                return;
+            }
+
+            events = Commit(current.Documents, current.ReadFailures);
+        }
+
+        events.Raise();
+    }
+
     private TokenDocument LayerAt(int layerIndex)
     {
         var documents = snapshot.Documents;

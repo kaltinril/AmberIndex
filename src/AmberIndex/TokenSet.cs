@@ -45,10 +45,9 @@ public sealed partial class TokenSet
     /// <exception cref="ArgumentException"><paramref name="document"/> is already a layer of this set.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="document"/> is a layer of another set; a document belongs to at most one set at a time.</exception>
     /// <remarks>
-    /// The set resolves the document's current version. An edit made to the document afterwards does not update the set
-    /// yet: the set keeps reading the version it resolved, and its errors' lines and columns count in that version's text.
-    /// Nothing frees a document from its set yet, so to read the edited document, add a copy of it to a new set:
-    /// <c>TokenDocument.Load(document.ToUtf8Bytes())</c>.
+    /// The set resolves the document's current version, and an edit applied to it afterwards updates the set at once and
+    /// raises its events. <see cref="RemoveLayer(int)"/> and <see cref="SetLayers(IEnumerable{TokenDocument})"/> free a
+    /// document for another set.
     /// </remarks>
     public void AddLayer(TokenDocument document)
     {

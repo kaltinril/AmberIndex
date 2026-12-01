@@ -1,6 +1,6 @@
 # Phase 07: Live token sets: handles, change events and hot reload
 
-> **Status**: In Progress (F07.1 to F07.4 done)
+> **Status**: In Progress (F07.1 to F07.5 done)
 
 **Goal:** A game or tool reads token values every frame through cached handles, reloads files (from a watcher on desktop or a stream on web and mobile), switches the override stack, and gets change events for exactly the values that changed, while a broken reload never throws and handles keep their last good value.
 
@@ -53,8 +53,8 @@
 
 ### F07.5 In-process edits raise events
 
-- [ ] T07.5.1 Write the failing tests (change events): a Phase 03 value edit on a document in a live set raises the same events a reload with the edited bytes would; a rename raises removal and addition (or a rename event, per decision) and existing handles to the old path behave per decision. **Accept:** red; requires Phase 03 value edits.
-- [ ] T07.5.2 Implement edit notifications from documents to their sets. **Accept:** tests green.
+- [x] T07.5.1 Write the failing tests (change events): a Phase 03 value edit on a document in a live set raises the same events a reload with the edited bytes would; a rename raises removal and addition (or a rename event, per decision) and existing handles to the old path behave per decision. **Accept:** red; requires Phase 03 value edits.
+- [x] T07.5.2 Implement edit notifications from documents to their sets. **Accept:** tests green.
 
 ### F07.6 File watcher and ApplyPendingChanges
 
@@ -99,6 +99,7 @@
   - `Reload` keeps the layer's document instance: the new content becomes its next version (`Version` + 1, load options kept). Content that is not valid JSON becomes the document's content all the same, because its bytes must save back; its tokens leave the merged view, so `Changed` reports them `Removed` and handles keep their last good values, in error. A stream that throws `IOException` is `ReadFailed` (new kind, listed with the layer until the layer is read again) and the document keeps its content.
   - Handle errors (the draft's handle table, default "listed"): a handle whose path no longer names a token keeps its last good value and `Errors` lists `PathNotFound` at the path until it returns; one whose token's value it cannot convert lists `ConversionFailed` (new kind: an `Int32` handle on `1.5`, a `Single` handle beyond `float`), or `TypeMismatch` when the token's type changed. These entries have no position and no layer, come after the document errors, and one entry serves every handle at the path; a token in error that still has its last good value keeps reporting its own error.
 - F07.4 stack changes: `AddLayer`, `RemoveLayer`, `SetLayers` and `MoveLayer` each build one state for the whole new stack (so `SetLayers` resolves once, N5) and raise one set of events. `SetLayers` checks every document (no null, no repeat, none in another set) before it changes anything, keeps a document already in the stack, and frees the ones it leaves out; `RemoveLayer` frees its document. A layer's read failure travels with its document, and its errors' `LayerIndex` follows a move, so a move of a layer with errors changes `Errors`.
+- F07.5 edits: an applied edit to a document in a set resolves the set again and raises what a reload with the edited bytes would; a refused edit, or one that changes no text, raises nothing. The edit methods take the document's lock through a struct scope (`EditLock`) that releases it before telling the set, so the set's events fire with no document lock held (a handler may edit again) and the lock order stays set lock, then document lock (`Reload`). A rename (F03.7, the writer's) raises what its text change resolves to: the old path `Removed` and the new one `Added`, and a handle to the old path keeps its last good value with `PathNotFound`; its tests come with F03.7.
 - Handle identity and event order follow the public API draft (F01.3): a handle is a cached reference to one path, and within one write the set-wide event fires before the per-handle events, each carrying the snapshot `Generation`.
 
 ## Open questions
