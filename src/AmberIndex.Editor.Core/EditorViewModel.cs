@@ -241,14 +241,14 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         TokenEditResult result;
         if (TokenDetails.AliasText(text) is { } alias)
         {
-            // An alias as the box shows it ({Enemy.Speed}) is written as the JSON string it is; the library refuses one
-            // that names no token.
+            // An alias as the box shows it ({Enemy.Speed}) is written by the library's SetAlias, as typed and escaped only
+            // where JSON requires; the library refuses one that names no token.
             if (alias == shown?.Alias)
             {
                 return Unchanged();
             }
 
-            result = Edit(() => document.SetRawValue(path, "\"" + JsonEncodedText.Encode(alias).ToString() + "\""));
+            result = Edit(() => document.SetAlias(path, alias.Substring(1, alias.Length - 2)));
         }
         else if (kind == ValueEditKind.Number)
         {
@@ -667,9 +667,10 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             using var current = JsonDocument.Parse(shown, LenientJson);
             return JsonElement.DeepEquals(typed.RootElement, current.RootElement);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
-            // Not one JSON value: the library refuses it with its own error.
+            // Not one JSON value, or a string with an unpaired surrogate escape, which has no text to compare: the library
+            // decides.
             return false;
         }
     }

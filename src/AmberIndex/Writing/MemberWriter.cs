@@ -339,6 +339,20 @@ internal static class MemberWriter
                 continue;
             }
 
+            // A line that starts inside a block comment (its "*/" mid-line, a line comment after it) belongs to that block:
+            // the whole block, which must start its own line, never the line alone.
+            if (OpenBlockAt(source, floor, above) is { } inside)
+            {
+                if (!StartsLine(source, inside))
+                {
+                    break;
+                }
+
+                start = inside;
+                lineStart = LineStart(source, inside);
+                continue;
+            }
+
             if (last - first >= 2 && source[first] == (byte)'/' && source[first + 1] == (byte)'/')
             {
                 start = first;
@@ -377,6 +391,44 @@ internal static class MemberWriter
             else if (source[i] == (byte)'/' && source[i + 1] == (byte)'/')
             {
                 while (i < end && !IsBreak(source[i]))
+                {
+                    i++;
+                }
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return null;
+    }
+
+    // Where the block comment open at position begins, scanning forward from floor as BlockStart does; null when position
+    // is outside every comment.
+    private static int? OpenBlockAt(byte[] source, int floor, int position)
+    {
+        var i = floor;
+        while (i < position - 1)
+        {
+            if (source[i] == (byte)'/' && source[i + 1] == (byte)'*')
+            {
+                var close = i + 2;
+                while (close < position - 1 && !(source[close] == (byte)'*' && source[close + 1] == (byte)'/'))
+                {
+                    close++;
+                }
+
+                if (close >= position - 1)
+                {
+                    return i;
+                }
+
+                i = close + 2;
+            }
+            else if (source[i] == (byte)'/' && source[i + 1] == (byte)'/')
+            {
+                while (i < position && !IsBreak(source[i]))
                 {
                     i++;
                 }
