@@ -1,6 +1,6 @@
 # AmberIndex benchmarks
 
-BenchmarkDotNet (MIT) harness for Phase 14 ([plan/phase-14-benchmarks-performance.md](../plan/phase-14-benchmarks-performance.md)). The project is never packed and is not a test project: it is in `AmberIndex.slnx` so the normal build keeps it compiling, and `dotnet test` skips it.
+BenchmarkDotNet (MIT) harness for Phase 14 ([plan/done/phase-14-benchmarks-performance.md](../plan/done/phase-14-benchmarks-performance.md)). The project is never packed and is not a test project: it is in `AmberIndex.slnx` so the normal build keeps it compiling, and `dotnet test` skips it.
 
 ## Running
 
