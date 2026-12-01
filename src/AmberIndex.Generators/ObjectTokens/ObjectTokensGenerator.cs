@@ -41,16 +41,7 @@ public sealed class ObjectTokensGenerator : ISourceGenerator
                     continue;
                 }
 
-                var result = ObjectTokensAnalyzer.Analyze(symbol, context.Compilation);
-                foreach (var diagnostic in result.Diagnostics)
-                {
-                    context.ReportDiagnostic(diagnostic);
-                }
-
-                if (result.Source is { } source)
-                {
-                    context.AddSource(result.HintName, source);
-                }
+                ObjectTokensAnalyzer.Analyze(symbol, context.Compilation).Report(context.AddSource, context.ReportDiagnostic);
             }
         }
     }
@@ -65,18 +56,8 @@ public sealed class ObjectTokensGenerator : IIncrementalGenerator
             ObjectTokensAnalyzer.SerializableAttribute,
             static (node, _) => node is ClassDeclarationSyntax,
             static (attributed, _) => ObjectTokensAnalyzer.Analyze((INamedTypeSymbol)attributed.TargetSymbol, attributed.SemanticModel.Compilation));
-        context.RegisterSourceOutput(contexts, static (output, result) =>
-        {
-            foreach (var diagnostic in result.Diagnostics)
-            {
-                output.ReportDiagnostic(diagnostic);
-            }
-
-            if (result.Source is { } source)
-            {
-                output.AddSource(result.HintName, source);
-            }
-        });
+        // The result compares by value (MappingOutput), so an edit that leaves it as it was emits nothing again.
+        context.RegisterSourceOutput(contexts, static (output, result) => result.Report(output.AddSource, output.ReportDiagnostic));
     }
 #endif
 }

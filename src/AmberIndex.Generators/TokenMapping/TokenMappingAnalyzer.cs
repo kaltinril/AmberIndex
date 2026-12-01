@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using AmberIndex.Generators.ObjectTokens;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -93,36 +92,56 @@ internal static class TokenMappingAnalyzer
         "The type '{0}' has no public parameterless constructor and no public constructor whose parameters all match mapped members, so only Populate is generated for it",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
-    public static ObjectTokensResult Analyze(INamedTypeSymbol context, Compilation compilation)
+    public static TokenMappingModel Analyze(INamedTypeSymbol context, Compilation compilation)
     {
         var hintName = context.ToDisplayString().Replace('<', '_').Replace('>', '_') + ".TokenMapping.g.cs";
         var analysis = new Analysis(compilation, context);
         var roots = new List<Mapped>();
+        var checks = new List<FileCheck>();
         foreach (var attribute in context.GetAttributes())
         {
             if (attribute.AttributeClass?.ToDisplayString() == MappableAttribute
                 && attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Value is INamedTypeSymbol type)
             {
                 var location = attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? context.Locations.FirstOrDefault();
-                if (analysis.Map(type, [], location) is { } mapped && roots.All(r => r != mapped))
+                var mapped = analysis.Map(type, [], location);
+                if (mapped is not null && roots.All(r => r != mapped))
                 {
                     if (!mapped.CanCreate)
                     {
-                        analysis.Warnings.Add(Diagnostic.Create(NotCreatable, location, type.ToDisplayString()));
+                        analysis.Warnings.Add(DiagnosticInfo.Create(NotCreatable, location, type.ToDisplayString()));
                     }
 
                     roots.Add(mapped);
+                }
+
+                if (mapped is not null && Named(attribute, "File") is { Length: > 0 } file)
+                {
+                    checks.Add(new FileCheck(file, Named(attribute, "BasePath") ?? string.Empty, analysis.IgnoreCase, Check(mapped), SourceSpot.Of(location)));
                 }
             }
         }
 
         if (analysis.Diagnostics.Count > 0)
         {
-            return new ObjectTokensResult(hintName, null, analysis.Diagnostics);
+            return new TokenMappingModel(new MappingOutput(hintName, null, analysis.Diagnostics.ToArray()), []);
         }
 
-        return new ObjectTokensResult(hintName, TokenMappingEmitter.Emit(context, roots, analysis), analysis.Warnings);
+        return new TokenMappingModel(new MappingOutput(hintName, TokenMappingEmitter.Emit(context, roots, analysis), analysis.Warnings.ToArray()), checks.ToArray());
     }
+
+    private static string? Named(AttributeData attribute, string name) =>
+        attribute.NamedArguments.FirstOrDefault(a => a.Key == name).Value.Value as string;
+
+    // The members as the file check sees them; the type graph has no cycles (AMB0604), so this ends.
+    private static CheckMember[] Check(Mapped type) => type.Members.Select(m => new CheckMember(
+        m.Display,
+        m.Name,
+        m.Alternative,
+        m.AbsoluteGroup,
+        m.Leaf?.Expected ?? (m.Group is not null ? FileCheck.Group : FileCheck.Dictionary),
+        m.Group is { } group ? Check(group) : [],
+        SourceSpot.Of(m.Symbol.Locations.FirstOrDefault()))).ToArray();
 
     public static string Literal(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
 
@@ -218,6 +237,9 @@ internal static class TokenMappingAnalyzer
             Model = model;
         }
 
+        // The DTCG type the token must have (FileCheck.Any for a RawTokenValue), for the file check.
+        public string Expected { get; set; } = FileCheck.Any;
+
         // (scope, name, ordinal, member, variable) to a condition that reads the token into the variable.
         public Func<string, string, string, string, string, string> Condition { get; }
 
@@ -299,9 +321,9 @@ internal static class TokenMappingAnalyzer
             IgnoreCase = context.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "AmberIndex.Mapping.TokenCaseInsensitiveAttribute");
         }
 
-        public List<Diagnostic> Diagnostics { get; } = [];
+        public List<DiagnosticInfo> Diagnostics { get; } = [];
 
-        public List<Diagnostic> Warnings { get; } = [];
+        public List<DiagnosticInfo> Warnings { get; } = [];
 
         public bool IgnoreCase { get; }
 
@@ -404,7 +426,7 @@ internal static class TokenMappingAnalyzer
                 {
                     if (Has(attributes, other + "Attribute"))
                     {
-                        Diagnostics.Add(Diagnostic.Create(Conflicting, location, symbol.Name, "TokenIgnore", other));
+                        Diagnostics.Add(DiagnosticInfo.Create(Conflicting, location, symbol.Name, "TokenIgnore", other));
                         break;
                     }
                 }
@@ -416,7 +438,7 @@ internal static class TokenMappingAnalyzer
             var absolute = Argument(attributes, "TokenPathAttribute");
             if (given is not null && absolute is not null)
             {
-                Diagnostics.Add(Diagnostic.Create(Conflicting, location, symbol.Name, "TokenName", "TokenPath"));
+                Diagnostics.Add(DiagnosticInfo.Create(Conflicting, location, symbol.Name, "TokenName", "TokenPath"));
                 return null;
             }
 
@@ -434,7 +456,7 @@ internal static class TokenMappingAnalyzer
             {
                 if (absolute.Split('.').Any(name => !MappingNames.IsValid(name)))
                 {
-                    Diagnostics.Add(Diagnostic.Create(InvalidName, location, symbol.Name, absolute));
+                    Diagnostics.Add(DiagnosticInfo.Create(InvalidName, location, symbol.Name, absolute));
                     return null;
                 }
 
@@ -449,13 +471,13 @@ internal static class TokenMappingAnalyzer
                 member.Alternative = policyName == member.Name ? null : policyName;
                 if (!MappingNames.IsValid(member.Name))
                 {
-                    Diagnostics.Add(Diagnostic.Create(InvalidName, location, symbol.Name, member.Name));
+                    Diagnostics.Add(DiagnosticInfo.Create(InvalidName, location, symbol.Name, member.Name));
                     return null;
                 }
 
                 if (names.TryGetValue(member.Name, out var twin))
                 {
-                    Diagnostics.Add(Diagnostic.Create(DuplicateName, location, twin.Name, symbol.Name, owner.Name, member.Name));
+                    Diagnostics.Add(DiagnosticInfo.Create(DuplicateName, location, twin.Name, symbol.Name, owner.Name, member.Name));
                     return null;
                 }
 
@@ -483,7 +505,7 @@ internal static class TokenMappingAnalyzer
 
             if (tokenType is not null)
             {
-                Diagnostics.Add(Diagnostic.Create(TypeDoesNotFit, location, member.Symbol.Name, member.Type.ToDisplayString(), tokenType));
+                Diagnostics.Add(DiagnosticInfo.Create(TypeDoesNotFit, location, member.Symbol.Name, member.Type.ToDisplayString(), tokenType));
                 return false;
             }
 
@@ -499,7 +521,7 @@ internal static class TokenMappingAnalyzer
                 member.EntryGroup = GroupOf(member, entry, path, location);
                 if (member.EntryGroup is { CanCreate: false })
                 {
-                    Diagnostics.Add(Diagnostic.Create(Unsupported, location, member.Symbol.Name, member.Type.ToDisplayString()));
+                    Diagnostics.Add(DiagnosticInfo.Create(Unsupported, location, member.Symbol.Name, member.Type.ToDisplayString()));
                     return false;
                 }
 
@@ -517,20 +539,20 @@ internal static class TokenMappingAnalyzer
                 var group = (INamedTypeSymbol)named.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
                 if (path.Contains(group, SymbolEqualityComparer.Default))
                 {
-                    Diagnostics.Add(Diagnostic.Create(Cycle, location, member.Symbol.Name, group.ToDisplayString()));
+                    Diagnostics.Add(DiagnosticInfo.Create(Cycle, location, member.Symbol.Name, group.ToDisplayString()));
                     return null;
                 }
 
                 if (path.Count > MaxDepth)
                 {
-                    Diagnostics.Add(Diagnostic.Create(TooDeep, location, member.Symbol.Name));
+                    Diagnostics.Add(DiagnosticInfo.Create(TooDeep, location, member.Symbol.Name));
                     return null;
                 }
 
                 return Map(group, path, location);
             }
 
-            Diagnostics.Add(Diagnostic.Create(Unsupported, location, member.Symbol.Name, type.ToDisplayString()));
+            Diagnostics.Add(DiagnosticInfo.Create(Unsupported, location, member.Symbol.Name, type.ToDisplayString()));
             return null;
         }
 
@@ -547,25 +569,26 @@ internal static class TokenMappingAnalyzer
             {
                 if (tokenType is not null && tokenType != natural.Type)
                 {
-                    Diagnostics.Add(Diagnostic.Create(TypeDoesNotFit, location, memberName, type.ToDisplayString(), tokenType));
+                    Diagnostics.Add(DiagnosticInfo.Create(TypeDoesNotFit, location, memberName, type.ToDisplayString(), tokenType));
                     return true;
                 }
 
                 leaf = natural.Leaf;
+                leaf.Expected = natural.Type == "raw" ? FileCheck.Any : natural.Type;
                 return true;
             }
 
             if (type.SpecialType == SpecialType.System_String && tokenType == "fontFamily")
             {
-                leaf = new Leaf(Call("ReadFontName"), v => v);
+                leaf = new Leaf(Call("ReadFontName"), v => v) { Expected = "fontFamily" };
                 return true;
             }
 
             if (type.SpecialType is SpecialType.System_Boolean or SpecialType.System_String or SpecialType.System_Char)
             {
                 Diagnostics.Add(tokenType is null
-                    ? Diagnostic.Create(NoOfficialType, location, memberName, type.ToDisplayString())
-                    : Diagnostic.Create(TypeDoesNotFit, location, memberName, type.ToDisplayString(), tokenType));
+                    ? DiagnosticInfo.Create(NoOfficialType, location, memberName, type.ToDisplayString())
+                    : DiagnosticInfo.Create(TypeDoesNotFit, location, memberName, type.ToDisplayString(), tokenType));
                 return true;
             }
 
@@ -656,7 +679,7 @@ internal static class TokenMappingAnalyzer
                 && (face.TypeArguments[1].SpecialType == SpecialType.System_Double || IsValueType(face.TypeArguments[1]));
             if (!usable)
             {
-                Diagnostics.Add(Diagnostic.Create(BadConverter, location, converter?.ToDisplayString() ?? "?", member.Symbol.Name, member.Type.ToDisplayString()));
+                Diagnostics.Add(DiagnosticInfo.Create(BadConverter, location, converter?.ToDisplayString() ?? "?", member.Symbol.Name, member.Type.ToDisplayString()));
                 return null;
             }
 
@@ -668,7 +691,10 @@ internal static class TokenMappingAnalyzer
 
             var value = face!.TypeArguments[1];
             var read = value.SpecialType == SpecialType.System_Double ? "ReadNumber" : "Read<" + value.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ">";
-            return new Leaf(Call(read), v => v, field, member.Type.ToDisplayString(TypeFormat));
+            return new Leaf(Call(read), v => v, field, member.Type.ToDisplayString(TypeFormat))
+            {
+                Expected = value.SpecialType == SpecialType.System_Double ? "number" : TypeOfValue[value.Name],
+            };
         }
 
         // The constructor Create uses: a public parameterless one, else the public one with the most parameters that all

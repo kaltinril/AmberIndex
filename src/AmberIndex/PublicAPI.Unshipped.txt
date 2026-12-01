@@ -24,6 +24,10 @@ AmberIndex.Mapping.TokenDescriptionAttribute.TokenDescriptionAttribute(string! d
 AmberIndex.Mapping.TokenIgnoreAttribute
 AmberIndex.Mapping.TokenIgnoreAttribute.TokenIgnoreAttribute() -> void
 AmberIndex.Mapping.TokenMappableAttribute
+AmberIndex.Mapping.TokenMappableAttribute.BasePath.get -> string?
+AmberIndex.Mapping.TokenMappableAttribute.BasePath.set -> void
+AmberIndex.Mapping.TokenMappableAttribute.File.get -> string?
+AmberIndex.Mapping.TokenMappableAttribute.File.set -> void
 AmberIndex.Mapping.TokenMappableAttribute.TokenMappableAttribute(System.Type! type) -> void
 AmberIndex.Mapping.TokenMappableAttribute.Type.get -> System.Type!
 AmberIndex.Mapping.TokenMappingCollector

@@ -41,16 +41,8 @@ public sealed class TokenMappingGenerator : ISourceGenerator
                     continue;
                 }
 
-                var result = TokenMappingAnalyzer.Analyze(symbol, context.Compilation);
-                foreach (var diagnostic in result.Diagnostics)
-                {
-                    context.ReportDiagnostic(diagnostic);
-                }
-
-                if (result.Source is { } source)
-                {
-                    context.AddSource(result.HintName, source);
-                }
+                MappingFileCheck.Finish(TokenMappingAnalyzer.Analyze(symbol, context.Compilation), context.AdditionalFiles, context.CancellationToken)
+                    .Report(context.AddSource, context.ReportDiagnostic);
             }
         }
     }
@@ -65,18 +57,12 @@ public sealed class TokenMappingGenerator : IIncrementalGenerator
             TokenMappingAnalyzer.MappableAttribute,
             static (node, _) => node is ClassDeclarationSyntax,
             static (attributed, _) => TokenMappingAnalyzer.Analyze((INamedTypeSymbol)attributed.TargetSymbol, attributed.SemanticModel.Compilation));
-        context.RegisterSourceOutput(contexts, static (output, result) =>
-        {
-            foreach (var diagnostic in result.Diagnostics)
-            {
-                output.ReportDiagnostic(diagnostic);
-            }
-
-            if (result.Source is { } source)
-            {
-                output.AddSource(result.HintName, source);
-            }
-        });
+        // Every stage compares by value (TokenMappingModel, MappingOutput), so an edit that leaves a context's mapping and its
+        // token file as they were emits nothing again; a token file is read only for a context that names it.
+        var outputs = contexts
+            .Combine(context.AdditionalTextsProvider.Collect())
+            .Select(static (pair, cancellationToken) => MappingFileCheck.Finish(pair.Left, pair.Right, cancellationToken));
+        context.RegisterSourceOutput(outputs, static (output, result) => result.Report(output.AddSource, output.ReportDiagnostic));
     }
 #endif
 }

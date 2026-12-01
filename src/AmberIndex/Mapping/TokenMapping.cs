@@ -21,6 +21,16 @@ public sealed class TokenMappableAttribute : Attribute
 
     /// <summary>Gets the type whose objects the context reads.</summary>
     public Type Type { get; }
+
+    /// <summary>
+    /// Gets or sets the token file the type is read from, as the end of the path of one of the project's
+    /// <c>AdditionalFiles</c> items (<c>tokens/game.tokens.json</c>); when set, the generator warns at compile time about
+    /// members with no token in it and tokens of a type a member cannot read. It changes nothing at run time.
+    /// </summary>
+    public string? File { get; set; }
+
+    /// <summary>Gets or sets the dot path of the group <see cref="File"/> is checked below; empty or unset for the root group.</summary>
+    public string? BasePath { get; set; }
 }
 
 /// <summary>Reads a member from an absolute token path instead of the one below the base path, such as <c>Shared.Gravity</c>.</summary>

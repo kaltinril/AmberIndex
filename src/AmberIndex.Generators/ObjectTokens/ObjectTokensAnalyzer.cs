@@ -7,23 +7,6 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace AmberIndex.Generators.ObjectTokens;
 
-/// <summary>What a context generates: its source, and the diagnostics its mapping raises.</summary>
-internal sealed class ObjectTokensResult
-{
-    public ObjectTokensResult(string hintName, string? source, IReadOnlyList<Diagnostic> diagnostics)
-    {
-        HintName = hintName;
-        Source = source;
-        Diagnostics = diagnostics;
-    }
-
-    public string HintName { get; }
-
-    public string? Source { get; }
-
-    public IReadOnlyList<Diagnostic> Diagnostics { get; }
-}
-
 /// <summary>
 /// Maps a context's types to token writers by the shared mapping rules (plan/phase-05-appendix/mapping-rules.md) and
 /// emits them. Generated code compiles at C# 9 (Unity) with nullable warnings as errors; it uses no reflection.
@@ -92,7 +75,7 @@ internal static class ObjectTokensAnalyzer
         "The member '{0}' of type '{1}' cannot be written as a '{2}' token",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    public static ObjectTokensResult Analyze(INamedTypeSymbol context, Compilation compilation)
+    public static MappingOutput Analyze(INamedTypeSymbol context, Compilation compilation)
     {
         var hintName = context.ToDisplayString().Replace('<', '_').Replace('>', '_') + ".ObjectTokens.g.cs";
         var analysis = new Analysis(compilation, context);
@@ -112,10 +95,10 @@ internal static class ObjectTokensAnalyzer
 
         if (analysis.Diagnostics.Count > 0)
         {
-            return new ObjectTokensResult(hintName, null, analysis.Diagnostics);
+            return new MappingOutput(hintName, null, analysis.Diagnostics.ToArray());
         }
 
-        return new ObjectTokensResult(hintName, ObjectTokensEmitter.Emit(context, roots, analysis), analysis.Diagnostics);
+        return new MappingOutput(hintName, ObjectTokensEmitter.Emit(context, roots, analysis), []);
     }
 
     private static string Literal(string text) => SymbolDisplay.FormatLiteral(text, quote: true);
@@ -133,7 +116,7 @@ internal static class ObjectTokensAnalyzer
             Policy = MappingNames.Policy(context);
         }
 
-        public List<Diagnostic> Diagnostics { get; } = [];
+        public List<DiagnosticInfo> Diagnostics { get; } = [];
 
         // Each group type's writer method name and body, in the order first met.
         public List<(string Name, string Type, string Body)> Methods { get; } = [];
@@ -204,13 +187,13 @@ internal static class ObjectTokensAnalyzer
             var tokenName = Argument(attributes, "TokenNameAttribute") ?? Apply(member.Name);
             if (!IsValidName(tokenName))
             {
-                Diagnostics.Add(Diagnostic.Create(InvalidName, location, member.Name, tokenName));
+                Diagnostics.Add(DiagnosticInfo.Create(InvalidName, location, member.Name, tokenName));
                 return;
             }
 
             if (names.TryGetValue(tokenName, out var other))
             {
-                Diagnostics.Add(Diagnostic.Create(DuplicateName, location, other.Name, member.Name, owner.Name, tokenName));
+                Diagnostics.Add(DiagnosticInfo.Create(DuplicateName, location, other.Name, member.Name, owner.Name, tokenName));
                 return;
             }
 
@@ -246,7 +229,7 @@ internal static class ObjectTokensAnalyzer
         {
             if (depth > MaxDepth)
             {
-                Diagnostics.Add(Diagnostic.Create(TooDeep, location, member.Name));
+                Diagnostics.Add(DiagnosticInfo.Create(TooDeep, location, member.Name));
                 return null;
             }
 
@@ -267,7 +250,7 @@ internal static class ObjectTokensAnalyzer
             {
                 if (tokenType is not null && tokenType != natural.Value.Type)
                 {
-                    Diagnostics.Add(Diagnostic.Create(TypeDoesNotFit, location, member.Name, type.ToDisplayString(), tokenType));
+                    Diagnostics.Add(DiagnosticInfo.Create(TypeDoesNotFit, location, member.Name, type.ToDisplayString(), tokenType));
                     return null;
                 }
 
@@ -282,14 +265,14 @@ internal static class ObjectTokensAnalyzer
             if (type.SpecialType is SpecialType.System_Boolean or SpecialType.System_String or SpecialType.System_Char)
             {
                 Diagnostics.Add(tokenType is null
-                    ? Diagnostic.Create(NoOfficialType, location, member.Name, type.ToDisplayString())
-                    : Diagnostic.Create(TypeDoesNotFit, location, member.Name, type.ToDisplayString(), tokenType));
+                    ? DiagnosticInfo.Create(NoOfficialType, location, member.Name, type.ToDisplayString())
+                    : DiagnosticInfo.Create(TypeDoesNotFit, location, member.Name, type.ToDisplayString(), tokenType));
                 return null;
             }
 
             if (tokenType is not null)
             {
-                Diagnostics.Add(Diagnostic.Create(TypeDoesNotFit, location, member.Name, type.ToDisplayString(), tokenType));
+                Diagnostics.Add(DiagnosticInfo.Create(TypeDoesNotFit, location, member.Name, type.ToDisplayString(), tokenType));
                 return null;
             }
 
@@ -310,7 +293,7 @@ internal static class ObjectTokensAnalyzer
             {
                 if (types.Contains(group, SymbolEqualityComparer.Default))
                 {
-                    Diagnostics.Add(Diagnostic.Create(Cycle, location, member.Name, group.ToDisplayString()));
+                    Diagnostics.Add(DiagnosticInfo.Create(Cycle, location, member.Name, group.ToDisplayString()));
                     return null;
                 }
 
@@ -323,7 +306,7 @@ internal static class ObjectTokensAnalyzer
                 return group.IsReferenceType ? Guard(expression, depth, call, isNullable: false) : "            {\n                var " + Local(depth) + " = " + expression + ";\n" + Indent(call) + "            }\n";
             }
 
-            Diagnostics.Add(Diagnostic.Create(Unsupported, location, member.Name, type.ToDisplayString()));
+            Diagnostics.Add(DiagnosticInfo.Create(Unsupported, location, member.Name, type.ToDisplayString()));
             return null;
         }
 
@@ -338,7 +321,7 @@ internal static class ObjectTokensAnalyzer
                 && IsWritable(face.TypeArguments[1]);
             if (!usable)
             {
-                Diagnostics.Add(Diagnostic.Create(BadConverter, location, converter?.ToDisplayString() ?? "?", member.Name, type.ToDisplayString()));
+                Diagnostics.Add(DiagnosticInfo.Create(BadConverter, location, converter?.ToDisplayString() ?? "?", member.Name, type.ToDisplayString()));
                 return null;
             }
 
