@@ -7,8 +7,8 @@ namespace AmberIndex;
 
 /// <summary>
 /// A resolved <c>color</c> value (spec 8.1, DTCG Color Module 2025.10 section 4): a color space, three components
-/// in that space's order, an alpha and an optional <c>hex</c> fallback, exactly as the token file holds them. The only
-/// conversion so far is <see cref="TryToSrgbBytes"/>, from <c>srgb</c>.
+/// in that space's order, an alpha and an optional <c>hex</c> fallback, exactly as the token file holds them.
+/// <see cref="TryToSrgbBytes"/> converts from <c>srgb</c>, <c>srgb-linear</c> and <c>hsl</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -107,31 +107,49 @@ public readonly struct TokenColor : IEquatable<TokenColor>
     };
 
     /// <summary>
-    /// Converts the color to 8-bit sRGB channels for game use: each component and <see cref="Alpha"/> times 255, rounded
-    /// to the nearest byte with halves away from zero, and a <c>none</c> component read as 0 (CSS Color 4, missing
-    /// components in a conversion). Only <c>srgb</c> converts so far; other spaces return false until their conversions
-    /// are added with reference values.
+    /// Converts the color to 8-bit sRGB channels for game use: each sRGB channel and <see cref="Alpha"/> times 255,
+    /// rounded to the nearest byte with halves away from zero, and a <c>none</c> component read as 0 (CSS Color 4,
+    /// missing components in a conversion). <c>srgb</c>, <c>srgb-linear</c> and <c>hsl</c> convert, by the CSS Color 4
+    /// formulas; every other space returns false.
     /// </summary>
     /// <remarks>
-    /// An <c>srgb</c> color is always in gamut: its components are in [0, 1] (Color Module 4.2), so nothing is clipped.
-    /// The <see cref="Hex"/> fallback is never used.
+    /// The three spaces that convert are always inside the sRGB gamut for components in their Color Module 4.2 ranges,
+    /// so nothing is clipped. Spaces wider than sRGB do not convert, because converting them needs a gamut rule the
+    /// Color Module leaves open (section 5). The result is the same on every target framework. The <see cref="Hex"/>
+    /// fallback is never used.
     /// </remarks>
     /// <param name="red">The red channel, or 0 when the method returns false.</param>
     /// <param name="green">The green channel, or 0 when the method returns false.</param>
     /// <param name="blue">The blue channel, or 0 when the method returns false.</param>
     /// <param name="alpha">The alpha channel, 255 for opaque, or 0 when the method returns false.</param>
-    /// <returns>False when <see cref="ColorSpace"/> has no conversion to sRGB yet.</returns>
+    /// <returns>False when <see cref="ColorSpace"/> has no conversion to sRGB.</returns>
     public bool TryToSrgbBytes(out byte red, out byte green, out byte blue, out byte alpha)
     {
-        if (ColorSpace != TokenColorSpace.Srgb)
+        switch (ColorSpace)
         {
-            red = green = blue = alpha = 0;
-            return false;
+            case TokenColorSpace.Srgb:
+                red = ToByte(Component0 ?? 0);
+                green = ToByte(Component1 ?? 0);
+                blue = ToByte(Component2 ?? 0);
+                break;
+            case TokenColorSpace.SrgbLinear:
+                red = LinearToByte(Component0 ?? 0);
+                green = LinearToByte(Component1 ?? 0);
+                blue = LinearToByte(Component2 ?? 0);
+                break;
+            case TokenColorSpace.Hsl:
+                var hue = Component0 ?? 0;
+                var lightness = (Component2 ?? 0) / 100;
+                var chroma = (Component1 ?? 0) / 100 * Math.Min(lightness, 1 - lightness);
+                red = ToByte(HslChannel(0, hue, lightness, chroma));
+                green = ToByte(HslChannel(8, hue, lightness, chroma));
+                blue = ToByte(HslChannel(4, hue, lightness, chroma));
+                break;
+            default:
+                red = green = blue = alpha = 0;
+                return false;
         }
 
-        red = ToByte(Component0 ?? 0);
-        green = ToByte(Component1 ?? 0);
-        blue = ToByte(Component2 ?? 0);
         alpha = ToByte(Alpha);
         return true;
     }
@@ -246,8 +264,48 @@ public readonly struct TokenColor : IEquatable<TokenColor>
     /// <summary>Returns whether <paramref name="alpha"/> is in <c>[0, 1]</c>.</summary>
     internal static bool IsAlphaInRange(double alpha) => alpha is >= 0 and <= 1;
 
-    // A channel in [0, 1] to a byte; the range is the constructor's check.
+    // A channel in [0, 1] to a byte; the range is the constructor's check (an hsl channel may miss it by a rounding error).
     private static byte ToByte(double channel) => (byte)Math.Round(channel * 255, MidpointRounding.AwayFromZero);
+
+    // CSS Color 4 gam_sRGB, then ToByte. Above the linear segment the encoding is linear^(1/2.4), and the byte is found
+    // by comparing linear^5 with each rounding boundary's linear^12 (2.4 = 12/5) in multiplications only: Math.Pow can
+    // differ in its last digit between runtimes, which could move a rounding and break same-on-every-target.
+    private static byte LinearToByte(double linear)
+    {
+        if (linear <= 0.0031308)
+        {
+            return ToByte(12.92 * linear);
+        }
+
+        var square = linear * linear;
+        var power5 = square * square * linear;
+        var low = 10; // the encoding of 0.0031308 is 0.04045, 10.3 after times 255
+        var high = 255;
+        while (low < high)
+        {
+            var candidate = (low + high + 1) / 2;
+            var boundary = (((candidate - 0.5) / 255) + 0.055) / 1.055;
+            var boundary2 = boundary * boundary;
+            var boundary4 = boundary2 * boundary2;
+            if (power5 >= boundary4 * boundary4 * boundary4)
+            {
+                low = candidate;
+            }
+            else
+            {
+                high = candidate - 1;
+            }
+        }
+
+        return (byte)low;
+    }
+
+    // CSS Color 4 hslToRgb's f(n), for hue in degrees and lightness in [0, 1]; chroma is saturation * min(l, 1 - l).
+    private static double HslChannel(int n, double hue, double lightness, double chroma)
+    {
+        var k = (n + (hue / 30)) % 12;
+        return lightness - (chroma * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1)));
+    }
 
     /// <summary>Returns whether <paramref name="text"/> is <c>#</c> followed by exactly six hex digits, either case.</summary>
     internal static bool IsHex6(string text)

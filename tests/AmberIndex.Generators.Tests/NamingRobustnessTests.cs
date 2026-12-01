@@ -17,12 +17,12 @@ public sealed class NamingRobustnessTests
     [Fact]
     public void Thousands_of_broken_tokens_with_huge_names_report_one_short_diagnostic_each()
     {
-        // About 10 MB, under TokenLoadOptions.MaxFileSize, so every token is read.
+        // About 14 MB: under the loader's default 16 MB limit (T13.1.1), which would otherwise report the whole file once.
         const int Count = 2000;
         var json = new StringBuilder("{");
         for (var i = 0; i < Count; i++)
         {
-            json.Append(i == 0 ? "" : ", ").Append('"').Append('n', 5_000).Append(i.ToString(CultureInfo.InvariantCulture)).Append("\": {\"$value\": 1}");
+            json.Append(i == 0 ? "" : ", ").Append('"').Append('n', 7_000).Append(i.ToString(CultureInfo.InvariantCulture)).Append("\": {\"$value\": 1}");
         }
 
         var (_, _, diagnostics) = Run(new TokenFile("C:/game/game.tokens.json", json.Append('}').ToString(), "GameTokens"));

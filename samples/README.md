@@ -7,6 +7,7 @@ Small programs that use AmberIndex the way an application does. Each references 
 | [`apps/samples/KniDesktop`](../apps/samples/KniDesktop/SampleGame.cs) | A KNI desktop game whose box reads its size, speed and colors from a token file and hot-reloads them on save (`TokenFileWatcher`, `ApplyPendingChanges` in `Update`); it lives with the editor apps to use their KNI packages, and its commands are in [`apps/README.md`](../apps/README.md) |
 | [`Console`](Console/Program.cs) | Loading a base file and an override layer, reading resolved and typed values, a handle and change events on `Reload`, a value edit the set sees at once, a refused edit, and saving with only the edited text changed |
 | [`PackageSpike`](PackageSpike/Program.cs) | The first consumer by package (Phase 08): it references the `AmberIndex` package, never the project, loads the console sample's base and hard files from streams, reads handles and reloads one layer. It is not in `AmberIndex.slnx`; `pwsh eng/Test-PackageSpike.ps1` packs the core into a temporary feed and runs it, and CI runs that script |
+| [`Unity`](Unity/README.md) | Not a project: the manual Unity smoke check (F16.5), a step-by-step procedure that loads layers from `TextAsset`s, reads values and a handle and reloads a layer in the Unity Editor and in Mono and IL2CPP players. The `/release` skill runs it when the `netstandard2.0` build changed |
 
 Run one from the repository root:
 
