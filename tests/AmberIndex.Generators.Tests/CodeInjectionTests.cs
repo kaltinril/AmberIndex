@@ -41,7 +41,7 @@ public sealed class CodeInjectionTests
         [
             "class GameTokens", "field __set", "method Initialize", "property __Set",
             "class A_public_static_readonly_object___pwn___global__System", "field __path1", "class IO", "field __path2", "class File", "field __path3",
-            "field __Create__PWNED_MARKER______", "property Create__PWNED_MARKER______",
+            "field __h_Create__PWNED_MARKER______", "property Create__PWNED_MARKER______",
             "method __Reset", "method __Reset", "method __Reset", "method __Reset",
         ]);
     }
@@ -69,7 +69,7 @@ public sealed class CodeInjectionTests
         var name = System.Text.RegularExpressions.Regex.Unescape(escaped);
         var source = Generate(new TokenFile($"C:/game/x{name}class Pwned {{ }}{name}.tokens.json", "{\"a\": {\"$type\": \"number\", \"$value\": 1}}", "GameTokens", "Game"));
 
-        Members(source).ShouldBe(["class GameTokens", "field __set", "method Initialize", "property __Set", "field __a", "property a", "method __Reset"]);
+        Members(source).ShouldBe(["class GameTokens", "field __set", "method Initialize", "property __Set", "field __h_a", "property a", "method __Reset"]);
     }
 
     // The source the default build generates, after checking that it parses at C# 9 with no diagnostic (documentation
