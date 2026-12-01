@@ -14,3 +14,5 @@
   href: aot-and-trimming.md
 - name: Using AmberIndex in Unity
   href: unity.md
+- name: Moving from the AnimationEditor parser
+  href: animation-editor.md
