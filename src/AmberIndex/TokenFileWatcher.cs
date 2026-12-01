@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace AmberIndex;
 
@@ -17,8 +18,14 @@ namespace AmberIndex;
 /// where there is no file system to watch (the browser, Unity's WebGL, mobile and console players). Rapid saves coalesce
 /// into one flag, and an editor that saves by writing a temporary file and renaming it is seen through the rename. Layers
 /// added to the set later with a matching <see cref="TokenDocument.SourcePath"/> are picked up. Only layers whose file lies
-/// inside the directory are watched, and no other file is ever read. When the directory is deleted and created again, it
-/// is watched again and every watched layer is flagged, so a file written in between is read.
+/// inside the directory are watched. Links are not followed: a layer whose file, or a folder between it and the directory,
+/// is a symbolic link, a junction or any other reparse point (on Windows that includes cloud placeholders such as
+/// OneDrive's) is not watched, and the check runs again when the file is opened for
+/// <see cref="TokenSet.ApplyPendingChanges"/>, which reports a refused file as <see cref="TokenErrorKind.ReadFailed"/>. On
+/// Windows the opened file must also resolve, every link followed, inside the directory, and it is read from that same
+/// handle. Other systems have no portable way to name an open file's path, so there a folder replaced by a symbolic link
+/// in the instant between that check and the open can still be followed. When the directory is deleted and created again,
+/// it is watched again and every watched layer is flagged, so a file written in between is read.
 /// </remarks>
 // The one place the core uses FileSystemWatcher, which BannedSymbols.txt bans everywhere else: watching is optional and
 // lives here alone, so Reload stays the portable path (public API draft 1.9; project_decisions.md, Architecture).
@@ -175,8 +182,32 @@ public sealed class TokenFileWatcher : IDisposable
         }
     }
 
-    private static Func<Stream> Opener(string file) =>
-        () => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    // Opens a layer's file for ApplyPendingChanges. The folders can change between the flag and the open (a folder renamed
+    // and a link put in its place), so the open checks again; a refusal is an IOException, which the set reports as
+    // ReadFailed.
+    private Func<Stream> Opener(string file) => () =>
+    {
+        if (ThroughLink(file))
+        {
+            throw new IOException("The file is reached through a link, which the watcher does not follow.");
+        }
+
+        return OpenInside(file, directory);
+    };
+
+    // Opens the file and, on Windows, refuses it unless the handle's final path (every link followed) lies inside the
+    // directory's, then reads from that same handle, so a link that appears between ThroughLink and the open is refused too.
+    internal static FileStream OpenInside(string file, string directory)
+    {
+        var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !FinalPaths.IsInside(stream.SafeFileHandle, directory))
+        {
+            stream.Dispose();
+            throw new IOException("The file opened resolves outside the watched directory.");
+        }
+
+        return stream;
+    }
 
     private PendingSource Register(TokenDocument document, string file)
     {
@@ -192,9 +223,11 @@ public sealed class TokenFileWatcher : IDisposable
             {
                 registered.Add(document);
             }
-        }
 
-        return tokens.Watch(document, Opener(file), file);
+            // Inside the lock, as Dispose unwatches inside it (the same order, this lock then the set's), so a Dispose
+            // between the check above and this call cannot leave the source registered with the set.
+            return tokens.Watch(document, Opener(file), file);
+        }
     }
 
     private FileSystemWatcher NewWatcher()
@@ -311,9 +344,10 @@ public sealed class TokenFileWatcher : IDisposable
     // at, wherever that is.
     private bool IsWatchable(string file) => IsInside(file) && !ThroughLink(file);
 
-    // Whether the file, or a folder between it and the watched directory, is a link. On net10.0 that is a symbolic link or
-    // a junction (FileSystemInfo.LinkTarget); netstandard2.0 has no such test, so there any reparse point counts, which on
-    // Windows includes cloud placeholders such as OneDrive's. A part that does not exist (the file deleted) is no link.
+    // Whether the file, or a folder between it and the watched directory, is a link: any reparse point, on both targets. On
+    // net10.0 FileSystemInfo.LinkTarget names a symbolic link's or junction's target, but it is null for a junction whose
+    // target cannot be read (a deny entry on the link itself) as for a cloud placeholder, so a reparse point with no target
+    // counts too, failing closed. A part that does not exist (the file deleted) is no link.
     private bool ThroughLink(string file)
     {
         var top = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Length;
@@ -323,7 +357,7 @@ public sealed class TokenFileWatcher : IDisposable
             {
 #if NET
                 FileSystemInfo info = Directory.Exists(part) ? new DirectoryInfo(part) : new FileInfo(part);
-                if (info.Exists && info.LinkTarget is not null)
+                if (info.Exists && (info.LinkTarget is not null || (info.Attributes & FileAttributes.ReparsePoint) != 0))
                 {
                     return true;
                 }
@@ -342,8 +376,25 @@ public sealed class TokenFileWatcher : IDisposable
         return false;
     }
 
-    private bool IsInside(string file) =>
-        file.StartsWith(directory.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? directory : directory + Path.DirectorySeparatorChar, comparison);
+    private bool IsInside(string file)
+    {
+        var root = directory.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? directory : directory + Path.DirectorySeparatorChar;
+        if (!file.StartsWith(root, comparison))
+        {
+            return false;
+        }
+
+        // Path.GetFullPath leaves . and .. in a device path (\\?\ or \\.\) as written, where they could climb out.
+        foreach (var segment in file.Substring(root.Length).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            if (segment is "." or "..")
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // Flags every layer loaded from the file; touches nothing else (design, Threading). Runs on the watcher's thread, where
     // an exception would end the process, so nothing escapes it.
@@ -373,6 +424,88 @@ public sealed class TokenFileWatcher : IDisposable
         }
 
         Flagged?.Invoke(path);
+    }
+
+    // The final path of an open file or folder (GetFinalPathNameByHandle), every link followed, to check where an opened file
+    // really is. Only blittable arguments cross, so the calls need no runtime marshalling (Native AOT, trimming).
+    [SupportedOSPlatform("windows")]
+    private static class FinalPaths
+    {
+        private const uint ReadAttributes = 0x80;
+        private const uint ShareAll = 0x7;
+        private const uint OpenExisting = 3;
+        private const uint BackupSemantics = 0x02000000;
+
+        // Whether the file's final path lies inside the directory's; false when either cannot be found, so it fails closed.
+        public static bool IsInside(SafeFileHandle file, string directory)
+        {
+            using var folder = OpenFolder(directory);
+            if (folder.IsInvalid || FinalPath(file) is not { } path || FinalPath(folder) is not { } root)
+            {
+                return false;
+            }
+
+            var separator = Path.DirectorySeparatorChar;
+            return path.StartsWith(root.TrimEnd(separator) + separator, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // A folder handle that allows reading attributes only, opened by its device path so a long path needs no opt-in.
+        private static SafeFileHandle OpenFolder(string directory)
+        {
+            var separator = Path.DirectorySeparatorChar.ToString();
+            var unc = separator + separator;
+            var device = directory.StartsWith(unc + "?" + separator, StringComparison.Ordinal) || directory.StartsWith(unc + "." + separator, StringComparison.Ordinal) ? directory
+                : directory.StartsWith(unc, StringComparison.Ordinal) ? unc + "?" + separator + "UNC" + separator + directory.Substring(2)
+                : unc + "?" + separator + directory;
+            var name = Marshal.StringToHGlobalUni(device);
+            try
+            {
+                return CreateFileW(name, ReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(name);
+            }
+        }
+
+        private static string? FinalPath(SafeFileHandle handle)
+        {
+            // The first call's buffer fits most paths; a longer one returns the length it needs, so a second call fits it.
+            var length = 512u;
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                var buffer = Marshal.AllocHGlobal((int)length * sizeof(char));
+                try
+                {
+                    var written = GetFinalPathNameByHandleW(handle, buffer, length, 0);
+                    if (written == 0)
+                    {
+                        return null;
+                    }
+
+                    if (written < length)
+                    {
+                        return Marshal.PtrToStringUni(buffer, (int)written);
+                    }
+
+                    length = written;
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+
+            return null;
+        }
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern SafeFileHandle CreateFileW(IntPtr fileName, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, IntPtr buffer, uint length, uint flags);
     }
 }
 #pragma warning restore RS0030
