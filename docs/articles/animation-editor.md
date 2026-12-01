@@ -14,14 +14,13 @@ DTCG parsing, `$type` inherited from groups, alias, `$ref` and `$extends` resolu
 | A token list for a picker | `TokenSet.GetTokens()` or `GetTokens(type)`, in document order, each with its type, description, deprecation and an in-error flag |
 | Override files | More layers on the same `TokenSet` ([Layers and overrides](layers.md)) |
 | Writing values back | `TokenDocument.SetValue`, `SetAlias`, `SetRawValue` and the structural edits, saving byte for byte ([Editing and saving](editing.md)) |
+| Reload on change | `TokenSet.Reload`, or a `TokenFileWatcher` with `ApplyPendingChanges` on the editor's thread; handles update in place and `Changed` lists what changed ([Hot reload and threading](hot-reload.md)) |
 
 A picker and an errors panel, for example:
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/AnimationEditorNoteSnippets.cs#picker)]
 
 `GetTokens(type)` lists the tokens whose type can be determined; a token whose type cannot (for example an alias that leads nowhere, with no `$type` of its own) is left out, and its problem is in `Errors`.
-
-**Not in AmberIndex yet (planned, Phase 07):** reloading a changed file in place, with cached handles and change events. Until then, load the changed file into a new `TokenSet`.
 
 ## What stays in the AnimationEditor
 
