@@ -182,9 +182,10 @@ public sealed partial class TokenSet
     private static TokenHandleState<T> State<T>(Snapshot current, string path, T value) =>
         State(current, path, value, current.Find(path)?.Token?.IsBroken == true);
 
-    // A token in error reads its last good value; its error is the entry Errors holds at its path.
+    // A token in error reads its last good value; its error is the entry Errors holds at its path, or, for a token of a layer
+    // resolved from its last good content, that layer's current error.
     private static TokenHandleState<T> State<T>(Snapshot current, string path, T value, bool broken) =>
-        new(value, broken ? current.ErrorAt(path) : null, current.Generation);
+        new(value, broken ? current.ErrorAt(path) : current.Find(path)?.Token is { } token ? current.StaleError(token.Layer) : null, current.Generation);
 
     private static TokenHandleState<T>[] Append<T>(TokenHandleState<T>[] states, TokenHandleState<T> added)
     {

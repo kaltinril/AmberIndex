@@ -335,7 +335,15 @@ public sealed partial class TokenSet
     /// <summary>One state of the set: its layers, what resolving them found, and what is built from it on first use.</summary>
     private sealed class Snapshot
     {
-        public static readonly Snapshot Empty = new([], [], TokenResolver.Resolve(Array.Empty<ResolveLayer>()), [], HandleTable.Empty, [], generation: 0);
+        public static readonly Snapshot Empty = new([], [], [], [], TokenResolver.Resolve(Array.Empty<ResolveLayer>()), [], HandleTable.Empty, [], generation: 0);
+
+        // Each layer's last content that read as JSON, resolved in its place while the document's current content does not
+        // (B1: handles and queries keep that layer's values, in error); null for a layer never read.
+        private readonly ResolveLayer?[] lastParsed;
+
+        // For a layer resolved from its last parsed content: the entry Errors holds for its current content (MalformedJson
+        // or the like), the error its tokens report; null for every other layer.
+        private readonly TokenError?[] staleErrors;
 
         private readonly ResolvedTokens resolved;
         private IReadOnlyList<TokenInfo>? listing;
@@ -345,9 +353,11 @@ public sealed partial class TokenSet
         private readonly TokenError[] handleErrors;
 
         private Snapshot(
-            TokenDocument[] documents, TokenError?[] readFailures, ResolvedTokens resolved, IReadOnlyList<TokenError> baseErrors,
-            HandleTable handles, TokenError[] handleErrors, int generation)
+            TokenDocument[] documents, TokenError?[] readFailures, ResolveLayer?[] lastParsed, TokenError?[] staleErrors, ResolvedTokens resolved,
+            IReadOnlyList<TokenError> baseErrors, HandleTable handles, TokenError[] handleErrors, int generation)
         {
+            this.lastParsed = lastParsed;
+            this.staleErrors = staleErrors;
             Documents = documents;
             ReadFailures = readFailures;
             Layers = Array.AsReadOnly(documents);
@@ -420,12 +430,27 @@ public sealed partial class TokenSet
         {
             var layers = new ResolveLayer[documents.Length];
             var loadErrors = new IReadOnlyList<TokenError>[documents.Length];
+            var parsed = new ResolveLayer?[documents.Length];
+            var stale = new bool[documents.Length];
             for (var i = 0; i < documents.Length; i++)
             {
                 layers[i] = documents[i].ToLayer(out loadErrors[i]);
+                parsed[i] = layers[i];
+                if (layers[i].Root is null && previous.LastParsedOf(documents[i]) is { } good)
+                {
+                    // Content that does not read as JSON: keep resolving the layer's last good content in its place.
+                    layers[i] = good;
+                    parsed[i] = good;
+                    stale[i] = true;
+                }
+                else if (layers[i].Root is null)
+                {
+                    parsed[i] = null;
+                }
             }
 
             var resolved = TokenResolver.Resolve(layers);
+            var staleErrors = new TokenError?[documents.Length];
             var errors = new List<TokenError>();
             for (var i = 0; i < documents.Length; i++)
             {
@@ -438,19 +463,29 @@ public sealed partial class TokenSet
 
                 foreach (var error in loadErrors[i])
                 {
-                    layerErrors.Add(error.InLayer(documents[i], i));
+                    var listed = error.InLayer(documents[i], i);
+                    layerErrors.Add(listed);
+                    if (stale[i])
+                    {
+                        staleErrors[i] ??= listed;
+                    }
                 }
 
-                foreach (var error in resolved.LayerErrors[i])
+                // A layer resolved from its last good content reports its current content's error alone: findings in the old
+                // text would count lines and columns in text the document no longer holds.
+                if (!stale[i])
                 {
-                    layerErrors.Add(error.InLayer(documents[i], i));
+                    foreach (var error in resolved.LayerErrors[i])
+                    {
+                        layerErrors.Add(error.InLayer(documents[i], i));
+                    }
                 }
 
                 errors.AddRange(StableByPosition(layerErrors));
             }
 
             CarryLastGood(previous.resolved.Root, resolved.Root);
-            return new Snapshot(documents, readFailures, resolved, errors.AsReadOnly(), previous.Handles, previous.handleErrors, previous.Generation + 1);
+            return new Snapshot(documents, readFailures, parsed, staleErrors, resolved, errors.AsReadOnly(), previous.Handles, previous.handleErrors, previous.Generation + 1);
         }
 
         // Object model section 6: a token broken now keeps the value it had in the previous state, its own or the one it was
@@ -488,7 +523,17 @@ public sealed partial class TokenSet
 
         // The same state with another handle-state table: a new handle joined it, or a rebuild refreshed every handle.
         public Snapshot WithHandles(HandleTable handles, TokenError[]? errors = null) =>
-            new(Documents, ReadFailures, resolved, baseErrors, handles, errors ?? handleErrors, Generation);
+            new(Documents, ReadFailures, lastParsed, staleErrors, resolved, baseErrors, handles, errors ?? handleErrors, Generation);
+
+        // The last content of a document that read as JSON, if it is a layer here.
+        private ResolveLayer? LastParsedOf(TokenDocument document)
+        {
+            var index = Array.IndexOf(Documents, document);
+            return index >= 0 ? lastParsed[index] : null;
+        }
+
+        // The error a token reports while its layer is resolved from its last good content; null when the layer is current.
+        public TokenError? StaleError(int layer) => layer < staleErrors.Length ? staleErrors[layer] : null;
 
         private static IReadOnlyList<TokenError> Combine(IReadOnlyList<TokenError> first, TokenError[] then)
         {
@@ -591,7 +636,7 @@ public sealed partial class TokenSet
             var (tokenDeprecated, tokenReason) = Deprecation(node.DeprecatedMember, token.Group);
             return new TokenInfo(
                 token, token.Type, token.Kind, node.Description, tokenDeprecated, tokenReason,
-                node.Extensions, token.Layer, token.IsInherited, NamedByErrors.Contains(token));
+                node.Extensions, token.Layer, token.IsInherited, NamedByErrors.Contains(token) || StaleError(token.Layer) is not null);
         }
 
         private static List<TokenError> StableByPosition(List<TokenError> errors)

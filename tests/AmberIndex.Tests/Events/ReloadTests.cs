@@ -95,7 +95,8 @@ public sealed class ReloadTests
         Should.Throw<KeyNotFoundException>(() => tokens.GetInt32("c"));
     }
 
-    // Bad JSON: the document keeps the new bytes (round trip), its tokens leave the merged view, handles keep their values.
+    // Bad JSON: the document keeps the new bytes (round trip), and the set keeps resolving the layer's last good content, so
+    // its tokens keep their values, in error (BrokenLayerTests has the layered cases).
     [Fact]
     public void Bad_json_never_throws_and_fixing_it_clears_the_errors()
     {
@@ -110,7 +111,9 @@ public sealed class ReloadTests
 
         document.ToString().ShouldBe("{\"a\": ");
         a.Value.ShouldBe(1f);
-        tokens.Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenErrorKind.MalformedJson, (string?)null), (TokenErrorKind.PathNotFound, "a")]);
+        tokens.Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenErrorKind.MalformedJson, (string?)null)]);
+        a.State.Error.ShouldBeSameAs(tokens.Errors.Single());
+        tokens.GetDouble("a").ShouldBe(1);
 
         tokens.Reload(0, Stream(Base));
 
