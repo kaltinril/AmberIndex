@@ -90,12 +90,9 @@ internal sealed class EditorView
         {
             openProblem = await editor.OpenAsync() ? null : NoFile;
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            openProblem = "Could not open the file: " + exception.Message;
-        }
-        catch (UnauthorizedAccessException exception)
-        {
+            // What the file system throws for a missing, locked, empty or malformed path.
             openProblem = "Could not open the file: " + exception.Message;
         }
 
@@ -146,7 +143,7 @@ internal sealed class EditorView
             {
                 ValueEditKind.Number => "Value (a number)",
                 ValueEditKind.RawJson => "Value (one JSON value)",
-                _ => "Select a token to edit its value",
+                _ => editor.Details?.InheritedNote ?? "Select a token to edit its value",
             };
             valueBox.IsEnabled = kind != ValueEditKind.None;
             applyButton.IsEnabled = kind != ValueEditKind.None;
@@ -272,7 +269,7 @@ internal sealed class EditorView
 
         if (details.IsInherited)
         {
-            Line(text, "Inherited", "through $extends");
+            Line(text, "Inherited", details.InheritedNote ?? "through $extends");
         }
 
         if (details.Extensions is { } extensions)

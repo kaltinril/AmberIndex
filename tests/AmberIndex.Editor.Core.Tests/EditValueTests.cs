@@ -102,15 +102,114 @@ public sealed class EditValueTests
     }
 
     [Fact]
-    public async Task An_edit_keeps_the_expanded_groups_expanded()
+    public async Task An_edit_keeps_the_expanded_groups_expanded_and_the_collapsed_ones_collapsed()
+    {
+        const string Json = """
+            {
+              "Enemy": { "$type": "number", "Speed": { "$value": 120 } },
+              "Other": { "$type": "number", "x": { "$value": 1 } },
+              "Closed": { "$type": "number", "y": { "$value": 2 } }
+            }
+            """;
+        var editor = await Editors.OpenAsync(Json);
+        editor.Roots[1].IsExpanded = true;
+        editor.Select("Enemy.Speed");
+
+        editor.EditValue("1").ShouldBeTrue();
+
+        editor.Roots[0].IsExpanded.ShouldBeTrue();
+        editor.Roots[1].IsExpanded.ShouldBeTrue();
+        editor.Roots[2].IsExpanded.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Applying_the_shown_value_of_a_number_alias_keeps_the_alias()
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("Enemy.Hp");
+        var shown = editor.Details.ShouldNotBeNull().Value.ShouldNotBeNull();
+        shown.ShouldBe("120");
+
+        editor.EditValue(shown).ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+        editor.Document.ToString().ShouldBe(Game);
+        editor.EditError.ShouldBeNull();
+        editor.EditMessage.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Applying_the_shown_value_of_a_color_alias_keeps_the_alias()
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("shade");
+        var shown = editor.Details.ShouldNotBeNull().Value.ShouldNotBeNull();
+
+        editor.EditValue(shown).ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+        editor.Document.ToString().ShouldBe(Game);
+    }
+
+    [Fact]
+    public async Task Applying_the_shown_value_clears_a_previous_refusal()
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("Enemy.Speed");
+        editor.EditValue("fast");
+
+        editor.EditValue("120").ShouldBeTrue();
+
+        editor.EditMessage.ShouldBeNull();
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task An_inherited_token_offers_no_value_edit_and_says_where_to_edit_it()
+    {
+        const string Json = """{ "base": { "$type": "number", "a": { "$value": 1 } }, "derived": { "$extends": "{base}" } }""";
+        var editor = await Editors.OpenAsync(Json);
+
+        editor.Select("derived.a");
+
+        editor.ValueEditKind.ShouldBe(ValueEditKind.None);
+        editor.Details.ShouldNotBeNull().InheritedNote.ShouldNotBeNull().ShouldContain("$extends", Case.Sensitive);
+        Should.Throw<InvalidOperationException>(() => editor.EditValue("2"));
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_written_token_has_no_inherited_note()
+    {
+        var editor = await Editors.OpenAsync(Game);
+
+        editor.Select("Enemy.Speed");
+
+        editor.Details.ShouldNotBeNull().InheritedNote.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task An_integer_beyond_double_precision_is_written_exactly()
+    {
+        var editor = await Editors.OpenAsync(Game);
+        var expected = TokenDocument.Load(Game);
+        expected.SetValue("Enemy.Speed", 9007199254740993L).Applied.ShouldBeTrue();
+        editor.Select("Enemy.Speed");
+
+        editor.EditValue("9007199254740993").ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().ToUtf8Bytes().ShouldBe(expected.ToUtf8Bytes());
+    }
+
+    [Fact]
+    public async Task A_number_too_small_for_a_double_is_written_as_zero()
     {
         var editor = await Editors.OpenAsync(Game);
         editor.Select("Enemy.Speed");
 
-        editor.EditValue("1");
+        editor.EditValue("1e-400").ShouldBeTrue();
 
-        editor.Roots[0].IsExpanded.ShouldBeTrue();
-        editor.Roots[1].IsExpanded.ShouldBeFalse();
+        editor.Details.ShouldNotBeNull().Value.ShouldBe("0");
     }
 
     [Fact]

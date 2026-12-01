@@ -22,6 +22,13 @@ public sealed class SharedEditPairTests
     [InlineData("set-root-token", "accent.$root", "-2.5")]
     [InlineData("set-raw-color", "brand.primary", """{ "colorSpace": "srgb", "components": [0, 0.5, 1], "alpha": 0.5 }""")]
     [InlineData("set-raw-boolean", "flags.godMode", "true")]
+    [InlineData("set-float", "Enemy.Spread", "0.1")]
+    [InlineData("set-long", "Enemy.Speed", "9007199254740993")]
+    [InlineData("set-cr-only", "zIndex.modal", "150")]
+    [InlineData("set-mixed-endings", "opacity.faint", "0.25")]
+    [InlineData("set-value-extends", "base.speed", "140")]
+    [InlineData("set-raw-reindent", "brand.sunset", "[\r\n    {\r\n        \"color\": \"#ff0000\",\r\n        \"position\": 0\r\n    },\r\n    {\r\n        \"color\": \"#0000ff\",\r\n        \"position\": [1, 2]\r\n    }\r\n]")]
+    [InlineData("set-raw-multiline-crlf", "brand.primary", "{\n        \"colorSpace\": \"srgb\",\n        \"components\": [0, 0, 1]\n      }")]
     public async Task An_edit_through_the_editor_gives_the_pair_s_after_file(string pair, string path, string text)
     {
         var editor = new EditorViewModel(new FakeFileAccess().Returns(pair, Read(pair + ".before")));

@@ -13,13 +13,17 @@ internal sealed class CommandLineFileAccess(string? path) : IFileAccess
 {
     private string? pending = path;
 
-    public Task<OpenedFile?> OpenAsync(CancellationToken cancellationToken)
+    public async Task<OpenedFile?> OpenAsync(CancellationToken cancellationToken)
     {
         var next = pending;
         pending = null;
+        if (next is null)
+        {
+            return null;
+        }
 
-        // Read synchronously: KNI runs no synchronization context, so an awaited read would resume the editor (and
-        // raise its PropertyChanged) off the game thread.
-        return Task.FromResult(next is null ? null : new OpenedFile(Path.GetFileName(next), File.ReadAllBytes(next)));
+        // The editor resumes on the game loop's synchronization context (EditorGame), so this read may finish anywhere.
+        var content = await File.ReadAllBytesAsync(next, cancellationToken).ConfigureAwait(false);
+        return new OpenedFile(Path.GetFileName(next), content);
     }
 }

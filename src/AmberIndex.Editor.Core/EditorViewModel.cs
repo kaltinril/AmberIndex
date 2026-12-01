@@ -21,6 +21,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 {
     private const string NumberType = "number";
     private const string RootSuffix = ".$root";
+    private const NumberStyles IntegerStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign;
 
     private readonly IFileAccess fileAccess;
     private TokenSet tokens = new();
@@ -53,6 +54,10 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     /// Gets every problem of the open file (<see cref="TokenSet.Errors"/>): what loading it found and what resolving its
     /// types, aliases, pointers and <c>$extends</c> found, ordered by line and column; empty when none is open.
     /// </summary>
+    /// <remarks>
+    /// Each entry's <see cref="TokenError.Document"/> is the read-only copy the editor resolved, not <see cref="Document"/>;
+    /// its line and column count in the same text, since the copy is taken after every applied edit.
+    /// </remarks>
     public IReadOnlyList<TokenError> Errors => tokens.Errors;
 
     /// <summary>Gets the top-level tokens and groups of the open file, in document order; empty when none is open.</summary>
@@ -84,10 +89,13 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     /// <summary>Gets what the details pane shows for the selected node, or <see langword="null"/> when none is selected.</summary>
     public TokenDetails? Details { get; private set; }
 
-    /// <summary>Gets which value editor the selected node takes.</summary>
+    /// <summary>
+    /// Gets which value editor the selected node takes: none for a group, or for a token that exists only through
+    /// <c>$extends</c>, whose value is written in the token it comes from.
+    /// </summary>
     public ValueEditKind ValueEditKind => selectedNode switch
     {
-        null or { IsGroup: true } => ValueEditKind.None,
+        null or { IsGroup: true } or { IsInherited: true } => ValueEditKind.None,
         { Type: NumberType } => ValueEditKind.Number,
         _ => ValueEditKind.RawJson,
     };
@@ -141,37 +149,59 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
     /// <summary>
     /// Edits the selected token's value through the library: a <c>number</c> token's with
-    /// <see cref="TokenDocument.SetValue(string, double)"/>, any other token's with
+    /// <see cref="TokenDocument.SetValue(string, long)"/> for an integer <see cref="long"/> holds and
+    /// <see cref="TokenDocument.SetValue(string, double)"/> otherwise, any other token's with
     /// <see cref="TokenDocument.SetRawValue(string, string)"/>.
     /// </summary>
     /// <param name="text">A number for a <see cref="ValueEditKind.Number"/> token; one JSON value for any other.</param>
     /// <returns>
-    /// <see langword="true"/> when the edit applied and the tree, details and problems show the edited document;
+    /// <see langword="true"/> when the edit applied and the tree, details and problems show the edited document, or when
+    /// <paramref name="text"/> is the value <see cref="Details"/> shows, which changes nothing;
     /// <see langword="false"/> when it was refused, with <see cref="EditMessage"/> (and, for a refusal by the library,
     /// <see cref="EditError"/>) saying why and the document, tree and selection unchanged.
     /// </returns>
+    /// <remarks>
+    /// The shown value is the resolved one, so an alias shows its target's value; applying it unchanged must not replace
+    /// the alias with that literal. A number too small for a <see cref="double"/> (<c>1e-400</c>) is written as 0, as the
+    /// library reads it.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">No token is selected (nothing, or a group).</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The selection has no value to edit: nothing, a group, or a token inherited through <c>$extends</c>.
+    /// </exception>
     public bool EditValue(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         var kind = ValueEditKind;
         if (kind == ValueEditKind.None || Document is not { } document)
         {
-            throw new InvalidOperationException("Select a token before editing a value.");
+            throw new InvalidOperationException("The selection has no value to edit: select a token written in the file.");
+        }
+
+        if (string.Equals(text, Details?.Value, StringComparison.Ordinal))
+        {
+            SetEditOutcome(null, null);
+            return true;
         }
 
         var path = selectedNode!.Path;
         TokenEditResult result;
         if (kind == ValueEditKind.Number)
         {
-            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            // An integer goes through the long overload first, so one beyond double precision is written exactly.
+            if (long.TryParse(text, IntegerStyle, CultureInfo.InvariantCulture, out var integer))
+            {
+                result = document.SetValue(path, integer);
+            }
+            else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            {
+                result = document.SetValue(path, number);
+            }
+            else
             {
                 SetEditOutcome(null, $"'{text}' is not a number. Enter a number such as 120 or 0.35.");
                 return false;
             }
-
-            result = document.SetValue(path, number);
         }
         else
         {

@@ -56,6 +56,14 @@ public sealed class TokenDetails
     /// <summary>Gets whether it exists only by inheritance through <c>$extends</c>.</summary>
     public bool IsInherited { get; }
 
+    /// <summary>
+    /// Gets, for a token or group that exists only through <c>$extends</c>, where to edit it instead; null otherwise. The
+    /// listing does not name the extended group, so the note says how to find it.
+    /// </summary>
+    public string? InheritedNote => IsInherited
+        ? "Inherited through $extends: edit the token it comes from, in the group named by the $extends above it."
+        : null;
+
     /// <summary>Gets whether an error (not a warning) of the open file names this token or group.</summary>
     public bool IsInError { get; }
 

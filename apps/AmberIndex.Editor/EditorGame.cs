@@ -1,5 +1,6 @@
 namespace AmberIndex.Editor;
 
+using System.Threading;
 using AmberIndex.Editor.Core;
 using AmberIndex.Editor.Screens;
 using Gum;
@@ -12,6 +13,7 @@ public sealed class EditorGame : Game
     private readonly GraphicsDeviceManager _graphics;
     private readonly EditorViewModel _editor;
     private EditorView? _view;
+    private GameLoopSynchronizationContext? _gameLoop;
 
     /// <param name="fileAccess">How the head lets the user pick token files.</param>
     public EditorGame(IFileAccess fileAccess)
@@ -32,6 +34,14 @@ public sealed class EditorGame : Game
     protected override void Initialize()
     {
         GumUI.Initialize(this, "GumProject/GumProject.gumj");
+
+        // The editor resumes awaited file access on the caller's context; a host with its own (the browser) keeps it.
+        if (SynchronizationContext.Current is null)
+        {
+            _gameLoop = new GameLoopSynchronizationContext();
+            SynchronizationContext.SetSynchronizationContext(_gameLoop);
+        }
+
         var screen = new MainScreen();
         screen.AddToRoot();
         _view = new EditorView(screen, _editor);
@@ -43,6 +53,7 @@ public sealed class EditorGame : Game
     protected override void Update(GameTime gameTime)
     {
         GumUI.Update(gameTime);
+        _gameLoop?.RunPending();
         _view?.Refresh();
         base.Update(gameTime);
     }
