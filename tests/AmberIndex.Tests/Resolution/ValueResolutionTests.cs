@@ -160,6 +160,18 @@ public sealed class ValueResolutionTests
         Broken(resolved, "t");
     }
 
+    // Matrix A07 (1): an object with $ref and no $value is a token, so one with a child is a token holding children too.
+    [Fact]
+    public void A_ref_token_with_children_has_no_value_for_its_aliases()
+    {
+        const string Json = """{"c": {"$type": "number", "$value": 1}, "r": {"$ref": "#/c", "x": {}}, "a": {"$value": "{r}"}}""";
+
+        var resolved = TypeDeterminationTests.Resolve(Json);
+
+        resolved.Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenErrorKind.DependsOnBrokenToken, (string?)"a")]);
+        Broken(resolved, "r");
+    }
+
     private static ResolvedToken Get(string json, string path, out ResolvedTokens resolved)
     {
         resolved = TypeDeterminationTests.Resolve(json);

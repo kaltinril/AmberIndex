@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `$ref` token that also holds a child token or group (reported at load as `ValueAndChildren`) no longer resolves to its pointer's target; like a `$value` token with children, it has no value, and an alias to it reports `DependsOnBrokenToken`.
 - `TokenDocument.Delete` takes a block comment above a member whole when the block's `*/` is mid-line with a line comment after it (`/*`, then `// y */ // note`); before, only that last line went and the delete was refused as `MalformedJson`.
 - The token editor no longer throws when a token whose `$value` is a string with an unpaired surrogate escape (`"\uD800"`) is selected or edited, and a typed alias is written as typed (`"{Größe}"`, `"{a+b}"`) through `TokenDocument.SetAlias`, escaped only where JSON requires, instead of `"{Gr\u00F6\u00DFe}"`.
 - `TokenFileWatcher`'s constructor says so when every layer inside the directory was refused as reached through a link (a symbolic link, a junction or a cloud placeholder), instead of saying no layer was loaded from a file inside it.

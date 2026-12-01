@@ -736,6 +736,14 @@ internal static class TokenResolver
         private void Begin(ResolvedToken token)
         {
             var node = token.Node;
+            if ((node.Kind != NodeKind.Reference && node.RefMember is not null) || HoldsChildren(node))
+            {
+                // $ref beside $value (RefAndValue, matrix A07 (4)), or a token holding child tokens or groups, a $ref token
+                // included (ValueAndChildren, InvalidRootToken; spec 6.1, matrix A21): reported at load, and the token has no value.
+                Break(token, token);
+                return;
+            }
+
             if (node.Kind == NodeKind.Reference)
             {
                 var member = node.RefMember!;
@@ -750,14 +758,6 @@ internal static class TokenResolver
                     Break(token, token);
                 }
 
-                return;
-            }
-
-            if (node.RefMember is not null || HoldsChildren(node))
-            {
-                // $ref beside $value (RefAndValue, matrix A07 (4)), or a token holding child tokens or groups
-                // (ValueAndChildren, InvalidRootToken; spec 6.1, matrix A21): reported at load, and the token has no value.
-                Break(token, token);
                 return;
             }
 
