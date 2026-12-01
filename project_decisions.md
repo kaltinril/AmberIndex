@@ -175,3 +175,4 @@ These are the owner's conventions across his other .NET libraries, adopted here.
 - (default) The release workflow, `.github/workflows/release.yml`, is triggered by `workflow_dispatch` with a `version` input, run by the owner by hand on `main` after the release PR is merged; it fails unless the input equals `<Version>` in `Directory.Build.props`.
 - (default) The first preview publishes all three packable packages together: `AmberIndex`, `AmberIndex.Generators` and `AmberIndex.Reflection`, at the one version every package shares.
 - (default) The first published version string is `0.1.0-preview.1` (T01.5.2).
+- (default) The Unity runs (T16.5.2 and the generator check moved from Phase 09, T16.5.5) are deferred until a Unity consumer exists or Unity is installed on a development machine: no current consumer (FRB2, Gum, the FlatRedBall editor, ShadowDusk, KernSmith) uses Unity; Phase 09 closed without it, and `samples/Unity/SmokeProject` is ready for the first run.
