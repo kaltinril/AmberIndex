@@ -241,6 +241,32 @@ public sealed class PointerErrorKindTests
         resolved.Tokens.ShouldAllBe(t => !t.IsBroken);
     }
 
+    // A {"$ref"} or alias inside a value that names nothing is reported where the type is resolved (Phase 10's single-value
+    // types). The composite types stay raw until F10.4 resolves their sub-values (T10.4.1), so inside one it reports
+    // nothing yet; this pin changes to expect MissingPointerTarget and MissingAliasTarget then.
+    [Theory]
+    [InlineData("""{"t": {"$type": "border", "$value": {"color": {"$ref": "#/nope/$value"}, "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""")]
+    [InlineData("""{"t": {"$type": "border", "$value": {"color": "{nope}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""")]
+    [InlineData("""{"t": {"$type": "shadow", "$value": [{"color": {"$ref": "#/nope/$value"}, "offsetX": {"value": 1, "unit": "px"}, "offsetY": {"value": 1, "unit": "px"}, "blur": {"value": 1, "unit": "px"}, "spread": {"value": 1, "unit": "px"}}]}}""")]
+    public void A_dangling_reference_inside_a_composite_value_is_left_to_Phase_10(string json)
+    {
+        var resolved = TypeDeterminationTests.Resolve(json);
+
+        resolved.Errors.ShouldBeEmpty();
+        resolved.TryGet("t", out var t).ShouldBeTrue();
+        t.IsBroken.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_dangling_pointer_inside_a_single_value_is_reported()
+    {
+        const string Json = """{"t": {"$type": "dimension", "$value": {"value": {"$ref": "#/nope/$value"}, "unit": "px"}}}""";
+
+        var resolved = TypeDeterminationTests.Resolve(Json);
+
+        resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe([(TokenErrorKind.MissingPointerTarget, (string?)"t", Json.IndexOf("\"#/nope", StringComparison.Ordinal) + 1)]);
+    }
+
     [Fact]
     public void A_token_whose_pointer_leads_to_a_broken_token_depends_on_it()
     {
