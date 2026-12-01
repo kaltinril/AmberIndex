@@ -52,7 +52,13 @@ internal static class TypedTokensEmitter
         source.Append('\n');
         Line(source, depth + 1, $"private static global::AmberIndex.TokenSet __Set => __set ?? throw new global::System.InvalidOperationException(\"Call {className}.Initialize before reading a token.\");");
         source.Append('\n');
-        var diagnostics = new List<FileDiagnostic>();
+        // The core's own findings first, at their lines, then what naming finds.
+        var diagnostics = new List<FileDiagnostic>(tokens.Errors.Count);
+        foreach (var error in tokens.Errors)
+        {
+            diagnostics.Add(new FileDiagnostic(GeneratorDiagnostics.For(error.Kind, error.Severity), error.Message, error.Line, error.Column));
+        }
+
         Members(source, root, className, depth + 1, diagnostics);
         Line(source, depth, "}");
         if (depth == 1)

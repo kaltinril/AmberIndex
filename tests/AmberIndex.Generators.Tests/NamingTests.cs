@@ -25,7 +25,8 @@ public sealed class NamingTests
               "a\u200Db": {"$value": 9}, "accent": {"$root": {"$value": 10}}}}
             """, "GameTokens", "Game.Tokens"));
 
-        diagnostics.ShouldBeEmpty();
+        // Speed and speed are valid DTCG, and the core's warning about them is the only report (F09.4).
+        diagnostics.Select(d => d.Id).ShouldBe(["AMB0009"]);
         var source = sources["GameTokens.g.cs"];
         foreach (var (identifier, path) in new[]
         {
