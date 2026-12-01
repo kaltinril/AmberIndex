@@ -2,6 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Shouldly;
 using Xunit;
@@ -134,6 +137,60 @@ public sealed class InPlaceFileWriterTests : IDisposable
         new FileInfo(link).LinkTarget.ShouldBe(target);
         Files().ShouldBe(["game.tokens.json", "shared.tokens.json"], ignoreOrder: true);
     }
+
+    [Fact]
+    public void The_backup_holds_the_original_bytes_and_is_no_more_open_than_the_original()
+    {
+        var path = Create("game.tokens.json", Before);
+        if (OperatingSystem.IsWindows())
+        {
+            // A protected rule set wider folders cannot widen: only the current user.
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl, AccessControlType.Allow));
+            new FileInfo(path).SetAccessControl(security);
+        }
+        else
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        var backup = InPlaceFileWriter.CreateBackup(path);
+
+        File.ReadAllBytes(backup).ShouldBe(Before);
+        if (OperatingSystem.IsWindows())
+        {
+            var copied = new FileInfo(backup).GetAccessControl(AccessControlSections.Access);
+            copied.AreAccessRulesProtected.ShouldBeTrue();
+            Describe(copied).ShouldBe(Describe(new FileInfo(path).GetAccessControl(AccessControlSections.Access)));
+        }
+        else
+        {
+            File.GetUnixFileMode(backup).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    [Fact]
+    public void The_backup_is_hidden()
+    {
+        var path = Create("game.tokens.json", Before);
+
+        var backup = InPlaceFileWriter.CreateBackup(path);
+
+        Path.GetFileName(backup).ShouldStartWith(".", Case.Sensitive);
+        if (OperatingSystem.IsWindows())
+        {
+            File.GetAttributes(backup).HasFlag(FileAttributes.Hidden).ShouldBeTrue();
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string[] Describe(FileSecurity security) =>
+        security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .Select(rule => $"{rule.IdentityReference.Value} {rule.AccessControlType} {rule.FileSystemRights} {rule.IsInherited}")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
     private string Create(string name, byte[] content)
     {
