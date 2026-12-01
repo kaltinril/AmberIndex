@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 
 namespace AmberIndex.Generators;
 
-/// <summary>The naming rules both mapping generators share (plan/phase-05-appendix/mapping-rules.md, Names).</summary>
+/// <summary>The naming rules both mapping generators share (plan/done/phase-05-appendix/mapping-rules.md, Names).</summary>
 internal static class MappingNames
 {
     /// <summary>Returns the context's naming policy: 0 as declared, 1 camelCase, 2 kebab-case, 3 snake_case.</summary>

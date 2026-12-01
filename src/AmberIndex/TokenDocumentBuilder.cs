@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Writing;
@@ -62,6 +63,56 @@ public sealed class TokenDocumentBuilder
     /// </exception>
     public TokenDocumentBuilder Token(string path, double value) =>
         Add(path, "number", JsonNumber.FormatDouble(Finite(value)));
+
+    /// <summary>
+    /// Adds a <c>number</c> token written as the shortest text that reads back as the same <see cref="float"/>, as
+    /// <see cref="TokenDocument.SetValue(string, float)"/> writes it: <c>0.1f</c> is written <c>0.1</c>, not the digits of
+    /// the nearest <see cref="double"/>.
+    /// </summary>
+    /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The path is not a valid token path, is already added, or runs through a token; <paramref name="value"/> is NaN or
+    /// infinite.
+    /// </exception>
+    public TokenDocumentBuilder Token(string path, float value) =>
+        Add(path, "number", JsonNumber.FormatSingle((float)Finite(value)));
+
+    /// <summary>Adds a <c>number</c> token written as plain decimal digits; see <see cref="Token(string, long)"/>.</summary>
+    /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The path is not a valid token path, is already added, or runs through a token.</exception>
+    public TokenDocumentBuilder Token(string path, int value) => Token(path, (long)value);
+
+    /// <summary>
+    /// Adds a <c>number</c> token written as plain decimal digits, every digit kept, as
+    /// <see cref="TokenDocument.SetValue(string, long)"/> writes it (<c>9007199254740993</c>, which no
+    /// <see cref="double"/> holds).
+    /// </summary>
+    /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The path is not a valid token path, is already added, or runs through a token.</exception>
+    public TokenDocumentBuilder Token(string path, long value) =>
+        Add(path, "number", JsonText.Text(JsonNumber.FormatInt64Utf8(value)));
+
+    /// <summary>
+    /// Adds a <c>number</c> token written as plain decimal digits, every digit kept (<c>18446744073709551615</c>); see
+    /// <see cref="Token(string, long)"/>. Without it a <see cref="ulong"/> argument would bind the <see cref="float"/>
+    /// overload.
+    /// </summary>
+    /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The path is not a valid token path, is already added, or runs through a token.</exception>
+    public TokenDocumentBuilder Token(string path, ulong value) =>
+        Add(path, "number", value.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>Adds a <c>dimension</c> token; see <see cref="Token(string, double)"/>.</summary>
     /// <param name="path">The token's dot path.</param>

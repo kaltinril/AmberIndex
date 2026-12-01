@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using AmberIndex.Mapping;
 
@@ -216,12 +217,12 @@ internal sealed class ObjectWriter
                 return null;
             }
 
+            var tokenType = attributes ? MappingRules.Attribute<TokenTypeAttribute>(member)?.Type : null;
             if ((attributes ? MappingRules.Attribute<TokenConverterAttribute>(member) : null) is { } converter)
             {
-                return Converted(member, type, converter);
+                return Converted(member, type, converter, tokenType);
             }
 
-            var tokenType = attributes ? MappingRules.Attribute<TokenTypeAttribute>(member)?.Type : null;
             if (Nullable.GetUnderlyingType(type) is { } underlying)
             {
                 var inner = Value(member, underlying, attributes, path, depth);
@@ -350,11 +351,19 @@ internal sealed class ObjectWriter
             };
         }
 
-        private ValueWrite? Converted(MemberInfo member, Type type, TokenConverterAttribute attribute)
+        private ValueWrite? Converted(MemberInfo member, Type type, TokenConverterAttribute attribute, string? tokenType)
         {
             if (MappingRules.ConverterInterface(attribute.ConverterType, type) is not { } face)
             {
                 Problems.Add("AMB0503", "The converter '" + (attribute.ConverterType is null ? "?" : MappingRules.Display(attribute.ConverterType)) + "' for member '" + member.Name + "' must implement ITokenConverter<" + MappingRules.Display(type) + ", TValue> with TValue double or a DTCG value type, and have a public parameterless constructor.");
+                return null;
+            }
+
+            // The converter's TValue gives the token's type; a [TokenType] beside it must name the same one.
+            var value = face.GetGenericArguments()[1];
+            if (tokenType is not null && tokenType != (value == typeof(double) ? "number" : MappingRules.ValueTypeOf(value)))
+            {
+                Problems.Add("AMB0508", "The member '" + member.Name + "' of type '" + MappingRules.Display(type) + "' cannot be written as a '" + tokenType + "' token.");
                 return null;
             }
 
@@ -366,6 +375,24 @@ internal sealed class ObjectWriter
         // The DTCG type and writer of a type the rules write as one token directly.
         private static (string Type, ValueWrite Write)? Natural(Type type)
         {
+            // As the generated writer calls the builder: a float through its float overload (its own shortest text), an
+            // integer through its long or ulong overload (every digit), anything else as a double.
+            if (type == typeof(ulong))
+            {
+                return ("number", (builder, at, value) => builder.Token(at, (ulong)value!));
+            }
+
+            if (type == typeof(float))
+            {
+                return ("number", (builder, at, value) => builder.Token(at, (float)value!));
+            }
+
+            if (!type.IsEnum && Type.GetTypeCode(type) is TypeCode.Byte or TypeCode.SByte or TypeCode.Int16 or TypeCode.UInt16
+                or TypeCode.Int32 or TypeCode.UInt32 or TypeCode.Int64)
+            {
+                return ("number", (builder, at, value) => builder.Token(at, Convert.ToInt64(value, CultureInfo.InvariantCulture)));
+            }
+
             if (MappingRules.IsNumber(type) || type.IsEnum)
             {
                 return ("number", (builder, at, value) => builder.Token(at, MappingRules.ToDouble(value!)));

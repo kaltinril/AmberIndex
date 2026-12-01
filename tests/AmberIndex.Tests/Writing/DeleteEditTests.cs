@@ -44,6 +44,8 @@ public sealed class DeleteEditTests
     [Theory]
     [InlineData("{\n  \"$type\": \"number\",\n  // a\n\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\"\n  // a\n\n}\n")]
     [InlineData("{\n  \"$type\": \"number\",\n  /* one\n     two */\n  // three\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\"\n}\n")]
+    [InlineData("{\n  \"$type\": \"number\",\n  /* one\n  /* two */\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\"\n}\n")]
+    [InlineData("{\n  \"$type\": \"number\", // see /*\n  /* two */\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\" // see /*\n}\n")]
     public void Only_a_comment_directly_above_goes_with_the_member(string json, string expected)
     {
         var document = TokenDocument.Load(json);

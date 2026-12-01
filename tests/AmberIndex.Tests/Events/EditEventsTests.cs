@@ -49,6 +49,25 @@ public sealed class EditEventsTests
         handle.Value.LineHeight.ShouldBe(2);
     }
 
+    // A raw handle compares by the set diff's rule, so the two channels agree both ways: an alias inside a composite that
+    // resolves to another value changes both, and members written in another order change neither (PR #50 review).
+    [Fact]
+    public void Raw_handles_and_the_set_event_agree()
+    {
+        var (tokens, document) = Set("""{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}, "s": {"$type": "shadow", "$value": {"color": "{c}", "offsetX": {"value": 1, "unit": "px"}, "offsetY": {"value": 1, "unit": "px"}, "blur": {"value": 1, "unit": "px"}, "spread": {"value": 0, "unit": "px"}}}, "t": {"$type": "dimension", "$value": {"value": 1, "unit": "px"}}}""");
+        var fired = new List<string>();
+        tokens.Raw("s").Changed += (_, _) => fired.Add("raw s");
+        tokens.Raw("t").Changed += (_, _) => fired.Add("raw t");
+        tokens.Changed += e => fired.AddRange(e.Changes.Select(c => "set " + c.Path));
+
+        document.SetRawValue("c", """{"colorSpace": "srgb", "components": [0, 1, 0]}""").Applied.ShouldBeTrue();
+        fired.ShouldBe(["set c", "set s", "raw s"]);
+
+        fired.Clear();
+        document.SetRawValue("t", """{"unit": "px", "value": 1}""").Applied.ShouldBeTrue();
+        fired.ShouldBeEmpty();
+    }
+
     [Fact]
     public void Structural_edits_add_and_remove_paths()
     {

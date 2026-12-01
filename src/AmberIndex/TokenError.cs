@@ -62,9 +62,11 @@ public sealed class TokenError : IEquatable<TokenError>
     /// </summary>
     public int? LayerIndex { get; private set; }
 
-    // The same problem as an entry of a token set: in the document at layerIndex.
+    // The same problem as an entry of a token set: in the document at layerIndex. The source is read before the path:
+    // Path writes the path before it drops the source, so a dropped source means the path is there to read, while the
+    // other order can miss both to a Path call on another thread between the two reads.
     internal TokenError InLayer(TokenDocument document, int layerIndex) =>
-        new(Kind, Severity, Volatile.Read(ref path) ?? Volatile.Read(ref pathSource), Message, Line, Column) { Document = document, LayerIndex = layerIndex };
+        new(Kind, Severity, Volatile.Read(ref pathSource) ?? Volatile.Read(ref path), Message, Line, Column) { Document = document, LayerIndex = layerIndex };
 
     /// <summary>Gets whether the problem is an error or a warning.</summary>
     public TokenErrorSeverity Severity { get; }

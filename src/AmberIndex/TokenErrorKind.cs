@@ -316,4 +316,15 @@ public enum TokenErrorKind
     /// <see cref="DependsOnBrokenToken"/>. Always an error.
     /// </summary>
     AliasChainTooLong,
+
+    /// <summary>
+    /// A <c>color</c>, <c>dimension</c> or <c>duration</c> written in the string form used before the 2025.10 format (spec
+    /// 6.8, "SHOULD provide warnings for deprecated patterns"; conformance matrix A27): a CSS hex color (<c>"#ff0000"</c>,
+    /// <c>"#f00"</c>, <c>"#ff000080"</c>, <c>"#f008"</c>, read as <c>srgb</c>, each channel the byte over 255) or a number
+    /// directly followed by a unit (<c>"16px"</c>, <c>"0.5rem"</c>, <c>"200ms"</c>, <c>"0.5s"</c>), at the top of the value or
+    /// as a sub-value of a composite. The value is read and used, and its text is kept as written. A warning, or an error
+    /// under <see cref="TokenLoadOptions.Strict"/>. Any other string for these types is a
+    /// <see cref="TypeMismatch"/> warning and the token keeps its raw value.
+    /// </summary>
+    LegacyValueForm,
 }

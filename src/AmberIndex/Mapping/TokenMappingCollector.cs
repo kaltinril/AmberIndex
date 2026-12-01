@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
 
 namespace AmberIndex.Mapping;
@@ -95,6 +96,64 @@ public struct TokenMappingCollector
         }
 
         Mismatch(scope, name, ordinal, member, type, "number");
+        return false;
+    }
+
+    /// <summary>
+    /// Reads a <c>number</c> token into a <see cref="long"/> from its number text, every digit kept (never through a
+    /// <see cref="double"/>, which holds integers exactly only up to 2^53). A fraction or a value outside the range is a
+    /// <see cref="TokenMappingErrorKind.ConversionFailed"/> error, never rounded; an exponent that leaves a whole number
+    /// (<c>1.25e2</c>) is read.
+    /// </summary>
+    /// <param name="scope">The member's group.</param>
+    /// <param name="name">The token's name.</param>
+    /// <param name="ordinal">The member's ordinal.</param>
+    /// <param name="member">The member, as <c>Type.Member</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>True when the value was read.</returns>
+    public bool ReadInt64(TokenScope scope, string name, int ordinal, string member, out long value)
+    {
+        value = 0;
+        if (!ReadInteger(scope, name, ordinal, member, out var whole, out var negative, out var magnitude, out var text))
+        {
+            return false;
+        }
+
+        if (whole && (negative ? magnitude <= 9223372036854775808UL : magnitude <= long.MaxValue))
+        {
+            value = negative ? unchecked((long)(0UL - magnitude)) : (long)magnitude;
+            return true;
+        }
+
+        NotWhole(scope, name, ordinal, member, text, "long");
+        return false;
+    }
+
+    /// <summary>
+    /// Reads a <c>number</c> token into a <see cref="ulong"/> from its number text, every digit kept, as
+    /// <see cref="ReadInt64(TokenScope, string, int, string, out long)"/> reads a <see cref="long"/>.
+    /// </summary>
+    /// <param name="scope">The member's group.</param>
+    /// <param name="name">The token's name.</param>
+    /// <param name="ordinal">The member's ordinal.</param>
+    /// <param name="member">The member, as <c>Type.Member</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>True when the value was read.</returns>
+    public bool ReadUInt64(TokenScope scope, string name, int ordinal, string member, out ulong value)
+    {
+        value = 0;
+        if (!ReadInteger(scope, name, ordinal, member, out var whole, out var negative, out var magnitude, out var text))
+        {
+            return false;
+        }
+
+        if (whole && (!negative || magnitude == 0))
+        {
+            value = magnitude;
+            return true;
+        }
+
+        NotWhole(scope, name, ordinal, member, text, "ulong");
         return false;
     }
 
@@ -344,6 +403,136 @@ public struct TokenMappingCollector
             : type == typeof(TokenTypography) ? "typography"
             : type.Name;
     }
+
+    // A number token's text and, when it is a whole number of at most 64 bits (whole), its sign and magnitude; false, with
+    // the error reported, when the token cannot be read as a number.
+    private bool ReadInteger(TokenScope scope, string name, int ordinal, string member, out bool whole, out bool negative, out ulong magnitude, out RawTokenValue text)
+    {
+        whole = false;
+        negative = false;
+        magnitude = 0;
+        text = default;
+        if (!ReadNumber(scope, name, ordinal, member, out _))
+        {
+            return false;
+        }
+
+        if (!scope.TryGetRaw(name, out text))
+        {
+            Failed(scope, name, ordinal, member, "The token has no value.");
+            return false;
+        }
+
+        whole = WholeNumber(text.Utf8.Span, out negative, out magnitude);
+        return true;
+    }
+
+    private void NotWhole(TokenScope scope, string name, int ordinal, string member, RawTokenValue text, string type) =>
+        Failed(scope, name, ordinal, member, Excerpt.Of(text.GetRawText()) + " is not a whole number a '" + type + "' holds.");
+
+    // The exact integer a JSON number's text names, as a sign and a magnitude: false when it has a fraction or needs more
+    // than 64 bits. The digits are D (integer then fraction digits) times 10^(exponent - fraction digits); with D's
+    // leading and trailing zeros set aside, a negative power is a fraction. Linear in the text; the exponent saturates far
+    // past any digit count, so a huge exponent cannot overflow.
+    internal static bool WholeNumber(ReadOnlySpan<byte> text, out bool negative, out ulong magnitude)
+    {
+        magnitude = 0;
+        var i = 0;
+        negative = text.Length > 0 && text[0] == (byte)'-';
+        if (negative)
+        {
+            i++;
+        }
+
+        var integerStart = i;
+        while (i < text.Length && IsDigit(text[i]))
+        {
+            i++;
+        }
+
+        var integerLength = i - integerStart;
+        var fractionStart = i;
+        if (i < text.Length && text[i] == (byte)'.')
+        {
+            fractionStart = ++i;
+            while (i < text.Length && IsDigit(text[i]))
+            {
+                i++;
+            }
+        }
+
+        var fractionLength = i - fractionStart;
+        long exponent = 0;
+        if (i < text.Length && (text[i] | 0x20) == (byte)'e')
+        {
+            i++;
+            var below = i < text.Length && text[i] == (byte)'-';
+            if (i < text.Length && (text[i] == (byte)'-' || text[i] == (byte)'+'))
+            {
+                i++;
+            }
+
+            while (i < text.Length && IsDigit(text[i]))
+            {
+                if (exponent < 1_000_000_000_000L)
+                {
+                    exponent = (exponent * 10) + (text[i] - '0');
+                }
+
+                i++;
+            }
+
+            exponent = below ? -exponent : exponent;
+        }
+
+        if (i != text.Length || integerLength == 0)
+        {
+            return false;
+        }
+
+        var count = integerLength + fractionLength;
+        var first = 0;
+        while (first < count && Digit(text, integerStart, integerLength, fractionStart, first) == 0)
+        {
+            first++;
+        }
+
+        if (first == count)
+        {
+            return true;
+        }
+
+        var last = count - 1;
+        while (Digit(text, integerStart, integerLength, fractionStart, last) == 0)
+        {
+            last--;
+        }
+
+        var power = exponent - fractionLength + (count - 1 - last);
+        if (power < 0 || (last - first + 1) + power > 20)
+        {
+            return false;
+        }
+
+        for (var k = first; k <= last + power; k++)
+        {
+            var digit = k <= last ? (ulong)Digit(text, integerStart, integerLength, fractionStart, k) : 0UL;
+            if (magnitude > (ulong.MaxValue - digit) / 10)
+            {
+                return false;
+            }
+
+            magnitude = (magnitude * 10) + digit;
+        }
+
+        return true;
+    }
+
+    private static bool IsDigit(byte b) => b is >= (byte)'0' and <= (byte)'9';
+
+    // The k-th digit of D, across the integer and fraction digits.
+    private static int Digit(ReadOnlySpan<byte> text, int integerStart, int integerLength, int fractionStart, int k) =>
+        text[k < integerLength ? integerStart + k : fractionStart + k - integerLength] - '0';
 
     // A token's number is always finite; a caller's need not be.
     private static string Text(double value) => double.IsNaN(value) || double.IsInfinity(value) ? "The value" : JsonNumber.FormatDouble(value);

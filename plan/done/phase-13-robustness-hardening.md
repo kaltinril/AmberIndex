@@ -1,6 +1,6 @@
 # Phase 13: Robustness and untrusted-input hardening
 
-> **Status**: In Progress (the limits T13.1.x, paths built on demand T13.2.4 and the symlink policy T13.4.x are being built on `owner-decisions-2`; the `security-auditor` review of the watcher follows them)
+> **Status**: Complete
 
 **Goal:** No token file, however malformed, huge or hostile, can crash, hang or exhaust the memory of a game or tool that loads it; every such file produces `TokenError`s within bounded time and memory.
 
@@ -53,7 +53,7 @@
 ### F13.4 Watcher and path handling
 
 - [x] T13.4.1 Write the failing tests (integration): the watcher ignores files outside its directory, follows the decided symlink policy, survives the directory being deleted and recreated, and never reads a file it was not told to map to a layer. **Accept:** red.
-- [ ] T13.4.2 Implement. **Accept:** tests green; `security-auditor` review recorded.
+- [x] T13.4.2 Implement. **Accept:** tests green; `security-auditor` review recorded. Review 2026-11-30: pass with findings F1 (link swap between flag and open), F2 (net10.0 junction with an unreadable target), F3 (Register/Dispose race), F4 (`\?\` paths with `..`); all four fixed with tests (F3 by reasoning, no deterministic test).
   - In place (`Events/FileWatcherTests`, integration): an unmapped file in the directory is never flagged, so never read; a layer outside the directory is not watched, from a sibling directory whose name starts with the watched one's or through a `..` path; and a directory deleted and created again is watched again, every watched layer flagged once it is back (it was red: no change was seen after the directory came back). The directory's parent is watched, filtered to its name, to re-arm the watcher; a root directory, or a parent that cannot be watched, gets no re-arming. Tested on Windows (net10.0 and net48) only.
   - Symlinks (accepted by default, not followed): a layer whose file or a folder above it inside the directory is a link is not watched (`A_layer_in_a_linked_folder_is_not_watched`, with a junction where symbolic links need a privilege; `A_layer_whose_file_is_a_symbolic_link_is_not_watched`, skipped where they cannot be created). On `netstandard2.0` any reparse point counts as a link.
   - Open: the `security-auditor` review, in the end-of-session combined review.

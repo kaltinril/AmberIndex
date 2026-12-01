@@ -13,7 +13,7 @@ namespace AmberIndex.Generators.Tests;
 
 /// <summary>
 /// Phase 05, F05.2, F05.4, F05.5 (T05.2.1, T05.4.1, T05.4.3, T05.5.1): a <c>[TokenSerializable]</c> context gets a
-/// generated writer that maps a type by the shared rules (plan/phase-05-appendix/mapping-rules.md), honors the mapping
+/// generated writer that maps a type by the shared rules (plan/done/phase-05-appendix/mapping-rules.md), honors the mapping
 /// attributes and converters, compiles at C# 9 with nullable warnings as errors, and writes the bytes a hand-built
 /// document would; a type it cannot map raises one diagnostic per problem.
 /// </summary>
@@ -195,7 +195,7 @@ public sealed class ObjectTokensTests
                         var __v1 = value.Old;
                         if (__v1.HasValue)
                         {
-                            builder.Token(prefix + "Old", (double)__v1.Value);
+                            builder.Token(prefix + "Old", __v1.Value);
                         }
                     }
                     {
@@ -210,7 +210,7 @@ public sealed class ObjectTokensTests
 
                 private static void __Write1(global::AmberIndex.TokenDocumentBuilder builder, string prefix, global::Game.Eye value)
                 {
-                    builder.Token(prefix + "Spread", (double)value.Spread);
+                    builder.Token(prefix + "Spread", value.Spread);
                 }
             }
         }
@@ -271,6 +271,7 @@ public sealed class ObjectTokensTests
     [InlineData("[AmberIndex.Mapping.TokenName(\"$x\")] public double Dollar { get; set; }", "AMB0506")]
     [InlineData("public double Twin { get; set; } [AmberIndex.Mapping.TokenName(\"Twin\")] public double Other { get; set; }", "AMB0507")]
     [InlineData("[AmberIndex.Mapping.TokenType(\"color\")] public double Mistyped { get; set; }", "AMB0508")]
+    [InlineData("public sealed class Half : AmberIndex.Mapping.ITokenConverter<double, double> { public double ToToken(double value) => value / 2; public double FromToken(double value) => value * 2; } [AmberIndex.Mapping.TokenConverter(typeof(Half)), AmberIndex.Mapping.TokenType(\"color\")] public double Converted { get; set; }", "AMB0508")]
     public void A_member_the_rules_cannot_map_raises_its_diagnostic(string member, string id)
     {
         var source = "namespace Game { public class Model { " + member + " } [AmberIndex.Mapping.TokenSerializable(typeof(Model))] public static partial class Context { } }";
@@ -304,6 +305,34 @@ public sealed class ObjectTokensTests
         var text = Invoke(output, "Game.Model", "ToDocument").ToString();
         text.ShouldContain("\"jump-height\"", Case.Sensitive);
         text.ShouldContain("\"UIScale\"", Case.Sensitive);
+    }
+
+    // A float is written as its own shortest text (0.1, not the double 0.10000000149011612), so a value read from a file
+    // into a float and written back is unchanged, and an update does not edit it.
+    [Fact]
+    public void A_float_is_written_as_its_shortest_text()
+    {
+        const string Source = "namespace Game { public class Model { public float Gravity { get; set; } = 0.1f; public float? Drag { get; set; } = 9.81f; } [AmberIndex.Mapping.TokenSerializable(typeof(Model))] public static partial class Context { } }";
+
+        var (_, output, diagnostics) = Run(Source);
+
+        diagnostics.ShouldBeEmpty();
+        var text = Invoke(output, "Game.Model", "ToDocument").ToString();
+        text.ShouldContain("\"$value\": 0.1\n", Case.Sensitive);
+        text.ShouldContain("\"$value\": 9.81\n", Case.Sensitive);
+    }
+
+    // An overriding property is the member it overrides, written once (mapping rules, Member selection).
+    [Fact]
+    public void An_overridden_property_is_one_member()
+    {
+        const string Source = "namespace Game { public class Base { public virtual double Speed { get; set; } = 1; } public class Model : Base { public override double Speed { get; set; } = 2; } [AmberIndex.Mapping.TokenSerializable(typeof(Model))] public static partial class Context { } }";
+
+        var (_, output, diagnostics) = Run(Source);
+
+        diagnostics.ShouldBeEmpty();
+        var text = Invoke(output, "Game.Model", "ToDocument").ToString();
+        text.ShouldContain("\"$value\": 2\n", Case.Sensitive);
     }
 
     // The Unity build (Roslyn 3.8) generates what the default build generates.
