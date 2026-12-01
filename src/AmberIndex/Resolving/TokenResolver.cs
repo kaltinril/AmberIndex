@@ -328,6 +328,11 @@ internal static class TokenResolver
         private readonly Dictionary<long, ContainerIndex> containers = [];
         private readonly Dictionary<ObjectNode, List<ValueSite>> ownSites = [];
 
+        // The {"$ref"} sites inside each place, and each typed place's sites with those of the arrays they stand for, by
+        // layer and where the place starts (SitesIn, ExpandSites), shared by every token whose value is that place.
+        private readonly Dictionary<long, List<ValueSite>> placeSites = [];
+        private readonly Dictionary<long, List<ValueSite>> expandedSites = [];
+
         // The typed parse of each place, by layer and where it starts, and kind (CheckTyped).
         private readonly Dictionary<(long Place, TokenValueKind Kind), TypedOutcome> typedOutcomes = [];
 
@@ -537,7 +542,8 @@ internal static class TokenResolver
         }
 
         // A typed value's sites that stand for an array are substituted with that array, whose own sites must then be
-        // resolved too (one level; TrySubstitute).
+        // resolved too (one level; TrySubstitute). The list is built once per place and shared, read-only, by every token
+        // whose value is that place, each array expanded once however many sites stand for it (QA B1b).
         private void ExpandSites(ResolvedToken token)
         {
             if (token.IsBroken || !IsTyped(token))
@@ -545,39 +551,84 @@ internal static class TokenResolver
                 return;
             }
 
-            List<ValueSite>? more = null;
-            foreach (var site in token.OwnSites!)
+            var location = token.Location!;
+            var key = Key(location.Holder.Layer, location.Span.Start);
+            if (!expandedSites.TryGetValue(key, out var all))
             {
-                Expand(site, ref more);
+                List<ValueSite>? more = null;
+                var expanded = new HashSet<long>();
+                if (location.Holder == token)
+                {
+                    foreach (var site in token.OwnSites!)
+                    {
+                        Expand(site, expanded, ref more);
+                    }
+                }
+
+                foreach (var site in token.LocationSites!)
+                {
+                    Expand(site, expanded, ref more);
+                }
+
+                all = token.LocationSites!;
+                if (more is not null)
+                {
+                    all = new List<ValueSite>(token.LocationSites!.Count + more.Count);
+                    all.AddRange(token.LocationSites!);
+                    all.AddRange(more);
+                }
+
+                expandedSites[key] = all;
             }
 
-            foreach (var site in token.LocationSites!)
-            {
-                Expand(site, ref more);
-            }
-
-            if (more is not null)
-            {
-                var all = new List<ValueSite>(token.LocationSites!);
-                all.AddRange(more);
-                token.LocationSites = all;
-            }
+            token.LocationSites = all;
         }
 
-        private void Expand(ValueSite site, ref List<ValueSite>? more)
+        private void Expand(ValueSite site, HashSet<long> expanded, ref List<ValueSite>? more)
         {
-            if (site.IsAlias || site.Failure is not null || site.Location is not { Kind: RawValueKind.Array } array)
+            if (site.IsAlias || site.Failure is not null || site.Location is not { Kind: RawValueKind.Array } array
+                || !expanded.Add(Key(array.Holder.Layer, array.Span.Start)))
             {
                 return;
             }
 
-            foreach (var inner in RefSitesIn(array.Holder))
+            (more ??= []).AddRange(SitesIn(array.Holder, array.Span));
+        }
+
+        // The {"$ref"} sites written inside one place of a holder's value, found by binary search in the holder's sites
+        // (in source order) and listed once per place (QA B1b).
+        private List<ValueSite> SitesIn(ResolvedToken holder, TextSpan span)
+        {
+            var key = Key(holder.Layer, span.Start);
+            if (placeSites.TryGetValue(key, out var known))
             {
-                if (inner.ReferenceAt >= array.Span.Start && inner.ReferenceAt < array.Span.End)
+                return known;
+            }
+
+            var all = RefSitesIn(holder);
+            int low = 0, high = all.Count;
+            while (low < high)
+            {
+                var middle = low + ((high - low) / 2);
+                if (all[middle].ReferenceAt < span.Start)
                 {
-                    (more ??= []).Add(inner);
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
                 }
             }
+
+            var end = low;
+            while (end < all.Count && all[end].ReferenceAt < span.End)
+            {
+                end++;
+            }
+
+            known = end == low ? NoSites : all.GetRange(low, end - low);
+            placeSites[key] = known;
+            return known;
         }
 
         // Whether the token's value is parsed into a typed value: its type, the token's own or its nearest group's when its
@@ -621,16 +672,7 @@ internal static class TokenResolver
                 return NoSites;
             }
 
-            var sites = new List<ValueSite>();
-            foreach (var site in RefSitesIn(location.Holder))
-            {
-                if (site.ReferenceAt >= location.Span.Start && site.ReferenceAt < location.Span.End)
-                {
-                    sites.Add(site);
-                }
-            }
-
-            return sites;
+            return SitesIn(location.Holder, location.Span);
         }
 
         private List<ValueSite> RefSitesIn(ResolvedToken token)
@@ -1338,6 +1380,7 @@ internal static class TokenResolver
             }
 
             token.Segments = null;
+            token.LocationSites = null;
             RecordReferences(token);
         }
 
