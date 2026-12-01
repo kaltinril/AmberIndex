@@ -4,11 +4,13 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/AmberIndex.Editor.Core/AmberIndex.Editor.Core.csproj" />
+    <Project Path="src/AmberIndex.Generators/AmberIndex.Generators.csproj" />
     <Project Path="src/AmberIndex/AmberIndex.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj" />
     <Project Path="tests/AmberIndex.Editor.Core.Tests/AmberIndex.Editor.Core.Tests.csproj" />
+    <Project Path="tests/AmberIndex.Generators.Tests/AmberIndex.Generators.Tests.csproj" />
     <Project Path="tests/AmberIndex.Tests/AmberIndex.Tests.csproj" />
   </Folder>
 </Solution>
