@@ -29,7 +29,7 @@ One core package will hold:
 - **A reader** that loads a token file from a `Stream` or a string (never only a path, so web builds and `TitleContainer` work).
 - **A resolver** for `{a.b}` aliases and alias chains, `$ref` JSON Pointers, `$extends`, `$root` and `$type` inherited from the nearest group. Circular and missing targets are errors, and a token with no resolvable type is an error, never a guess.
 - **Override layers**: an ordered stack of files where later files override earlier ones by path (for example a base file, then `Hard.tokens.json`), merged as the DTCG Resolver Module defines, so aliases resolve after the merge.
-- **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, plus `TryGet...` forms and a raw lookup for every type not yet resolved.
+- **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, one per DTCG type (`GetDimension`, `GetDuration`, ...), plus `TryGet...` forms and a raw lookup for every type not yet resolved.
 - **Cached handles** for per-frame reads that update in place on reload and raise their own change events.
 - **Hot reload with change events**: a set-wide `Changed` event listing every changed path with its old and new value. A reload never throws; handles keep their last good value and an `Errors` list says what is wrong.
 - **A writer** that edits only the text it changes. Load then save with no edits returns the exact bytes, and `$extensions`, unknown `$type` values and unknown members survive every edit.
@@ -58,7 +58,7 @@ tokens.Reload(layerIndex: 0, newStream);
 
 ### DTCG coverage
 
-AmberIndex follows the official DTCG types only. The first release parses the whole file structure but resolves values only for `number`; the other official types follow one by one. Every type not yet resolved is kept as raw JSON, so nothing is lost and nothing is rewritten.
+AmberIndex follows the official DTCG types only. It parses the whole file structure and resolves `number` and the single-value types (`dimension`, `duration`, `fontWeight`, `fontFamily`, `color`, `cubicBezier`); the composite types follow. Every type not yet resolved is kept as raw JSON, so nothing is lost and nothing is rewritten.
 
 | Feature | v1 |
 | --- | --- |
@@ -68,8 +68,8 @@ AmberIndex follows the official DTCG types only. The first release parses the wh
 | `$ref` JSON Pointer | Yes |
 | `$extends`, `$root` | Yes |
 | `$deprecated`, `$extensions` | Read and exposed, never interpreted |
-| `number` | Resolved |
-| `dimension`, `duration`, `color`, `fontWeight`, `fontFamily`, `cubicBezier` | Raw JSON at first; resolved next, in that order |
+| `number`, `dimension`, `duration`, `fontWeight`, `fontFamily`, `cubicBezier` | Resolved |
+| `color` | Resolved in every Color Module space; converted to 8-bit sRGB from `srgb` so far |
 | Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Raw JSON at first; resolved after the types above |
 | `boolean`, `string` (not DTCG types; extensions some tools such as [Terrazzo](https://terrazzo.app/docs/reference/tokens/) add) | Raw JSON; planned later as a separate, clearly marked non-standard extension |
 | Math expressions (Tokens Studio extension) | No, not in the spec |

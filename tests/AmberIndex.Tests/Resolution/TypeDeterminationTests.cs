@@ -41,7 +41,7 @@ public sealed class TypeDeterminationTests
     public void Spec_6_3_GroupTypeAppliesToNestedGroups_and_the_nearer_group_wins()
     {
         var resolved = Resolve(
-            "{\"$type\": \"color\", \"g\": {\"$type\": \"number\", \"h\": {\"$type\": \"duration\", \"t\": {\"$value\": {\"value\": 1, \"unit\": \"ms\"}}}, \"u\": {\"$value\": 1}}, \"v\": {\"$value\": {}}}");
+            "{\"$type\": \"color\", \"g\": {\"$type\": \"number\", \"h\": {\"$type\": \"duration\", \"t\": {\"$value\": {\"value\": 1, \"unit\": \"ms\"}}}, \"u\": {\"$value\": 1}}, \"v\": {\"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}}");
 
         resolved.Tokens.Select(t => (t.Path, t.Type)).ShouldBe([("g.h.t", "duration"), ("g.u", "number"), ("v", "color")]);
         resolved.Errors.ShouldBeEmpty();
