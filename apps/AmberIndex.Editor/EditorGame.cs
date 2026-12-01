@@ -1,5 +1,6 @@
 namespace AmberIndex.Editor;
 
+using System;
 using System.Threading;
 using AmberIndex.Editor.Core;
 using AmberIndex.Editor.Screens;
@@ -14,6 +15,7 @@ public sealed class EditorGame : Game
     private readonly EditorViewModel _editor;
     private EditorView? _view;
     private GameLoopSynchronizationContext? _gameLoop;
+    private SynchronizationContext? _previousContext;
 
     /// <param name="fileAccess">How the head lets the user pick token files.</param>
     public EditorGame(IFileAccess fileAccess)
@@ -35,9 +37,13 @@ public sealed class EditorGame : Game
     {
         GumUI.Initialize(this, "GumProject/GumProject.gumj");
 
-        // The editor resumes awaited file access on the caller's context; a host with its own (the browser) keeps it.
-        if (SynchronizationContext.Current is null)
+        // The editor resumes awaited file access on the caller's context. KNI DesktopGL's game thread has none, so the
+        // desktop gets one that runs continuations once per frame. The browser is single-threaded (any continuation runs
+        // on the one thread anyway) and its frames stop while the tab is hidden, so it gets none: work queued for the next
+        // frame would wait, and the context would outlive the game on the page's only thread.
+        if (!OperatingSystem.IsBrowser())
         {
+            _previousContext = SynchronizationContext.Current;
             _gameLoop = new GameLoopSynchronizationContext();
             SynchronizationContext.SetSynchronizationContext(_gameLoop);
         }
@@ -70,6 +76,11 @@ public sealed class EditorGame : Game
         if (disposing)
         {
             _graphics.Dispose();
+            if (_gameLoop is not null && ReferenceEquals(SynchronizationContext.Current, _gameLoop))
+            {
+                SynchronizationContext.SetSynchronizationContext(_previousContext);
+                _gameLoop = null;
+            }
         }
 
         base.Dispose(disposing);
