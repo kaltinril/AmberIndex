@@ -94,7 +94,7 @@ public sealed partial class TokenDocument
                     continue;
                 }
 
-                result = work.AddToken(info.Path, info.Type, wanted.Node.RawValue?.GetRawText() ?? "null", info.Description);
+                result = work.AddToken(info.Path, info.Type, Written(wanted.Node), info.Description);
                 if (result.Applied)
                 {
                     added.Add(info.Path);
@@ -152,6 +152,13 @@ public sealed partial class TokenDocument
     }
 
     private static TokenError? Fail(TokenEditResult result) => result.Error;
+
+    // A source token's value as written: its $value text, or for a $ref token the same reference as a {"$ref"} value (spec
+    // 7.3), since references are kept (Phase 05) and AddToken writes a $value.
+    private static string Written(ObjectNode node) =>
+        node.RawValue is { } raw ? raw.GetRawText()
+        : node.RefMember is { } pointer ? "{\"$ref\": " + node.Raw(pointer).GetRawText() + "}"
+        : "null";
 
     // Why a source token has no value to write: its first error.
     private static TokenError ErrorOf(TokenSet values, string path)
