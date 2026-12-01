@@ -88,6 +88,10 @@ public sealed partial class TokenDocument
     // locks are released.
     private bool editApplied;
 
+    // The path of a number set over a number by the edit in the current scope, so the owner set may patch its state for it
+    // instead of resolving every layer (T14.3.2); null for every other edit.
+    private string? editNumberPath;
+
     // Makes the set this document's owner when it has none; returns the owner it had, null when the claim succeeded.
     internal TokenSet? Join(TokenSet set) => System.Threading.Interlocked.CompareExchange(ref owner, set, null);
 

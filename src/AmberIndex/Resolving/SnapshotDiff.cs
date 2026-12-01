@@ -55,6 +55,18 @@ internal static class SnapshotDiff
         return changes;
     }
 
+    /// <summary>The change between two versions of one token at the same path: none, or one update.</summary>
+    public static List<TokenChange> Single(ResolvedToken before, ResolvedToken after)
+    {
+        var changes = new List<TokenChange>(1);
+        if (before.Good() is { } old && after.Good() is { } value && !Same(old, value))
+        {
+            changes.Add(new TokenChange(after.Path, TokenChangeKind.Updated, old, value));
+        }
+
+        return changes;
+    }
+
     /// <summary>Returns whether two values are the same resolved value: kind, type, and number or JSON.</summary>
     public static bool Same(TokenValue a, TokenValue b) =>
         a.Kind == b.Kind

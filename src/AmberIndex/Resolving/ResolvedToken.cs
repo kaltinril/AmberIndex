@@ -217,6 +217,25 @@ internal sealed class ResolvedToken : Resolvable
         : null;
 
     internal override string Describe => Path;
+
+    // A copy of this literal number token with another number (T14.3.2), for a patched state: the same written token, type
+    // and group, a new value read from the edited text. The original stays as it was, so the previous state is unchanged.
+    internal ResolvedToken WithNumber(double number, RawTokenValue value)
+    {
+        var copy = new ResolvedToken(Node, Layer, Group, Name)
+        {
+            Type = Type,
+            TypeSource = TypeSource,
+            TypeMember = TypeMember,
+            Kind = TokenValueKind.Number,
+            Number = number,
+            Value = value,
+            References = References,
+            Visit = Visit,
+        };
+        copy.ValueToken = copy;
+        return copy;
+    }
 }
 
 /// <summary>A resolved value a token set keeps for a token that a later state breaks: its last good value.</summary>

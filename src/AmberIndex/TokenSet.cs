@@ -721,9 +721,221 @@ public sealed partial class TokenSet
             }
         }
 
+        // T14.3.2: this state as patched from another, and the token it replaced and its replacement.
+        private Snapshot? patchedFrom;
+        private ResolvedToken? replaced;
+        private ResolvedToken? replacement;
+
+        // Tokens something depends on (an alias or pointer names them, a composite's sub-value refers to them) and written
+        // tokens with copies inherited through $extends: never patched. Built once per resolution, shared by its patches.
+        private Pins? pins;
+
+        public (ResolvedToken Before, ResolvedToken After)? PatchedFrom(Snapshot previous) =>
+            ReferenceEquals(patchedFrom, previous) && replaced is not null ? (replaced, replacement!) : null;
+
+        // A number set over a number on a token of this layer, applied by patching this state (T14.3.2), or null when the edit
+        // must resolve every layer: the token must be a literal number written in this layer and winning the merge, nothing
+        // may depend on it, the layer must be read from its current content, and no resolution finding of the layer may sit
+        // after the value on its line (a number edit adds no line break, so only those would move). The patched state shares
+        // everything else with this one, which stays unchanged.
+        public Snapshot? TryPatch(int layer, TokenDocument document, string path)
+        {
+            if (staleErrors[layer] is not null || lastParsed[layer] is not { } before)
+            {
+                return null;
+            }
+
+            var entry = Find(path);
+            if (entry?.Token is not { } token
+                || token.Layer != layer || token.IsInherited || token.IsBroken || token.KeptRaw || token.IsWholeReference
+                || token.Target is not null || token.References.Count != 0 || token.Kind != TokenValueKind.Number
+                || !string.Equals(token.Type, "number", StringComparison.Ordinal) || token.Node.Kind != NodeKind.Token)
+            {
+                return null;
+            }
+
+            var pinned = pins ??= Pins.Of(this);
+            if (pinned.Holds(token) || token.Node.ValueMember is not { } written)
+            {
+                return null;
+            }
+
+            var (line, column) = DocumentReader.PositionOf(before.Source, written.ValueSpan.Start);
+            foreach (var finding in resolved.LayerErrors[layer])
+            {
+                if (finding.Line == line && finding.Column > column)
+                {
+                    return null;
+                }
+            }
+
+            var current = document.ToLayer(out var loadErrors);
+            if (current.Root is null || TokenDocument.FindNode(current.Root, path) is not { } node
+                || node.ValueMember is not { ValueKind: RawValueKind.Number } value
+                || !Internal.Numbers.JsonNumber.TryParseDouble(node.Bytes(value.ValueSpan), out var number))
+            {
+                return null;
+            }
+
+            var copy = token.WithNumber(number, node.Raw(value.ValueSpan, RawValueKind.Number, token.Type));
+            if (CopyPath(path, entry, copy) is not { } root)
+            {
+                return null;
+            }
+
+            var tokens = new List<ResolvedToken>(resolved.Tokens);
+            var index = tokens.IndexOf(token);
+            if (index >= 0)
+            {
+                tokens[index] = copy;
+            }
+
+            var parsed = (ResolveLayer?[])lastParsed.Clone();
+            parsed[layer] = current;
+            var patched = new Snapshot(
+                Documents, ReadFailures, parsed, staleErrors, new ResolvedTokens(root, tokens, resolved.LayerErrors),
+                LayerErrorsReplaced(layer, document, loadErrors), Handles, handleErrors, Generation + 1)
+            {
+                patchedFrom = this,
+                replaced = token,
+                replacement = copy,
+                pins = pinned,
+            };
+            return patched;
+        }
+
+        // The merged view with the token at the path replaced: each group from the root down to it copied, the rest shared.
+        private EffectiveGroup? CopyPath(string path, EffectiveEntry entry, ResolvedToken copy)
+        {
+            var groups = new List<(EffectiveGroup Group, string Name)>();
+            var group = resolved.Root;
+            var start = 0;
+            while (group is not null)
+            {
+                var end = path.IndexOf('.', start);
+                var name = end < 0 ? path.Substring(start) : path.Substring(start, end - start);
+                groups.Add((group, name));
+                if (end < 0)
+                {
+                    break;
+                }
+
+                group = group.Find(name)?.Group;
+                start = end + 1;
+            }
+
+            if (group is null)
+            {
+                return null;
+            }
+
+            var replacement = new EffectiveEntry(entry.Name, entry.TokenNode, entry.TokenLayer, null) { Token = copy };
+            for (var i = groups.Count - 1; i >= 0; i--)
+            {
+                var (holder, name) = groups[i];
+                var copied = holder.With(name, replacement);
+                replacement = new EffectiveEntry(holder.Name, null, 0, copied);
+            }
+
+            return replacement.Group;
+        }
+
+        // This state's errors with one layer's listed again, as Build lists them: its load errors taken from its document's
+        // current version (an edit moved their columns), then its resolution findings, which TryPatch made sure did not move.
+        private IReadOnlyList<TokenError> LayerErrorsReplaced(int layer, TokenDocument document, IReadOnlyList<TokenError> loadErrors)
+        {
+            var layerErrors = new List<TokenError>();
+            if (ReadFailures[layer] is { } failure)
+            {
+                layerErrors.Add(failure.InLayer(document, layer));
+            }
+
+            foreach (var error in loadErrors)
+            {
+                layerErrors.Add(error.InLayer(document, layer));
+            }
+
+            foreach (var error in resolved.LayerErrors[layer])
+            {
+                layerErrors.Add(error.InLayer(document, layer));
+            }
+
+            var errors = new List<TokenError>(baseErrors.Count);
+            var placed = false;
+            foreach (var error in baseErrors)
+            {
+                if (error.LayerIndex == layer)
+                {
+                    continue;
+                }
+
+                if (!placed && error.LayerIndex > layer)
+                {
+                    errors.AddRange(StableByPosition(layerErrors));
+                    placed = true;
+                }
+
+                errors.Add(error);
+            }
+
+            if (!placed)
+            {
+                errors.AddRange(StableByPosition(layerErrors));
+            }
+
+            return errors.AsReadOnly();
+        }
+
+        /// <summary>The tokens of one resolution that something depends on, so a patch would change more than one token.</summary>
+        private sealed class Pins
+        {
+            private readonly HashSet<ResolvedToken> referenced = [];
+            private readonly HashSet<ObjectNode> inherited = [];
+
+            public static Pins Of(Snapshot snapshot)
+            {
+                var pins = new Pins();
+                foreach (var token in snapshot.resolved.Tokens)
+                {
+                    if (token.Target is { } target)
+                    {
+                        pins.referenced.Add(target);
+                    }
+
+                    if (token.ValueToken is { } holder && !ReferenceEquals(holder, token))
+                    {
+                        pins.referenced.Add(holder);
+                    }
+
+                    foreach (var reference in token.References)
+                    {
+                        if (snapshot.Find(reference.Target.Text)?.Token is { } named)
+                        {
+                            pins.referenced.Add(named);
+                        }
+                    }
+
+                    if (token.IsInherited)
+                    {
+                        pins.inherited.Add(token.Node);
+                    }
+                }
+
+                return pins;
+            }
+
+            public bool Holds(ResolvedToken token) => referenced.Contains(token) || inherited.Contains(token.Node);
+        }
+
         // The same state with another handle-state table: a new handle joined it, or a rebuild refreshed every handle.
         public Snapshot WithHandles(HandleTable handles, TokenError[]? errors = null) =>
-            new(Documents, ReadFailures, lastParsed, staleErrors, resolved, baseErrors, handles, errors ?? handleErrors, Generation);
+            new(Documents, ReadFailures, lastParsed, staleErrors, resolved, baseErrors, handles, errors ?? handleErrors, Generation)
+            {
+                patchedFrom = patchedFrom,
+                replaced = replaced,
+                replacement = replacement,
+                pins = pins,
+            };
 
         // The last content of a document that read as JSON, if it is a layer here.
         private ResolveLayer? LastParsedOf(TokenDocument document)
