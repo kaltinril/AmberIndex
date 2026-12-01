@@ -18,7 +18,7 @@ namespace AmberIndex;
 /// A token that a new state leaves in error keeps the value it had before (its last good value) for every read, while
 /// <see cref="Errors"/> lists the error.
 /// </remarks>
-public sealed class TokenSet
+public sealed partial class TokenSet
 {
     private const string NumberType = "number";
 
@@ -27,6 +27,13 @@ public sealed class TokenSet
 
     /// <summary>Gets the documents in the stack, in order: a later one overrides an earlier one. The list is read-only.</summary>
     public IReadOnlyList<TokenDocument> Layers => snapshot.Layers;
+
+    // The layers of the current state, for an edit to one of them to be checked against the others.
+    internal TokenDocument[] LayerDocuments => snapshot.Documents;
+
+    // Held by every writer of the set: layer changes, renames and moves, and an edit to one of its layers, which takes it
+    // before that document's edit lock (TokenDocument.EnterEdit), the same order Relocate uses.
+    internal object LayerLock => layerLock;
 
     /// <summary>
     /// Gets every problem in the set: each layer's load errors (<see cref="TokenDocument.Errors"/>) and what resolving

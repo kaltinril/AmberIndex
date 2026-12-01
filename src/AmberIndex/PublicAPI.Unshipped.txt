@@ -392,3 +392,5 @@ AmberIndex.TokenFormatting.NewLine.set -> void
 AmberIndex.TokenFormatting.TokenFormatting() -> void
 static AmberIndex.TokenDocument.Create() -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDocument.Create(AmberIndex.TokenFormatting! formatting) -> AmberIndex.TokenDocument!
+AmberIndex.TokenSet.Move(string! path, string! newParentPath) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenSet.Rename(string! path, string! newName) -> AmberIndex.TokenEditResult!
