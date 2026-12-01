@@ -21,7 +21,7 @@
       {
         "files": [
           "**/*.md",
-          "toc.yml",
+          "**/toc.yml",
           "api/*.yml"
         ],
         "exclude": [

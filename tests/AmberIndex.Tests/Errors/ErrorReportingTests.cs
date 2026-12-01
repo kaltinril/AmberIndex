@@ -179,6 +179,9 @@ public sealed class ErrorReportingTests
             case TokenErrorKind.PathNotFound:
                 var refused = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}}""").SetValue("nope", 1).Error;
                 return (refused is null ? [] : [refused], "nope");
+            case TokenErrorKind.UnknownUnit: return (Errors("""{"t": {"$type": "dimension", "$value": {"value": 1, "unit": "em"}}}"""), "t");
+            case TokenErrorKind.UnknownColorSpace: return (Errors("""{"t": {"$type": "color", "$value": {"colorSpace": "cmyk", "components": [0, 0, 0, 1]}}}"""), "t");
+            case TokenErrorKind.InvalidColorHex: return (Errors("""{"t": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0], "hex": "#f00"}}}"""), "t");
             case TokenErrorKind.ReadFailed:
                 var unreadable = Set("""{"t": {"$type": "number", "$value": 1}}""");
                 unreadable.Reload(0, new ThrowingStream());

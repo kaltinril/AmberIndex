@@ -128,11 +128,16 @@ public enum TokenErrorKind
     /// A value does not fit its token's resolved type: a <c>number</c> token whose value is not a number (spec 8.7), a
     /// <c>$value</c> of <c>null</c> for any type, or an alias or pointer whose token has its own <c>$type</c> and whose
     /// target has another type (spec 7.4.5; types are compared by name, for every type). The token has no value, and the
-    /// finding is always an error. Also the cheap checks on official types kept raw until their values are resolved (their
-    /// JSON kind, the value and unit of a <c>dimension</c> or <c>duration</c>, and enumerated keywords such as the
-    /// <c>fontWeight</c> names): those are a warning, or an error under <see cref="TokenLoadOptions.Strict"/>, and the
-    /// token keeps its raw value. An edit is refused with this kind when the value does not fit the token's type, and
-    /// when it sets a value on a token whose value comes from a <c>$ref</c> pointer.
+    /// finding is always an error. Also a value of a type resolved to a typed value (<c>dimension</c>, <c>duration</c>,
+    /// <c>fontWeight</c>, <c>fontFamily</c>, <c>color</c>, <c>cubicBezier</c>) that does not fit it, such as a missing <c>unit</c> (spec 8.2,
+    /// 8.5), a <c>fontWeight</c> name the spec does not list (8.4) or a color component out of its space's range (Color
+    /// Module 4.2): always an error, and the token has no value. Also the cheap checks on official types kept raw until
+    /// their values are resolved (their JSON kind, and enumerated keywords such as the <c>strokeStyle</c> keywords) and any
+    /// JSON string for a <c>color</c>, <c>dimension</c> or <c>duration</c>, the pre-2025.10 form (<c>"16px"</c>,
+    /// <c>"#ff0000"</c>) or not: those are a warning, or an error under <see cref="TokenLoadOptions.Strict"/>, and the
+    /// token keeps its raw value, while typed reads keep its last good typed value. An edit is refused with this kind when the
+    /// value does not fit the token's type, and when it sets a value on a token whose value comes from a <c>$ref</c>
+    /// pointer.
     /// </summary>
     TypeMismatch,
 
@@ -256,9 +261,33 @@ public enum TokenErrorKind
     PathNotFound,
 
     /// <summary>
-    /// A layer's new content could not be read: the stream given to <see cref="TokenSet.Reload(int, System.IO.Stream)"/>
-    /// threw an <see cref="System.IO.IOException"/>. The document keeps its previous content, and the error stays listed
-    /// until the layer is read again. Always an error.
+    /// A <c>dimension</c> unit other than <c>px</c> and <c>rem</c> (spec 8.2), or a <c>duration</c> unit other than
+    /// <c>ms</c> and <c>s</c> (spec 8.5), compared case-sensitively. A later version
+    /// of the format may add units, so the token is kept and read as raw JSON, and its typed read fails. A warning, or an
+    /// error under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    UnknownUnit,
+
+    /// <summary>
+    /// A <c>color</c> whose <c>colorSpace</c> the Color Module does not list (Color Module 4.2), compared case-sensitively.
+    /// A later version may add color spaces (4.3), so the token is kept and read as raw JSON, and its typed read fails. A
+    /// warning, or an error under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    UnknownColorSpace,
+
+    /// <summary>
+    /// A <c>color</c>'s <c>hex</c> fallback is not a string of <c>#</c> and six hex digits (Color Module 4.1, "6 digit CSS
+    /// hex color notation"). AmberIndex never uses the fallback, so the color is read from its components with
+    /// <see cref="TokenColor.Hex"/> null, and the text is kept. A warning, or an error under
+    /// <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    InvalidColorHex,
+
+    /// <summary>
+    /// A layer's new content could not be read: the stream given to <see cref="TokenSet.Reload(int, System.IO.Stream)"/>, or
+    /// the source a <see cref="TokenFileWatcher"/> opens, threw while it was read (the file is locked or missing, access is
+    /// denied, the stream is disposed). The document keeps its previous content, and the error stays listed until the layer
+    /// is read again. Always an error.
     /// </summary>
     ReadFailed,
 

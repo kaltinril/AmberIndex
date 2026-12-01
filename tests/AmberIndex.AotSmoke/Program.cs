@@ -69,6 +69,23 @@ if (set.Errors.Count != 0 || set.GetDouble("Enemy.Speed") != 140 || set.GetInt32
     return 1;
 }
 
+// F10.1 to F10.9: the single-value types read as typed values, a {"$ref"} inside a value substituted.
+var typed = new TokenSet();
+typed.AddLayer(TokenDocument.Load(
+    "{\"half\": {\"$type\": \"number\", \"$value\": 0.5}, \"size\": {\"$type\": \"dimension\", \"$value\": {\"value\": 16, \"unit\": \"px\"}},"
+    + " \"fast\": {\"$type\": \"duration\", \"$value\": {\"value\": 0.25, \"unit\": \"s\"}}, \"bold\": {\"$type\": \"fontWeight\", \"$value\": \"bold\"},"
+    + " \"body\": {\"$type\": \"fontFamily\", \"$value\": [\"Inter\", \"sans-serif\"]}, \"ease\": {\"$type\": \"cubicBezier\", \"$value\": [0.42, 0, 0.58, 1]},"
+    + " \"red\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, {\"$ref\": \"#/half/$value\"}]}}}"));
+if (typed.Errors.Count != 0 || typed.GetDimension("size") != new TokenDimension(16, TokenDimensionUnit.Px)
+    || typed.GetDuration("fast").ToTimeSpan() != TimeSpan.FromMilliseconds(250) || typed.GetFontWeight("bold").Value != 700
+    || typed.GetFontFamily("body").Names.Count != 2 || typed.GetCubicBezier("ease").X2 != 0.58
+    || !typed.GetColor("red").TryToSrgbBytes(out var red, out var green, out var blue, out var alpha)
+    || red != 255 || green != 0 || blue != 128 || alpha != 255)
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the typed values did not resolve as expected (" + typed.Errors.Count.ToString(CultureInfo.InvariantCulture) + " error(s)).");
+    return 1;
+}
+
 // F03.7: a rename across both layers rewrites the base's alias and keeps the override.
 if (!set.Rename("Enemy.Base", "Floor").Applied || set.GetInt32("Enemy.Range") != 250 || set.GetInt32("Enemy.Floor") != 250
     || !document.ToString().Contains("\"{Enemy.Floor}\""))
@@ -108,5 +125,5 @@ Console.WriteLine(
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
     + "; 5 edits saved byte for byte; a two-layer token set resolved Enemy.Speed=" + set.GetDouble("Enemy.Speed").ToString(CultureInfo.InvariantCulture)
     + ", Enemy.Base=" + baseValue.ToString(CultureInfo.InvariantCulture) + " (override), Enemy.Range=" + set.GetInt32("Enemy.Range").ToString(CultureInfo.InvariantCulture)
-    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; Enemy.Base renamed to Enemy.Floor in both layers; a reload raised " + string.Join("; ", events) + "; a created document edits.");
+    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; Enemy.Base renamed to Enemy.Floor in both layers; a reload raised " + string.Join("; ", events) + "; a created document edits.");
 return 0;

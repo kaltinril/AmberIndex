@@ -124,11 +124,24 @@ internal sealed class ResolvedToken : Resolvable
     /// </summary>
     public RawTokenValue? Value { get; internal set; }
 
-    /// <summary>Gets what the value resolves to: <see cref="TokenValueKind.Number"/> for a <c>number</c>, else raw.</summary>
+    /// <summary>Gets what the value resolves to: <see cref="TokenValueKind.Number"/> for a <c>number</c>, a typed kind for a type Phase 10 resolves, else raw.</summary>
     public TokenValueKind Kind { get; internal set; }
 
     /// <summary>Gets the resolved number when <see cref="Kind"/> is <see cref="TokenValueKind.Number"/>.</summary>
     public double Number { get; internal set; }
+
+    /// <summary>
+    /// Gets the resolved typed value, boxed once when the set resolves, for a typed <see cref="Kind"/> other than
+    /// <see cref="TokenValueKind.Number"/> (a <see cref="TokenDimension"/> for <see cref="TokenValueKind.Dimension"/>);
+    /// null otherwise.
+    /// </summary>
+    public object? Typed { get; internal set; }
+
+    /// <summary>
+    /// Gets whether the token's type has typed values but a Violation left this value raw (an unknown unit or color space,
+    /// a pre-2025.10 string), so typed reads carry its last good value while the raw read returns this one.
+    /// </summary>
+    public bool KeptRaw { get; internal set; }
 
     /// <summary>
     /// Gets the token whose own error this token's error comes from: itself when the error is its own, the first token
@@ -175,6 +188,15 @@ internal sealed class ResolvedToken : Resolvable
 
     internal int OwnSiteIndex { get; set; }
 
+    // For a typed token whose value is a place in another token's value: the {"$ref"} sites written inside that place,
+    // substituted into the typed value once resolved, and the next.
+    internal List<ValueSite>? LocationSites { get; set; }
+
+    internal int LocationSiteIndex { get; set; }
+
+    // Whether the sites inside the arrays the value's sites stand for have been added to LocationSites.
+    internal bool SitesExpanded { get; set; }
+
     // The TypeMismatch message every token whose reference names this one reports, built once.
     internal string? MismatchMessage { get; set; }
 
@@ -199,16 +221,19 @@ internal sealed class ResolvedToken : Resolvable
 /// <summary>A resolved value a token set keeps for a token that a later state breaks: its last good value.</summary>
 internal sealed class GoodValue
 {
-    public GoodValue(TokenValueKind kind, double number, RawTokenValue raw)
+    public GoodValue(TokenValueKind kind, double number, object? typed, RawTokenValue raw)
     {
         Kind = kind;
         Number = number;
+        Typed = typed;
         Raw = raw;
     }
 
     public TokenValueKind Kind { get; }
 
     public double Number { get; }
+
+    public object? Typed { get; }
 
     public RawTokenValue Raw { get; }
 }

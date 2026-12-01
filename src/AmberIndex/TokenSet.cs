@@ -119,7 +119,7 @@ public sealed partial class TokenSet
     public bool TryGetDouble(string path, out double value)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out var kind, out var number, out _) && kind == TokenValueKind.Number)
+        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out var kind, out var number, out _, out _) && kind == TokenValueKind.Number)
         {
             value = number;
             return true;
@@ -208,6 +208,146 @@ public sealed partial class TokenSet
     /// <inheritdoc cref="TryGetInt32(string, out int)"/>
     public bool TryGetInt32(TokenPath path, out int value) => TryGetInt32(path.Text, out value);
 
+    /// <summary>Reads a <c>dimension</c> token's value (spec 8.2): its number and unit as written.</summary>
+    /// <param name="path">The dot path, such as <c>spacing.small</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>dimension</c>, its value is kept raw (such as a unit other than <c>px</c> and <c>rem</c>,
+    /// <see cref="TokenErrorKind.UnknownUnit"/>), or it is in error and never had a good value.
+    /// </exception>
+    public TokenDimension GetDimension(string path) => Typed<TokenDimension>(path, TokenValueKind.Dimension);
+
+    /// <inheritdoc cref="GetDimension(string)"/>
+    public TokenDimension GetDimension(TokenPath path) => GetDimension(path.Text);
+
+    /// <summary>Tries to read a <c>dimension</c> token's value (spec 8.2).</summary>
+    /// <param name="path">The dot path, such as <c>spacing.small</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>dimension</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetDimension(string path, out TokenDimension value) => TryTyped(path, TokenValueKind.Dimension, out value);
+
+    /// <inheritdoc cref="TryGetDimension(string, out TokenDimension)"/>
+    public bool TryGetDimension(TokenPath path, out TokenDimension value) => TryGetDimension(path.Text, out value);
+
+    /// <summary>Reads a <c>duration</c> token's value (spec 8.5): its number and unit as written; <see cref="TokenDuration.ToTimeSpan"/> converts it.</summary>
+    /// <param name="path">The dot path, such as <c>motion.fast</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>duration</c>, its value is kept raw (such as a unit other than <c>ms</c> and <c>s</c>,
+    /// <see cref="TokenErrorKind.UnknownUnit"/>), or it is in error and never had a good value.
+    /// </exception>
+    public TokenDuration GetDuration(string path) => Typed<TokenDuration>(path, TokenValueKind.Duration);
+
+    /// <inheritdoc cref="GetDuration(string)"/>
+    public TokenDuration GetDuration(TokenPath path) => GetDuration(path.Text);
+
+    /// <summary>Tries to read a <c>duration</c> token's value (spec 8.5).</summary>
+    /// <param name="path">The dot path, such as <c>motion.fast</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>duration</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetDuration(string path, out TokenDuration value) => TryTyped(path, TokenValueKind.Duration, out value);
+
+    /// <inheritdoc cref="TryGetDuration(string, out TokenDuration)"/>
+    public bool TryGetDuration(TokenPath path, out TokenDuration value) => TryGetDuration(path.Text, out value);
+
+    /// <summary>Reads a <c>fontWeight</c> token's value (spec 8.4): a number from 1 to 1000, or one of the spec's names with the number it maps to and the name as written.</summary>
+    /// <param name="path">The dot path, such as <c>typography.bold</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>fontWeight</c>, or it is in error and never had a good value.
+    /// </exception>
+    public TokenFontWeight GetFontWeight(string path) => Typed<TokenFontWeight>(path, TokenValueKind.FontWeight);
+
+    /// <inheritdoc cref="GetFontWeight(string)"/>
+    public TokenFontWeight GetFontWeight(TokenPath path) => GetFontWeight(path.Text);
+
+    /// <summary>Tries to read a <c>fontWeight</c> token's value (spec 8.4).</summary>
+    /// <param name="path">The dot path, such as <c>typography.bold</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>fontWeight</c>, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetFontWeight(string path, out TokenFontWeight value) => TryTyped(path, TokenValueKind.FontWeight, out value);
+
+    /// <inheritdoc cref="TryGetFontWeight(string, out TokenFontWeight)"/>
+    public bool TryGetFontWeight(TokenPath path, out TokenFontWeight value) => TryGetFontWeight(path.Text, out value);
+
+    /// <summary>Reads a <c>fontFamily</c> token's value (spec 8.3): its font names, most preferred first; a single string is a one-name family.</summary>
+    /// <param name="path">The dot path, such as <c>typography.body</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>fontFamily</c>, or it is in error and never had a good value.
+    /// </exception>
+    public TokenFontFamily GetFontFamily(string path) => Typed<TokenFontFamily>(path, TokenValueKind.FontFamily);
+
+    /// <inheritdoc cref="GetFontFamily(string)"/>
+    public TokenFontFamily GetFontFamily(TokenPath path) => GetFontFamily(path.Text);
+
+    /// <summary>Tries to read a <c>fontFamily</c> token's value (spec 8.3).</summary>
+    /// <param name="path">The dot path, such as <c>typography.body</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>fontFamily</c>, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetFontFamily(string path, out TokenFontFamily value) => TryTyped(path, TokenValueKind.FontFamily, out value);
+
+    /// <inheritdoc cref="TryGetFontFamily(string, out TokenFontFamily)"/>
+    public bool TryGetFontFamily(TokenPath path, out TokenFontFamily value) => TryGetFontFamily(path.Text, out value);
+
+    /// <summary>Reads a <c>color</c> token's value (spec 8.1): its color space, components (null for none), alpha and hex fallback as written.</summary>
+    /// <param name="path">The dot path, such as <c>brand.primary</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>color</c>, its value is kept raw (a <c>colorSpace</c> the Color Module does not list, <see cref="TokenErrorKind.UnknownColorSpace"/>), or it is in error and never had a good value.
+    /// </exception>
+    public TokenColor GetColor(string path) => Typed<TokenColor>(path, TokenValueKind.Color);
+
+    /// <inheritdoc cref="GetColor(string)"/>
+    public TokenColor GetColor(TokenPath path) => GetColor(path.Text);
+
+    /// <summary>Tries to read a <c>color</c> token's value (spec 8.1).</summary>
+    /// <param name="path">The dot path, such as <c>brand.primary</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>color</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetColor(string path, out TokenColor value) => TryTyped(path, TokenValueKind.Color, out value);
+
+    /// <inheritdoc cref="TryGetColor(string, out TokenColor)"/>
+    public bool TryGetColor(TokenPath path, out TokenColor value) => TryGetColor(path.Text, out value);
+
+    /// <summary>Reads a <c>cubicBezier</c> token's value (spec 8.6): its four control-point coordinates, the x coordinates in [0, 1].</summary>
+    /// <param name="path">The dot path, such as <c>motion.standard</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>cubicBezier</c>, or it is in error and never had a good value.
+    /// </exception>
+    public TokenCubicBezier GetCubicBezier(string path) => Typed<TokenCubicBezier>(path, TokenValueKind.CubicBezier);
+
+    /// <inheritdoc cref="GetCubicBezier(string)"/>
+    public TokenCubicBezier GetCubicBezier(TokenPath path) => GetCubicBezier(path.Text);
+
+    /// <summary>Tries to read a <c>cubicBezier</c> token's value (spec 8.6).</summary>
+    /// <param name="path">The dot path, such as <c>motion.standard</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>cubicBezier</c>, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetCubicBezier(string path, out TokenCubicBezier value) => TryTyped(path, TokenValueKind.CubicBezier, out value);
+
+    /// <inheritdoc cref="TryGetCubicBezier(string, out TokenCubicBezier)"/>
+    public bool TryGetCubicBezier(TokenPath path, out TokenCubicBezier value) => TryGetCubicBezier(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
@@ -221,7 +361,7 @@ public sealed partial class TokenSet
     {
         var current = snapshot;
         var token = current.Token(path);
-        return TryValue(token, out _, out _, out var raw) ? raw : throw current.InError(path, token);
+        return TryValue(token, out _, out _, out _, out var raw) ? raw : throw current.InError(path, token);
     }
 
     /// <inheritdoc cref="GetRaw(string)"/>
@@ -235,7 +375,7 @@ public sealed partial class TokenSet
     public bool TryGetRaw(string path, out RawTokenValue value)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out _, out _, out value))
+        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out _, out _, out _, out value))
         {
             return true;
         }
@@ -289,13 +429,24 @@ public sealed partial class TokenSet
     }
 
     // The value a read returns: the token's own, or, while it is broken, the last good value a previous state had.
-    private static bool TryValue(ResolvedToken token, out TokenValueKind kind, out double number, out RawTokenValue raw)
+    private static bool TryValue(ResolvedToken token, out TokenValueKind kind, out double number, out object? typed, out RawTokenValue raw)
     {
         if (!token.IsBroken)
         {
+            raw = token.Value!.Value;
+
+            // A value a Violation left raw: typed reads keep the last good value, the raw read returns this one.
+            if (token.KeptRaw && token.LastGood is { } kept)
+            {
+                kind = kept.Kind;
+                number = kept.Number;
+                typed = kept.Typed;
+                return true;
+            }
+
             kind = token.Kind;
             number = token.Number;
-            raw = token.Value!.Value;
+            typed = token.Typed;
             return true;
         }
 
@@ -303,21 +454,68 @@ public sealed partial class TokenSet
         {
             kind = good.Kind;
             number = good.Number;
+            typed = good.Typed;
             raw = good.Raw;
             return true;
         }
 
         kind = default;
         number = 0;
+        typed = null;
         raw = default;
         return false;
     }
+
+    // A typed read: the boxed value the set resolved, unboxed without allocating.
+    private T Typed<T>(string path, TokenValueKind kind)
+        where T : struct
+    {
+        var current = snapshot;
+        var token = current.Token(path);
+        if (TryValue(token, out var actual, out _, out var typed, out _) && actual == kind)
+        {
+            return (T)typed!;
+        }
+
+        var type = TypeName(kind);
+        if (token.Type is { } tokenType && tokenType != type)
+        {
+            throw new InvalidOperationException($"The token '{path}' has the type '{tokenType}', not '{type}'.");
+        }
+
+        throw current.NotTyped(path, token, type);
+    }
+
+    private bool TryTyped<T>(string path, TokenValueKind kind, out T value)
+        where T : struct
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (snapshot.Find(path)?.Token is { } token && TryValue(token, out var actual, out _, out var typed, out _) && actual == kind)
+        {
+            value = (T)typed!;
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string TypeName(TokenValueKind kind) => kind switch
+    {
+        TokenValueKind.Dimension => "dimension",
+        TokenValueKind.Duration => "duration",
+        TokenValueKind.FontWeight => "fontWeight",
+        TokenValueKind.FontFamily => "fontFamily",
+        TokenValueKind.Color => "color",
+        TokenValueKind.CubicBezier => "cubicBezier",
+        _ => NumberType,
+    };
 
     private double Number(string path)
     {
         var current = snapshot;
         var token = current.Token(path);
-        if (TryValue(token, out var kind, out var number, out _) && kind == TokenValueKind.Number)
+        if (TryValue(token, out var kind, out var number, out _, out _) && kind == TokenValueKind.Number)
         {
             return number;
         }
@@ -511,9 +709,9 @@ public sealed partial class TokenSet
                         continue;
                     }
 
-                    if (entry.Token is { IsBroken: true } token && was.Token is { } previous)
+                    if (entry.Token is { } token && (token.IsBroken || token.KeptRaw) && was.Token is { } previous)
                     {
-                        token.LastGood = previous.IsBroken ? previous.LastGood : new GoodValue(previous.Kind, previous.Number, previous.Value!.Value);
+                        token.LastGood = LastGood(previous);
                     }
                     else if (entry.Group is { } group && was.Group is { } earlier)
                     {
@@ -557,6 +755,23 @@ public sealed partial class TokenSet
             }
 
             return null;
+        }
+
+        // The value a token carries forward from this state: its own; while it is broken, the one it already carries; while a
+        // Violation leaves it raw, its raw value with the typed value it already carries (QA S2).
+        private static GoodValue? LastGood(ResolvedToken previous)
+        {
+            if (previous.IsBroken)
+            {
+                return previous.LastGood;
+            }
+
+            if (previous.KeptRaw && previous.LastGood is { } kept)
+            {
+                return new GoodValue(kept.Kind, kept.Number, kept.Typed, previous.Value!.Value);
+            }
+
+            return new GoodValue(previous.Kind, previous.Number, previous.Typed, previous.Value!.Value);
         }
 
         // What a dot path names, found name by name over slices of the path: nothing is allocated, and a long group name is
@@ -620,6 +835,39 @@ public sealed partial class TokenSet
             return new InvalidOperationException(token.Type is null
                 ? $"The token '{path}' has no value: its type cannot be determined."
                 : $"The token '{path}' has no value: it is in error.");
+        }
+
+        // A token of a typed type with no typed value: in error, or kept raw with the finding that says why (a Violation).
+        public InvalidOperationException NotTyped(string path, ResolvedToken token, string type)
+        {
+            if (token.IsBroken)
+            {
+                return InError(path, token);
+            }
+
+            // The finding that left the value raw: at the token, or for an alias at the end of its chain, of a kind that can
+            // leave a typed type raw, preferring the layer that defines that token.
+            var source = token.IsWholeReference && token.ValueToken is { } end ? end : token;
+            var sourcePath = source.Path;
+            TokenError? found = null;
+            foreach (var error in Errors)
+            {
+                if (error.Kind is TokenErrorKind.UnknownUnit or TokenErrorKind.UnknownColorSpace or TokenErrorKind.TypeMismatch
+                    && string.Equals(error.Path, sourcePath, StringComparison.Ordinal))
+                {
+                    found ??= error;
+                    if (error.LayerIndex == source.Layer)
+                    {
+                        found = error;
+                        break;
+                    }
+                }
+            }
+
+            var at = ReferenceEquals(source, token) ? string.Empty : $" at '{sourcePath}'";
+            return new InvalidOperationException(found is null
+                ? $"The token '{path}' has no {type} value; it is kept raw."
+                : $"The token '{path}' has no {type} value; it is kept raw: {TokenErrorNames.Of(found.Kind)}{at}: {found.Message}");
         }
 
         // What the listing shows for one token or group. No path is built here; the entry builds its own when read.

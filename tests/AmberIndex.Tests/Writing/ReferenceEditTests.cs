@@ -109,20 +109,23 @@ public sealed class ReferenceEditTests
         document.AddGroup("x.u").Error.ShouldBeNull();
     }
 
-    // QA V1: under Strict, a number written over an array keeps the inherited copy x.t typed by x's $type, whose cheap
-    // shape check then rejects the number; any non-number old value goes through resolution.
+    // QA V1: a number written over an array keeps the inherited copy x.t typed by x's $type, whose typed check (F10.8,
+    // F10.9; an error in both modes) then rejects the number; any non-number old value goes through resolution.
     [Theory]
     [InlineData("[0,0,1,1]", "cubicBezier")]
     [InlineData("[\"Arial\"]", "fontFamily")]
-    public void A_number_over_a_value_an_extending_group_types_otherwise_is_checked_under_Strict(string value, string type)
+    public void A_number_over_a_value_an_extending_group_types_otherwise_is_checked(string value, string type)
     {
         var json = "{\"base\":{\"$type\":\"number\",\"t\":{\"$value\":" + value + "}},\"x\":{\"$type\":\"" + type + "\",\"$extends\":\"{base}\"}}";
-        var document = TokenDocument.Load(json, new TokenLoadOptions { Strict = true });
 
-        var error = EditAssert.Refused(document, d => d.SetValue("base.t", 5), TokenErrorKind.TypeMismatch);
+        foreach (var strict in new[] { true, false })
+        {
+            var document = TokenDocument.Load(json, new TokenLoadOptions { Strict = strict });
 
-        error.Path.ShouldBe("base.t");
-        TokenDocument.Load(json).SetValue("base.t", 5).Error.ShouldBeNull("lenient: the shape check is a warning");
+            var error = EditAssert.Refused(document, d => d.SetValue("base.t", 5), TokenErrorKind.TypeMismatch);
+
+            error.Path.ShouldBe("base.t");
+        }
     }
 
     // QA V2: a group added where an alias or pointer names a missing token turns that error into one of another kind (a
@@ -140,7 +143,8 @@ public sealed class ReferenceEditTests
     }
 
     // QA F1: under $extends, a number written over an alias or a $ref retypes the inherited copies (x.t takes x's color
-    // once its value is a literal), so r, which names x.t with its own number $type, would stop resolving.
+    // once its value is a literal, and a number is no color, so x.t breaks since F10.3), so r, which names x.t, would
+    // stop resolving.
     [Theory]
     [InlineData("\"{n}\"")]
     [InlineData("{\"$ref\":\"#/n/$value\"}")]
@@ -149,7 +153,7 @@ public sealed class ReferenceEditTests
         var document = TokenDocument.Load(
             "{\"n\":{\"$type\":\"number\",\"$value\":1},\"base\":{\"$type\":\"number\",\"t\":{\"$value\":" + value + "}},\"x\":{\"$type\":\"color\",\"$extends\":\"{base}\"},\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"}}");
 
-        var error = EditAssert.Refused(document, d => d.SetValue("base.t", 5), TokenErrorKind.TypeMismatch);
+        var error = EditAssert.Refused(document, d => d.SetValue("base.t", 5), TokenErrorKind.DependsOnBrokenToken);
 
         error.Path.ShouldBe("base.t");
         error.Message.ShouldContain("'r'", Case.Sensitive);
@@ -215,7 +219,7 @@ public sealed class ReferenceEditTests
     public void Deleting_a_local_override_that_exposes_an_inherited_token_of_another_type_is_refused(string referrer, TokenErrorKind kind)
     {
         var document = TokenDocument.Load(
-            "{\"base\":{\"t\":{\"$type\":\"color\",\"$value\":{}}},\"x\":{\"$extends\":\"{base}\",\"t\":" + Number + "}," + referrer + "}");
+            "{\"base\":{\"t\":{\"$type\":\"color\",\"$value\":{\"colorSpace\":\"srgb\",\"components\":[0,0,0]}}},\"x\":{\"$extends\":\"{base}\",\"t\":" + Number + "}," + referrer + "}");
 
         var error = EditAssert.Refused(document, d => d.Delete("x.t"), kind);
 

@@ -88,7 +88,7 @@ public sealed class SnapshotDiffTests
             .ShouldBe([("c", TokenChangeKind.Updated, "color {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}", "color {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0.5]}")]);
         Diff(Before, """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0], "alpha": 1}}}""").Single().Item2
             .ShouldBe(TokenChangeKind.Updated);
-        Diff(Before, """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0]}}}""").Single().Item2
+        Diff(Before, """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [0, 1, 0]}}}""").Single().Item2
             .ShouldBe(TokenChangeKind.Updated);
     }
 

@@ -119,8 +119,9 @@ public sealed class LayerEditTests
 #endif
     }
 
-    // QA A: a number over an alias retypes the inherited copy x.t in another layer (x is a color group there), so r, which
-    // names x.t with its own number $type, would stop resolving; the $extends that matters is in the other layer.
+    // QA A: a number over an alias retypes the inherited copy x.t in another layer (x is a color group there, and a number
+    // is no color, so x.t breaks since F10.3), so r, which names x.t, would stop resolving; the $extends that matters is in
+    // the other layer.
     [Fact]
     public void Number_over_an_alias_that_another_layer_inherits_is_checked_against_the_set()
     {
@@ -128,7 +129,7 @@ public sealed class LayerEditTests
             "{\"n\":{\"$type\":\"number\",\"$value\":1},\"base\":{\"$type\":\"number\",\"t\":{\"$value\":\"{n}\"}}}",
             "{\"x\":{\"$type\":\"color\",\"$extends\":\"{base}\"},\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"}}");
 
-        var error = EditAssert.Refused(bottom, d => d.SetValue("base.t", 5), TokenErrorKind.TypeMismatch);
+        var error = EditAssert.Refused(bottom, d => d.SetValue("base.t", 5), TokenErrorKind.DependsOnBrokenToken);
 
         error.Message.ShouldContain("'r'", Case.Sensitive);
     }
