@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -84,9 +85,19 @@ public sealed class TokenFileWatcher : IDisposable
             : StringComparison.Ordinal;
 
         var mapped = new List<(TokenDocument Document, string File)>();
+        var linked = 0;
         foreach (var document in tokens.Layers)
         {
-            if (FileOf(document) is { } file && IsWatchable(file))
+            if (FileOf(document) is not { } file || !IsInside(file))
+            {
+                continue;
+            }
+
+            if (ThroughLink(file))
+            {
+                linked++;
+            }
+            else
             {
                 mapped.Add((document, file));
             }
@@ -94,7 +105,9 @@ public sealed class TokenFileWatcher : IDisposable
 
         if (mapped.Count == 0)
         {
-            throw new InvalidOperationException($"No layer of the token set was loaded from a file inside '{this.directory}' (TokenDocument.SourcePath), so the watcher would never fire.");
+            throw new InvalidOperationException(linked > 0
+                ? $"No layer of the token set can be watched in '{this.directory}': every layer loaded from a file inside it ({linked.ToString(CultureInfo.InvariantCulture)}) is reached through a link (a symbolic link, a junction, or a cloud placeholder such as a OneDrive file not kept on the device), which the watcher never reads through."
+                : $"No layer of the token set was loaded from a file inside '{this.directory}' (TokenDocument.SourcePath), so the watcher would never fire.");
         }
 
         // The watcher first, so a runtime that cannot watch fails before anything is registered with the set.
@@ -427,7 +440,8 @@ public sealed class TokenFileWatcher : IDisposable
     }
 
     // The final path of an open file or folder (GetFinalPathNameByHandle), every link followed, to check where an opened file
-    // really is. Only blittable arguments cross, so the calls need no runtime marshalling (Native AOT, trimming).
+    // really is. The arguments are pointers and integers, and the handles are SafeFileHandle, which the built-in marshalling
+    // supports without generated code (Native AOT, trimming); SafeFileHandle itself is not blittable.
     [SupportedOSPlatform("windows")]
     private static class FinalPaths
     {

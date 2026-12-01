@@ -324,19 +324,25 @@ internal static class MemberWriter
                 last--;
             }
 
+            // The end of a block comment: the whole block, which must start its own line. Checked first, since the block's
+            // last line may itself start with "//" (BlockStart finds no block when the "*/" is inside a line comment).
+            if (last - first >= 2 && source[last - 2] == (byte)'*' && source[last - 1] == (byte)'/'
+                && BlockStart(source, floor, last - 2) is { } open)
+            {
+                if (!StartsLine(source, open))
+                {
+                    break;
+                }
+
+                start = open;
+                lineStart = LineStart(source, open);
+                continue;
+            }
+
             if (last - first >= 2 && source[first] == (byte)'/' && source[first + 1] == (byte)'/')
             {
                 start = first;
                 lineStart = above;
-                continue;
-            }
-
-            // The end of a block comment: the whole block, which must start its own line.
-            if (last - first >= 2 && source[last - 2] == (byte)'*' && source[last - 1] == (byte)'/'
-                && BlockStart(source, floor, last - 2) is { } open && StartsLine(source, open))
-            {
-                start = open;
-                lineStart = LineStart(source, open);
                 continue;
             }
 

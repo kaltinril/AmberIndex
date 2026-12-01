@@ -97,6 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `TokenFileWatcher`'s constructor says so when every layer inside the directory was refused as reached through a link (a symbolic link, a junction or a cloud placeholder), instead of saying no layer was loaded from a file inside it.
+- A composite whose sub-value aliases a token written in the older string form (a border's `"{size}"` width where `size` is `"1px"`) no longer repeats that token's `LegacyValueForm` warning (two errors under `Strict`); the composite reports it only when its own text holds an older form.
+- `TokenDocument.Delete` takes a block comment above a member whole when the comment's last line starts with `//` (`/* start` then `// inner */`); before, only that line went and the delete was refused as `MalformedJson`.
 - `TokenDocument.Delete` (and the edits that move a member's comment with it) find where a block comment above a member starts by scanning forward, so a block comment holding a second `/*` (`/* one` and `/* two */` on the next line) goes whole with the member instead of the delete being refused.
 - An entry of `TokenSet.Errors` can no longer lose its `Path` when another thread reads the document error's `Path` while the set copies it.
 - A raw handle (`TokenSet.Raw`) raises `Changed` by the same rule as the set-wide `Changed` event: when an alias inside its composite value resolves to another value, and not when the value's members are only written in another order; before, the two disagreed both ways.

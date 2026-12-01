@@ -1611,7 +1611,7 @@ internal static class TokenResolver
                 var target = site.Location!;
                 if (target.Kind is not (RawValueKind.Object or RawValueKind.Array))
                 {
-                    Splice(frame, target.Holder.Node.Raw(target.Span, target.Kind, null).Utf8);
+                    Splice(frame, CurrentForm(site, target) ?? target.Holder.Node.Raw(target.Span, target.Kind, null).Utf8);
                     continue;
                 }
 
@@ -1687,6 +1687,40 @@ internal static class TokenResolver
             var what = element ? $"an element of this {expected}" : $"this {expected} sub-value";
             return SiteFailure.Own(TokenErrorKind.TypeMismatch, site.Layer, site.ReferenceAt, Cached(site.Layer, site.ReferenceAt, TokenErrorKind.TypeMismatch,
                 () => $"The alias for {what} names '{Excerpt.Of(site.AliasTarget.Text)}', a {Excerpt.Of(actual)} token, not a {expected} token (spec 9)."));
+        }
+
+        // The 2025.10 form of an aliased token's value written in the older string form (matrix A27), spliced in its place so
+        // the older form is reported once, at the token that writes it, and not again at each composite aliasing it, as for
+        // a whole-value alias; null for any other target. The parse is the place's own, shared with its token (QA B1).
+        private ReadOnlyMemory<byte>? CurrentForm(ValueSite site, ValueLocation target)
+        {
+            if (!site.IsAlias || target.Kind != RawValueKind.String || target.Holder.Type is not { } type
+                || TypedValues.KindOf(type) is not { } kind || kind is not (TokenValueKind.Dimension or TokenValueKind.Duration or TokenValueKind.Color))
+            {
+                return null;
+            }
+
+            var key = (PlaceKey(target), kind);
+            if (!typedOutcomes.TryGetValue(key, out var outcome))
+            {
+                outcome = ParseTyped(target, kind, type);
+                typedOutcomes[key] = outcome;
+            }
+
+            var node = !outcome.Parsed || outcome.Error != ValueParseError.LegacyStringForm ? null
+                : outcome.Value switch
+                {
+                    TokenDimension dimension => Writing.TypedJson.Of(dimension),
+                    TokenDuration duration => Writing.TypedJson.Of(duration),
+                    TokenColor color => Writing.TypedJson.Of(color),
+                    _ => null,
+                };
+            if (node is null)
+            {
+                return null;
+            }
+
+            return Writing.JsonText.Utf8(Writing.TypedJson.Write(node));
         }
 
         // Takes a substituted place's text into the frame that refers to it: whole, or for an alias element its one item.
