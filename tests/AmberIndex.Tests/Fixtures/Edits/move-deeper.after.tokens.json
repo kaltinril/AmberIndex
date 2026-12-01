@@ -1,0 +1,11 @@
+{
+  "colors": {
+    "$type": "color",
+    "shades": {
+      "red": {
+        "$value": { "colorSpace": "srgb", "components": [1, 0, 0] }
+      }
+    }
+  },
+  "accent": { "$type": "color", "$value": "{colors.shades.red}" }
+}

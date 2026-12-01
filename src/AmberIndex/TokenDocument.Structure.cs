@@ -144,7 +144,7 @@ public sealed partial class TokenDocument
     public TokenEditResult Delete(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (current.Root is not null && path.Length == 0)
@@ -158,7 +158,7 @@ public sealed partial class TokenDocument
             }
 
             var parent = node!.Parent!;
-            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), edited => ReferrerOf(current, node, path, ResolvedOf(edited)), resolves: true, structural: true);
+            return Apply(path, current, MemberWriter.Remove(current.Source, parent, IndexOf(parent, node.Holder!)), views => ReferrerOf(views, node, path), resolves: true, structural: true);
         }
     }
 
@@ -170,8 +170,10 @@ public sealed partial class TokenDocument
     // A reference whose target the merged view still holds after the delete (an inherited token or group the deleted local
     // one overrode) is skipped: it still resolves, and the path pairing and resolution backstop refuse a target of another
     // type.
-    private TokenError? ReferrerOf(DocumentState current, ObjectNode node, string path, ResolvedTokens after)
+    private TokenError? ReferrerOf(CheckViews views, ObjectNode node, string path)
     {
+        var current = views.Current;
+        var after = views.After;
         var deleted = path.Split('.');
         var aliases = new List<TokenPath>();
         var pointers = new List<string>();
@@ -203,7 +205,7 @@ public sealed partial class TokenDocument
             var at = (written.ValueMember ?? written.RefMember)?.ValueSpan.Start ?? written.Span.Start;
             foreach (var alias in aliases)
             {
-                if (Names(deleted, alias) && !after.TryGet(alias, out _))
+                if (Relocation.IsUnder(deleted, alias) && !after.TryGet(alias, out _))
                 {
                     return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{path}' would leave the alias in '{written.Path}' naming '{alias.Text}', which would no longer exist.", at);
                 }
@@ -211,7 +213,7 @@ public sealed partial class TokenDocument
 
             foreach (var pointer in pointers)
             {
-                if (Names(deleted, pointer) && !StillThere(pointer, after))
+                if (Relocation.IsUnder(deleted, pointer) && !StillThere(pointer, after))
                 {
                     return Refusal(current, TokenErrorKind.MissingPointerTarget, path, $"Deleting '{path}' would leave the $ref '{pointer}' in '{written.Path}' pointing at nothing.", at);
                 }
@@ -242,8 +244,8 @@ public sealed partial class TokenDocument
 
             if (group.ExtendsMember is { Text: { } target } member
                 && (AliasSyntax.Parse(target, out var aliased, out _) == CurlyReferenceKind.Reference
-                    ? Names(deleted, aliased) && after.FindGroup(aliased) is null
-                    : Names(deleted, target) && !GroupStillThere(target, after)))
+                    ? Relocation.IsUnder(deleted, aliased) && after.FindGroup(aliased) is null
+                    : Relocation.IsUnder(deleted, target) && !GroupStillThere(target, after)))
             {
                 return Refusal(current, TokenErrorKind.MissingExtendsTarget, path, $"Deleting '{path}' would leave the $extends of '{group.Path}' naming '{target}', which would no longer exist.", member.ValueSpan.Start);
             }
@@ -266,72 +268,6 @@ public sealed partial class TokenDocument
         && JsonPointer.ToTarget(segments) is { Kind: JsonPointerTargetKind.Node } target
         && after.FindGroup(target.Path) is not null;
 
-    // Whether an alias's path is the deleted path or runs through it.
-    private static bool Names(string[] deleted, TokenPath alias)
-    {
-        var i = 0;
-        foreach (var segment in alias.Segments)
-        {
-            if (i == deleted.Length)
-            {
-                return true;
-            }
-
-            if (!segment.SequenceEqual(deleted[i].AsSpan()))
-            {
-                return false;
-            }
-
-            i++;
-        }
-
-        return i == deleted.Length;
-    }
-
-    // Whether a same-document pointer's reference tokens start with the deleted path's names.
-    private static bool Names(string[] deleted, string pointer)
-    {
-        if (!JsonPointer.TryParse(pointer, out var segments, out _) || segments.Length < deleted.Length)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < deleted.Length; i++)
-        {
-            if (!string.Equals(segments[i], deleted[i], StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // Whether any addressable group of the document has $extends.
-    private static bool HasExtends(ObjectNode root)
-    {
-        var open = new Stack<ObjectNode>();
-        open.Push(root);
-        while (open.Count > 0)
-        {
-            var group = open.Pop();
-            if (group.ExtendsMember is not null)
-            {
-                return true;
-            }
-
-            foreach (var child in group.Members)
-            {
-                if (child is { Role: MemberRole.ChildGroup, SupersededBy: null, Node: { HasUnaddressableName: false } next })
-                {
-                    open.Push(next);
-                }
-            }
-        }
-
-        return false;
-    }
-
     private static bool IsWithin(ObjectNode node, ObjectNode ancestor)
     {
         for (var at = node; at is not null; at = at.Parent)
@@ -347,7 +283,7 @@ public sealed partial class TokenDocument
 
     private TokenEditResult Add(string path, NewToken? token, int index)
     {
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (current.Root is null)
@@ -406,13 +342,13 @@ public sealed partial class TokenDocument
             var splice = MemberWriter.Insert(current.Source, group, position, layout.Format, text);
             // Every add resolves: a new group can turn an alias or pointer that named a missing token into one that names a
             // group, and, where $extends merges groups by path, replace an inherited token.
-            return Apply(path, current, [splice], token is null ? null : edited => VerifyNewToken(edited, path), resolves: true, structural: true);
+            return Apply(path, current, [splice], token is null ? null : views => VerifyNewToken(views, path), resolves: true, structural: true);
         }
     }
 
     // Walks the path's groups from the root: the deepest one that exists, and how many names lead to it. Every name but
     // the last may be missing (from there on, new groups are written); a name that exists must be a group, written once.
-    private static TokenError? FindParent(DocumentState current, string path, IReadOnlyList<string> names, out ObjectNode? group, out int depth)
+    internal static TokenError? FindParent(DocumentState current, string path, IReadOnlyList<string> names, out ObjectNode? group, out int depth)
     {
         group = current.Root!;
         for (depth = 0; depth < names.Count; depth++)
@@ -488,12 +424,18 @@ public sealed partial class TokenDocument
         && member.Node is { HasUnaddressableName: false };
 
     // A new token must resolve: no error of its own, and no alias inside an object or array value that names no token.
-    private TokenError? VerifyNewToken(DocumentState edited, string path)
+    private TokenError? VerifyNewToken(CheckViews views, string path)
     {
-        var after = ResolvedOf(edited);
+        var after = views.After;
         if (!after.TryGet(path, out var token))
         {
             return Unplaced(TokenErrorKind.PathNotFound, path, $"The new token '{path}' is not reachable by its path.");
+        }
+
+        // A later layer that defines the same path replaces the new token in the merged view (D-05); the pairing checks it.
+        if (token.Layer != views.Layer)
+        {
+            return null;
         }
 
         if (token.IsBroken)
@@ -507,7 +449,7 @@ public sealed partial class TokenDocument
     }
 
     // A refusal about text that is not in the document yet, so it has no line and column.
-    private static TokenError Unplaced(TokenErrorKind kind, string path, string message) =>
+    internal static TokenError Unplaced(TokenErrorKind kind, string path, string message) =>
         new(kind, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
 
     // The parts of a token to add, checked and written as JSON members.

@@ -1,0 +1,184 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using Shouldly;
+using Xunit;
+
+namespace AmberIndex.Editor.Core.Tests;
+
+/// <summary>
+/// F04.7 (T04.7.2): saving writes the bytes into the original file, so everything else about the file (attributes, mode,
+/// hard links, the symbolic link a shared token file is reached through) stays as it was.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class InPlaceFileWriterTests : IDisposable
+{
+    private static readonly byte[] Before = Encoding.UTF8.GetBytes("{\n  \"a\": { \"$type\": \"number\", \"$value\": 1 }\n}\n");
+    private static readonly byte[] Longer = Encoding.UTF8.GetBytes("{\n  \"a\": { \"$type\": \"number\", \"$value\": 1234567 }\n}\n");
+    private static readonly byte[] Shorter = Encoding.UTF8.GetBytes("{\n  \"a\": { \"$type\": \"number\", \"$value\": 2 }\n}\n");
+
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "amberindex-save-" + Guid.NewGuid().ToString("N"));
+
+    public InPlaceFileWriterTests() => Directory.CreateDirectory(directory);
+
+    public void Dispose()
+    {
+        foreach (var file in Directory.EnumerateFiles(directory))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(directory, recursive: true);
+    }
+
+    [Fact]
+    public void The_file_holds_exactly_the_new_bytes_and_no_other_file_is_left()
+    {
+        var path = Create("game.tokens.json", Before);
+
+        InPlaceFileWriter.Write(path, Longer);
+        File.ReadAllBytes(path).ShouldBe(Longer);
+
+        InPlaceFileWriter.Write(path, Shorter);
+        File.ReadAllBytes(path).ShouldBe(Shorter);
+        Files().ShouldBe(["game.tokens.json"]);
+    }
+
+    [Fact]
+    public void A_missing_file_is_not_created()
+    {
+        var path = Path.Combine(directory, "missing.tokens.json");
+
+        Should.Throw<FileNotFoundException>(() => InPlaceFileWriter.Write(path, Before));
+
+        Files().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_read_only_file_is_refused_unchanged_and_no_stray_file_is_left()
+    {
+        var path = Create("game.tokens.json", Before);
+        MakeReadOnly(path);
+        if (CanOpenForWriting(path))
+        {
+            Assert.Skip("This account can write read-only files (for example root), so the refusal cannot be shown.");
+        }
+
+        var thrown = Should.Throw<Exception>(() => InPlaceFileWriter.Write(path, Longer));
+
+        thrown.ShouldBeAssignableTo<UnauthorizedAccessException>();
+        File.ReadAllBytes(path).ShouldBe(Before);
+        Files().ShouldBe(["game.tokens.json"]);
+    }
+
+    [Fact]
+    public void The_file_keeps_its_attributes_or_mode()
+    {
+        var path = Create("game.tokens.json", Before);
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.Hidden);
+        }
+        else
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        InPlaceFileWriter.Write(path, Longer);
+
+        File.ReadAllBytes(path).ShouldBe(Longer);
+        if (OperatingSystem.IsWindows())
+        {
+            File.GetAttributes(path).HasFlag(FileAttributes.Hidden).ShouldBeTrue();
+        }
+        else
+        {
+            File.GetUnixFileMode(path).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    [Fact]
+    public void A_hard_link_to_the_file_sees_the_new_bytes()
+    {
+        var path = Create("game.tokens.json", Before);
+        var link = Path.Combine(directory, "linked.tokens.json");
+        if (!HardLink.TryCreate(link, path))
+        {
+            Assert.Skip("This file system cannot create a hard link here.");
+        }
+
+        InPlaceFileWriter.Write(path, Longer);
+
+        File.ReadAllBytes(link).ShouldBe(Longer);
+    }
+
+    [Fact]
+    public void Saving_through_a_symbolic_link_updates_its_target_and_keeps_the_link()
+    {
+        var target = Create("shared.tokens.json", Before);
+        var link = Path.Combine(directory, "game.tokens.json");
+        try
+        {
+            File.CreateSymbolicLink(link, target);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("This account cannot create symbolic links (on Windows, Developer Mode or elevation is needed): " + exception.Message);
+        }
+
+        InPlaceFileWriter.Write(link, Longer);
+
+        File.ReadAllBytes(target).ShouldBe(Longer);
+        new FileInfo(link).LinkTarget.ShouldBe(target);
+        Files().ShouldBe(["game.tokens.json", "shared.tokens.json"], ignoreOrder: true);
+    }
+
+    private string Create(string name, byte[] content)
+    {
+        var path = Path.Combine(directory, name);
+        File.WriteAllBytes(path, content);
+        return path;
+    }
+
+    private string[] Files() => Directory.EnumerateFiles(directory).Select(Path.GetFileName).Select(name => name!).ToArray();
+
+    private static void MakeReadOnly(string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+        }
+        else
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        }
+    }
+
+    private static bool CanOpenForWriting(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static class HardLink
+    {
+        public static bool TryCreate(string link, string existing) =>
+            OperatingSystem.IsWindows() ? CreateHardLink(link, existing, IntPtr.Zero) : Link(existing, link) == 0;
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CreateHardLink(string link, string existing, IntPtr securityAttributes);
+
+        [DllImport("libc", EntryPoint = "link", SetLastError = true)]
+        private static extern int Link([MarshalAs(UnmanagedType.LPUTF8Str)] string existing, [MarshalAs(UnmanagedType.LPUTF8Str)] string link);
+    }
+}

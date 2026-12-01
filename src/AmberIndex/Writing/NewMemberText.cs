@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using AmberIndex.Reading;
@@ -82,6 +83,22 @@ internal sealed class NewMemberText
         var last = names.Count - 1;
         var text = names[last] + format.NameSeparator + (tokenMembers is null ? "{}" : Token(last, tokenMembers));
         for (var level = last - 1; level >= 0; level--)
+        {
+            text = names[level] + format.NameSeparator + Group(level, text);
+        }
+
+        return text;
+    }
+
+    /// <summary>
+    /// Returns <c>"names[0]": {"names[1]": ... }</c> around an existing member (a moved token or group): each name a new
+    /// group holding the next, the last holding the text <paramref name="member"/> returns for the indent of the line it
+    /// starts on (empty where groups are written on one line). With no names, the member itself.
+    /// </summary>
+    public string Wrap(IReadOnlyList<string> names, Func<string, string> member)
+    {
+        var text = member(groupsInline ? string.Empty : Indent(names.Count));
+        for (var level = names.Count - 1; level >= 0; level--)
         {
             text = names[level] + format.NameSeparator + Group(level, text);
         }

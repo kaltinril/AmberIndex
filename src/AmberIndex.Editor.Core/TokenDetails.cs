@@ -6,8 +6,9 @@ namespace AmberIndex.Editor.Core;
 /// <summary>What the details pane shows for the selected token or group, taken from one state of the open file.</summary>
 public sealed class TokenDetails
 {
-    private TokenDetails(TokenInfo info, string? value, IReadOnlyList<TokenError> errors)
+    private TokenDetails(TokenInfo info, string? value, double? number, IReadOnlyList<TokenError> errors)
     {
+        Number = number;
         Path = info.Path;
         IsGroup = info.IsGroup;
         Type = info.Type;
@@ -70,15 +71,20 @@ public sealed class TokenDetails
     /// <summary>Gets the problems of the open file that belong to this token or group, warnings included.</summary>
     public IReadOnlyList<TokenError> Errors { get; }
 
+    // A number token's resolved value, which Value shows as text; null otherwise.
+    internal double? Number { get; }
+
     internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors)
     {
         // The reads return false for a group's path and for a token in error with no value.
         string? value = null;
+        double? resolved = null;
         if (info.Kind == TokenValueKind.Number)
         {
             if (set.TryGetDouble(info.Path, out var number))
             {
                 value = number.ToString("R", CultureInfo.InvariantCulture);
+                resolved = number;
             }
         }
         else if (set.TryGetRaw(info.Path, out var raw))
@@ -86,6 +92,6 @@ public sealed class TokenDetails
             value = raw.GetRawText();
         }
 
-        return new TokenDetails(info, value, errors);
+        return new TokenDetails(info, value, resolved, errors);
     }
 }

@@ -151,6 +151,76 @@ public sealed class EditValueTests
         editor.Document.ToString().ShouldBe(Game);
     }
 
+    [Theory]
+    [InlineData("120.0")]
+    [InlineData("+120")]
+    [InlineData("120 ")]
+    [InlineData("1.2e2")]
+    public async Task The_shown_number_of_an_alias_spelled_another_way_keeps_the_alias(string text)
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("Enemy.Hp");
+
+        editor.EditValue(text).ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+        editor.Document.ToString().ShouldBe(Game);
+    }
+
+    [Fact]
+    public async Task Another_number_on_an_alias_writes_the_literal()
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("Enemy.Hp");
+
+        editor.EditValue("121").ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(1);
+        editor.Document.ToString().ShouldContain("\"Hp\": { \"$value\": 121 }", Case.Sensitive);
+        editor.Details.ShouldNotBeNull().Value.ShouldBe("121");
+    }
+
+    [Fact]
+    public async Task A_CRLF_raw_value_resubmitted_with_LF_line_breaks_keeps_the_alias()
+    {
+        const string Json = "{\r\n  \"accent\": {\r\n    \"$type\": \"color\",\r\n    \"$value\": {\r\n      \"colorSpace\": \"srgb\",\r\n      \"components\": [1, 0.5, 0]\r\n    }\r\n  },\r\n  \"shade\": { \"$type\": \"color\", \"$value\": \"{accent}\" }\r\n}\r\n";
+        var editor = await Editors.OpenAsync(Json);
+        editor.Select("shade");
+        var shown = editor.Details.ShouldNotBeNull().Value.ShouldNotBeNull();
+        shown.ShouldContain("\r\n", Case.Sensitive);
+
+        editor.EditValue(shown.Replace("\r\n", "\n", StringComparison.Ordinal)).ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+        editor.Document.ToString().ShouldBe(Json);
+    }
+
+    [Theory]
+    [InlineData("""{ "colorSpace": "srgb", /* note */ "components": [1, 0.5, 0] }""")]
+    [InlineData("""{ "colorSpace": "srgb", "components": [1, 0.5, 0], }""")]
+    public async Task The_shown_value_typed_with_a_comment_or_trailing_comma_gets_the_library_s_refusal(string text)
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("shade");
+
+        editor.EditValue(text).ShouldBeFalse();
+
+        editor.EditError.ShouldNotBeNull().Kind.ShouldBe(TokenErrorKind.MalformedJson);
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Another_raw_value_on_an_alias_writes_it()
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("shade");
+
+        editor.EditValue("""{ "colorSpace": "srgb", "components": [0, 0, 1] }""").ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(1);
+        editor.Document.ToString().ShouldNotContain("\"{accent}\"", Case.Sensitive);
+    }
+
     [Fact]
     public async Task Applying_the_shown_value_clears_a_previous_refusal()
     {
@@ -225,7 +295,7 @@ public sealed class EditValueTests
         changed.ShouldBe(
             [
                 nameof(EditorViewModel.Errors), nameof(EditorViewModel.Roots), nameof(EditorViewModel.VisibleNodes),
-                nameof(EditorViewModel.SelectedNode), nameof(EditorViewModel.Details),
+                nameof(EditorViewModel.SelectedNode), nameof(EditorViewModel.Details), nameof(EditorViewModel.IsDirty),
             ],
             ignoreOrder: true);
     }

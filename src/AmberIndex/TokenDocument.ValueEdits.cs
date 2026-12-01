@@ -97,7 +97,7 @@ public sealed partial class TokenDocument
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(valueJson);
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (FindValue(current, path, out var token, out var value) is { } refusal)
@@ -122,7 +122,7 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Success;
             }
 
-            return Apply(path, current, [new Splice(value.ValueSpan, text)], edited => VerifyValueEdit(current, edited, path, offset), resolves: true);
+            return Apply(path, current, [new Splice(value.ValueSpan, text)], views => VerifyValueEdit(views, path, offset), resolves: true);
         }
     }
 
@@ -152,7 +152,7 @@ public sealed partial class TokenDocument
     public TokenEditResult SetDescription(string path, string? description)
     {
         ArgumentNullException.ThrowIfNull(path);
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (FindObject(current, path, out var node) is { } refusal)
@@ -195,7 +195,7 @@ public sealed partial class TokenDocument
 
     private TokenEditResult SetAliasText(string path, string target)
     {
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (FindValue(current, path, out _, out var value) is { } refusal)
@@ -222,7 +222,7 @@ public sealed partial class TokenDocument
                 return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The alias set on '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.", offset);
             }
 
-            return Apply(path, current, [new Splice(value.ValueSpan, JsonText.Utf8(quoted))], edited => VerifyValueEdit(current, edited, path, offset), resolves: true);
+            return Apply(path, current, [new Splice(value.ValueSpan, JsonText.Utf8(quoted))], views => VerifyValueEdit(views, path, offset), resolves: true);
         }
     }
 
@@ -271,17 +271,21 @@ public sealed partial class TokenDocument
     // T03.3.2: a value edit must not leave the edited token with a broken alias, must not break a token that resolved before
     // it (written or inherited, paired by path), and must not write an alias inside an object or array value that names no
     // token. A token that was already broken for another reason (no type) may stay so; the edit does not make it worse.
-    private TokenError? VerifyValueEdit(DocumentState current, DocumentState edited, string path, int offset)
+    private TokenError? VerifyValueEdit(CheckViews views, string path, int offset)
     {
-        var before = ResolvedOf(current);
-        var after = ResolvedOf(edited);
+        var current = views.Current;
+        var before = views.Before;
+        var after = views.After;
 
         // A value edit replaces the text of one $value, which never adds or removes a written token, so the edited path names
         // a token in both versions.
         var found = after.TryGet(path, out var token) & before.TryGet(path, out var old);
         Debug.Assert(found, "A value edit changed which written tokens the document holds.");
 
-        if (token.IsBroken)
+        // A later layer that defines the same path replaces the edited token in the merged view (D-05), so only that view's
+        // tokens are checked, by the pairing below; the edited token's own checks apply where it is the one in the view.
+        var own = token.Layer == views.Layer;
+        if (own && token.IsBroken)
         {
             var cause = BreakingError(after, token);
             if (!old.IsBroken || cause.Kind is not TokenErrorKind.MissingType)
@@ -297,7 +301,7 @@ public sealed partial class TokenDocument
             return Refusal(current, cause.Kind, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", offset);
         }
 
-        var problem = LiteralProblem(path, token) ?? DanglingValueAlias(after, token, path);
+        var problem = own ? LiteralProblem(path, token) ?? DanglingValueAlias(after, token, path) : null;
         return problem is { } issue ? Refusal(current, issue.Kind, path, issue.Message, offset) : null;
     }
 
@@ -332,7 +336,7 @@ public sealed partial class TokenDocument
     // (the token whose error it depends on), each also at the written token an inherited copy is copied from, since past
     // the $extends path budget a copy's own error may go unreported. A $type that is not a string is reported when the
     // document loads, not by resolution, so it has no entry there.
-    private static TokenError BreakingError(ResolvedTokens resolved, ResolvedToken token)
+    internal static TokenError BreakingError(ResolvedTokens resolved, ResolvedToken token)
     {
         var at = token;
         for (var step = 0; at is not null && step < 4; step++)

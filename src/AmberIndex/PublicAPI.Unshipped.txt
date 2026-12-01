@@ -246,6 +246,8 @@ AmberIndex.TokenSet.GetSingle(string! path) -> float
 AmberIndex.TokenSet.GetTokens() -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenInfo!>!
 AmberIndex.TokenSet.GetTokens(string! type) -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenInfo!>!
 AmberIndex.TokenSet.Layers.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenDocument!>!
+AmberIndex.TokenSet.Move(string! path, string! newParentPath) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenSet.Rename(string! path, string! newName) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenSet.TokenSet() -> void
 AmberIndex.TokenSet.TryGetColor(AmberIndex.TokenPath path, out AmberIndex.TokenColor value) -> bool
 AmberIndex.TokenSet.TryGetColor(string! path, out AmberIndex.TokenColor value) -> bool

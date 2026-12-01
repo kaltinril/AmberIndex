@@ -85,6 +85,14 @@ if (typed.Errors.Count != 0 || typed.GetDimension("size") != new TokenDimension(
     return 1;
 }
 
+// F03.7: a rename across both layers rewrites the base's alias and keeps the override.
+if (!set.Rename("Enemy.Base", "Floor").Applied || set.GetInt32("Enemy.Range") != 250 || set.GetInt32("Enemy.Floor") != 250
+    || !document.ToString().Contains("\"{Enemy.Floor}\""))
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the rename did not reach both layers:\n" + document);
+    return 1;
+}
+
 var created = TokenDocument.Create(new TokenFormatting { Indent = "\t" });
 if (!created.AddGroup("a").Applied || created.ToString() != "{\n\t\"a\": {}\n}\n")
 {
@@ -98,5 +106,5 @@ Console.WriteLine(
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
     + "; 5 edits saved byte for byte; a two-layer token set resolved Enemy.Speed=" + set.GetDouble("Enemy.Speed").ToString(CultureInfo.InvariantCulture)
     + ", Enemy.Base=" + baseValue.ToString(CultureInfo.InvariantCulture) + " (override), Enemy.Range=" + set.GetInt32("Enemy.Range").ToString(CultureInfo.InvariantCulture)
-    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; a created document edits.");
+    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; Enemy.Base renamed to Enemy.Floor in both layers; a created document edits.");
 return 0;

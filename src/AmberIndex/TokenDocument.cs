@@ -165,7 +165,7 @@ public sealed partial class TokenDocument
     // Walks the tree one name at a time; names never contain a period (spec 5.1.1), so splitting is exact.
     internal ObjectNode? FindNode(string path) => FindNode(Root, path);
 
-    private static ObjectNode? FindNode(ObjectNode? root, string path)
+    internal static ObjectNode? FindNode(ObjectNode? root, string path)
     {
         if (root is null || path.Length == 0)
         {
@@ -362,7 +362,7 @@ public sealed partial class TokenDocument
     }
 
     // One version of the document. Immutable, so the bytes, tree and errors a reader gets always belong together.
-    private sealed class DocumentState
+    internal sealed class DocumentState
     {
         public DocumentState(byte[] source, TokenError[] errors, ObjectNode? root, int version)
         {
