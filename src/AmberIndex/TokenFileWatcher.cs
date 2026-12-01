@@ -15,7 +15,9 @@ namespace AmberIndex;
 /// Optional: nothing else in AmberIndex depends on it, and <see cref="TokenSet.Reload(int, Stream)"/> is the hot-reload path
 /// where there is no file system to watch (the browser, Unity's WebGL, mobile and console players). Rapid saves coalesce
 /// into one flag, and an editor that saves by writing a temporary file and renaming it is seen through the rename. Layers
-/// added to the set later with a matching <see cref="TokenDocument.SourcePath"/> are picked up.
+/// added to the set later with a matching <see cref="TokenDocument.SourcePath"/> are picked up. Only layers whose file lies
+/// inside the directory are watched, and no other file is ever read. When the directory is deleted and created again, it
+/// is watched again and every watched layer is flagged, so a file written in between is read.
 /// </remarks>
 // The one place the core uses FileSystemWatcher, which BannedSymbols.txt bans everywhere else: watching is optional and
 // lives here alone, so Reload stays the portable path (public API draft 1.9; project_decisions.md, Architecture).
@@ -34,6 +36,11 @@ public sealed class TokenFileWatcher : IDisposable
 {
     private readonly TokenSet tokens;
     private readonly FileSystemWatcher watcher;
+
+    // Watches the directory's parent for the directory itself, so a deleted directory created again is watched again; null
+    // for a root directory, or where the parent cannot be watched (then a deleted directory stays unwatched).
+    private readonly FileSystemWatcher? parent;
+    private readonly object watchLock = new();
     private readonly StringComparison comparison;
     private readonly string directory;
     private readonly object registeredLock = new();
@@ -98,14 +105,20 @@ public sealed class TokenFileWatcher : IDisposable
                 OnFile(e.Name);
             };
 
-            // Lost events (an overflowed buffer): any mapped file may have changed.
-            watcher.Error += (_, _) => FlagAll();
+            // Lost events (an overflowed buffer, or the directory gone): any mapped file may have changed, and the watcher may
+            // have stopped.
+            watcher.Error += (_, _) =>
+            {
+                FlagAll();
+                Rewatch();
+            };
             foreach (var (document, file) in mapped)
             {
                 Register(document, file);
             }
 
             watcher.EnableRaisingEvents = true;
+            parent = WatchParent();
         }
         catch
         {
@@ -117,10 +130,14 @@ public sealed class TokenFileWatcher : IDisposable
     // Raised on the watcher's thread after a file event was handled; a test waits on it instead of sleeping.
     internal event Action<string>? Flagged;
 
+    // Raised once the watcher watches its directory again after losing it; a test waits on it.
+    internal event Action? Rewatched;
+
     /// <summary>Stops watching and removes the watcher's layers from the set's pending sources. Calling it again does nothing.</summary>
     public void Dispose()
     {
         disposed = true;
+        parent?.Dispose();
         watcher.Dispose();
         lock (registeredLock)
         {
@@ -185,6 +202,72 @@ public sealed class TokenFileWatcher : IDisposable
 
         return tokens.Watch(document, Opener(file));
     }
+
+    // A watcher on the parent directory that sees the watched directory created (or renamed into place) again.
+    private FileSystemWatcher? WatchParent()
+    {
+        var trimmed = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (Path.GetDirectoryName(trimmed) is not { Length: > 0 } above)
+        {
+            return null;
+        }
+
+        FileSystemWatcher? watching = null;
+        try
+        {
+            watching = new FileSystemWatcher(above, Path.GetFileName(trimmed))
+            {
+                IncludeSubdirectories = false,
+                NotifyFilter = NotifyFilters.DirectoryName,
+            };
+            watching.Created += (_, _) => Rewatch();
+            watching.Renamed += (_, _) => Rewatch();
+            watching.Error += (_, _) => Rewatch();
+            watching.EnableRaisingEvents = true;
+            return watching;
+        }
+        catch (Exception exception) when (IsWatchFailure(exception))
+        {
+            watching?.Dispose();
+            return null;
+        }
+    }
+
+    // Watches the directory again after losing it (the directory deleted and created again, or the watcher's error), then
+    // flags every watched layer, since any file may have changed meanwhile. Runs on a watcher's thread, so never throws;
+    // while the directory is missing it does nothing, and the parent watcher calls it again when the directory is back.
+    private void Rewatch()
+    {
+        lock (watchLock)
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                watcher.EnableRaisingEvents = false;
+                if (!Directory.Exists(directory))
+                {
+                    return;
+                }
+
+                watcher.EnableRaisingEvents = true;
+            }
+            catch (Exception exception) when (IsWatchFailure(exception))
+            {
+                return;
+            }
+        }
+
+        FlagAll();
+        Rewatched?.Invoke();
+    }
+
+    private static bool IsWatchFailure(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or ArgumentException or ObjectDisposedException
+            or InvalidOperationException or PlatformNotSupportedException or System.ComponentModel.Win32Exception;
 
     private bool IsInside(string file) =>
         file.StartsWith(directory.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? directory : directory + Path.DirectorySeparatorChar, comparison);

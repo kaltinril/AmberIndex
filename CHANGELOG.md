@@ -74,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `TokenFileWatcher` watches its directory again after it is deleted and created again, and flags every watched layer then; before, no change was seen once the directory came back.
 - A long token or group name is no longer copied once per token under it or per token that refers to it: `TokenDocument.Load` builds a token's path only when it reports a problem there, alias resolution finds targets name by name, and the tokens that depend on one broken token share one message. A group with a 10,000-character name and 5,000 tokens allocated about 100 MB to load before.
 
 - `TokenDocument.Load` looks at each finding inside raw content once, however deeply raw content (an invalid name, an earlier duplicate, a child of a token) nests inside raw content; nested shapes cost one look per finding per level before.
