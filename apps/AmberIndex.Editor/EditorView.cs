@@ -59,6 +59,9 @@ internal sealed class EditorView : IUserPrompt
 
     // Which row each list item shows: BindingContext would do it, but setting it is not trim-safe.
     private readonly Dictionary<ListBoxItem, TreeRow> pageRows = [];
+    private readonly List<TreeRow> pageList = [];
+    private List<TreeRow>? shownRows;
+    private int shownFirst = -1;
     private readonly Dictionary<ListBoxItem, TokenError> problemRows = [];
     private readonly Label valueLabel;
     private readonly TextBox valueBox;
@@ -66,6 +69,7 @@ internal sealed class EditorView : IUserPrompt
     private readonly Button saveButton;
     private readonly Button openButton;
     private readonly Button closeButton;
+    private readonly RectangleRuntime promptCard;
     private readonly Label promptLabel;
     private readonly Button discardButton;
     private readonly Button keepButton;
@@ -147,6 +151,17 @@ internal sealed class EditorView : IUserPrompt
         // The unsaved-changes prompt, shown over the details pane while the editor waits for an answer.
         const float PromptLeft = DetailsLeft + ((DetailsWidth - PromptWidth) / 2);
         const float PromptTop = PaneTop + (2 * LineHeight);
+        // A card behind the question and its buttons, so they do not mix with the details beneath them.
+        const float CardPadding = 20;
+        var colors = DarkProStyling.ActiveStyle.Colors;
+        promptCard = EditorVisuals.Shape(colors.Surface2, cornerRadius: 6);
+        promptCard.StrokeWidth = 1;
+        promptCard.StrokeColor = colors.BorderHover;
+        promptCard.X = PromptLeft - CardPadding;
+        promptCard.Y = PromptTop - CardPadding;
+        promptCard.Width = PromptWidth + (2 * CardPadding);
+        promptCard.Height = (3 * LineHeight) + 32 + (2 * CardPadding);
+        screen.Visual.AddChild(promptCard);
         promptLabel = AddLabel(screen, PromptLeft, PromptTop, PromptWidth);
         discardButton = new Button { Text = "Discard changes" };
         Place(screen, discardButton, PromptLeft, PromptTop + (3 * LineHeight), (PromptWidth - Margin) / 2, 32);
@@ -217,6 +232,7 @@ internal sealed class EditorView : IUserPrompt
     private void ShowPrompt(string? question)
     {
         promptLabel.Text = question ?? string.Empty;
+        promptCard.Visible = question is not null;
         promptLabel.IsVisible = question is not null;
         discardButton.IsVisible = question is not null;
         keepButton.IsVisible = question is not null;
@@ -407,22 +423,33 @@ internal sealed class EditorView : IUserPrompt
     {
         firstRow = RowWindow.Clamp(firstRow, treeRows.Count, treePage);
         showingSelection = true;
-        var count = Math.Min(treePage, treeRows.Count - firstRow);
-        var items = new List<ListBoxItem>(count);
-        var selectedIndex = -1;
-        pageRows.Clear();
-        for (var i = firstRow; i < firstRow + count; i++)
+
+        // The items are made again only when the page shows other rows. A new selection only moves the highlight: making
+        // the items again between a click's press and its release would leave the release on an item never pressed, so
+        // the click (which expands a group) would be lost.
+        if (!ReferenceEquals(shownRows, treeRows) || shownFirst != firstRow)
         {
-            var row = treeRows[i];
-            var item = (ListBoxItem)new TokenRowVisual(row.Node).FormsControlAsObject!;
-            pageRows.Add(item, row);
-            items.Add(item);
-            selectedIndex = ReferenceEquals(row, selectedRow) ? i - firstRow : selectedIndex;
+            shownRows = treeRows;
+            shownFirst = firstRow;
+            var count = Math.Min(treePage, treeRows.Count - firstRow);
+            var items = new List<ListBoxItem>(count);
+            pageRows.Clear();
+            pageList.Clear();
+            for (var i = firstRow; i < firstRow + count; i++)
+            {
+                var row = treeRows[i];
+                var item = (ListBoxItem)new TokenRowVisual(row.Node).FormsControlAsObject!;
+                pageRows.Add(item, row);
+                pageList.Add(row);
+                items.Add(item);
+            }
+
+            tree.Items = items;
         }
 
-        tree.Items = items;
         // By index: the list finds an object by the data behind its items, and these items have none.
-        tree.SelectedIndex = selectedIndex;
+        tree.SelectedIndex = selectedRow is null ? -1 : pageList.IndexOf(selectedRow);
+
         // Shown before Maximum and Value are set: the thumb's position is computed from the laid-out track.
         treeScroll.IsVisible = treeRows.Count > treePage;
         treeScroll.Maximum = Math.Max(0, treeRows.Count - treePage);
@@ -459,9 +486,10 @@ internal sealed class EditorView : IUserPrompt
 
     private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!showingSelection && tree.SelectedObject is ListBoxItem item && pageRows.TryGetValue(item, out var row))
+        // By index, as the page is shown: the list's SelectedObject is not the item for items added as ListBoxItems.
+        if (!showingSelection && tree.SelectedIndex is var index && index >= 0 && index < pageList.Count)
         {
-            editor.Select(row.Node.Path);
+            editor.Select(pageList[index].Node.Path);
         }
     }
 
