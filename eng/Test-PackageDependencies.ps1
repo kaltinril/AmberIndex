@@ -150,7 +150,7 @@ foreach ($group in $groups) {
         $limitKey = @($maxMajor.Keys | Where-Object { [string]::Equals($_, $node.GetAttribute('id'), [System.StringComparison]::OrdinalIgnoreCase) })
         if ($limitKey.Count -eq 0) { continue }
 
-        # A nuspec version is a minimum ("8.0.6") or a range ("[8.0.6, )"); its lower bound is what NuGet resolves.
+        # A nuspec version is a minimum ("10.0.15") or a range ("[10.0.15, )"); its lower bound is what NuGet resolves.
         $version = $node.GetAttribute('version')
         $lower = $version.Trim().TrimStart('[', '(').Split(',')[0].Trim()
         $major = 0

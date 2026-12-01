@@ -37,7 +37,7 @@ The planned smoke check (F16.5) is a manual Unity build. It covers Unity 2021.3 
 
 Download each package below from nuget.org. Use the **Download package** link on its page to get the `.nupkg` file.
 
-**Use the exact versions AmberIndex depends on.** To find them, open the AmberIndex package page on nuget.org and expand **Dependencies > .NETStandard 2.0**, which lists the `System.Text.Json` version. The other versions come from that `System.Text.Json` version's own dependencies. The tables on this page are for **System.Text.Json 8.0.6**, the version AmberIndex depends on.
+**Use the exact versions AmberIndex depends on.** To find them, open the AmberIndex package page on nuget.org and expand **Dependencies > .NETStandard 2.0**, which lists the `System.Text.Json` version. The other versions come from that `System.Text.Json` version's own dependencies. The tables on this page are for **System.Text.Json 10.0.15**, the version AmberIndex is built against.
 
 Each download is the full package: every target framework, documentation and analyzers. You copy only one DLL from each.
 
@@ -50,23 +50,25 @@ Each download is the full package: every target framework, documentation and ana
 
 ### Unity 2021.2 and later
 
-| Package | Version (System.Text.Json 8.0.6) | Copy this file |
+| Package | Version (System.Text.Json 10.0.15) | Copy this file |
 |---|---|---|
 | AmberIndex | the release you want | `lib/netstandard2.0/AmberIndex.dll` |
-| System.Text.Json | 8.0.6 | `lib/netstandard2.0/System.Text.Json.dll` |
-| System.Text.Encodings.Web | 8.0.0 | `lib/netstandard2.0/System.Text.Encodings.Web.dll` |
-| Microsoft.Bcl.AsyncInterfaces | 8.0.0 | `lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll` (**the `netstandard2.1` build**) |
-| System.Runtime.CompilerServices.Unsafe | 6.0.0 | `lib/netstandard2.0/System.Runtime.CompilerServices.Unsafe.dll` (**only if your project doesn't already have one**, see [Step 4](#step-4-keep-exactly-one-systemruntimecompilerservicesunsafe)) |
+| System.Text.Json | 10.0.15 | `lib/netstandard2.0/System.Text.Json.dll` |
+| System.Text.Encodings.Web | 10.0.15 | `lib/netstandard2.0/System.Text.Encodings.Web.dll` |
+| System.IO.Pipelines | 10.0.15 | `lib/netstandard2.0/System.IO.Pipelines.dll` |
+| Microsoft.Bcl.AsyncInterfaces | 10.0.15 | `lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll` (**the `netstandard2.1` build**) |
+| System.Runtime.CompilerServices.Unsafe | 6.1.2 | `lib/netstandard2.0/System.Runtime.CompilerServices.Unsafe.dll` (**only if your project doesn't already have one**, see [Step 4](#step-4-keep-exactly-one-systemruntimecompilerservicesunsafe)) |
 
-The four dependency DLLs add about 0.69 MiB with System.Text.Json 8.0.6, plus `AmberIndex.dll` itself.
+The five dependency DLLs add about 0.93 MiB with System.Text.Json 10.0.15, plus `AmberIndex.dll` itself.
 
 Notes:
 
 - **Microsoft.Bcl.AsyncInterfaces is required.** `System.Text.Json`'s writer needs it.
+- **System.IO.Pipelines:** copy it. AmberIndex never calls it, but whether IL2CPP and the Unity linker accept the project without it is unverified; the planned smoke check (F16.5) will show.
 
 ### Do not copy these on Unity 2021.2 and later
 
-`System.Text.Json` and its dependencies bring four more packages that are already part of Unity's .NET Standard 2.1 profile:
+`System.Text.Json` depends on four more packages that are already part of Unity's .NET Standard 2.1 profile:
 
 - `System.Memory`
 - `System.Buffers`
@@ -84,14 +86,14 @@ Older Unity versions use the .NET Standard 2.0 and .NET 4.x profiles, which lack
 - Take `Microsoft.Bcl.AsyncInterfaces` from `lib/netstandard2.0/` instead of `lib/netstandard2.1/`.
 - Also copy these, each from `lib/netstandard2.0/`:
 
-| Package | Version (System.Text.Json 8.0.6) |
+| Package | Version (System.Text.Json 10.0.15) |
 |---|---|
-| System.Memory | 4.5.5 |
-| System.Buffers | 4.5.1 |
-| System.Numerics.Vectors | 4.4.0 |
-| System.Threading.Tasks.Extensions | 4.5.4 |
+| System.Memory | 4.6.3 |
+| System.Buffers | 4.6.1 |
+| System.Numerics.Vectors | 4.6.1 |
+| System.Threading.Tasks.Extensions | 4.6.3 |
 
-All eight dependency DLLs together add about 1.04 MiB. This setup is not part of the planned smoke check.
+All nine dependency DLLs together add about 1.28 MiB. This setup is not part of the planned smoke check.
 
 <!-- Screenshot: Project window showing Assets/Plugins/AmberIndex/ with AmberIndex.dll and the System.Text.Json dependency DLLs for Unity 2021.2+. -->
 

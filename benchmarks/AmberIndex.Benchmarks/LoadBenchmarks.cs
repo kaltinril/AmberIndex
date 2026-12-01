@@ -157,6 +157,7 @@ public class LoadBenchmarks
         [
             typeof(Utf8JsonReader),
             typeof(System.Text.Encodings.Web.JavaScriptEncoder),
+            typeof(System.IO.Pipelines.PipeReader),
             typeof(IAsyncDisposable),
             typeof(Span<byte>),
             typeof(System.Numerics.Vector<float>),
