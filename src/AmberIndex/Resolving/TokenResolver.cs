@@ -96,8 +96,8 @@ internal static class TokenResolver
 
     public static ResolvedTokens Resolve(TokenDocument document) => document.Resolve();
 
-    internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict) =>
-        Resolve([new ResolveLayer(source, root, strict)]);
+    internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict, int maxAliasChainLength) =>
+        Resolve([new ResolveLayer(source, root, strict, maxAliasChainLength)]);
 
     // The layers merge first, so $extends and every reference resolve over the merged tree (Resolver Module §6.3).
     internal static ResolvedTokens Resolve(IReadOnlyList<ResolveLayer> layers)
@@ -116,7 +116,13 @@ internal static class TokenResolver
                 length += layer.Source.Length;
             }
 
-            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors, merge, length);
+            var chainLimits = new int[layers.Count];
+            for (var i = 0; i < chainLimits.Length; i++)
+            {
+                chainLimits[i] = layers[i].MaxAliasChainLength;
+            }
+
+            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors, merge, length, chainLimits);
             foreach (var token in tokens)
             {
                 if (token.Visit != Finished)
@@ -297,6 +303,7 @@ internal static class TokenResolver
         private const string NullValue = "A $value of null fits no token type; spec 8 and 9 define none that allows it.";
         private const string NotANumber = "This token is a number token, but its value is not a JSON number (spec 8.7).";
         private const string OutOfRange = "This number has no finite double value; its text is kept as written (spec 8.7).";
+        private const string ChainTooLong = "This token's chain of references is longer than TokenLoadOptions.MaxAliasChainLength allows (1,024 links by default), so it has no value; raise the option to resolve it.";
         private const string SubstitutionLimit = "The values this value's {\"$ref\"} objects stand for are larger than the file allows to be substituted (a limit against one large value copied into many tokens), so the token has no value.";
         private const string UnknownTypeMessage = "This token's type is not one the DTCG format defines (spec 8), so other tools may reject the file; the token is kept as raw JSON.";
 
@@ -343,11 +350,15 @@ internal static class TokenResolver
         // Messages that quote text from a file, by layer, where that text starts and the kind: inherited copies of a token
         // share its defining text, so they share the message (the long-name rule, T13.2.4).
         private readonly Dictionary<long, string> messages = [];
+
+        // Each layer's TokenLoadOptions.MaxAliasChainLength, by layer index.
+        private readonly int[] chainLimits;
         private readonly Dictionary<ObjectNode, string> groupTypeMessages = [];
 
-        public Walker(ResolvedTokens resolved, LayerErrors errors, ExtendsMerge merge, long sourceLength)
+        public Walker(ResolvedTokens resolved, LayerErrors errors, ExtendsMerge merge, long sourceLength, int[] chainLimits)
         {
             this.resolved = resolved;
+            this.chainLimits = chainLimits;
             this.errors = errors;
             this.merge = merge;
             pathCharacters = PathCharactersAllowance + (PathCharactersPerByte * sourceLength);
@@ -979,6 +990,19 @@ internal static class TokenResolver
 
                     node.Location = need.Location;
                     node.Need = null;
+
+                    // A whole-value reference is one link more than the token it names, whose length is already known
+                    // (it is located), so the length costs nothing to count however the chain is walked.
+                    if (node is ResolvedToken { IsWholeReference: true } token && need is ResolvedToken target && ReferenceEquals(token.Target, target))
+                    {
+                        token.ChainLength = target.ChainLength + 1;
+                        if (token.ChainLength > chainLimits[token.Layer])
+                        {
+                            token.Location = null;
+                            Fail(token, TokenErrorKind.AliasChainTooLong, token.ReferenceAt, ChainTooLong);
+                            return null;
+                        }
+                    }
                 }
 
                 if (node.Location is null)

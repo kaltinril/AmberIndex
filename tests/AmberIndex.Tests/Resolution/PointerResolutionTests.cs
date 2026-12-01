@@ -171,7 +171,8 @@ public sealed class PointerResolutionTests
 
         json.Append("\"t").Append(Steps).Append("\": {\"$value\": [0, 0, 1, 1], \"$type\": \"cubicBezier\"}}");
 
-        var resolved = Resolve(json.ToString());
+        // A chain of Steps links, past the default MaxAliasChainLength of 1,024, so the option is raised.
+        var resolved = TokenResolver.Resolve(TokenDocument.Load(json.ToString(), new TokenLoadOptions { MaxAliasChainLength = Steps }));
 
         resolved.Errors.ShouldBeEmpty();
         var end = Get(resolved, "t" + Steps);

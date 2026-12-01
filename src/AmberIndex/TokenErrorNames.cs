@@ -51,6 +51,8 @@ internal static class TokenErrorNames
         TokenErrorKind.InvalidColorHex => "InvalidColorHex",
         TokenErrorKind.ReadFailed => "ReadFailed",
         TokenErrorKind.ConversionFailed => "ConversionFailed",
+        TokenErrorKind.FileTooLarge => "FileTooLarge",
+        TokenErrorKind.AliasChainTooLong => "AliasChainTooLong",
         // A value this build does not name prints as its number, so TokenError.ToString never throws.
         _ => ((int)kind).ToString(CultureInfo.InvariantCulture),
     };

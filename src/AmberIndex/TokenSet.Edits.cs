@@ -81,7 +81,7 @@ public sealed partial class TokenSet
         var layers = new ResolveLayer[documents.Length];
         for (var i = 0; i < documents.Length; i++)
         {
-            layers[i] = new ResolveLayer(states[i].Source, states[i].Root, documents[i].IsStrict);
+            layers[i] = new ResolveLayer(states[i].Source, states[i].Root, documents[i].IsStrict, documents[i].MaxAliasChainLength);
         }
 
         return TokenResolver.Resolve(layers);
@@ -215,7 +215,7 @@ public sealed partial class TokenSet
 
             if (bytes is not null)
             {
-                var (errors, root) = DocumentReader.Read(bytes, documents[i].IsStrict);
+                var (errors, root) = DocumentReader.Read(bytes, documents[i].IsStrict, documents[i].MaxFileSize);
                 if (root is null)
                 {
                     return TokenEditResult.Refused(errors[0]);

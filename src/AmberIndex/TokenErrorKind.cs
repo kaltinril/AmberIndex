@@ -300,4 +300,19 @@ public enum TokenErrorKind
     /// handle keeps its last good value while this is listed. Always an error.
     /// </summary>
     ConversionFailed,
+
+    /// <summary>
+    /// The document is larger than <see cref="TokenLoadOptions.MaxFileSize"/> (16 MB by default), counted in UTF-8 bytes,
+    /// a byte order mark included; nothing in it is read, and its bytes are kept, so a save writes them back unchanged.
+    /// Also the reason an edit is refused whose text would pass the limit. Always an error.
+    /// </summary>
+    FileTooLarge,
+
+    /// <summary>
+    /// A token's chain of whole-value references (aliases, and pointers to a whole token) is longer than the
+    /// <see cref="TokenLoadOptions.MaxAliasChainLength"/> of the layer that holds the token (1,024 links by default), so it has
+    /// no value. Reported at the first token past the limit; tokens that refer to it get
+    /// <see cref="DependsOnBrokenToken"/>. Always an error.
+    /// </summary>
+    AliasChainTooLong,
 }

@@ -18,6 +18,10 @@ public sealed partial class TokenDocument
 
     internal bool IsStrict => strict;
 
+    internal int MaxAliasChainLength => maxAliasChainLength;
+
+    internal long MaxFileSize => maxFileSize;
+
     // Publishes a version the set computed from CurrentState and checked, under this document's edit lock.
     internal void Publish(DocumentState next) => state = next;
 
@@ -125,7 +129,7 @@ public sealed partial class TokenDocument
 
         // The new group is created beside the item, in the group it leaves: remove first, then write into the re-read text.
         var removed = TextSplice.Replace(source, Sorted(outside));
-        var (_, root) = DocumentReader.Read(removed, strict);
+        var (_, root) = DocumentReader.Read(removed, strict, maxFileSize);
         if (FindNode(root, string.Join(".", relocation.ToNames, 0, depth)) is not { } container)
         {
             return Unplaced(TokenErrorKind.PathNotFound, path, $"The group the item moves into is no longer found once the item is removed.");

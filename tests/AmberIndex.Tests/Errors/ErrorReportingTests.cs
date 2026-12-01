@@ -191,6 +191,10 @@ public sealed class ErrorReportingTests
                 converted.Int32("t");
                 converted.Reload(0, """{"t": {"$type": "number", "$value": 1.5}}""");
                 return (converted.Errors, "t");
+            case TokenErrorKind.FileTooLarge:
+                return (Set(TokenDocument.Load("{\"t\": {\"$type\": \"number\", \"$value\": 1}}", new TokenLoadOptions { MaxFileSize = 10 })).Errors, null);
+            case TokenErrorKind.AliasChainTooLong:
+                return (Set(TokenDocument.Load("{\"$type\": \"number\", \"a\": {\"$value\": 1}, \"b\": {\"$value\": \"{a}\"}, \"t\": {\"$value\": \"{b}\"}}", new TokenLoadOptions { MaxAliasChainLength = 1 })).Errors, "t");
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Add an input for this kind.");
         }

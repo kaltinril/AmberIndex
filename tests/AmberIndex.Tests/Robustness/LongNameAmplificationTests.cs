@@ -109,7 +109,7 @@ public sealed class LongNameAmplificationTests
 
         var text = json.Append('}').ToString();
 
-        var resolved = TokenResolver.Resolve(TokenDocument.Load(text));
+        var resolved = TokenResolver.Resolve(TokenDocument.Load(text, new TokenLoadOptions { MaxAliasChainLength = Count + 1 }));
 
         resolved.Errors.Count.ShouldBe(Count + 1);
         resolved.Errors.Count(e => e.Kind == TokenErrorKind.DependsOnBrokenToken).ShouldBe(Count);

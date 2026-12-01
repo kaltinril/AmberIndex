@@ -28,9 +28,10 @@
 
 ### F13.1 Limits
 
-- [ ] T13.1.1 Write the failing tests (resolution, error kinds): nesting deeper than the limit, a file larger than the limit, an alias chain longer than the limit, and an `$extends` graph whose merged size exceeds the limit each yield a specific `TokenError` within a time budget, never an exception or a hang. **Accept:** red.
+- [x] T13.1.1 Write the failing tests (resolution, error kinds): nesting deeper than the limit, a file larger than the limit, an alias chain longer than the limit, and an `$extends` graph whose merged size exceeds the limit each yield a specific `TokenError` within a time budget, never an exception or a hang. **Accept:** red.
   - The `$extends` limits exist already (F02.6): 65,536 inherited tokens and groups plus 64 per written one (`ExtendsMerge`), and 1,048,576 characters plus 64 per byte of the file for the inherited paths findings build (the resolver), each reported as `ExtendsTooLarge`, once in all (beyond the object model, awaiting owner approval). T13.1.2 adds their option and confirms the defaults.
-- [ ] T13.1.2 Implement the limits with documented defaults and a `TokenReaderOptions` to raise them. **Accept:** tests green; defaults recorded in `project_facts.md`.
+- [x] T13.1.2 Implement the limits with documented defaults and a `TokenReaderOptions` to raise them. **Accept:** tests green; defaults recorded in `project_facts.md`.
+  - Done for the accepted defaults (owner ruling, 2026-11-30: the two accepted limits on `TokenLoadOptions`, no new options type): `MaxFileSize` (16 MB; `FileTooLarge`, nothing read, bytes kept, and an edit past it refused) and `MaxAliasChainLength` (1,024 links of aliases and whole-token pointers, held per layer; `AliasChainTooLong` at the first token past it, `DependsOnBrokenToken` after), each raisable (`Errors/LimitErrorKindTests`); two new kinds, since no existing kind names either limit (as `ExtendsTooLarge` names its own). Nesting stays fixed at 64 and the `$extends` caps keep their defaults; neither got an option. The 10,000-link chain tests raise the option. Defaults recorded in `project_facts.md`.
 
 ### F13.2 Algorithmic safety
 
