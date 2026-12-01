@@ -48,6 +48,17 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 
 Every T14.1.1 scenario has a benchmark (`AmberIndex.Benchmarks/PendingScenarios.cs` lists any that wait for library code). Each class checks in its `[GlobalSetup]` that it measures what it says (no errors, edits applied, the expected events), and `LoadBenchmarks` also checks the synthetic generator in its `[GlobalSetup]` (a golden 12-token file, determinism, valid JSON, exact token count, aliases only to earlier tokens) and that every entry point loads its input with no errors (lenient), the expected `StrictJsonViolation` count (`Strict`) and the exact input bytes; a failed check fails the run. `ReadBenchmarks`, `EditBenchmarks` and `ReloadBenchmarks` pick their tokens from the middle of the file by what the generator wrote there (`SyntheticTokenFile.FindFrom`).
 
+## Regression check
+
+`eng/Test-BenchmarkRegression.ps1` compares a run with `regression-baseline.json` (T14.4.1). Absolute times depend on the machine, so it checks what does not: allocated bytes per operation (exact), which may grow at most 10% plus 64 bytes and must stay zero where the baseline is zero (the per-frame reads), and, for `ReadBenchmarks`, each read's time as a ratio to `DictionaryHit` in the same run, which may grow at most 1.5 times (a path faster than the dictionary hit may not become slower than it). The **Benchmarks** workflow (`.github/workflows/benchmarks.yml`, run by hand) and the `/release` skill run it; locally:
+
+```bash
+dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- --filter '*.ReadBenchmarks.*' '*.ResolveBenchmarks.*' '*.EditBenchmarks.*' '*.ReloadBenchmarks.*' '*.LoadBenchmarks.*' --job short --exporters json --artifacts artifacts/benchmarks
+pwsh eng/Test-BenchmarkRegression.ps1 artifacts/benchmarks/results
+```
+
+Run it from the repository root: BenchmarkDotNet looks for the benchmark project under the working directory and refuses when it finds more than one copy. For a change meant to cost more (or after an optimization), rewrite the baseline in that change with `pwsh eng/Test-BenchmarkRegression.ps1 artifacts/benchmarks/results -Update`. The current baseline is a `net10.0` run on the machine below, 2026-11-30.
+
 ## Baseline (AMD Ryzen 7 5800X, 2026-11-29)
 
 Number and `TokenPath` benchmarks, `--job short` (3 warmup and 3 measured iterations), so treat the Error column seriously; this proves the harness works rather than fixing a regression baseline.

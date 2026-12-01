@@ -1,0 +1,49 @@
+name: Benchmarks
+
+# T14.4.1: the benchmark regression check. Run by hand (Actions > Benchmarks > Run workflow), before a release (the
+# /release skill) or after a change to a hot path; it costs CI time only when run. It compares allocations (exact) and
+# per-frame read time ratios with benchmarks/regression-baseline.json, within the tolerances eng/Test-BenchmarkRegression.ps1
+# states, so a different runner than the one the baseline came from does not matter.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  regression:
+    name: Benchmark regression check
+    # Windows, like the machine the baseline was recorded on.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dotnet-cached
+        with:
+          cache-name: benchmarks
+
+      - name: Run the benchmarks
+        shell: pwsh
+        run: >-
+          dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks --
+          --filter '*.ReadBenchmarks.*' '*.ResolveBenchmarks.*' '*.EditBenchmarks.*' '*.ReloadBenchmarks.*' '*.LoadBenchmarks.*'
+          --job short --exporters json --artifacts artifacts/benchmarks
+
+      - name: Compare with the baseline
+        shell: pwsh
+        run: ./eng/Test-BenchmarkRegression.ps1 artifacts/benchmarks/results
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: artifacts/benchmarks/results

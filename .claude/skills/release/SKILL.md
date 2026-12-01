@@ -46,6 +46,7 @@ Automate the AmberIndex release from version bump through PR to the publish trig
    dotnet test --solution AmberIndex.slnx -c Release --no-build
    ```
    Plus the Native AOT publish smoke test and the long mutation run (F13.3: `AMBERINDEX_MUTATION_ITERATIONS=1000000` over the `AmberIndex.Tests.Robustness` namespace on every target; both commands in `CLAUDE.md` → Build & Test). The normal suite runs only a few thousand mutated inputs per property; the long run is what keeps a crash or hang on hostile token files from shipping. A failure prints the seed, case and input: fix it with a red-first regression test before releasing. Stop on any failure.
+   Plus the benchmark regression check (T14.4.1): run the **Benchmarks** workflow (Actions > Benchmarks > Run workflow, about 15 minutes), or locally the two commands in `benchmarks/README.md` → Regression check. It fails when a benchmark allocates more than 10% (plus 64 bytes) over `benchmarks/regression-baseline.json`, a per-frame read allocates at all, or a read's time ratio to a dictionary lookup grows past 1.5 times. A failure is a regression to fix, or, for a change meant to cost more, a baseline to rewrite with `-Update` in that change. Stop on any failure.
 9. **Commit** with the `/commit` skill (message like `Release <version>`; no co-author or attribution trailer; no em dashes).
 10. **Push and open the PR.**
    ```bash

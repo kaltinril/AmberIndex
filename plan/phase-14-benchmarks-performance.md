@@ -45,7 +45,7 @@
 
 ### F14.4 Regression check
 
-- [ ] T14.4.1 Register a benchmark run in CI (scheduled or manual) or the `/release` skill, comparing against the baseline with a stated tolerance. **Accept:** registered with its exact command (a check nobody remembers to run does not exist).
+- [x] T14.4.1 Register a benchmark run in CI (scheduled or manual) or the `/release` skill, comparing against the baseline with a stated tolerance. **Accept:** registered with its exact command (a check nobody remembers to run does not exist). Done: `.github/workflows/benchmarks.yml` (manual dispatch) and a `/release` step run the commands in `benchmarks/README.md`, Regression check; `eng/Test-BenchmarkRegression.ps1` compares with `benchmarks/regression-baseline.json`: allocations at most 10% plus 64 bytes over (zero stays zero), `ReadBenchmarks` time ratios to `DictionaryHit` at most 1.5 times (a path faster than the dictionary hit no slower than it). Seen red on a copy of a run with an injected allocation, a 20% larger allocation and a doubled read time; green on the run itself.
 
 ### F14.5 Stream-load allocation
 
