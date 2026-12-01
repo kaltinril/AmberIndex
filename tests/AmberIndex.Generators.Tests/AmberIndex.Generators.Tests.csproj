@@ -17,8 +17,20 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 
+  <!--
+    The generator is both a referenced assembly (the snapshot tests drive it) and this project's own generator: the token
+    files below become GameTokens and UiTokens, which the runtime tests read through a real TokenSet (F09.2).
+  -->
+  <PropertyGroup>
+    <AmberIndexReferenceGenerator>true</AmberIndexReferenceGenerator>
+  </PropertyGroup>
+
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AmberIndex.Generators\AmberIndex.Generators.csproj" />
+    <AdditionalFiles Include="Fixtures\game.tokens.json" AmberIndexClassName="GameTokens" AmberIndexNamespace="AmberIndex.Generators.Tests.Generated" />
+    <AdditionalFiles Include="Fixtures\ui.tokens.json" AmberIndexClassName="UiTokens" AmberIndexNamespace="AmberIndex.Generators.Tests.Generated" />
+    <None Include="Fixtures\*.tokens.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <Import Project="..\..\eng\AmberIndex.Generators.InRepo.targets" />
 
 </Project>

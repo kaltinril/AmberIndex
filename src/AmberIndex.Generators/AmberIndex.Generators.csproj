@@ -22,6 +22,8 @@
     <AssemblyName>AmberIndex.Generators</AssemblyName>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
+    <!-- The compiler loads a generator's dependencies from its folder (the core, System.Text.Json and its dependencies). -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- Each build's obj folder holds generated sources the other build must not compile. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
   </PropertyGroup>

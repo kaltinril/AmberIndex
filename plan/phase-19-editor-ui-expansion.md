@@ -75,4 +75,4 @@
 
 ## Open questions
 
-- [ ] Which expansions first once Phase 04 ships? Recommendation: undo and redo (F19.1), then search (F19.3), then structural editing (F19.6).
+- [x] Which expansions first once Phase 04 ships? Recommendation: undo and redo (F19.1), then search (F19.3), then structural editing (F19.6). Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): undo and redo (F19.1), then search (F19.3), then structural editing (F19.6).

@@ -1,0 +1,14 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120 },
+    "Boss": { "Eye": { "$value": "{Enemy.Speed}" } }
+  },
+  "Elite": { "$extends": "{Enemy}", "Armor": { "$value": 3 } },
+  "brand": {
+    "primary": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 0, 0] } },
+    "accent": { "$root": { "$type": "number", "$value": 7 } }
+  },
+  "flags": { "godMode": { "$type": "boolean", "$value": false } },
+  "vendor": { "thing": { "$type": "vendor.thing", "$value": { "a": 1 } } }
+}
