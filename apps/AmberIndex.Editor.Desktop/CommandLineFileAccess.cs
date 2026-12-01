@@ -1,45 +1,38 @@
 namespace AmberIndex.Editor.Desktop;
 
 using System;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
 
 /// <summary>
-/// Opens the token file named on the command line and saves back to it. Until the desktop head has an open dialog
-/// (T04.3.2, an owner decision), that file is the only one it offers: the first request reads it and later requests are
-/// cancelled.
+/// The desktop head's file access: the token file named on the command line opens first, and every later open shows
+/// the operating system's open dialog (<see cref="NativeOpenDialog"/>). Reading and saving in place are the editor
+/// core's (<see cref="FileSystemFileAccess"/>).
 /// </summary>
-internal sealed class CommandLineFileAccess(string? path) : IFileAccess
+internal sealed class CommandLineFileAccess : IFileAccess
 {
-    private string? pending = path;
-    private string? opened;
+    private readonly FileSystemFileAccess files;
+    private string? startupPath;
 
-    public async Task<OpenedFile?> OpenAsync(CancellationToken cancellationToken)
+    public CommandLineFileAccess(string? path)
     {
-        var next = pending;
-        pending = null;
-        if (next is null)
-        {
-            return null;
-        }
-
-        // The editor resumes on the game loop's synchronization context (EditorGame), so this read may finish anywhere.
-        var content = await File.ReadAllBytesAsync(next, cancellationToken).ConfigureAwait(false);
-        opened = next;
-        return new OpenedFile(Path.GetFileName(next), content);
+        startupPath = path;
+        files = new FileSystemFileAccess(ChoosePathAsync);
     }
 
-    public Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
-    {
-        if (opened is null)
-        {
-            return Task.FromResult(false);
-        }
+    /// <summary>Gets whether the next open takes the command-line file instead of asking.</summary>
+    public bool HasStartupFile => startupPath is not null;
 
-        // In place, so the file keeps its attributes, permissions, hard links and symbolic link (phase-04 Decisions).
-        InPlaceFileWriter.Write(opened, content.Span);
-        return Task.FromResult(true);
+    public Task<OpenedFile?> OpenAsync(CancellationToken cancellationToken) => files.OpenAsync(cancellationToken);
+
+    public Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
+        files.SaveAsync(name, content, cancellationToken);
+
+    private Task<string?> ChoosePathAsync(CancellationToken cancellationToken)
+    {
+        var path = startupPath;
+        startupPath = null;
+        return path is not null ? Task.FromResult<string?>(path) : NativeOpenDialog.ChooseAsync(cancellationToken);
     }
 }

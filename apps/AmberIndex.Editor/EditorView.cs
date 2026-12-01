@@ -6,6 +6,8 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
 using Gum.DataTypes;
 using Gum.Forms;
@@ -20,7 +22,7 @@ using Gum.Wireframe;
 /// A view model change only marks what to redraw, and <see cref="Refresh"/> redraws it once per frame, so a click handler
 /// never replaces the list it was raised from and an edit's many property changes cost one redraw.
 /// </remarks>
-internal sealed class EditorView
+internal sealed class EditorView : IUserPrompt
 {
     public const int LayoutWidth = 1280;
     public const int LayoutHeight = 800;
@@ -31,7 +33,8 @@ internal sealed class EditorView
     private const float ErrorsHeight = 180;
     private const float ValueBoxHeight = 80;
     private const float ApplyWidth = 100;
-    private const string NoFile = "No token file open. The desktop editor opens the token file named on its command line.";
+    private const float PromptWidth = 520;
+    private const string NoFile = "No token file open. Choose Open to pick one.";
 
     private readonly EditorViewModel editor;
     private readonly Label fileLabel;
@@ -41,6 +44,12 @@ internal sealed class EditorView
     private readonly TextBox valueBox;
     private readonly Button applyButton;
     private readonly Button saveButton;
+    private readonly Button openButton;
+    private readonly Button closeButton;
+    private readonly Label promptLabel;
+    private readonly Button discardButton;
+    private readonly Button keepButton;
+    private TaskCompletionSource<bool>? pendingPrompt;
     private readonly Label messageLabel;
     private readonly Label errorsLabel;
     private readonly ListBox errorList;
@@ -55,9 +64,8 @@ internal sealed class EditorView
     private bool errorsStale = true;
     private bool showingSelection;
 
-    public EditorView(FrameworkElement screen, EditorViewModel editor)
+    public EditorView(FrameworkElement screen, IFileAccess fileAccess)
     {
-        this.editor = editor;
         const float PaneTop = Margin + LineHeight + Margin;
         const float PaneHeight = LayoutHeight - PaneTop - ErrorsHeight - (2 * Margin);
         const float DetailsLeft = (2 * Margin) + TreeWidth;
@@ -65,7 +73,11 @@ internal sealed class EditorView
         const float ValueTop = PaneTop + PaneHeight - ValueBoxHeight - (2 * LineHeight);
         const float ErrorsTop = LayoutHeight - ErrorsHeight - Margin;
 
-        fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (3 * Margin) - ApplyWidth);
+        fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (5 * Margin) - (3 * ApplyWidth));
+        openButton = new Button { Text = "Open..." };
+        Place(screen, openButton, LayoutWidth - (3 * Margin) - (3 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
+        closeButton = new Button { Text = "Close" };
+        Place(screen, closeButton, LayoutWidth - (2 * Margin) - (2 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
         saveButton = new Button { Text = "Save" };
         Place(screen, saveButton, LayoutWidth - Margin - ApplyWidth, Margin, ApplyWidth, LineHeight + 4);
         tree = AddList(screen, Margin, PaneTop, TreeWidth, PaneHeight);
@@ -79,21 +91,44 @@ internal sealed class EditorView
         errorsLabel = AddLabel(screen, Margin, ErrorsTop, LayoutWidth - (2 * Margin));
         errorList = AddList(screen, Margin, ErrorsTop + LineHeight, LayoutWidth - (2 * Margin), ErrorsHeight - LineHeight);
 
+        // The unsaved-changes prompt, shown over the details pane while the editor waits for an answer.
+        const float PromptLeft = DetailsLeft + ((DetailsWidth - PromptWidth) / 2);
+        const float PromptTop = PaneTop + (2 * LineHeight);
+        promptLabel = AddLabel(screen, PromptLeft, PromptTop, PromptWidth);
+        discardButton = new Button { Text = "Discard changes" };
+        Place(screen, discardButton, PromptLeft, PromptTop + (3 * LineHeight), (PromptWidth - Margin) / 2, 32);
+        keepButton = new Button { Text = "Keep editing" };
+        Place(screen, keepButton, PromptLeft + ((PromptWidth + Margin) / 2), PromptTop + (3 * LineHeight), (PromptWidth - Margin) / 2, 32);
+        ShowPrompt(null);
+        discardButton.Click += (_, _) => AnswerPrompt(true);
+        keepButton.Click += (_, _) => AnswerPrompt(false);
+
+        editor = new EditorViewModel(fileAccess, this);
+
         tree.SelectionChanged += OnTreeSelectionChanged;
         tree.ItemClicked += OnTreeItemClicked;
         errorList.ItemClicked += OnErrorClicked;
         applyButton.Click += OnApplyClicked;
         saveButton.Click += OnSaveClicked;
+        openButton.Click += (_, _) => Open();
+        closeButton.Click += OnCloseClicked;
         editor.PropertyChanged += OnEditorChanged;
     }
 
-    /// <summary>Opens the first file through the head's file access; a file it cannot read is shown, not thrown.</summary>
+    /// <summary>
+    /// Opens a file through the head's file access, asking first about unsaved changes. A file it cannot read is shown,
+    /// not thrown, and a cancelled pick leaves the open file as it was.
+    /// </summary>
     public async void Open()
     {
         // async void: a UI action with nobody to await it, so every failure must end here.
         try
         {
-            openProblem = await editor.OpenAsync() ? null : NoFile;
+            if (await editor.OpenAsync())
+            {
+                openProblem = null;
+                saveNote = null;
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -102,6 +137,47 @@ internal sealed class EditorView
         }
 
         fileStale = true;
+    }
+
+    /// <inheritdoc/>
+    public Task<bool> ConfirmDiscardChangesAsync(string fileName, CancellationToken cancellationToken)
+    {
+        // One question at a time: a second request while one is shown keeps editing.
+        if (pendingPrompt is not null)
+        {
+            return Task.FromResult(false);
+        }
+
+        pendingPrompt = new TaskCompletionSource<bool>();
+        ShowPrompt(fileName + " has unsaved changes. Discard them?");
+        return pendingPrompt.Task;
+    }
+
+    private void AnswerPrompt(bool discard)
+    {
+        var pending = pendingPrompt;
+        pendingPrompt = null;
+        ShowPrompt(null);
+        pending?.SetResult(discard);
+    }
+
+    private void ShowPrompt(string? question)
+    {
+        promptLabel.Text = question ?? string.Empty;
+        promptLabel.IsVisible = question is not null;
+        discardButton.IsVisible = question is not null;
+        keepButton.IsVisible = question is not null;
+    }
+
+    private async void OnCloseClicked(object? sender, EventArgs e)
+    {
+        // async void: a UI action with nobody to await it; closing reads and writes nothing, so it cannot fail.
+        if (await editor.CloseAsync())
+        {
+            openProblem = null;
+            saveNote = null;
+            fileStale = true;
+        }
     }
 
     private async void OnSaveClicked(object? sender, EventArgs e)
@@ -131,6 +207,7 @@ internal sealed class EditorView
         {
             fileStale = false;
             saveButton.IsEnabled = editor.Document is not null && !editor.IsSaving;
+            closeButton.IsEnabled = editor.Document is not null;
             fileLabel.Text = editor.FileName is { } name
                 ? name + (editor.IsDirty ? "  (unsaved changes)" : string.Empty) + (saveNote is null ? string.Empty : "  [" + saveNote + "]")
                 : openProblem ?? NoFile;

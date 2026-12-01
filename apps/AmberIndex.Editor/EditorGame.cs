@@ -12,20 +12,23 @@ using Microsoft.Xna.Framework;
 public sealed class EditorGame : Game
 {
     private readonly GraphicsDeviceManager _graphics;
-    private readonly EditorViewModel _editor;
+    private readonly IFileAccess _fileAccess;
+    private readonly bool _openAtStartup;
     private EditorView? _view;
     private GameLoopSynchronizationContext? _gameLoop;
     private SynchronizationContext? _previousContext;
 
     /// <param name="fileAccess">How the head lets the user pick token files.</param>
-    public EditorGame(IFileAccess fileAccess)
+    /// <param name="openAtStartup">Whether to open a file through <paramref name="fileAccess"/> as soon as the window is up.</param>
+    public EditorGame(IFileAccess fileAccess, bool openAtStartup = false)
     {
         _graphics = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = EditorView.LayoutWidth,
             PreferredBackBufferHeight = EditorView.LayoutHeight,
         };
-        _editor = new EditorViewModel(fileAccess);
+        _fileAccess = fileAccess;
+        _openAtStartup = openAtStartup;
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
         Window.Title = "AmberIndex Editor";
@@ -50,8 +53,11 @@ public sealed class EditorGame : Game
 
         var screen = new MainScreen();
         screen.AddToRoot();
-        _view = new EditorView(screen, _editor);
-        _view.Open();
+        _view = new EditorView(screen, _fileAccess);
+        if (_openAtStartup)
+        {
+            _view.Open();
+        }
 
         base.Initialize();
     }
