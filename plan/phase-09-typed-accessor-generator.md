@@ -1,6 +1,6 @@
 # Phase 09: Typed token accessor source generator
 
-> **Status**: Done except owner items: the Visual Studio and Rider build check and the Unity generator check
+> **Status**: Done except one owner item: the Unity generator check
 
 **Goal:** A game references a token file as an `AdditionalFiles` item and gets generated, strongly typed properties (`GameTokens.Enemy.Speed`) that wrap handles, so a renamed or deleted token becomes a compile error instead of a runtime throw.
 
@@ -57,7 +57,9 @@
 
 Checks no automated test can make here; each is the owner's to run and record:
 
-- [ ] The generator's default build in Visual Studio and in Rider: a project with a token file as an `AdditionalFiles` item and `AmberIndexClassName` metadata shows the generated accessors in the editor and builds (T09.1.2; `dotnet build` is covered by the tests and the spike).
+- [x] The generator's default build in Visual Studio and in Rider: a project with a token file as an `AdditionalFiles` item and `AmberIndexClassName` metadata shows the generated accessors in the editor and builds (T09.1.2; `dotnet build` is covered by the tests and the spike).
+  - Visual Studio: a consumer of both packages packed locally (`net48` plus `net8.0` under VS 2022, `net10.0` under VS 18; one `None` item with `AmberIndexClassName`) restored and built with each install's `MSBuild.exe` and that install's own `Roslyn\csc.exe` (VS 2022 17.14, Roslyn 4.14; VS 18.11, Roslyn 5.11, with `-p:RoslynCompilerType=Framework`, since the .NET 10 SDK otherwise runs its own compiler); the analyzer references were `analyzers/dotnet/roslyn4.4/cs`, and every output ran the generated accessors, reload included.
+  - Rider: Rider builds with the .NET SDK's MSBuild, the path CI's "Check the generator package" step (`.github/workflows/ci.yml`, `eng/Test-GeneratorPackage.ps1`) packs, builds against and runs on the Linux job for every pull request to and push on `main`.
 - [ ] The generator's Unity build (`bin/<Configuration>/roslyn3.8/`) in a Unity 2021.3 or 2022.3 Editor with the `RoslynAnalyzer` label: it generates the accessors (T09.1.2, T09.5.2; with the F16.5 smoke project).
 
 ## Done when
