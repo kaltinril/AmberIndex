@@ -97,6 +97,34 @@ public sealed class EditEventsTests
         seen.ShouldBe([2, 3]);
     }
 
+    // QA on PR #46, S5: an edit and a reload of the same document on two threads never deadlock, because an edit tells the
+    // set only after it released the document lock, while a reload takes the set lock and then the document lock.
+    [Fact]
+    public void Edits_and_reloads_on_two_threads_do_not_deadlock()
+    {
+        var (tokens, document) = Set(Json);
+        var editor = new System.Threading.Thread(() =>
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                document.SetValue("c", i);
+            }
+        }) { IsBackground = true };
+        var reloader = new System.Threading.Thread(() =>
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                tokens.Reload(0, Json);
+            }
+        }) { IsBackground = true };
+
+        editor.Start();
+        reloader.Start();
+
+        editor.Join(System.TimeSpan.FromSeconds(30)).ShouldBeTrue("the editing thread did not finish: a lock-order deadlock");
+        reloader.Join(System.TimeSpan.FromSeconds(30)).ShouldBeTrue("the reloading thread did not finish: a lock-order deadlock");
+    }
+
     private static (TokenSet Tokens, TokenDocument Document) Set(string json)
     {
         var document = TokenDocument.Load(json);

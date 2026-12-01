@@ -145,6 +145,21 @@ public sealed class ReloadTests
         tokens.GetDouble("c").ShouldBe(1.5);
     }
 
+    // S5: a raw handle reads any type, so a type change is a new value for it, not an error.
+    [Fact]
+    public void A_raw_handle_follows_a_type_change()
+    {
+        var (tokens, _) = Set("""{"a": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [0, 0, 0]}}}""");
+        var raw = tokens.Raw("a");
+        var changes = new List<string>();
+        raw.Changed += (old, now) => changes.Add(old.Type + " -> " + now.Type + " " + now.GetRawText());
+
+        tokens.Reload(0, """{"a": {"$type": "number", "$value": 1}}""");
+
+        changes.ShouldBe(["color -> number 1"]);
+        raw.State.IsInError.ShouldBeFalse();
+    }
+
     // The draft, section 3: a stream that throws IOException is ReadFailed, never thrown; the document keeps its content.
     [Fact]
     public void A_stream_that_fails_is_ReadFailed_and_the_document_is_kept()

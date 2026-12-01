@@ -89,6 +89,47 @@ public sealed class FileWatcherTests : IDisposable
         tokens.GetDouble("a").ShouldBe(5);
     }
 
+    // S5: a file deleted and created again: the delete is a read failure, the new file is read.
+    [Fact]
+    public void A_deleted_and_recreated_file_is_read_again()
+    {
+        var file = Write("base.tokens.json", """{"$type": "number", "a": {"$value": 1}}""");
+        var tokens = new TokenSet();
+        tokens.AddLayer(TokenDocument.LoadFile(file));
+        using var watcher = new TokenFileWatcher(tokens, directory);
+
+        WaitForFlag(watcher, file, () => File.Delete(file));
+        tokens.ApplyPendingChanges();
+        tokens.Errors.Select(e => e.Kind).ShouldBe([TokenErrorKind.ReadFailed]);
+        tokens.GetDouble("a").ShouldBe(1);
+
+        WaitForFlag(watcher, file, () => File.WriteAllText(file, """{"$type": "number", "a": {"$value": 2}}"""));
+        tokens.ApplyPendingChanges();
+
+        tokens.Errors.ShouldBeEmpty();
+        tokens.GetDouble("a").ShouldBe(2);
+    }
+
+    // S5: a disposed watcher flags nothing more.
+    [Fact]
+    public void A_disposed_watcher_stops_flagging()
+    {
+        var file = Write("base.tokens.json", """{"$type": "number", "a": {"$value": 1}}""");
+        var tokens = new TokenSet();
+        tokens.AddLayer(TokenDocument.LoadFile(file));
+        var watcher = new TokenFileWatcher(tokens, directory);
+        using var flagged = new ManualResetEventSlim();
+        watcher.Flagged += _ => flagged.Set();
+
+        watcher.Dispose();
+        watcher.Dispose();
+        File.WriteAllText(file, """{"$type": "number", "a": {"$value": 2}}""");
+
+        flagged.Wait(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken).ShouldBeFalse();
+        tokens.ApplyPendingChanges();
+        tokens.GetDouble("a").ShouldBe(1);
+    }
+
     // Layers added after the watcher started are picked up by their SourcePath.
     [Fact]
     public void A_layer_added_later_is_picked_up()
