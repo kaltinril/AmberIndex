@@ -20,12 +20,16 @@ public sealed class TypedTokensGenerator : ISourceGenerator
     /// <inheritdoc/>
     public void Execute(GeneratorExecutionContext context)
     {
-        foreach (var file in context.AdditionalFiles)
+        foreach (var additional in context.AdditionalFiles)
         {
-            if (Request(file, context.AnalyzerConfigOptions, context.CancellationToken) is { } request)
+            if (Request(additional, context.AnalyzerConfigOptions, context.CancellationToken) is { } request)
             {
-                var (hintName, source) = TypedTokensEmitter.Emit(request.Path, request.Text, request.ClassName, request.Namespace);
-                context.AddSource(hintName, source);
+                var file = TypedTokensEmitter.Emit(request.Path, request.Text, request.ClassName, request.Namespace);
+                context.AddSource(file.HintName, file.Source);
+                foreach (var diagnostic in file.Diagnostics)
+                {
+                    context.ReportDiagnostic(file.ToDiagnostic(diagnostic));
+                }
             }
         }
     }
@@ -36,13 +40,21 @@ public sealed class TypedTokensGenerator : IIncrementalGenerator
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // Value tuples of strings all the way, so an unchanged file compares equal and is not read again.
+        // Values compared by value all the way, so an unchanged file is not read again, and a change that leaves the source
+        // and the diagnostics as they were emits nothing again.
         var files = context.AdditionalTextsProvider
             .Combine(context.AnalyzerConfigOptionsProvider)
             .Select((pair, cancellationToken) => Request(pair.Left, pair.Right, cancellationToken))
             .Where(request => request is not null)
             .Select((request, _) => TypedTokensEmitter.Emit(request!.Value.Path, request.Value.Text, request.Value.ClassName, request.Value.Namespace));
-        context.RegisterSourceOutput(files, (output, file) => output.AddSource(file.HintName, file.Source));
+        context.RegisterSourceOutput(files, (output, file) =>
+        {
+            output.AddSource(file.HintName, file.Source);
+            foreach (var diagnostic in file.Diagnostics)
+            {
+                output.ReportDiagnostic(file.ToDiagnostic(diagnostic));
+            }
+        });
     }
 #endif
 
