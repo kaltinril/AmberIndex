@@ -23,7 +23,9 @@ internal static class GeneratorDiagnostics
     /// <summary>
     /// The diagnostic for a problem the core reports as a <see cref="TokenError"/>: AMB, then the kind's number plus one in
     /// four digits (<see cref="TokenErrorKind.MalformedJson"/> is AMB0001), titled with the kind's name, so a compile-time
-    /// report names what the runtime's does, at the core's severity.
+    /// report names what the runtime's does. The core's errors are errors; its warnings are Info, so a consumer who builds
+    /// with warnings as errors is never stopped by a non-standard type or unit a design tool wrote (phase-09 Decisions,
+    /// F09.4).
     /// </summary>
     public static DiagnosticDescriptor For(TokenErrorKind kind, TokenErrorSeverity severity)
     {
@@ -33,7 +35,7 @@ internal static class GeneratorDiagnostics
             kind.ToString(),
             "{0}",
             Category,
-            severity == TokenErrorSeverity.Error ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
+            severity == TokenErrorSeverity.Error ? DiagnosticSeverity.Error : DiagnosticSeverity.Info,
             isEnabledByDefault: true);
     }
 

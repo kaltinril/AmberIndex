@@ -10,7 +10,8 @@ namespace AmberIndex.Generators.Tests;
 
 /// <summary>
 /// F09.4: every problem the core finds in a token file is a compiler diagnostic at its file, line and column, with the
-/// core's own message and severity, and an ID and title from its <see cref="TokenErrorKind"/> (phase-09 Decisions, F09.4).
+/// core's own message, an error for the core's errors and Info for its warnings, and an ID and title from its
+/// <see cref="TokenErrorKind"/> (phase-09 Decisions, F09.4).
 /// </summary>
 public sealed class TokenFileDiagnosticsTests
 {
@@ -36,7 +37,8 @@ public sealed class TokenFileDiagnosticsTests
             .ShouldBe(expected.Select(e => (severity, kind, e.Message, (Path, e.Line, e.Column))));
     }
 
-    // A warning in the core is a warning here; a file with no problem reports nothing.
+    // A warning in the core is Info here, so a consumer building with warnings as errors is not stopped by a non-standard
+    // type or unit a design tool wrote; a file with no problem reports nothing.
     [Fact]
     public void Severity_follows_the_core()
     {
@@ -44,7 +46,7 @@ public sealed class TokenFileDiagnosticsTests
 
         var (_, _, diagnostics) = Run(new TokenFile(Path, json, "GameTokens"));
 
-        diagnostics.Select(d => (d.Id, d.Severity, d.Descriptor.Title.ToString(CultureInfo.InvariantCulture))).ShouldBe([("AMB0018", DiagnosticSeverity.Warning, "UnknownType")]);
+        diagnostics.Select(d => (d.Id, d.Severity, d.Descriptor.Title.ToString(CultureInfo.InvariantCulture))).ShouldBe([("AMB0018", DiagnosticSeverity.Info, "UnknownType")]);
         Run(new TokenFile(Path, "{\"a\": {\"$type\": \"number\", \"$value\": 1}}", "GameTokens")).Diagnostics.ShouldBeEmpty();
     }
 
@@ -59,7 +61,7 @@ public sealed class TokenFileDiagnosticsTests
                 var descriptor = GeneratorDiagnostics.For(kind, severity);
                 descriptor.Id.ShouldBe("AMB" + ((int)kind + 1).ToString("D4", CultureInfo.InvariantCulture));
                 descriptor.Title.ToString(CultureInfo.InvariantCulture).ShouldBe(kind.ToString());
-                descriptor.DefaultSeverity.ShouldBe(severity == TokenErrorSeverity.Error ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning);
+                descriptor.DefaultSeverity.ShouldBe(severity == TokenErrorSeverity.Error ? DiagnosticSeverity.Error : DiagnosticSeverity.Info);
             }
         }
     }

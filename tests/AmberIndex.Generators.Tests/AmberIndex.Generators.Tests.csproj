@@ -23,8 +23,6 @@
   -->
   <PropertyGroup>
     <AmberIndexReferenceGenerator>true</AmberIndexReferenceGenerator>
-    <!-- The fixtures hold a non-standard type and a dimension in em on purpose; the core warns about both (F09.4). -->
-    <NoWarn>$(NoWarn);AMB0018;AMB0036</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
