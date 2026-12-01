@@ -243,6 +243,31 @@ public sealed class PointerErrorKindTests
         resolved.Tokens.ShouldAllBe(t => t.IsBroken && t.IsInCycle);
     }
 
+    // Spec 7.4.5: a {"$ref"} or alias inside a composite value (F10.4) that names nothing is reported at the reference,
+    // and the token has no value, as inside a single value.
+    [Theory]
+    [InlineData("""{"t": {"$type": "border", "$value": {"color": {"$ref": "#/nope/$value"}, "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""", TokenErrorKind.MissingPointerTarget, "\"#/nope")]
+    [InlineData("""{"t": {"$type": "border", "$value": {"color": "{nope}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""", TokenErrorKind.MissingAliasTarget, "\"{nope}")]
+    [InlineData("""{"t": {"$type": "shadow", "$value": [{"color": {"$ref": "#/nope/$value"}, "offsetX": {"value": 1, "unit": "px"}, "offsetY": {"value": 1, "unit": "px"}, "blur": {"value": 1, "unit": "px"}, "spread": {"value": 1, "unit": "px"}}]}}""", TokenErrorKind.MissingPointerTarget, "\"#/nope")]
+    public void A_dangling_reference_inside_a_composite_value_is_reported(string json, TokenErrorKind kind, string reference)
+    {
+        var resolved = TypeDeterminationTests.Resolve(json);
+
+        resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe([(kind, (string?)"t", json.IndexOf(reference, StringComparison.Ordinal) + 1)]);
+        resolved.TryGet("t", out var t).ShouldBeTrue();
+        t.IsBroken.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_dangling_pointer_inside_a_single_value_is_reported()
+    {
+        const string Json = """{"t": {"$type": "dimension", "$value": {"value": {"$ref": "#/nope/$value"}, "unit": "px"}}}""";
+
+        var resolved = TypeDeterminationTests.Resolve(Json);
+
+        resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe([(TokenErrorKind.MissingPointerTarget, (string?)"t", Json.IndexOf("\"#/nope", StringComparison.Ordinal) + 1)]);
+    }
+
     [Fact]
     public void A_token_whose_pointer_leads_to_a_broken_token_depends_on_it()
     {

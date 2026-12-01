@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
+using AmberIndex.Internal;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
 
@@ -143,7 +144,7 @@ public sealed partial class TokenSet
     {
         var single = (float)Number(path);
         return float.IsInfinity(single)
-            ? throw new FormatException($"The number '{path}' is beyond the range of a float; read it with GetDouble.")
+            ? throw new FormatException($"The number '{Excerpt.Of(path)}' is beyond the range of a float; read it with GetDouble.")
             : single;
     }
 
@@ -182,7 +183,7 @@ public sealed partial class TokenSet
         var number = Number(path);
         return IsInt32(number)
             ? (int)number
-            : throw new FormatException($"The number '{path}' is not a whole number within the range of an int; read it with GetDouble.");
+            : throw new FormatException($"The number '{Excerpt.Of(path)}' is not a whole number within the range of an int; read it with GetDouble.");
     }
 
     /// <inheritdoc cref="GetInt32(string)"/>
@@ -618,7 +619,7 @@ public sealed partial class TokenSet
         var type = TypeName(kind);
         if (token.Type is { } tokenType && tokenType != type)
         {
-            throw new InvalidOperationException($"The token '{path}' has the type '{tokenType}', not '{type}'.");
+            throw new InvalidOperationException($"The token '{Excerpt.Of(path)}' has the type '{Excerpt.Of(tokenType)}', not '{type}'.");
         }
 
         throw current.NotTyped(path, token, type);
@@ -667,7 +668,7 @@ public sealed partial class TokenSet
         // The current token's type decides, not that of a last good value from before a type change.
         if (token.Type is { } type && type != NumberType)
         {
-            throw new InvalidOperationException($"The token '{path}' has the type '{type}', not number.");
+            throw new InvalidOperationException($"The token '{Excerpt.Of(path)}' has the type '{Excerpt.Of(type)}', not number.");
         }
 
         throw current.InError(path, token);
@@ -1169,12 +1170,12 @@ public sealed partial class TokenSet
             if (entry?.Group is { } group)
             {
                 var root = group.Find("$root")?.Token is not null
-                    ? $" Its root token is '{path}.$root' (spec 6.2)."
+                    ? $" Its root token is '{Excerpt.Of(path)}.$root' (spec 6.2)."
                     : string.Empty;
-                throw new KeyNotFoundException($"'{path}' is a group, not a token.{root}");
+                throw new KeyNotFoundException($"'{Excerpt.Of(path)}' is a group, not a token.{root}");
             }
 
-            throw new KeyNotFoundException($"No token has the path '{path}'.");
+            throw new KeyNotFoundException($"No token has the path '{Excerpt.Of(path)}'.");
         }
 
         // A token in error: the exception names the error reported at its path, which says why it has no value.
@@ -1184,13 +1185,13 @@ public sealed partial class TokenSet
             {
                 if (error.Severity == TokenErrorSeverity.Error && string.Equals(error.Path, path, StringComparison.Ordinal))
                 {
-                    return new InvalidOperationException($"The token '{path}' has no value: {TokenErrorNames.Of(error.Kind)}: {error.Message}");
+                    return new InvalidOperationException($"The token '{Excerpt.Of(path)}' has no value: {TokenErrorNames.Of(error.Kind)}: {error.Message}");
                 }
             }
 
             return new InvalidOperationException(token.Type is null
-                ? $"The token '{path}' has no value: its type cannot be determined."
-                : $"The token '{path}' has no value: it is in error.");
+                ? $"The token '{Excerpt.Of(path)}' has no value: its type cannot be determined."
+                : $"The token '{Excerpt.Of(path)}' has no value: it is in error.");
         }
 
         // A token of a typed type with no typed value: in error, or kept raw with the finding that says why (a Violation).
@@ -1220,10 +1221,10 @@ public sealed partial class TokenSet
                 }
             }
 
-            var at = ReferenceEquals(source, token) ? string.Empty : $" at '{sourcePath}'";
+            var at = ReferenceEquals(source, token) ? string.Empty : $" at '{Excerpt.Of(sourcePath)}'";
             return new InvalidOperationException(found is null
-                ? $"The token '{path}' has no {type} value; it is kept raw."
-                : $"The token '{path}' has no {type} value; it is kept raw: {TokenErrorNames.Of(found.Kind)}{at}: {found.Message}");
+                ? $"The token '{Excerpt.Of(path)}' has no {type} value; it is kept raw."
+                : $"The token '{Excerpt.Of(path)}' has no {type} value; it is kept raw: {TokenErrorNames.Of(found.Kind)}{at}: {found.Message}");
         }
 
         // What the listing shows for one token or group. No path is built here; the entry builds its own when read.

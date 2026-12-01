@@ -86,6 +86,25 @@ if (typed.Errors.Count != 0 || typed.GetDimension("size") != new TokenDimension(
     return 1;
 }
 
+// F10.4 to F10.6: a composite with aliases inside, typed handles that follow a typed edit, and the edit's text.
+var styled = TokenDocument.Load(
+    "{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}},"
+    + " \"w\": {\"$type\": \"dimension\", \"$value\": {\"value\": 1, \"unit\": \"px\"}},"
+    + " \"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": \"{w}\", \"style\": \"solid\"}}}");
+var composite = new TokenSet();
+composite.AddLayer(styled);
+var width = composite.Dimension("w");
+var outline = composite.Border("b");
+var widthChanges = 0;
+width.Changed += (_, _) => widthChanges++;
+if (composite.Errors.Count != 0 || outline.Value.Width.Value != 1 || !styled.SetValue("w", new TokenDimension(2, TokenDimensionUnit.Px)).Applied
+    || width.Value.Value != 2 || outline.Value.Width.Value != 2 || widthChanges != 1
+    || !styled.ToString().Contains("\"w\": {\"$type\": \"dimension\", \"$value\": {\"value\": 2, \"unit\": \"px\"}}"))
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the composite, the typed handles or the typed edit did not work:" + Environment.NewLine + styled);
+    return 1;
+}
+
 // F03.7: a rename across both layers rewrites the base's alias and keeps the override.
 if (!set.Rename("Enemy.Base", "Floor").Applied || set.GetInt32("Enemy.Range") != 250 || set.GetInt32("Enemy.Floor") != 250
     || !document.ToString().Contains("\"{Enemy.Floor}\""))
@@ -136,5 +155,5 @@ Console.WriteLine(
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
     + "; 5 edits saved byte for byte; a two-layer token set resolved Enemy.Speed=" + set.GetDouble("Enemy.Speed").ToString(CultureInfo.InvariantCulture)
     + ", Enemy.Base=" + baseValue.ToString(CultureInfo.InvariantCulture) + " (override), Enemy.Range=" + set.GetInt32("Enemy.Range").ToString(CultureInfo.InvariantCulture)
-    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; Enemy.Base renamed to Enemy.Floor in both layers; a reload raised " + string.Join("; ", events) + "; a created document edits; generated accessors read Enemy.Speed=" + AmberIndex.AotSmoke.SmokeTokens.Enemy.Speed.Value.ToString(CultureInfo.InvariantCulture) + ".");
+    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; a typed edit reached typed handles; Enemy.Base renamed to Enemy.Floor in both layers; a reload raised " + string.Join("; ", events) + "; a created document edits; generated accessors read Enemy.Speed=" + AmberIndex.AotSmoke.SmokeTokens.Enemy.Speed.Value.ToString(CultureInfo.InvariantCulture) + ".");
 return 0;

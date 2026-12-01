@@ -96,6 +96,43 @@ public sealed class MessageExcerptTests
         ShouldBeBounded(name, set.Errors);
     }
 
+    public static TheoryData<string> Reads { get; } = new(
+        "missing path", "group", "float range", "int range", "other type", "not a number", "broken", "no type", "kept raw",
+        "kept raw at the alias's end", "extra members of a missing path");
+
+    // The exceptions a read throws for a programmer's mistake quote the path asked for and the token's $type the same way.
+    [Theory]
+    [MemberData(nameof(Reads))]
+    public void A_read_exception_quotes_long_text_by_an_excerpt(string name)
+    {
+        var json = $"{{\"f{Long}\": {{\"$type\": \"number\", \"$value\": 1e300}}, \"i{Long}\": {{\"$type\": \"number\", \"$value\": 1.5}}, "
+            + $"\"x{Long}\": {{\"$type\": \"{Long}\", \"$value\": 1}}, \"g{Long}\": {{\"t\": {{\"$type\": \"number\", \"$value\": 1}}}}, "
+            + $"\"b{Long}\": {{\"$type\": \"number\", \"$value\": \"{{nowhere}}\"}}, \"m{Long}\": {{\"$value\": 1}}, "
+            + $"\"d{Long}\": {{\"$type\": \"dimension\", \"$value\": {{\"value\": 1, \"unit\": \"em\"}}}}, \"a{Long}\": {{\"$value\": \"{{d{Long}}}\"}}}}";
+        var document = TokenDocument.Load(json);
+        var set = new TokenSet();
+        set.AddLayer(document);
+        Action read = name switch
+        {
+            "missing path" => () => set.GetDouble(Long + ".nope"),
+            "group" => () => set.GetDouble("g" + Long),
+            "float range" => () => set.GetSingle("f" + Long),
+            "int range" => () => set.GetInt32("i" + Long),
+            "other type" => () => set.GetDimension("x" + Long),
+            "not a number" => () => set.GetDouble("x" + Long),
+            "broken" => () => set.GetDouble("b" + Long),
+            "no type" => () => set.GetDouble("m" + Long),
+            "kept raw" => () => set.GetDimension("d" + Long),
+            "kept raw at the alias's end" => () => set.GetDimension("a" + Long),
+            _ => () => document.GetExtraMembers(Long + ".nope"),
+        };
+
+        var exception = Should.Throw<Exception>(read, name);
+
+        exception.Message.Length.ShouldBeLessThanOrEqualTo(Bound, $"{name}: {exception.GetType().Name}: {exception.Message.Substring(0, Math.Min(300, exception.Message.Length))}");
+        exception.Message.ShouldNotContain(Long, Case.Sensitive, name);
+    }
+
     private static void ShouldBeBounded(string name, IReadOnlyList<TokenError> errors)
     {
         foreach (var error in errors)

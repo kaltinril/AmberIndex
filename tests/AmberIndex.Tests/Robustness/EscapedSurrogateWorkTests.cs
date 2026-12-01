@@ -79,7 +79,10 @@ public sealed class EscapedSurrogateWorkTests
                 .Append(", \"d").Append(n).Append("\": {\"$type\": \"dimension\", \"$value\": {\"value\": 1, \"unit\": \"\\udc00\"}}")
                 .Append(", \"m").Append(n).Append("\": {\"$type\": \"duration\", \"$value\": {\"\\ud800\": 1, \"value\": 1, \"unit\": \"ms\"}}")
                 .Append(", \"o").Append(n).Append("\": {\"$type\": \"number\", \"$value\": {\"\\udc00\": 1}}")
-                .Append(", \"n").Append(n).Append("\": {\"$type\": \"shadow\", \"$value\": {\"color\": \"{c}\", \"offsetX\": {\"\\ud800\": 1}}}");
+                .Append(", \"n").Append(n).Append("\": {\"$type\": \"shadow\", \"$value\": {\"color\": \"{c}\", \"offsetX\": {\"\\ud800\": 1}}}")
+                .Append(", \"s").Append(n).Append("\": {\"$type\": \"dimension\", \"$value\": {\"value\": {\"$ref\": \"#/c/$value/components/0\"}, \"unit\": \"\\ud800\", \"\\udc00\": 1}}")
+                .Append(", \"u").Append(n).Append("\": {\"$type\": \"dimension\", \"$value\": {\"value\": {\"$ref\": \"#/c/$value/components/0\"}, \"unit\": \"px\"}}")
+                .Append(", \"w").Append(n).Append("\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": {\"$ref\": \"#/b").Append(n).Append("/$value/width\"}, \"style\": \"solid\"}}");
         }
 
         return json.Append('}').ToString();

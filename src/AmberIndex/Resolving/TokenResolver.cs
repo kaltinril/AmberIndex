@@ -1617,37 +1617,30 @@ internal static class TokenResolver
             var type = HolderType(holder);
             var composite = Composite(holder.Node, type);
             var reader = new Utf8JsonReader(frame.Source.Span, ValueReading);
-            try
+            var top = true;
+            while (reader.Read())
             {
-                var top = true;
-                while (reader.Read())
+                if (!top && reader.TokenType is JsonTokenType.StartObject or JsonTokenType.String)
                 {
-                    if (!top && reader.TokenType is JsonTokenType.StartObject or JsonTokenType.String)
+                    var at = place.Span.Start + (int)reader.TokenStartIndex;
+                    var isObject = reader.TokenType == JsonTokenType.StartObject;
+                    if ((isObject ? refSites.TryGetValue(Key(holder.Layer, at), out var site) : aliasSites.TryGetValue(Key(holder.Layer, at), out site))
+                        && site is { Visit: Finished })
                     {
-                        var at = place.Span.Start + (int)reader.TokenStartIndex;
-                        var isObject = reader.TokenType == JsonTokenType.StartObject;
-                        if ((isObject ? refSites.TryGetValue(Key(holder.Layer, at), out var site) : aliasSites.TryGetValue(Key(holder.Layer, at), out site))
-                            && site is { Visit: Finished })
+                        var start = (int)reader.TokenStartIndex;
+                        if (isObject)
                         {
-                            var start = (int)reader.TokenStartIndex;
-                            if (isObject)
-                            {
-                                reader.Skip();
-                            }
-
-                            var end = (int)reader.TokenStartIndex + (isObject ? 1 : reader.ValueSpan.Length + 2);
-                            composite.Expected.TryGetValue(at, out var expected);
-                            var element = site.IsAlias && expected is not null && expected == type && type is "shadow" or "gradient";
-                            frame.Replacements.Add((start, end, site, element));
+                            reader.Skip();
                         }
-                    }
 
-                    top = false;
+                        var end = (int)reader.TokenStartIndex + (isObject ? 1 : reader.ValueSpan.Length + 2);
+                        composite.Expected.TryGetValue(at, out var expected);
+                        var element = site.IsAlias && expected is not null && expected == type && type is "shadow" or "gradient";
+                        frame.Replacements.Add((start, end, site, element));
+                    }
                 }
-            }
-            catch (InvalidOperationException)
-            {
-                // An escaped unpaired surrogate, reported at load; the parse has already found it an invalid string.
+
+                top = false;
             }
 
             return frame;

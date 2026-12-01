@@ -52,6 +52,8 @@
 
 - [ ] T13.4.1 Write the failing tests (integration): the watcher ignores files outside its directory, follows the decided symlink policy, survives the directory being deleted and recreated, and never reads a file it was not told to map to a layer. **Accept:** red.
 - [ ] T13.4.2 Implement. **Accept:** tests green; `security-auditor` review recorded.
+  - In place (`Events/FileWatcherTests`, integration): an unmapped file in the directory is never flagged, so never read; a layer outside the directory is not watched, from a sibling directory whose name starts with the watched one's or through a `..` path; and a directory deleted and created again is watched again, every watched layer flagged once it is back (it was red: no change was seen after the directory came back). The directory's parent is watched, filtered to its name, to re-arm the watcher; a root directory, or a parent that cannot be watched, gets no re-arming. Tested on Windows (net10.0 and net48) only.
+  - Open: the symlink policy waits on the owner (Open questions), and the `security-auditor` review is not yet recorded.
 
 ### F13.5 Error message hygiene
 
