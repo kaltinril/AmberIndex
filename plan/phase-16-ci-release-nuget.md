@@ -63,5 +63,5 @@
 
 ## Open questions
 
-- [ ] Release trigger: tag push or manual dispatch? Deferred by the owner; the `/release` skill stays as written until he revisits it.
-- [ ] nuget.org prereleases for consumers, or a separate feed? Recommendation: nuget.org prereleases.
+- [x] Release trigger: tag push or manual dispatch? Deferred by the owner; the `/release` skill stays as written until he revisits it. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): stays deferred; the `/release` skill stays as written until the owner revisits it.
+- [x] nuget.org prereleases for consumers, or a separate feed? Recommendation: nuget.org prereleases. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): nuget.org prereleases.

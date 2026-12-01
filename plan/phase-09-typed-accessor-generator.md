@@ -79,5 +79,5 @@ Checks no automated test can make here; each is the owner's to run and record:
 
 ## Open questions
 
-- [ ] Should generated members be handles (`GameTokens.Enemy.Speed.Value`) or plain values (`GameTokens.Enemy.Speed`) backed by handles? Recommendation: handles, matching the design doc's "typed properties ... wrapping handles" and giving per-token change events.
-- [ ] One class per file, or one class merging several layer files (base plus overrides)? Recommendation: generate from the base file only; overrides are runtime layers.
+- [x] Should generated members be handles (`GameTokens.Enemy.Speed.Value`) or plain values (`GameTokens.Enemy.Speed`) backed by handles? Recommendation: handles, matching the design doc's "typed properties ... wrapping handles" and giving per-token change events. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): handles.
+- [x] One class per file, or one class merging several layer files (base plus overrides)? Recommendation: generate from the base file only; overrides are runtime layers. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): generate from the base file only; overrides are runtime layers.

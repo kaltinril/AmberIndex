@@ -55,4 +55,4 @@
 
 ## Open questions
 
-- [ ] Host docs on GitHub Pages under the repo, or a custom domain? Recommendation: GitHub Pages, as the siblings do.
+- [x] Host docs on GitHub Pages under the repo, or a custom domain? Recommendation: GitHub Pages, as the siblings do. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): GitHub Pages.

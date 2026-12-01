@@ -420,6 +420,8 @@ Rejected for now: SDK package validation (`EnablePackageValidation` with `Packag
 
 Each item applies as written (the default) unless the owner says otherwise.
 
+Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): every row below as its default column says.
+
 | Item | Default if no answer |
 |---|---|
 | `TokenError`'s `Document`, `LayerIndex`, `Line`, `Column` beyond the design doc's path, kind and message | kept |

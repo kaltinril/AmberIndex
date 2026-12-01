@@ -68,5 +68,5 @@ The first milestone of the whole plan.
 
 ## Open questions
 
-- [ ] Does ShadowDusk actually need tokens now, or is it an aspirational consumer? Recommendation: decide after F08.5's note.
-- [ ] Should the first spike live in this repo (`samples/`) or in a consumer repo (for example ShadowDusk)? Recommendation: `samples/` first, so it runs in this repo's CI; a consumer spike follows.
+- [x] Does ShadowDusk actually need tokens now, or is it an aspirational consumer? Recommendation: decide after F08.5's note. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): decide after F08.5's note.
+- [x] Should the first spike live in this repo (`samples/`) or in a consumer repo (for example ShadowDusk)? Recommendation: `samples/` first, so it runs in this repo's CI; a consumer spike follows. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): `samples/` first; a consumer spike follows.
