@@ -156,7 +156,13 @@ public sealed partial class TokenDocument
                 return Apply(path, current, [new Splice(span, text)], views => VerifyValueEdit(views, path, span.Start), resolves: true);
             }
 
-            return Apply(path, current, [new Splice(span, text)], verify: null);
+            var applied = Apply(path, current, [new Splice(span, text)], verify: null);
+            if (applied.Applied && editApplied)
+            {
+                editNumberPath = path;
+            }
+
+            return applied;
         }
     }
 
@@ -645,7 +651,9 @@ public sealed partial class TokenDocument
         public void Dispose()
         {
             var applied = document.editApplied;
+            var numberPath = document.editNumberPath;
             document.editApplied = false;
+            document.editNumberPath = null;
             Monitor.Exit(document.editLock);
             if (layers is not null)
             {
@@ -654,7 +662,7 @@ public sealed partial class TokenDocument
 
             if (applied)
             {
-                document.Owner?.DocumentEdited(document);
+                document.Owner?.DocumentEdited(document, numberPath);
             }
         }
     }
