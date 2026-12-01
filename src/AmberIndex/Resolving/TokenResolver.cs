@@ -1589,49 +1589,42 @@ internal static class TokenResolver
             var source = holder.Node.Bytes(location.Span);
             var reader = new Utf8JsonReader(source, ValueReading);
             var from = 0;
-            try
+            var top = true;
+            while (reader.Read())
             {
-                var top = true;
-                while (reader.Read())
+                if (reader.TokenType == JsonTokenType.StartObject && !top
+                    && refSites.TryGetValue(Key(holder.Layer, location.Span.Start + (int)reader.TokenStartIndex), out var site)
+                    && site is { Visit: Finished })
                 {
-                    if (reader.TokenType == JsonTokenType.StartObject && !top
-                        && refSites.TryGetValue(Key(holder.Layer, location.Span.Start + (int)reader.TokenStartIndex), out var site)
-                        && site is { Visit: Finished })
+                    if (site.Failure is { } failure)
                     {
-                        if (site.Failure is { } failure)
-                        {
-                            return failure;
-                        }
-
-                        var start = (int)reader.TokenStartIndex;
-                        reader.Skip();
-                        pieces.Add((holder.Node, new TextSpan(location.Span.Start + from, start - from), null));
-                        from = (int)reader.TokenStartIndex + 1;
-                        var with = site.Location!;
-                        if (with.Kind == RawValueKind.Array && expand)
-                        {
-                            if (Collect(with, expand: false, pieces) is { } inner)
-                            {
-                                return inner;
-                            }
-                        }
-                        else
-                        {
-                            pieces.Add(with.Kind switch
-                            {
-                                RawValueKind.Object => (null, default, EmptyObject),
-                                RawValueKind.Array => (null, default, EmptyArray),
-                                _ => (with.Holder.Node, with.Span, null),
-                            });
-                        }
+                        return failure;
                     }
 
-                    top = false;
+                    var start = (int)reader.TokenStartIndex;
+                    reader.Skip();
+                    pieces.Add((holder.Node, new TextSpan(location.Span.Start + from, start - from), null));
+                    from = (int)reader.TokenStartIndex + 1;
+                    var with = site.Location!;
+                    if (with.Kind == RawValueKind.Array && expand)
+                    {
+                        if (Collect(with, expand: false, pieces) is { } inner)
+                        {
+                            return inner;
+                        }
+                    }
+                    else
+                    {
+                        pieces.Add(with.Kind switch
+                        {
+                            RawValueKind.Object => (null, default, EmptyObject),
+                            RawValueKind.Array => (null, default, EmptyArray),
+                            _ => (with.Holder.Node, with.Span, null),
+                        });
+                    }
                 }
-            }
-            catch (InvalidOperationException)
-            {
-                // An escaped unpaired surrogate, reported at load; the parse has already found it an invalid string.
+
+                top = false;
             }
 
             pieces.Add((holder.Node, new TextSpan(location.Span.Start + from, source.Length - from), null));
