@@ -1,0 +1,21 @@
+{
+  "Speed": {
+    "$type": "number",
+    "$value": 120,
+    "$description": "Units per second"
+  },
+  "Health": {
+    "$type": "number",
+    "$value": 300
+  },
+  "Blink": {
+    "$type": "duration",
+    "$value": {"value": 250, "unit": "ms"}
+  },
+  "Eye": {
+    "Spread": {
+      "$type": "number",
+      "$value": 1.5
+    }
+  }
+}
