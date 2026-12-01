@@ -49,6 +49,8 @@ internal static class TokenErrorNames
         TokenErrorKind.UnknownUnit => "UnknownUnit",
         TokenErrorKind.UnknownColorSpace => "UnknownColorSpace",
         TokenErrorKind.InvalidColorHex => "InvalidColorHex",
+        TokenErrorKind.ReadFailed => "ReadFailed",
+        TokenErrorKind.ConversionFailed => "ConversionFailed",
         // A value this build does not name prints as its number, so TokenError.ToString never throws.
         _ => ((int)kind).ToString(CultureInfo.InvariantCulture),
     };

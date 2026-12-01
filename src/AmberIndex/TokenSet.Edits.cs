@@ -91,6 +91,8 @@ public sealed partial class TokenSet
     // together or not at all (T03.7.3).
     private TokenEditResult Relocate(string path, string? newName, string? newParent)
     {
+        PendingEvents? events = null;
+        TokenEditResult result;
         lock (layerLock)
         {
             var documents = snapshot.Documents;
@@ -102,7 +104,7 @@ public sealed partial class TokenSet
                     Monitor.Enter(documents[taken].EditLock);
                 }
 
-                return RelocateLocked(documents, path, newName, newParent);
+                result = RelocateLocked(documents, path, newName, newParent, ref events);
             }
             finally
             {
@@ -112,9 +114,13 @@ public sealed partial class TokenSet
                 }
             }
         }
+
+        // One commit for every layer the edit changed, its events raised once every lock is released.
+        events?.Raise();
+        return result;
     }
 
-    private TokenEditResult RelocateLocked(TokenDocument[] documents, string path, string? newName, string? newParent)
+    private TokenEditResult RelocateLocked(TokenDocument[] documents, string path, string? newName, string? newParent, ref PendingEvents? events)
     {
         var states = new TokenDocument.DocumentState[documents.Length];
         for (var i = 0; i < documents.Length; i++)
@@ -248,7 +254,7 @@ public sealed partial class TokenSet
             }
         }
 
-        snapshot = Snapshot.Build(documents, snapshot);
+        events = Commit(documents, snapshot.ReadFailures);
         return TokenEditResult.Success;
     }
 

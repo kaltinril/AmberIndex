@@ -210,6 +210,12 @@ internal sealed class ResolvedToken : Resolvable
     // A token set's value from the previous state, carried forward while this token is broken (object model section 6).
     internal GoodValue? LastGood { get; set; }
 
+    // The value a read returns: the token's own, or, while it is broken, the last good value; null when it has neither.
+    internal TokenValue? Good() =>
+        !IsBroken ? new TokenValue(Kind, Number, Value!.Value)
+        : LastGood is { } good ? new TokenValue(good.Kind, good.Number, good.Raw)
+        : null;
+
     internal override string Describe => Path;
 }
 

@@ -32,8 +32,8 @@ public sealed class TokenError : IEquatable<TokenError>
     /// <see cref="TokenDocument.Errors"/>, which belongs to that document.
     /// </summary>
     /// <remarks>
-    /// <see cref="Line"/> and <see cref="Column"/> count in the version of the document the set resolved, which an edit made
-    /// after <see cref="TokenSet.AddLayer(TokenDocument)"/> does not change.
+    /// <see cref="Line"/> and <see cref="Column"/> count in the version of the document the set resolved; an edit or a reload
+    /// resolves the set again, so they follow the document's current text.
     /// </remarks>
     public TokenDocument? Document { get; private set; }
 

@@ -103,11 +103,17 @@ public sealed class LayerEditTests
         top.SetValue("g.inner.t", 6).Applied.ShouldBeTrue();
 
 #if NET
+        // Since F07.5 an applied edit refreshes the live set once (one resolve of the layers, its price for current queries,
+        // handles and events); the edit's own checks still resolve nothing, so the edit costs at most about one resolve.
+        var resolveStart = GC.GetAllocatedBytesForCurrentThread();
+        Layers(text, "{\"g\": {\"inner\": {\"t\": {\"$value\": 6}}}}");
+        var oneResolve = GC.GetAllocatedBytesForCurrentThread() - resolveStart;
+
         var before = GC.GetAllocatedBytesForCurrentThread();
         top.SetValue("g.inner.t", 7).Applied.ShouldBeTrue();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        allocated.ShouldBeLessThan(4L << 20, $"{allocated} bytes for an edit to a small layer over a {text.Length}-character base");
+        allocated.ShouldBeLessThan((oneResolve * 3 / 2) + (4L << 20), $"{allocated} bytes for an edit to a small layer over a {text.Length}-character base; one resolve of the layers is {oneResolve}");
 #else
         Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
 #endif
