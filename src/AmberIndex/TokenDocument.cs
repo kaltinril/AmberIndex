@@ -77,6 +77,12 @@ public sealed partial class TokenDocument
     // Makes the set this document's owner when it has none; returns the owner it had, null when the claim succeeded.
     internal TokenSet? Join(TokenSet set) => System.Threading.Interlocked.CompareExchange(ref owner, set, null);
 
+    // The set this document is a layer of, if any.
+    internal TokenSet? Owner => System.Threading.Volatile.Read(ref owner);
+
+    // Frees the document from the set it left (RemoveLayer, SetLayers), so another set may take it.
+    internal void Leave(TokenSet set) => System.Threading.Interlocked.CompareExchange(ref owner, null, set);
+
     // A reload: the content of a document loaded with this one's options becomes this document's next version, so Version
     // grows with every state (TokenDocument.ReplaceText's stale-span guard relies on it).
     internal void ReplaceWith(TokenDocument loaded)

@@ -1,6 +1,6 @@
 # Phase 07: Live token sets: handles, change events and hot reload
 
-> **Status**: In Progress (F07.1 to F07.3 done)
+> **Status**: In Progress (F07.1 to F07.4 done)
 
 **Goal:** A game or tool reads token values every frame through cached handles, reloads files (from a watcher on desktop or a stream on web and mobile), switches the override stack, and gets change events for exactly the values that changed, while a broken reload never throws and handles keep their last good value.
 
@@ -48,8 +48,8 @@
 
 ### F07.4 Layer stack changes
 
-- [ ] T07.4.1 Write the failing tests (change events): every stack change re-merges the layers and then re-resolves aliases, as the Resolver Module defines (§6.2, §6.3; D-05), so an alias in the base that now resolves through a new override is reported too; adding `Hard.tokens.json` raises exactly the overridden paths; removing it raises them back; replacing the whole stack in one call raises one combined event; reordering layers raises what changed; a change that alters nothing raises nothing. **Accept:** red.
-- [ ] T07.4.2 Implement `AddLayer`, `RemoveLayer`, `SetLayers` (one atomic change) and `MoveLayer` on the live set. **Accept:** tests green.
+- [x] T07.4.1 Write the failing tests (change events): every stack change re-merges the layers and then re-resolves aliases, as the Resolver Module defines (§6.2, §6.3; D-05), so an alias in the base that now resolves through a new override is reported too; adding `Hard.tokens.json` raises exactly the overridden paths; removing it raises them back; replacing the whole stack in one call raises one combined event; reordering layers raises what changed; a change that alters nothing raises nothing. **Accept:** red.
+- [x] T07.4.2 Implement `AddLayer`, `RemoveLayer`, `SetLayers` (one atomic change) and `MoveLayer` on the live set. **Accept:** tests green.
 
 ### F07.5 In-process edits raise events
 
@@ -98,6 +98,7 @@
   - Every change to the set (`Reload`, and `AddLayer` too) builds the next state under the writer lock and publishes it with one write; its events fire after the lock is released, on the caller's thread: the set-wide `Changed` (only when a resolved value changed), then each handle whose value changed (`Changed(old, now)`), then `ErrorsChanged` (only when `Errors` differs by `TokenError` equality, warnings included). A handler may read or change the set (T07.3.3). The set computes its diff only when `Changed` has a subscriber.
   - `Reload` keeps the layer's document instance: the new content becomes its next version (`Version` + 1, load options kept). Content that is not valid JSON becomes the document's content all the same, because its bytes must save back; its tokens leave the merged view, so `Changed` reports them `Removed` and handles keep their last good values, in error. A stream that throws `IOException` is `ReadFailed` (new kind, listed with the layer until the layer is read again) and the document keeps its content.
   - Handle errors (the draft's handle table, default "listed"): a handle whose path no longer names a token keeps its last good value and `Errors` lists `PathNotFound` at the path until it returns; one whose token's value it cannot convert lists `ConversionFailed` (new kind: an `Int32` handle on `1.5`, a `Single` handle beyond `float`), or `TypeMismatch` when the token's type changed. These entries have no position and no layer, come after the document errors, and one entry serves every handle at the path; a token in error that still has its last good value keeps reporting its own error.
+- F07.4 stack changes: `AddLayer`, `RemoveLayer`, `SetLayers` and `MoveLayer` each build one state for the whole new stack (so `SetLayers` resolves once, N5) and raise one set of events. `SetLayers` checks every document (no null, no repeat, none in another set) before it changes anything, keeps a document already in the stack, and frees the ones it leaves out; `RemoveLayer` frees its document. A layer's read failure travels with its document, and its errors' `LayerIndex` follows a move, so a move of a layer with errors changes `Errors`.
 - Handle identity and event order follow the public API draft (F01.3): a handle is a cached reference to one path, and within one write the set-wide event fires before the per-handle events, each carrying the snapshot `Generation`.
 
 ## Open questions

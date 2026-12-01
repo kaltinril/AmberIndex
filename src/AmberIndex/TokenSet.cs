@@ -36,7 +36,10 @@ public sealed partial class TokenSet
     /// </summary>
     public IReadOnlyList<TokenError> Errors => snapshot.Errors;
 
-    /// <summary>Adds a document on top of the stack, so it overrides every layer below it, and resolves the set again.</summary>
+    /// <summary>
+    /// Adds a document on top of the stack, so it overrides every layer below it, and resolves the set again, raising
+    /// <see cref="Changed"/>, the handles' events and <see cref="ErrorsChanged"/> for what changed.
+    /// </summary>
     /// <param name="document">The document; one that could not be read adds its error and no tokens.</param>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="document"/> is already a layer of this set.</exception>

@@ -75,6 +75,131 @@ public sealed partial class TokenSet
         Apply(layerIndex, TokenDocument.Load(json, LayerAt(layerIndex).Options), null);
     }
 
+    /// <summary>Removes one layer and resolves the set again, raising events for what changed; the document is free to join another set.</summary>
+    /// <param name="layerIndex">The layer's index in <see cref="Layers"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="layerIndex"/> is not a layer's index.</exception>
+    public void RemoveLayer(int layerIndex)
+    {
+        PendingEvents events;
+        lock (layerLock)
+        {
+            var current = snapshot;
+            var document = LayerAt(layerIndex);
+            var documents = new List<TokenDocument>(current.Documents);
+            var failures = new List<TokenError?>(current.ReadFailures);
+            documents.RemoveAt(layerIndex);
+            failures.RemoveAt(layerIndex);
+            events = Commit(documents.ToArray(), failures.ToArray());
+            document.Leave(this);
+        }
+
+        events.Raise();
+    }
+
+    /// <summary>
+    /// Replaces the whole stack in one change, resolving the set once and raising one set of events for what changed; a
+    /// document already in the stack may stay, and one left out is free to join another set.
+    /// </summary>
+    /// <param name="documents">The new stack, in order: a later one overrides an earlier one.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="documents"/> or one of its documents is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A document appears more than once.</exception>
+    /// <exception cref="InvalidOperationException">A document is a layer of another set.</exception>
+    /// <remarks>On an exception the set is unchanged.</remarks>
+    public void SetLayers(IEnumerable<TokenDocument> documents)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        var stack = new List<TokenDocument>(documents);
+        for (var i = 0; i < stack.Count; i++)
+        {
+            if (stack[i] is null)
+            {
+                throw new ArgumentNullException(nameof(documents), "A document in the stack is null.");
+            }
+
+            if (stack.IndexOf(stack[i]) != i)
+            {
+                throw new ArgumentException("A document appears more than once in the stack.", nameof(documents));
+            }
+        }
+
+        PendingEvents events;
+        lock (layerLock)
+        {
+            var current = snapshot;
+            foreach (var document in stack)
+            {
+                if (document.Owner is { } owner && !ReferenceEquals(owner, this))
+                {
+                    throw new InvalidOperationException("A document is a layer of another token set; a document belongs to at most one set at a time.");
+                }
+            }
+
+            var joined = new List<TokenDocument>();
+            foreach (var document in stack)
+            {
+                if (document.Owner is null)
+                {
+                    if (document.Join(this) is not null)
+                    {
+                        // Another set took it between the check and the claim: undo this call's claims and change nothing.
+                        joined.ForEach(d => d.Leave(this));
+                        throw new InvalidOperationException("A document is a layer of another token set; a document belongs to at most one set at a time.");
+                    }
+
+                    joined.Add(document);
+                }
+            }
+
+            var failures = new TokenError?[stack.Count];
+            for (var i = 0; i < stack.Count; i++)
+            {
+                var kept = Array.IndexOf(current.Documents, stack[i]);
+                failures[i] = kept >= 0 ? current.ReadFailures[kept] : null;
+            }
+
+            events = Commit(stack.ToArray(), failures);
+            foreach (var document in current.Documents)
+            {
+                if (!stack.Contains(document))
+                {
+                    document.Leave(this);
+                }
+            }
+        }
+
+        events.Raise();
+    }
+
+    /// <summary>Moves one layer to another place in the stack and resolves the set again, raising events for what changed.</summary>
+    /// <param name="fromIndex">The layer's index in <see cref="Layers"/>.</param>
+    /// <param name="toIndex">Its index after the move.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Either index is not a layer's index.</exception>
+    public void MoveLayer(int fromIndex, int toIndex)
+    {
+        PendingEvents events;
+        lock (layerLock)
+        {
+            var current = snapshot;
+            LayerAt(fromIndex);
+            if (toIndex < 0 || toIndex >= current.Documents.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(toIndex), toIndex, "There is no layer at this index.");
+            }
+
+            var documents = new List<TokenDocument>(current.Documents);
+            var failures = new List<TokenError?>(current.ReadFailures);
+            var document = documents[fromIndex];
+            var failure = failures[fromIndex];
+            documents.RemoveAt(fromIndex);
+            failures.RemoveAt(fromIndex);
+            documents.Insert(toIndex, document);
+            failures.Insert(toIndex, failure);
+            events = Commit(documents.ToArray(), failures.ToArray());
+        }
+
+        events.Raise();
+    }
+
     private TokenDocument LayerAt(int layerIndex)
     {
         var documents = snapshot.Documents;
