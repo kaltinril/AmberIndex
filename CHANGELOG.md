@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `TokenDocument.Delete` takes a block comment above a member whole when the comment's last line starts with `//` (`/* start` then `// inner */`); before, only that line went and the delete was refused as `MalformedJson`.
 - `TokenDocument.Delete` (and the edits that move a member's comment with it) find where a block comment above a member starts by scanning forward, so a block comment holding a second `/*` (`/* one` and `/* two */` on the next line) goes whole with the member instead of the delete being refused.
 - An entry of `TokenSet.Errors` can no longer lose its `Path` when another thread reads the document error's `Path` while the set copies it.
 - A raw handle (`TokenSet.Raw`) raises `Changed` by the same rule as the set-wide `Changed` event: when an alias inside its composite value resolves to another value, and not when the value's members are only written in another order; before, the two disagreed both ways.
