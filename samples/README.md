@@ -4,6 +4,7 @@ Small programs that use AmberIndex the way an application does. Each references 
 
 | Sample | Shows |
 |---|---|
+| [`apps/samples/KniDesktop`](../apps/samples/KniDesktop/SampleGame.cs) | A KNI desktop game whose box reads its size, speed and colors from a token file and hot-reloads them on save (`TokenFileWatcher`, `ApplyPendingChanges` in `Update`); it lives with the editor apps to use their KNI packages, and its commands are in [`apps/README.md`](../apps/README.md) |
 | [`Console`](Console/Program.cs) | Loading a base file and an override layer, reading resolved and typed values, a handle and change events on `Reload`, a value edit the set sees at once, a refused edit, and saving with only the edited text changed |
 
 Run one from the repository root:
