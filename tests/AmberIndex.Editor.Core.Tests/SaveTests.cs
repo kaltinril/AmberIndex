@@ -83,7 +83,7 @@ public sealed class SaveTests
 
         files.Saves.ShouldHaveSingleItem().Content.ShouldBe(expected.ToArray());
         editor.IsDirty.ShouldBeFalse();
-        changed.ShouldBe([nameof(EditorViewModel.IsDirty)]);
+        changed.ShouldBe([nameof(EditorViewModel.IsSaving), nameof(EditorViewModel.IsSaving), nameof(EditorViewModel.IsDirty)]);
     }
 
     [Fact]
@@ -154,5 +154,83 @@ public sealed class SaveTests
         var editor = new EditorViewModel(new FakeFileAccess());
 
         await Should.ThrowAsync<InvalidOperationException>(() => editor.SaveAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_save_requested_while_one_runs_writes_nothing_and_the_first_one_cleans_the_file()
+    {
+        var files = new FakeFileAccess().Returns("game.tokens.json", Game);
+        var editor = new EditorViewModel(files);
+        await editor.OpenAsync(TestContext.Current.CancellationToken);
+        editor.Select("Enemy.Speed");
+        editor.EditValue("140");
+        files.SaveGate = new TaskCompletionSource<bool>();
+
+        var first = editor.SaveAsync(TestContext.Current.CancellationToken);
+        editor.IsSaving.ShouldBeTrue();
+        (await editor.SaveAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        files.SaveGate.SetResult(true);
+
+        (await first).ShouldBeTrue();
+        files.Saves.Count.ShouldBe(1);
+        editor.IsSaving.ShouldBeFalse();
+        editor.IsDirty.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_edit_made_while_a_save_runs_leaves_the_file_dirty()
+    {
+        var files = new FakeFileAccess().Returns("game.tokens.json", Game);
+        var editor = new EditorViewModel(files);
+        await editor.OpenAsync(TestContext.Current.CancellationToken);
+        editor.Select("Enemy.Speed");
+        editor.EditValue("140");
+        files.SaveGate = new TaskCompletionSource<bool>();
+
+        var save = editor.SaveAsync(TestContext.Current.CancellationToken);
+        editor.EditValue("150").ShouldBeTrue();
+        files.SaveGate.SetResult(true);
+        await save;
+
+        Encoding.UTF8.GetString(files.Saves.ShouldHaveSingleItem().Content).ShouldContain("140", Case.Sensitive);
+        editor.IsDirty.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task IsSaving_raises_PropertyChanged_when_a_save_starts_and_ends()
+    {
+        var files = new FakeFileAccess().Returns("game.tokens.json", Game);
+        var editor = new EditorViewModel(files);
+        await editor.OpenAsync(TestContext.Current.CancellationToken);
+        var saving = new List<bool>();
+        editor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(EditorViewModel.IsSaving))
+            {
+                saving.Add(editor.IsSaving);
+            }
+        };
+
+        await editor.SaveAsync(TestContext.Current.CancellationToken);
+
+        saving.ShouldBe([true, false]);
+    }
+
+    [Fact]
+    public async Task A_save_that_fails_ends_the_save_and_keeps_the_file_dirty()
+    {
+        var files = new FakeFileAccess().Returns("game.tokens.json", Game);
+        var editor = new EditorViewModel(files);
+        await editor.OpenAsync(TestContext.Current.CancellationToken);
+        editor.Select("Enemy.Speed");
+        editor.EditValue("140");
+        files.SaveFailure = new IOException("disk full");
+
+        await Should.ThrowAsync<IOException>(() => editor.SaveAsync(TestContext.Current.CancellationToken));
+
+        editor.IsSaving.ShouldBeFalse();
+        editor.IsDirty.ShouldBeTrue();
+        files.SaveFailure = null;
+        (await editor.SaveAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
     }
 }

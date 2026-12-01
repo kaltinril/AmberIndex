@@ -195,6 +195,20 @@ public sealed class EditValueTests
         editor.Document.ToString().ShouldBe(Json);
     }
 
+    [Theory]
+    [InlineData("""{ "colorSpace": "srgb", /* note */ "components": [1, 0.5, 0] }""")]
+    [InlineData("""{ "colorSpace": "srgb", "components": [1, 0.5, 0], }""")]
+    public async Task The_shown_value_typed_with_a_comment_or_trailing_comma_gets_the_library_s_refusal(string text)
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("shade");
+
+        editor.EditValue(text).ShouldBeFalse();
+
+        editor.EditError.ShouldNotBeNull().Kind.ShouldBe(TokenErrorKind.MalformedJson);
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+    }
+
     [Fact]
     public async Task Another_raw_value_on_an_alias_writes_it()
     {

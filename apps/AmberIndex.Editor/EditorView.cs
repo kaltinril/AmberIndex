@@ -107,7 +107,7 @@ internal sealed class EditorView
     private async void OnSaveClicked(object? sender, EventArgs e)
     {
         // async void: a UI action with nobody to await it, so every failure must end here.
-        if (editor.Document is null)
+        if (editor.Document is null || editor.IsSaving)
         {
             return;
         }
@@ -130,7 +130,7 @@ internal sealed class EditorView
         if (fileStale)
         {
             fileStale = false;
-            saveButton.IsEnabled = editor.Document is not null;
+            saveButton.IsEnabled = editor.Document is not null && !editor.IsSaving;
             fileLabel.Text = editor.FileName is { } name
                 ? name + (editor.IsDirty ? "  (unsaved changes)" : string.Empty) + (saveNote is null ? string.Empty : "  [" + saveNote + "]")
                 : openProblem ?? NoFile;
@@ -189,8 +189,7 @@ internal sealed class EditorView
     {
         switch (e.PropertyName)
         {
-            case nameof(EditorViewModel.IsDirty):
-                saveNote = editor.IsDirty ? null : saveNote;
+            case nameof(EditorViewModel.IsDirty) or nameof(EditorViewModel.IsSaving):
                 fileStale = true;
                 break;
             case nameof(EditorViewModel.FileName):
@@ -270,7 +269,12 @@ internal sealed class EditorView
     {
         if (editor.ValueEditKind != ValueEditKind.None)
         {
-            editor.EditValue(valueBox.Text ?? string.Empty);
+            // An applied edit replaces the last save's outcome, a failure included, with the unsaved-changes marker.
+            if (editor.EditValue(valueBox.Text ?? string.Empty))
+            {
+                saveNote = null;
+                fileStale = true;
+            }
         }
     }
 

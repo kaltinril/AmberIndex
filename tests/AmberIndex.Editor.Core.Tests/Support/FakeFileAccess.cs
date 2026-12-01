@@ -17,6 +17,11 @@ internal sealed class FakeFileAccess : IFileAccess
 
     public bool CancelSaves { get; set; }
 
+    // When set, each save is recorded and then waits for this task, so a test can overlap calls.
+    public TaskCompletionSource<bool>? SaveGate { get; set; }
+
+    public Exception? SaveFailure { get; set; }
+
     public FakeFileAccess Returns(string name, string json) => Returns(name, Encoding.UTF8.GetBytes(json));
 
     public FakeFileAccess Returns(string name, byte[] content)
@@ -35,12 +40,17 @@ internal sealed class FakeFileAccess : IFileAccess
 
     public Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
+        if (SaveFailure is { } failure)
+        {
+            return Task.FromException<bool>(failure);
+        }
+
         if (CancelSaves)
         {
             return Task.FromResult(false);
         }
 
         Saves.Add((name, content.ToArray()));
-        return Task.FromResult(true);
+        return SaveGate?.Task ?? Task.FromResult(true);
     }
 }

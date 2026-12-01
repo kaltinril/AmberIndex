@@ -31,18 +31,15 @@ internal sealed class CommandLineFileAccess(string? path) : IFileAccess
         return new OpenedFile(Path.GetFileName(next), content);
     }
 
-    public async Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    public Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
         if (opened is null)
         {
-            return false;
+            return Task.FromResult(false);
         }
 
-        // Write a sibling file and move it over the original, so a failed write never leaves a token file half written.
-        var full = Path.GetFullPath(opened);
-        var temporary = Path.Combine(Path.GetDirectoryName(full) ?? string.Empty, "." + Path.GetFileName(full) + ".saving");
-        await File.WriteAllBytesAsync(temporary, content, cancellationToken).ConfigureAwait(false);
-        File.Move(temporary, full, overwrite: true);
-        return true;
+        // In place, so the file keeps its attributes, permissions, hard links and symbolic link (phase-04 Decisions).
+        InPlaceFileWriter.Write(opened, content.Span);
+        return Task.FromResult(true);
     }
 }

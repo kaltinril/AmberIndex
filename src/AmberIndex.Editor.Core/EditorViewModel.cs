@@ -245,11 +245,20 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     public bool IsDirty => Document is not null && Document.Version != savedVersion;
 
     /// <summary>
+    /// Gets whether a <see cref="SaveAsync"/> is running; another save asked for meanwhile writes nothing and returns
+    /// <see langword="false"/>, so a head may disable its save command while this is true.
+    /// </summary>
+    public bool IsSaving { get; private set; }
+
+    /// <summary>
     /// Saves the open document through the head's <see cref="IFileAccess.SaveAsync"/>: the bytes
     /// <see cref="TokenDocument.Save(System.IO.Stream)"/> writes, so an untouched file is written back exactly as it was read.
     /// </summary>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns><see langword="false"/> when the head wrote nothing (the user cancelled); <see cref="IsDirty"/> is unchanged.</returns>
+    /// <returns>
+    /// <see langword="false"/> when nothing was written: the head wrote nothing (the user cancelled), or another save was
+    /// still running (<see cref="IsSaving"/>); <see cref="IsDirty"/> is unchanged.
+    /// </returns>
     /// <exception cref="InvalidOperationException">No file is open.</exception>
     /// <remarks>What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller.</remarks>
     public async Task<bool> SaveAsync(CancellationToken cancellationToken = default)
@@ -259,8 +268,23 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             throw new InvalidOperationException("No file is open.");
         }
 
+        if (IsSaving)
+        {
+            return false;
+        }
+
+        // Set before the await, so a second request (a double click) cannot write the file twice at once.
+        SetSaving(true);
         var version = document.Version;
-        var saved = await fileAccess.SaveAsync(name, document.ToUtf8Bytes(), cancellationToken).ConfigureAwait(true);
+        bool saved;
+        try
+        {
+            saved = await fileAccess.SaveAsync(name, document.ToUtf8Bytes(), cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            SetSaving(false);
+        }
 
         // An open that replaced the document while the save ran leaves the new one's state alone.
         if (!saved || !ReferenceEquals(document, Document))
@@ -487,6 +511,12 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         return errors;
     }
 
+    private void SetSaving(bool saving)
+    {
+        IsSaving = saving;
+        OnPropertyChanged(nameof(IsSaving));
+    }
+
     private void RaiseIfDirtyChanged(bool wasDirty)
     {
         if (wasDirty != IsDirty)
@@ -501,7 +531,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         return true;
     }
 
-    // Lenient like the reader's default, since the shown value is source text that may hold comments.
+    // The typed text is parsed strictly, so a comment or trailing comma goes to the library and gets its refusal; the shown
+    // value is source text, read leniently like the reader's default, since it may hold comments.
     private static bool SameJson(string text, string? shown)
     {
         if (shown is null)
@@ -511,7 +542,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
         try
         {
-            using var typed = JsonDocument.Parse(text, LenientJson);
+            using var typed = JsonDocument.Parse(text);
             using var current = JsonDocument.Parse(shown, LenientJson);
             return JsonElement.DeepEquals(typed.RootElement, current.RootElement);
         }
