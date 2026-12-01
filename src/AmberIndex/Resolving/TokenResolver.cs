@@ -332,6 +332,7 @@ internal static class TokenResolver
         // layer and where the place starts (SitesIn, ExpandSites), shared by every token whose value is that place.
         private readonly Dictionary<long, List<ValueSite>> placeSites = [];
         private readonly Dictionary<long, List<ValueSite>> expandedSites = [];
+        private readonly HashSet<long> settledPlaces = [];
 
         // The typed parse of each place, by layer and where it starts, and kind (CheckTyped).
         private readonly Dictionary<(long Place, TokenValueKind Kind), TypedOutcome> typedOutcomes = [];
@@ -512,6 +513,14 @@ internal static class TokenResolver
                 token.OwnSiteIndex++;
             }
 
+            // A place whose sites another token has already waited on is settled: every site in it is finished for good.
+            var place = token.Location is { } here ? Key(here.Holder.Layer, here.Span.Start) : -1;
+            if (!token.SitesExpanded && settledPlaces.Contains(place))
+            {
+                token.SitesExpanded = true;
+                token.LocationSites = NoSites;
+            }
+
             while (true)
             {
                 var located = token.LocationSites ??= LocationSites(token);
@@ -530,6 +539,11 @@ internal static class TokenResolver
 
                 if (token.SitesExpanded)
                 {
+                    if (expandedSites.ContainsKey(place))
+                    {
+                        settledPlaces.Add(place);
+                    }
+
                     break;
                 }
 
