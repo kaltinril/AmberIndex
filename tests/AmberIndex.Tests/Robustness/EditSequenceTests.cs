@@ -91,7 +91,7 @@ public sealed class EditSequenceTests
     {
         var file = mutator.Pick(Files);
         var run = new EditRun(file.Bytes, mutator.OneIn(2), (ulong)mutator.Next(int.MaxValue) * 2654435761UL);
-        return new MutationCase<EditRun>(run, file.Bytes.Length, file.Name, [], Show);
+        return new MutationCase<EditRun>(run, file.Bytes.Length, file.Name, [], Show, AllocationBudget(file.Bytes.Length));
     }
 
     // Most mutants cannot load at all, so the first of a few that loads is kept: the edits are what this test is about.
@@ -109,8 +109,17 @@ public sealed class EditSequenceTests
         while (++attempt < 8 && TokenDocument.Load(bytes).Root is null);
 
         var run = new EditRun(bytes, mutator.OneIn(2), (ulong)mutator.Next(int.MaxValue) * 2654435761UL);
-        return new MutationCase<EditRun>(run, bytes.Length, file.Name, applied, Show);
+        return new MutationCase<EditRun>(run, bytes.Length, file.Name, applied, Show, AllocationBudget(bytes.Length));
     }
+
+    // Twice the harness's rate per input byte. A case plays EditsPerCase edits, and after each applied one this test
+    // reloads the saved bytes and snapshots both models as text: linear work, but eight times over. Measured on the
+    // file whose cases came closest (terrazzo format/input.json, 16,763 bytes), a case allocated up to 39 MB, about
+    // 1,300 bytes per input byte over the fixed 16 MiB: 20 MB the model snapshots, 14 MB the library's edits and set
+    // refreshes, the rest the loads. Most of its cases sat just under the harness's own budget and some over it, with
+    // no change in the library (the normal suite does not draw the file). A quadratic pass over the file would still be
+    // hundreds of megabytes.
+    private static long AllocationBudget(int size) => MutationHarness.AllocationBudget(2 * size);
 
     private static string Show(EditRun run) => $"Strict = {run.Strict}, edit seed 0x{run.EditSeed:X}: " + string.Join("; ", run.Log);
 
