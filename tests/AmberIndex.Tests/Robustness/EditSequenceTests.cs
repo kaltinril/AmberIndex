@@ -34,11 +34,14 @@ public sealed class EditSequenceTests
         "\"\\ud800\"", "1 2", "",
     ];
 
-    // The corpus files up to Mutator.MaxLength, the cap every mutation test keeps a case under: each edit here reloads the
-    // file and snapshots its whole model, which on a larger file can pass the harness's per-case time guard on a busy
-    // machine. Larger files are covered by the round-trip and resolver tests.
+    // In the normal suite, the corpus files up to Mutator.MaxLength, the cap every mutation test keeps a case under: each
+    // edit here reloads the file and snapshots its whole model, which on a larger file (github-primer) can pass the
+    // harness's per-case time guard on a machine busy with the parallel suite. The long run, which runs alone, draws every
+    // file.
     private static readonly IReadOnlyList<NamedBytes> Files =
-        MutationCorpus.Files.Where(file => file.Bytes.Length <= Mutator.MaxLength).ToList();
+        string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(MutationHarness.IterationsVariable))
+            ? MutationCorpus.Files.Where(file => file.Bytes.Length <= Mutator.MaxLength).ToList()
+            : MutationCorpus.Files;
 
     public static TheoryData<ulong> Seeds => MutationHarness.SeedData;
 

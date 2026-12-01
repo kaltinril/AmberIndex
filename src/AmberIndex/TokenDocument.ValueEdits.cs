@@ -97,7 +97,7 @@ public sealed partial class TokenDocument
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(valueJson);
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (FindValue(current, path, out var token, out var value) is { } refusal)
@@ -152,7 +152,7 @@ public sealed partial class TokenDocument
     public TokenEditResult SetDescription(string path, string? description)
     {
         ArgumentNullException.ThrowIfNull(path);
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (FindObject(current, path, out var node) is { } refusal)
@@ -195,7 +195,7 @@ public sealed partial class TokenDocument
 
     private TokenEditResult SetAliasText(string path, string target)
     {
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (FindValue(current, path, out _, out var value) is { } refusal)

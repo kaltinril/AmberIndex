@@ -31,6 +31,10 @@ public sealed partial class TokenSet
     // The layers of the current state, for an edit to one of them to be checked against the others.
     internal TokenDocument[] LayerDocuments => snapshot.Documents;
 
+    // Held by every writer of the set: layer changes, renames and moves, and an edit to one of its layers, which takes it
+    // before that document's edit lock (TokenDocument.EnterEdit), the same order Relocate uses.
+    internal object LayerLock => layerLock;
+
     /// <summary>
     /// Gets every problem in the set: each layer's load errors (<see cref="TokenDocument.Errors"/>) and what resolving
     /// the merged layers finds (types, aliases, pointers, <c>$extends</c>), ordered by layer, then line and column. Each

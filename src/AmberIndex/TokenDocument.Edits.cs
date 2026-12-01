@@ -111,7 +111,7 @@ public sealed partial class TokenDocument
     /// </exception>
     internal TokenEditResult ReplaceText(int expectedVersion, TextSpan span, byte[] replacement)
     {
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (current.Version != expectedVersion)
@@ -125,7 +125,7 @@ public sealed partial class TokenDocument
 
     private TokenEditResult SetNumber(string path, byte[]? text, bool integer)
     {
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             var refusal = FindValue(current, path, out var token, out var value)
@@ -146,12 +146,12 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Success;
             }
 
-            // A number over anything but a number changes how the token's inherited copies are typed and checked where
-            // $extends gives their group another $type (an alias or $ref retypes them; under Strict, an extending group's
-            // shape check meets the new number), which can break a reference to a copy or add an error at it; only then is
-            // the document resolved and the tokens paired by path. A number over a number changes neither and never
-            // resolves (a slider moved every frame).
-            if (value.ValueKind != RawValueKind.Number && HasExtends(current.Root!))
+            // A number over anything but a number can change how the token, and its copies inherited through $extends in
+            // this or another layer, are typed and checked (an alias or $ref gave it its target's type; a value that was no
+            // number left it in error), which can break a reference to it or add an error, so the document, or the set's
+            // layers merged, are resolved and the tokens paired by path, as for SetRawValue. A number over a number changes
+            // neither and never resolves (a slider moved every frame).
+            if (value.ValueKind != RawValueKind.Number)
             {
                 return Apply(path, current, [new Splice(span, text)], views => VerifyValueEdit(views, path, span.Start), resolves: true);
             }
@@ -534,6 +534,22 @@ public sealed partial class TokenDocument
         return null;
     }
 
+    // Enters the locks an edit holds while it is checked and published. For a layer of a token set with two or more
+    // layers, the set's layer lock first, then this document's edit lock, the order TokenSet.Relocate takes them in, so
+    // edits to two layers of one set are checked one at a time against each other's current text; the layer lock is
+    // never taken while a document's edit lock is held. Otherwise this document's edit lock alone.
+    private EditScope EnterEdit()
+    {
+        var layers = owner is { } set && set.LayerDocuments.Length > 1 ? set.LayerLock : null;
+        if (layers is not null)
+        {
+            Monitor.Enter(layers);
+        }
+
+        Monitor.Enter(editLock);
+        return new EditScope(layers, editLock);
+    }
+
     // This document's token set's layers and its index among them, when it is one of two or more layers; otherwise no
     // layers, and the document is checked alone.
     private (TokenDocument[]? Layers, int Index) SetLayers()
@@ -608,6 +624,28 @@ public sealed partial class TokenDocument
             }
 
             return TokenResolver.Resolve(merged);
+        }
+    }
+
+    // The locks EnterEdit took, released in the reverse order.
+    private readonly struct EditScope : IDisposable
+    {
+        private readonly object? layers;
+        private readonly object document;
+
+        public EditScope(object? layers, object document)
+        {
+            this.layers = layers;
+            this.document = document;
+        }
+
+        public void Dispose()
+        {
+            Monitor.Exit(document);
+            if (layers is not null)
+            {
+                Monitor.Exit(layers);
+            }
         }
     }
 }

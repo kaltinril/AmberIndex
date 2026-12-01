@@ -113,6 +113,75 @@ public sealed class LayerEditTests
 #endif
     }
 
+    // QA A: a number over an alias retypes the inherited copy x.t in another layer (x is a color group there), so r, which
+    // names x.t with its own number $type, would stop resolving; the $extends that matters is in the other layer.
+    [Fact]
+    public void Number_over_an_alias_that_another_layer_inherits_is_checked_against_the_set()
+    {
+        var (bottom, _) = Layers(
+            "{\"n\":{\"$type\":\"number\",\"$value\":1},\"base\":{\"$type\":\"number\",\"t\":{\"$value\":\"{n}\"}}}",
+            "{\"x\":{\"$type\":\"color\",\"$extends\":\"{base}\"},\"r\":{\"$type\":\"number\",\"$value\":\"{x.t}\"}}");
+
+        var error = EditAssert.Refused(bottom, d => d.SetValue("base.t", 5), TokenErrorKind.TypeMismatch);
+
+        error.Message.ShouldContain("'r'", Case.Sensitive);
+    }
+
+    // QA A: SetValue and SetRawValue agree on a token whose old value is not a number, with or without $extends.
+    [Fact]
+    public void Number_over_a_value_that_is_not_a_number_is_checked_like_a_raw_value()
+    {
+        const string Json = "{\"$type\":\"number\",\"c\":{\"$type\":\"custom\",\"$value\":\"{d}\"},\"d\":{\"$type\":\"number\",\"$value\":{\"x\":1}}}";
+
+        var raw = EditAssert.Refused(TokenDocument.Load(Json), d => d.SetRawValue("d", "5"), TokenErrorKind.TypeMismatch);
+        var number = EditAssert.Refused(TokenDocument.Load(Json), d => d.SetValue("d", 5), TokenErrorKind.TypeMismatch);
+
+        number.Kind.ShouldBe(raw.Kind);
+    }
+
+    // QA B: edits to two layers of one set are checked one at a time, so a delete in one layer and an alias to the deleted
+    // token added in another cannot both pass against each other's old text.
+    [Fact]
+    public void Edits_to_two_layers_of_one_set_are_checked_one_at_a_time()
+    {
+        const int Rounds = 400;
+        var layers = new (TokenDocument Bottom, TokenDocument Top)[Rounds];
+        for (var i = 0; i < Rounds; i++)
+        {
+            layers[i] = Layers("{\"t\":{\"$type\":\"number\",\"$value\":1}}", "{\"$type\":\"number\",\"u\":{\"$value\":2}}");
+        }
+
+        var deleted = new bool[Rounds];
+        var added = new bool[Rounds];
+        using var barrier = new System.Threading.Barrier(2);
+        var deleting = new System.Threading.Thread(() =>
+        {
+            for (var i = 0; i < Rounds; i++)
+            {
+                barrier.SignalAndWait();
+                deleted[i] = layers[i].Bottom.Delete("t").Applied;
+            }
+        });
+        var adding = new System.Threading.Thread(() =>
+        {
+            for (var i = 0; i < Rounds; i++)
+            {
+                barrier.SignalAndWait();
+                added[i] = layers[i].Top.AddToken("r", "number", "\"{t}\"", null).Applied;
+            }
+        });
+
+        deleting.Start();
+        adding.Start();
+        deleting.Join();
+        adding.Join();
+
+        for (var i = 0; i < Rounds; i++)
+        {
+            (deleted[i] ^ added[i]).ShouldBeTrue($"round {i}: exactly one of the delete and the alias applies (delete {deleted[i]}, alias {added[i]})");
+        }
+    }
+
     // Both documents are layers of one set, bottom first.
     private static (TokenDocument Bottom, TokenDocument Top) Layers(string bottom, string top)
     {

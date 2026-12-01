@@ -144,7 +144,7 @@ public sealed partial class TokenDocument
     public TokenEditResult Delete(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (current.Root is not null && path.Length == 0)
@@ -268,31 +268,6 @@ public sealed partial class TokenDocument
         && JsonPointer.ToTarget(segments) is { Kind: JsonPointerTargetKind.Node } target
         && after.FindGroup(target.Path) is not null;
 
-    // Whether any addressable group of the document has $extends.
-    private static bool HasExtends(ObjectNode root)
-    {
-        var open = new Stack<ObjectNode>();
-        open.Push(root);
-        while (open.Count > 0)
-        {
-            var group = open.Pop();
-            if (group.ExtendsMember is not null)
-            {
-                return true;
-            }
-
-            foreach (var child in group.Members)
-            {
-                if (child is { Role: MemberRole.ChildGroup, SupersededBy: null, Node: { HasUnaddressableName: false } next })
-                {
-                    open.Push(next);
-                }
-            }
-        }
-
-        return false;
-    }
-
     private static bool IsWithin(ObjectNode node, ObjectNode ancestor)
     {
         for (var at = node; at is not null; at = at.Parent)
@@ -308,7 +283,7 @@ public sealed partial class TokenDocument
 
     private TokenEditResult Add(string path, NewToken? token, int index)
     {
-        lock (editLock)
+        using (EnterEdit())
         {
             var current = state;
             if (current.Root is null)
