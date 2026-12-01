@@ -1,0 +1,7 @@
+{
+  "Water": {
+    "$type": "number",
+    "Submersion": { "$value": 0.35, "$description": "How deep the water reaches, from 0 (dry) to 1 (under water)" },
+    "SwimThreshold": { "$value": 0.6, "$description": "The submersion at which a character starts to swim" }
+  }
+}

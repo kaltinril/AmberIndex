@@ -34,9 +34,9 @@ Each `Get` method has a `TryGet` form that returns `false` instead of throwing:
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/GettingStartedSnippets.cs#try-read)]
 
-## Types kept as raw JSON
+## Other types
 
-`number` is the type AmberIndex resolves to a .NET value. Every other type, official or not, is kept as the JSON it was written as, and `GetRaw` returns it with the token's type:
+The official single-value types have typed reads too: `GetDimension`, `GetDuration`, `GetColor`, `GetFontWeight`, `GetFontFamily` and `GetCubicBezier`, each with a `TryGet` form; see [Value types](value-types.md). `GetRaw` reads any token as the JSON it was written as, with its type. It is how you read the composite types and types outside the DTCG format, such as `boolean`:
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/GettingStartedSnippets.cs#raw)]
 
@@ -52,9 +52,10 @@ Problems in token content never throw. A file that is not valid JSON still loads
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/GettingStartedSnippets.cs#bad-content)]
 
-Exceptions are for mistakes in the calling code: a `null` argument, or a `Get` for a path no token has (`KeyNotFoundException`), or for a token that is not a `number` (`InvalidOperationException`). See [Errors and Strict](errors-and-strict.md) for the problems a file can have.
+Exceptions are for mistakes in the calling code: a `null` argument, or a `Get` for a path no token has (`KeyNotFoundException`), or for a token of another type (`InvalidOperationException`). See [Errors and Strict](errors-and-strict.md) for the problems a file can have.
 
 ## Next
 
 - [Layers and overrides](layers.md): a base file plus files that override it.
+- [Value types](value-types.md): dimensions, durations, colors, fonts and curves.
 - [Editing and saving](editing.md): change values and save without reformatting the file.

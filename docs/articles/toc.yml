@@ -2,7 +2,15 @@
   href: getting-started.md
 - name: Layers and overrides
   href: layers.md
+- name: Value types
+  href: value-types.md
 - name: Errors and Strict
   href: errors-and-strict.md
 - name: Editing and saving
   href: editing.md
+- name: One value, many systems
+  href: one-value-many-systems.md
+- name: Native AOT and trimming
+  href: aot-and-trimming.md
+- name: Using AmberIndex in Unity
+  href: unity.md
