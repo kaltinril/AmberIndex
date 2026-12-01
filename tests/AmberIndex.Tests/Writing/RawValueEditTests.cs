@@ -76,15 +76,24 @@ public sealed class RawValueEditTests
         document.ToString().ShouldBe("{\"f\": {\"$type\": \"boolean\", \"$value\": " + written + "}}");
     }
 
-    // Conformance matrix A22 (decided): a $value of null fits no type, a non-standard one included, so the edit would break
-    // the token and is refused. Whether a vendor or non-standard type should keep null raw is an owner question (N4,
-    // phase-02-read.md, Open questions).
+    // Conformance matrix A22 covers the official types only (accepted by default, 2026-11-30): null on a non-standard type
+    // is kept raw like any other value of it, and null on an official type would break the token, so it is refused.
     [Fact]
-    public void Null_on_a_non_standard_token_is_refused_by_A22()
+    public void Null_on_a_non_standard_token_is_written()
     {
         var document = TokenDocument.Load("{\"f\": {\"$type\": \"boolean\", \"$value\": false}}");
 
-        EditAssert.Refused(document, d => d.SetRawValue("f", "null"), TokenErrorKind.TypeMismatch).Path.ShouldBe("f");
+        document.SetRawValue("f", "null").Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("{\"f\": {\"$type\": \"boolean\", \"$value\": null}}");
+    }
+
+    [Fact]
+    public void Null_on_an_official_token_is_refused_by_A22()
+    {
+        var document = TokenDocument.Load("{\"c\": {\"$type\": \"cubicBezier\", \"$value\": [0, 0, 1, 1]}}");
+
+        EditAssert.Refused(document, d => d.SetRawValue("c", "null"), TokenErrorKind.TypeMismatch).Path.ShouldBe("c");
     }
 
     [Theory]

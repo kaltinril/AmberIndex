@@ -70,11 +70,11 @@ public sealed class ValueResolutionTests
         Broken(resolved, "n");
     }
 
-    // Matrix A22: no type allows null, so it is reported for every type, in both modes.
+    // Matrix A22: no official type allows null, so it is reported for each, in both modes.
     [Theory]
     [InlineData("number")]
     [InlineData("color")]
-    [InlineData("vendor.thing")]
+    [InlineData("shadow")]
     public void Spec_8_NullValueIsReported(string type)
     {
         var json = "{\"t\": {\"$type\": \"" + type + "\", \"$value\": null}}";
@@ -86,6 +86,26 @@ public sealed class ValueResolutionTests
             resolved.Errors.Where(e => e.Kind != TokenErrorKind.UnknownType).Select(e => (e.Kind, e.Severity, e.Path, e.Column))
                 .ShouldBe([(TokenErrorKind.TypeMismatch, TokenErrorSeverity.Error, (string?)"t", json.IndexOf("null", StringComparison.Ordinal) + 1)]);
             Broken(resolved, "t");
+        }
+    }
+
+    // Matrix A22 covers the official types only (accepted by default, 2026-11-30, phase-02-read.md N4): a non-standard or
+    // vendor type's value is kept raw whatever it is, null included, so nothing is lost.
+    [Theory]
+    [InlineData("boolean")]
+    [InlineData("vendor.thing")]
+    public void Null_on_a_non_standard_type_stays_raw(string type)
+    {
+        var json = "{\"t\": {\"$type\": \"" + type + "\", \"$value\": null}}";
+
+        foreach (var strict in new[] { false, true })
+        {
+            var resolved = TypeDeterminationTests.Resolve(json, strict);
+
+            resolved.Errors.Select(e => e.Kind).ShouldBe([TokenErrorKind.UnknownType]);
+            resolved.TryGet("t", out var t).ShouldBeTrue();
+            t.IsBroken.ShouldBeFalse();
+            t.Value!.Value.GetRawText().ShouldBe("null");
         }
     }
 

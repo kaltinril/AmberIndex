@@ -1348,7 +1348,7 @@ internal static class TokenResolver
         }
 
         // Spec 8, 8.7: a number token's value must be a JSON number, read with the internal parser (D-08; a lexeme with no
-        // finite double is out of range, matrix A30); no type allows null (matrix A22). A type Phase 10 resolves is parsed in
+        // finite double is out of range, matrix A30); no official type allows null (matrix A22). A type Phase 10 resolves is parsed in
         // full (CheckTyped); every other official type stays raw, with only the cheap shape checks (T02.7.3). A whole-value
         // reference has its target's value, already checked there.
         private void CheckValue(ResolvedToken token)
@@ -1366,7 +1366,8 @@ internal static class TokenResolver
             var at = location.Holder == token ? location.Span.Start : token.ReferenceAt;
             if (token.Type != NumberType)
             {
-                if (location.Kind == RawValueKind.Null)
+                // A22 covers the official types; a non-standard or vendor type's value stays raw, null included (default).
+                if (location.Kind == RawValueKind.Null && (token.Type is null || TypeDetermination.IsDefined(token.Type)))
                 {
                     Break(token, token);
                     Report(TokenErrorKind.TypeMismatch, at, token, NullValue);
