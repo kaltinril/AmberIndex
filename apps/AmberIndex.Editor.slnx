@@ -2,4 +2,5 @@
   <Project Path="AmberIndex.Editor/AmberIndex.Editor.csproj" />
   <Project Path="AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj" />
   <Project Path="AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj" />
+  <Project Path="samples/KniDesktop/AmberIndex.Samples.KniDesktop.csproj" />
 </Solution>

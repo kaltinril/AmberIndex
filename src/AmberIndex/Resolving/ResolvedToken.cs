@@ -211,8 +211,8 @@ internal sealed class ResolvedToken : Resolvable
 
     // The value a read returns: the token's own, or, while it is broken, the last good value; null when it has neither.
     internal TokenValue? Good() =>
-        !IsBroken ? new TokenValue(Kind, Number, Value!.Value)
-        : LastGood is { } good ? new TokenValue(good.Kind, good.Number, good.Raw)
+        !IsBroken ? new TokenValue(Kind, Number, Value!.Value, Typed)
+        : LastGood is { } good ? new TokenValue(good.Kind, good.Number, good.Raw, good.Typed)
         : null;
 
     internal override string Describe => Path;

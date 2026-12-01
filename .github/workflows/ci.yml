@@ -54,6 +54,15 @@ jobs:
         if: runner.os == 'Windows'
         run: dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --no-build -f net48
 
+      # T15.3.1: the console sample (built with the solution) runs and prints exactly its expected output; a change to
+      # the library that changes what the sample shows is seen here, and the expected output is updated with it.
+      - name: Run the console sample
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dotnet run --project samples/Console/AmberIndex.Samples.Console.csproj -c Release --no-build > sample-output.txt
+          diff --strip-trailing-cr samples/Console/expected-output.txt sample-output.txt
+
       - name: Pack
         if: runner.os == 'Linux'
         run: dotnet pack src/AmberIndex/AmberIndex.csproj -c Release --no-build -o artifacts/package
@@ -63,6 +72,27 @@ jobs:
         if: runner.os == 'Linux'
         shell: pwsh
         run: ./eng/Test-PackageDependencies.ps1 artifacts/package
+
+      # T20.3.1: the optional reflection package depends on AmberIndex alone, on both target frameworks.
+      - name: Check the reflection package dependencies
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: |
+          dotnet pack src/AmberIndex.Reflection/AmberIndex.Reflection.csproj -c Release --no-build -o artifacts/reflection-package
+          ./eng/Test-PackageDependencies.ps1 artifacts/reflection-package
+
+      # T09.5.1: the generator package holds both builds, its dependencies and its buildTransitive files, and a consumer
+      # restored from it alone builds with warnings as errors and runs.
+      - name: Check the generator package
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./eng/Test-GeneratorPackage.ps1
+
+      # T08.6.1: the consumer spike references AmberIndex by package version and runs against a fresh pack.
+      - name: Run the package spike
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./eng/Test-PackageSpike.ps1
 
   aot-smoke:
     name: Native AOT smoke (${{ matrix.rid }})

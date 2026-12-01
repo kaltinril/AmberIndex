@@ -1,0 +1,22 @@
+{
+  // Tuning shared by every difficulty.
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120, "$description": "Walk speed in pixels per second" },
+    "Spread": { "$value": 0.35 },
+    "Boss": {
+      "Speed": { "$value": "{Enemy.Speed}" }
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "gap": { "$value": { "value": 8, "unit": "px" } },
+    "body": { "$value": { "value": 1.25, "unit": "rem" } }
+  },
+  "color": {
+    "accent": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 0.4, 0] } }
+  },
+  "motion": {
+    "fast": { "$type": "duration", "$value": { "value": 150, "unit": "ms" } }
+  }
+}

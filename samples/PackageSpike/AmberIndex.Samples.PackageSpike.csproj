@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The first consumer spike (Phase 08, T08.6.1): a program that references AmberIndex by package version, as every
+    consumer does, never by project reference. It loads the console sample's base and hard files from streams, reads
+    handles and reloads one layer, and prints "Package spike OK". eng/Test-PackageSpike.ps1 packs the core into a
+    temporary feed and restores this project from that feed alone:
+      pwsh eng/Test-PackageSpike.ps1
+    Not in AmberIndex.slnx, because it builds against the package. Once 0.1.0-preview is on nuget.org (T08.6.2, the
+    owner's), it restores from there instead.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The package version is this repository's own, so it is set here rather than in Directory.Packages.props. -->
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AmberIndex" Version="$(Version)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../Console/tokens/base.tokens.json;../Console/tokens/hard.tokens.json" LinkBase="tokens" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

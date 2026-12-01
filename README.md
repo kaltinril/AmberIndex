@@ -6,7 +6,7 @@
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
 
-> **Status: in development, not published yet.** Reading, typed values for `number` and the other single-value types, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)); the other value types are still planned. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+> **Status: prerelease (`0.x`).** Reading, typed values for every official DTCG type, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)). Until 1.0, the API may change between releases. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
 
 ## Why AmberIndex
 
@@ -24,43 +24,44 @@ Change the value once, and every system that reads it follows. ShadowDusk, KernS
 
 AmberIndex implements the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/). It defines no file format of its own: a token file AmberIndex reads is a plain DTCG file that any other DTCG tool can read too.
 
-One core package will hold:
+The core package holds:
 
 - **A reader** that loads a token file from a `Stream` or a string (never only a path, so web builds and `TitleContainer` work).
 - **A resolver** for `{a.b}` aliases and alias chains, `$ref` JSON Pointers, `$extends`, `$root` and `$type` inherited from the nearest group. Circular and missing targets are errors, and a token with no resolvable type is an error, never a guess.
 - **Override layers**: an ordered stack of files where later files override earlier ones by path (for example a base file, then `Hard.tokens.json`), merged as the DTCG Resolver Module defines, so aliases resolve after the merge.
-- **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, one per DTCG type (`GetDimension`, `GetDuration`, ...), plus `TryGet...` forms and a raw lookup for every type not yet resolved.
+- **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, one per DTCG type (`GetDimension`, `GetDuration`, ...), plus `TryGet...` forms and a raw lookup that returns any token as the JSON it was written as.
 - **Cached handles** for per-frame reads that update in place on reload and raise their own change events.
 - **Hot reload with change events**: a set-wide `Changed` event listing every changed path with its old and new value. A reload never throws; handles keep their last good value and an `Errors` list says what is wrong.
 - **A writer** that edits only the text it changes. Load then save with no edits returns the exact bytes, and `$extensions`, unknown `$type` values and unknown members survive every edit.
 
-### Planned API (design sketch)
+### The API at a glance
 
-The design's full shape, handles, change events, hot reload and the file watcher included. For more of the API, see [Usage](#usage).
+Layers, reads, handles, change events, hot reload and the file watcher in one place. For more of the API, see [Usage](#usage).
 
 ```csharp
 var tokens = new TokenSet();
-tokens.AddLayer(TokenDocument.Load(baseStream));      // base values
-tokens.AddLayer(TokenDocument.Load(hardStream));      // overrides
+tokens.AddLayer(TokenDocument.LoadFile("Content/Tuning/base.tokens.json")); // base values
+tokens.AddLayer(TokenDocument.LoadFile("Content/Tuning/hard.tokens.json")); // overrides
 
 float speed = tokens.GetSingle("Enemy.Speed");        // one-off read
 var spread = tokens.Single("Shubby.Eye.SpreadRight"); // handle; throws if the path doesn't exist
 spread.Changed += (old, now) => RebuildStar();
 
 tokens.Changed += e => Log(e.Changes);               // every changed path, old and new value
-tokens.Errors   // current problems; never thrown during a reload
+var errors = tokens.Errors;                          // current problems and warnings; never thrown during a reload
 
-// Hot reload, desktop: a watcher flags files; the game applies them once a frame on its own thread.
+// Hot reload, desktop: a watcher flags the files the layers were loaded from (LoadFile above, or
+// TokenLoadOptions.SourcePath for a stream); the game applies them once a frame on its own thread.
 using var watcher = new TokenFileWatcher(tokens, "Content/Tuning");
 tokens.ApplyPendingChanges();   // in the update loop; a flag check when nothing changed
 
-// Web or custom channel: reload directly, events fire on the caller's thread.
+// Web or custom channel: reload directly from a stream or string; events fire on the caller's thread.
 tokens.Reload(layerIndex: 0, newStream);
 ```
 
 ### DTCG coverage
 
-AmberIndex follows the official DTCG types only. It parses the whole file structure and resolves every official type: `number`, the single-value types (`dimension`, `duration`, `fontWeight`, `fontFamily`, `color`, `cubicBezier`) and the composite types. Every type not yet resolved is kept as raw JSON, so nothing is lost and nothing is rewritten.
+AmberIndex follows the official DTCG types only. It parses the whole file structure and resolves every official type: `number`, the single-value types (`dimension`, `duration`, `fontWeight`, `fontFamily`, `color`, `cubicBezier`) and the composite types. Every other type (the non-standard and vendor types) is kept as raw JSON, so nothing is lost and nothing is rewritten.
 
 | Feature | v1 |
 | --- | --- |
@@ -110,10 +111,12 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 ## Installation
 
 ```bash
-dotnet add package AmberIndex
+dotnet add package AmberIndex --prerelease
 ```
 
-The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
+Every release is a prerelease until 1.0, so `--prerelease` (or an explicit `--version`) is needed. The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
+
+Tooling that cannot run a source generator can add the optional `AmberIndex.Reflection` package, which writes objects as tokens and maps tokens into objects through reflection, by the same rules and attributes as the generators. It is opt-in and **not for Native AOT, trimmed apps or Unity IL2CPP** (its entry points warn with IL2026 and IL3050); the `AmberIndex.Generators` source generators are the recommended path. See [Native AOT and trimming](docs/articles/aot-and-trimming.md#the-optional-reflection-package).
 
 ## Usage
 
@@ -145,7 +148,7 @@ TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text
 document.Save(output);
 ```
 
-The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md) and [Unity](docs/articles/unity.md); every code snippet in them is compiled and run by the test suite.
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md) and [Unity](docs/articles/unity.md); every code snippet in them is compiled and run by the test suite.
 
 ## Building from source
 
@@ -185,4 +188,8 @@ MIT. See [`LICENSE`](LICENSE).
 
 ## Contributing
 
-_Placeholder._ Contribution guidelines will come with the first code. Until then, see [`CLAUDE.md`](CLAUDE.md) and [`project_rules.md`](project_rules.md) for how work on this repository is done.
+Before changing code:
+
+- Read [`CLAUDE.md`](CLAUDE.md) (the project's purpose and its rules, including test-first development) and [`project_rules.md`](project_rules.md) (naming, code, the testing bar, docs and plan process). Scope comes from [`design-token-library.md`](design-token-library.md); a feature it does not mention is raised with the owner first.
+- Build and run the full test suite as in [Building from source](#building-from-source). A change to the reader, writer, resolver, layers, handles or events needs the full `dotnet test --solution AmberIndex.slnx`, never a filtered run; the other checks (Native AOT, browser-wasm, the package checks) are listed in [`CLAUDE.md`](CLAUDE.md) under *Build & Test*.
+- Load then save must stay byte-identical, so never change the bytes or line endings of a file under `tests/AmberIndex.Tests/Fixtures/`.

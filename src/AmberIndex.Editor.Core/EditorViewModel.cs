@@ -24,10 +24,15 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private const string NumberType = "number";
     private const string RootSuffix = ".$root";
     private const long MaxExactInteger = 1L << 53;
+
+    // The user picked the file, so the loader's 16 MB default, a guard against untrusted input, would only open a large
+    // file empty; the editor allows far more.
+    private const long MaxFileSize = 256L * 1024 * 1024;
     private static readonly JsonDocumentOptions LenientJson = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
     private const NumberStyles IntegerStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign;
 
     private readonly IFileAccess fileAccess;
+    private readonly IUserPrompt? prompt;
     private TokenSet tokens = new();
     private Dictionary<string, TokenNodeViewModel> nodes = new(StringComparer.Ordinal);
     private List<TokenNodeViewModel> roots = [];
@@ -47,6 +52,44 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     {
         ArgumentNullException.ThrowIfNull(fileAccess);
         this.fileAccess = fileAccess;
+    }
+
+    /// <summary>Creates the view model with a way to ask the user before unsaved changes are discarded.</summary>
+    /// <param name="fileAccess">How the head lets the user pick files.</param>
+    /// <param name="prompt">How the head asks whether to discard unsaved changes.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="fileAccess"/> or <paramref name="prompt"/> is <see langword="null"/>.</exception>
+    /// <remarks>Without a prompt (the other constructor), opening another file or closing discards unsaved changes.</remarks>
+    public EditorViewModel(IFileAccess fileAccess, IUserPrompt prompt)
+        : this(fileAccess)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        this.prompt = prompt;
+    }
+
+    /// <summary>Closes the open file, asking first when it has unsaved changes.</summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns><see langword="false"/> when the user keeps editing; the file stays open.</returns>
+    public async Task<bool> CloseAsync(CancellationToken cancellationToken = default)
+    {
+        if (Document is null)
+        {
+            return true;
+        }
+
+        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        Attach(null);
+        Document = null;
+        FileName = null;
+        savedVersion = 0;
+        OnPropertyChanged(nameof(FileName));
+        OnPropertyChanged(nameof(Document));
+        Rebuild(selectedPath: null, expandedPaths: null);
+        RaiseIfDirtyChanged();
+        return true;
     }
 
     /// <inheritdoc/>
@@ -308,21 +351,29 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
     /// <summary>Asks the user for a token file and opens it.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns><see langword="false"/> when the user cancels, leaving the current file open.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the user keeps unsaved changes or cancels the pick, leaving the current file open.
+    /// </returns>
     /// <remarks>
-    /// A file whose content has problems (malformed JSON, invalid names, unknown members) still opens; its
+    /// When the open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first. A file whose content has problems (malformed JSON, invalid names, unknown members) still opens; its
     /// problems are listed in <see cref="Errors"/>.
     /// </remarks>
     public async Task<bool> OpenAsync(CancellationToken cancellationToken = default)
     {
-        // Resume on the caller's context: PropertyChanged must reach UI bindings on the UI thread.
+        // Asked before the head's file picker opens. Resume on the caller's context: PropertyChanged must reach UI
+        // bindings on the UI thread.
+        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true))
+        {
+            return false;
+        }
+
         var file = await fileAccess.OpenAsync(cancellationToken).ConfigureAwait(true);
         if (file is null)
         {
             return false;
         }
 
-        var document = TokenDocument.Load(file.Content.Span);
+        var document = TokenDocument.Load(file.Content.Span, new TokenLoadOptions { MaxFileSize = MaxFileSize });
         savedVersion = document.Version;
         Document = document;
         FileName = file.Name;
@@ -334,13 +385,22 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         return true;
     }
 
-    // The opened document joins a new live set; the previous file's set, and the document it holds, are dropped.
-    private void Attach(TokenDocument document)
+    private async Task<bool> MayDiscardChangesAsync(CancellationToken cancellationToken) =>
+        !IsDirty || prompt is null || FileName is null
+        || await prompt.ConfirmDiscardChangesAsync(FileName, cancellationToken).ConfigureAwait(true);
+
+    // The opened document joins a new live set (none when the file is closed); the previous file's set, and the
+    // document it holds, are dropped.
+    private void Attach(TokenDocument? document)
     {
         tokens.Changed -= OnTokensChanged;
         tokens.ErrorsChanged -= OnTokensErrorsChanged;
         var next = new TokenSet();
-        next.AddLayer(document);
+        if (document is not null)
+        {
+            next.AddLayer(document);
+        }
+
         next.Changed += OnTokensChanged;
         next.ErrorsChanged += OnTokensErrorsChanged;
         tokens = next;

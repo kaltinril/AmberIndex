@@ -1,0 +1,12 @@
+<Project>
+
+  <!--
+    The assemblies in the generator's output folder that the compiler provides itself, as a pattern over file names
+    without extension: never shipped beside the generator nor passed as analyzers, so the compiler's own copy is used.
+    Shared by the package (AmberIndex.Generators.csproj) and the in-repository import (eng/AmberIndex.Generators.InRepo.targets).
+  -->
+  <PropertyGroup>
+    <AmberIndexCompilerAssemblies>^(Microsoft\.CodeAnalysis.*|System\.Collections\.Immutable|System\.Reflection\.Metadata|System\.Text\.Encoding\.CodePages)$</AmberIndexCompilerAssemblies>
+  </PropertyGroup>
+
+</Project>

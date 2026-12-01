@@ -52,7 +52,51 @@
     <Compile Remove="Unity\**" />
   </ItemGroup>
 
+  <!--
+    T09.5.1: the one AmberIndex.Generators package (D-09) carries both builds as analyzers, never as a library:
+    analyzers/dotnet/roslyn4.4/cs holds the default build with the core and System.Text.Json beside it (the compiler loads
+    a generator's dependencies from its folder), and analyzers/dotnet/roslyn3.8/cs the Unity build alone. The SDK picks the
+    folder for the consumer's compiler. The package depends on AmberIndex, which the generated code calls, and its
+    buildTransitive files make one item enough. eng/Test-GeneratorPackage.ps1 checks the layout and builds a consumer.
+  -->
+  <Import Project="AnalyzerDependencies.props" />
+
+  <PropertyGroup Label="Package" Condition="'$(AmberIndexRoslyn)' != '3.8'">
+    <IsPackable>true</IsPackable>
+    <PackageId>AmberIndex.Generators</PackageId>
+    <Description>Source generators for AmberIndex: turns a DTCG design token file into typed accessors (GameTokens.Enemy.Speed) over AmberIndex handles, so a renamed or deleted token is a compile error.</Description>
+    <PackageTags>dtcg;design-tokens;tokens;source-generator;gamedev;unity</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/kaltinril/AmberIndex</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/kaltinril/AmberIndex</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>AmberIndex-icon.png</PackageIcon>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- NU5128: the AmberIndex dependency is declared for netstandard2.0, and an analyzer package has no lib folder to match it. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AmberIndexAnalyzerPackageFiles</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(AmberIndexRoslyn)' != '3.8'">
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../AmberIndex-icon.png" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="buildTransitive/AmberIndex.Generators.props;buildTransitive/AmberIndex.Generators.targets" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <Target Name="AmberIndexAnalyzerPackageFiles">
+    <PropertyGroup>
+      <_AmberIndexUnityGenerator>$(MSBuildProjectDirectory)/bin/$(Configuration)/roslyn3.8/netstandard2.0/AmberIndex.Generators.dll</_AmberIndexUnityGenerator>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_AmberIndexUnityGenerator)')" Text="The Unity build of the generator is missing ($(_AmberIndexUnityGenerator)); build the project before packing." />
+    <ItemGroup>
+      <_AmberIndexAnalyzerFile Include="$(TargetDir)*.dll" />
+      <TfmSpecificPackageFile Include="@(_AmberIndexAnalyzerFile)" PackagePath="analyzers/dotnet/roslyn4.4/cs/" Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '$(AmberIndexCompilerAssemblies)'))" />
+      <TfmSpecificPackageFile Include="$(_AmberIndexUnityGenerator)" PackagePath="analyzers/dotnet/roslyn3.8/cs/" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="AmberIndexBuildUnityGenerator" AfterTargets="Build" Condition="'$(AmberIndexRoslyn)' != '3.8' and '$(AmberIndexSkipUnityGenerator)' != 'true'">
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Restore" Properties="AmberIndexRoslyn=3.8;Configuration=$(Configuration);AmberIndexRestorePass=true" />

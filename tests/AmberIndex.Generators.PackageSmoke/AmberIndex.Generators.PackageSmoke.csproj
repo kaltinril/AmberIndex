@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    T09.5.1: a consumer of the packed AmberIndex.Generators package. It references the package and marks its token file
+    with one piece of item metadata, nothing else, and must build with warnings as errors and print
+    "Generator package smoke OK". eng/Test-GeneratorPackage.ps1 packs the core and the generator into a temporary feed and
+    restores this project from that feed alone, into a temporary packages folder, so no earlier pack is ever reused:
+      pwsh eng/Test-GeneratorPackage.ps1
+    Not in AmberIndex.slnx: it builds against packages, not projects.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Generators.PackageSmoke</RootNamespace>
+    <!-- The package version is this repository's own, so it is set here rather than in Directory.Packages.props. -->
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AmberIndex.Generators" Version="$(Version)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="game.tokens.json" CopyToOutputDirectory="PreserveNewest" AmberIndexClassName="SmokeTokens" />
+  </ItemGroup>
+
+</Project>

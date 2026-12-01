@@ -8,6 +8,12 @@
           "files": [
             "AmberIndex.csproj"
           ]
+        },
+        {
+          "src": "../src/AmberIndex.Reflection",
+          "files": [
+            "AmberIndex.Reflection.csproj"
+          ]
         }
       ],
       "dest": "api",

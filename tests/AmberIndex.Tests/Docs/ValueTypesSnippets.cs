@@ -56,7 +56,7 @@ public sealed class ValueTypesSnippets
 
         TokenColor glow = tokens.GetColor("color.glow");
         double? hue = glow.Component2; // null: the file writes "none"
-        bool converted = glow.TryToSrgbBytes(out _, out _, out _, out _); // false: no conversion from oklch yet
+        bool converted = glow.TryToSrgbBytes(out _, out _, out _, out _); // false: oklch is wider than sRGB and has no conversion
         #endregion
 
         accent.ColorSpace.ShouldBe(TokenColorSpace.Srgb);

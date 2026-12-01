@@ -1,0 +1,12 @@
+# Analyzer severities for AmberIndex.Reflection only, as AmberIndex.globalconfig does for the core.
+is_global = true
+
+# A public API that is not in PublicAPI.Unshipped.txt (RS0016), or a listed API that no longer exists (RS0017), fails the build.
+dotnet_diagnostic.RS0016.severity = error
+dotnet_diagnostic.RS0017.severity = error
+
+# Culture and string comparison are always explicit, as in the core.
+dotnet_diagnostic.CA1305.severity = error
+dotnet_diagnostic.CA1307.severity = error
+dotnet_diagnostic.CA1309.severity = error
+dotnet_diagnostic.CA1310.severity = error

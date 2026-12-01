@@ -1,0 +1,9 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120 },
+    "Range": { "$value": "{Enemy.Speed}" }
+  },
+  "space": { "gap": { "$type": "dimension", "$value": { "value": 2, "unit": "em" } } },
+  "flags": { "godMode": { "$type": "boolean", "$value": false } }
+}

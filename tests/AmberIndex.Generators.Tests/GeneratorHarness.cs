@@ -48,6 +48,37 @@ internal static class GeneratorHarness
         return (sources, output, diagnostics);
     }
 
+    /// <summary>A generator from the Unity build (Roslyn 3.8), loaded from its own folder as UnityBuildTests loads it.</summary>
+    public static ISourceGenerator UnityGenerator(string typeName)
+    {
+        var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ? "Release" : "Debug";
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AmberIndex.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        var path = Path.Combine(directory!.FullName, "src", "AmberIndex.Generators", "bin", configuration, "roslyn3.8", "netstandard2.0", "AmberIndex.Generators.dll");
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException("The Unity build of the generator is missing; build the generator project.", path);
+        }
+
+        var type = new UnityLoadContext(path).LoadFromAssemblyPath(path).GetType(typeName, throwOnError: true)!;
+        return (ISourceGenerator)Activator.CreateInstance(type)!;
+    }
+
+    private sealed class UnityLoadContext(string path) : System.Runtime.Loader.AssemblyLoadContext(isCollectible: true)
+    {
+        private readonly string directory = Path.GetDirectoryName(path)!;
+
+        protected override System.Reflection.Assembly? Load(System.Reflection.AssemblyName name)
+        {
+            var local = Path.Combine(directory, name.Name + ".dll");
+            return name.Name is "AmberIndex.Generators" && File.Exists(local) ? LoadFromAssemblyPath(local) : null;
+        }
+    }
+
     /// <summary>A token file given to the compiler as an AdditionalFiles item, with its item metadata.</summary>
     internal sealed class TokenFile : AdditionalText
     {

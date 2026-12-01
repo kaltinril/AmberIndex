@@ -351,12 +351,13 @@ public sealed partial class TokenSet
         // The set-wide event first, then each handle whose value changed, then the errors event (public API draft 1.3, 4).
         private void Deliver()
         {
+            var same = new SnapshotDiff.SameValues();
             if (set.Changed is { } changed)
             {
                 // A patch changed one token, so only it is compared; a rebuild is diffed in full.
                 var changes = next.PatchedFrom(old) is var (before, after)
                     ? SnapshotDiff.Single(before, after)
-                    : SnapshotDiff.Compute(old.Root, next.Root);
+                    : SnapshotDiff.Compute(old.Root, next.Root, same);
                 if (changes.Count > 0)
                 {
                     changed(new TokenSetChangedEventArgs(changes.AsReadOnly(), next.Generation));
@@ -366,7 +367,7 @@ public sealed partial class TokenSet
             Raise(singles, old.Handles.Singles, next.Handles.Singles, static (a, b) => a == b);
             Raise(doubles, old.Handles.Doubles, next.Handles.Doubles, static (a, b) => a == b);
             Raise(int32s, old.Handles.Int32s, next.Handles.Int32s, static (a, b) => a == b);
-            Raise(raws, old.Handles.Raws, next.Handles.Raws, static (a, b) => SnapshotDiff.Same(new TokenValue(TokenValueKind.Raw, 0, a), new TokenValue(TokenValueKind.Raw, 0, b)));
+            Raise(raws, old.Handles.Raws, next.Handles.Raws, (a, b) => same.Same(new TokenValue(TokenValueKind.Raw, 0, a), new TokenValue(TokenValueKind.Raw, 0, b)));
             set.RaiseTyped(typed, old.Handles, next.Handles);
 
             if (!SameErrors(old.Errors, next.Errors))
