@@ -107,6 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `TokenSet.Rename` and `Move` no longer throw `InvalidOperationException` when a value holds an object whose first member name has an escaped unpaired surrogate.
 - A live binding (a generated `Bind` or `TokenReflectionContext.Bind`) no longer compares every change with every member it checks on a reload (CWE-407): the change's paths are put in a tree once per change, shared by every binding, and each member is one lookup. A dictionary member of 32,000 entries took 25 s to reload before.
 
+- A token named `set`, `Set`, `Reset` or `path1` (any `pathN`) broke the typed-accessor source: its handle field took the name of a member the generator writes itself (`__set`, `__Set`, `__Reset()`, `__pathN`), so the file failed to compile or, nested, a class's path read the null field and every accessor in it threw `KeyNotFoundException`. Handle fields are now named `__h_` and the accessor's identifier, a prefix no generated member uses; the accessors keep their names.
 ### Security
 
 - `AmberIndex.Generators` (CWE-94): a token, group or file name holding a line break (CR, LF, U+0085, U+2028 or U+2029) ended the comment the typed-accessor generator wrote it into, so a token file could add code to the build of any project that generated accessors from it. Names, types and the file name now reach comments as printable ASCII with XML character references, and string literals as printable ASCII with `\u` escapes, in both builds of the generator.
