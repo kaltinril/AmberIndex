@@ -161,6 +161,27 @@ public sealed class ReloadTests
         tokens.Errors.ShouldBeEmpty();
     }
 
+    // S4: whatever a caller's stream throws while it is read (other than a fatal runtime error) is ReadFailed.
+    [Theory]
+    [InlineData("access")]
+    [InlineData("data")]
+    [InlineData("disposed")]
+    public void Any_failure_reading_the_stream_is_ReadFailed(string failure)
+    {
+        var (tokens, document) = Set(Base);
+        Exception thrown = failure switch
+        {
+            "access" => new UnauthorizedAccessException("Denied."),
+            "data" => new InvalidDataException("Bad data."),
+            _ => new ObjectDisposedException("stream"),
+        };
+
+        tokens.Reload(0, new FailingStream(failure: thrown));
+
+        tokens.Errors.Select(e => e.Kind).ShouldBe([TokenErrorKind.ReadFailed]);
+        document.Version.ShouldBe(0);
+    }
+
     [Fact]
     public void Programmer_errors_throw()
     {
@@ -248,7 +269,7 @@ public sealed class ReloadTests
 
     private static MemoryStream Stream(string json) => new(Encoding.UTF8.GetBytes(json));
 
-    private sealed class FailingStream(bool canRead = true) : Stream
+    private sealed class FailingStream(bool canRead = true, Exception? failure = null) : Stream
     {
         public override bool CanRead => canRead;
 
@@ -260,7 +281,7 @@ public sealed class ReloadTests
 
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 
-        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("The file is locked.");
+        public override int Read(byte[] buffer, int offset, int count) => throw failure ?? new IOException("The file is locked.");
 
         public override void Flush()
         {

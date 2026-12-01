@@ -62,46 +62,79 @@ public sealed class PendingChangesTests
         (source.Opens, changed, first.Version).ShouldBe((1, 0, 0));
     }
 
-    // T07.6.3: a source that cannot be read is ReadFailed and stays flagged; the next apply retries.
+    // T07.6.3, QA on PR #46 S2: a source that cannot be read is ReadFailed and is not retried until it is flagged again (the
+    // watcher flags it on the next change to the file), so a layer that stays unreadable costs nothing per apply.
     [Fact]
-    public void A_failed_read_stays_flagged_and_retries()
+    public void A_failed_read_is_retried_when_flagged_again()
     {
         var (tokens, first, _) = Two();
         var source = new FakeSource("""{"$type": "number", "a": {"$value": 7}}""") { Failures = 1 };
+        var watched = tokens.Watch(first, source.Open);
 
-        tokens.Flag(tokens.Watch(first, source.Open));
+        tokens.Flag(watched);
         tokens.ApplyPendingChanges();
 
         tokens.Errors.Select(e => (e.Kind, e.LayerIndex)).ShouldBe([(TokenErrorKind.ReadFailed, (int?)0)]);
         tokens.GetDouble("a").ShouldBe(1);
+        tokens.ApplyPendingChanges();
+        source.Opens.ShouldBe(1);
 
+        tokens.Flag(watched);
         tokens.ApplyPendingChanges();
 
         tokens.Errors.ShouldBeEmpty();
         tokens.GetDouble("a").ShouldBe(7);
         source.Opens.ShouldBe(2);
-        tokens.ApplyPendingChanges();
-        source.Opens.ShouldBe(2);
     }
 
-    // A file still being written reads as bad JSON: listed, and read again on the next apply.
+    // S2: a layer that stays unreadable neither rebuilds the set nor allocates once its failure is listed.
     [Fact]
-    public void Half_written_content_stays_flagged()
+    public void A_persistently_unreadable_layer_does_not_rebuild_the_set()
     {
         var (tokens, first, _) = Two();
-        var source = new FakeSource("{\"a\": ");
-
-        tokens.Flag(tokens.Watch(first, source.Open));
+        var source = new FakeSource(Base) { Failures = int.MaxValue };
+        var watched = tokens.Watch(first, source.Open);
+        tokens.Flag(watched);
         tokens.ApplyPendingChanges();
-        tokens.Errors.First().Kind.ShouldBe(TokenErrorKind.MalformedJson);
+        var generation = tokens.Single("a").State.Generation;
+        var errors = 0;
+        tokens.ErrorsChanged += _ => errors++;
 
-        source.Content = """{"$type": "number", "a": {"$value": 9}}""";
+        for (var i = 0; i < 10; i++)
+        {
+            tokens.Flag(watched);
+            tokens.ApplyPendingChanges();
+        }
+
+        tokens.Single("a").State.Generation.ShouldBe(generation);
+        errors.ShouldBe(0);
+#if NET
+        Support.Allocation.Least(() =>
+        {
+            for (var i = 0; i < 1000; i++)
+            {
+                tokens.ApplyPendingChanges();
+            }
+        }).ShouldBe(0);
+#endif
+    }
+
+    // S3: every flagged source is read before any is applied, and any exception an opener throws is a read failure, so one
+    // bad source neither escapes nor stops the others; the apply commits once.
+    [Fact]
+    public void An_opener_that_throws_does_not_stop_the_others()
+    {
+        var (tokens, first, second) = Two();
+        var good = new FakeSource("""{"$type": "number", "b": {"$value": 8}}""");
+        tokens.Flag(tokens.Watch(first, () => throw new InvalidOperationException("The opener is broken.")));
+        tokens.Flag(tokens.Watch(second, good.Open));
+        var generation = tokens.Single("a").State.Generation;
+
         tokens.ApplyPendingChanges();
 
-        tokens.Errors.ShouldBeEmpty();
-        tokens.GetDouble("a").ShouldBe(9);
-        tokens.ApplyPendingChanges();
-        source.Opens.ShouldBe(2);
+        tokens.GetDouble("b").ShouldBe(8);
+        tokens.Errors.Select(e => (e.Kind, e.LayerIndex)).ShouldBe([(TokenErrorKind.ReadFailed, (int?)0)]);
+        tokens.Single("a").State.Generation.ShouldBe(generation + 1);
     }
 
     // Flags are keyed by document, so a moved layer is still found and a removed one is ignored.

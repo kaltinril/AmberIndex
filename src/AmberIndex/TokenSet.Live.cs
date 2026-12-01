@@ -37,8 +37,8 @@ public sealed partial class TokenSet
     /// <remarks>
     /// <see cref="Layers"/> keeps the same <see cref="TokenDocument"/>: its content becomes its next version
     /// (<see cref="TokenDocument.Version"/> grows by one) and its load options are kept. A stream that throws an
-    /// <see cref="IOException"/> while it is read is reported as <see cref="TokenErrorKind.ReadFailed"/> and the document
-    /// keeps its content. Content that is not valid JSON becomes the document's content all the same (its bytes are kept
+    /// exception while it is read (an <see cref="IOException"/>, an <see cref="UnauthorizedAccessException"/>, bad data, a
+    /// disposed stream) is reported as <see cref="TokenErrorKind.ReadFailed"/> and the document keeps its content. Content that is not valid JSON becomes the document's content all the same (its bytes are kept
     /// for saving), so its tokens leave the set until a reload fixes it.
     /// </remarks>
     public void Reload(int layerIndex, Stream utf8Json)
@@ -55,9 +55,9 @@ public sealed partial class TokenSet
         {
             source = Internal.Utf8Source.ReadAll(utf8Json);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (IsReadFailure(exception))
         {
-            Apply(layerIndex, null, $"The new content of layer {layerIndex} could not be read: {exception.Message}");
+            Apply(layerIndex, null, exception);
             return;
         }
 
@@ -227,7 +227,7 @@ public sealed partial class TokenSet
             : throw new ArgumentOutOfRangeException(nameof(layerIndex), layerIndex, "There is no layer at this index.");
     }
 
-    private void Apply(int layerIndex, TokenDocument? loaded, string? failure)
+    private void Apply(int layerIndex, TokenDocument? loaded, Exception? failure)
     {
         PendingEvents events;
         lock (layerLock)
@@ -240,7 +240,7 @@ public sealed partial class TokenSet
             }
 
             var failures = (TokenError?[])current.ReadFailures.Clone();
-            failures[layerIndex] = failure is null ? null : new TokenError(TokenErrorKind.ReadFailed, TokenErrorSeverity.Error, null, failure, line: 0, column: 0);
+            failures[layerIndex] = failure is null ? null : ReadFailure(layerIndex, failure);
             events = Commit(current.Documents, failures);
         }
 

@@ -60,7 +60,7 @@ public sealed class FileWatcherTests : IDisposable
         tokens.GetDouble("a").ShouldBe(3);
     }
 
-    // T07.6.3: a file another process holds open without sharing is ReadFailed; the layer stays flagged and is retried.
+    // T07.6.3: a file another process holds open without sharing is ReadFailed; it is read again on the file's next change.
     [Fact]
     public void A_locked_file_is_retried()
     {
@@ -82,10 +82,11 @@ public sealed class FileWatcherTests : IDisposable
             tokens.GetDouble("a").ShouldBe(1);
         }
 
+        WaitForFlag(watcher, file, () => File.WriteAllText(file, """{"$type": "number", "a": {"$value": 5}}"""));
         tokens.ApplyPendingChanges();
 
         tokens.Errors.ShouldBeEmpty();
-        tokens.GetDouble("a").ShouldBe(4);
+        tokens.GetDouble("a").ShouldBe(5);
     }
 
     // Layers added after the watcher started are picked up by their SourcePath.

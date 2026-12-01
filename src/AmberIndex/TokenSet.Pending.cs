@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 
@@ -19,12 +20,14 @@ public sealed partial class TokenSet
     /// <summary>
     /// Re-reads every layer a change source (a <see cref="TokenFileWatcher"/>) has flagged since the last call, resolves the
     /// set once, and raises the change and errors events on this thread. When nothing is flagged it is one flag check and
-    /// allocates nothing, so a game loop may call it every frame. Never throws for content.
+    /// allocates nothing, so a game loop may call it every frame. Never throws for content or for a source that fails.
     /// </summary>
     /// <remarks>
-    /// A layer whose content cannot be read (the file is locked, or missing between an editor's write and rename) is
-    /// reported as <see cref="TokenErrorKind.ReadFailed"/> and stays flagged, as does one whose content is not yet valid
-    /// JSON (a file still being written); the next call retries.
+    /// Every flagged layer is read before any is applied. A layer whose content cannot be read (the file is locked, or
+    /// missing between an editor's write and rename; any exception its source throws) is reported as
+    /// <see cref="TokenErrorKind.ReadFailed"/> and read again when it is next flagged; a watcher flags it on the next change
+    /// to its file. Content that is not valid JSON (a file still being written) becomes the document's content while the set
+    /// keeps the layer's last good tokens. A call that changes no document and no read failure changes nothing at all.
     /// </remarks>
     public void ApplyPendingChanges()
     {
@@ -38,7 +41,7 @@ public sealed partial class TokenSet
         {
             var current = snapshot;
             var failures = (TokenError?[])current.ReadFailures.Clone();
-            var read = false;
+            var reads = new List<(TokenDocument Document, byte[] Content)>();
             foreach (var source in Volatile.Read(ref sources))
             {
                 if (Interlocked.Exchange(ref source.Flagged, 0) == 0)
@@ -53,35 +56,30 @@ public sealed partial class TokenSet
                     continue;
                 }
 
-                read = true;
-                byte[] content;
                 try
                 {
                     using var stream = source.Open();
-                    content = Internal.Utf8Source.ReadAll(stream);
+                    reads.Add((source.Document, Internal.Utf8Source.ReadAll(stream)));
+                    failures[index] = null;
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (IsReadFailure(exception))
                 {
-                    failures[index] = new TokenError(TokenErrorKind.ReadFailed, TokenErrorSeverity.Error, null, $"The new content of layer {index} could not be read: {exception.Message}", line: 0, column: 0);
-                    Flag(source);
-                    continue;
-                }
-
-                failures[index] = null;
-                var document = source.Document;
-                if (!document.Source.Span.SequenceEqual(content))
-                {
-                    var loaded = TokenDocument.Load(content, document.Options);
-                    document.ReplaceWith(loaded);
-                    if (loaded.Root is null)
-                    {
-                        // Most likely a file still being written: read it again next time.
-                        Flag(source);
-                    }
+                    failures[index] = ReadFailure(index, exception);
                 }
             }
 
-            if (!read)
+            // Every read is done; apply them together, so one failing source leaves the others' content consistent.
+            var replaced = false;
+            foreach (var (document, content) in reads)
+            {
+                if (!document.Source.Span.SequenceEqual(content))
+                {
+                    document.ReplaceWith(TokenDocument.Load(content, document.Options));
+                    replaced = true;
+                }
+            }
+
+            if (!replaced && SameFailures(current.ReadFailures, failures))
             {
                 return;
             }
@@ -90,6 +88,27 @@ public sealed partial class TokenSet
         }
 
         events.Raise();
+    }
+
+    // Any exception reading a layer's new content is a read failure, reported, never thrown, except the runtime's own fatal
+    // ones (object model section 5; QA on PR #46, S3 and S4).
+    internal static bool IsReadFailure(Exception exception) =>
+        exception is not (OutOfMemoryException or ThreadAbortException or StackOverflowException);
+
+    internal static TokenError ReadFailure(int layer, Exception exception) =>
+        new(TokenErrorKind.ReadFailed, TokenErrorSeverity.Error, null, $"The new content of layer {layer} could not be read: {exception.Message}", line: 0, column: 0);
+
+    private static bool SameFailures(TokenError?[] before, TokenError?[] after)
+    {
+        for (var i = 0; i < before.Length; i++)
+        {
+            if (!Equals(before[i], after[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Registers how to open a document's new content, or replaces the opener of one already registered.
