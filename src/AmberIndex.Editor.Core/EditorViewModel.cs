@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,6 +22,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 {
     private const string NumberType = "number";
     private const string RootSuffix = ".$root";
+    private const long MaxExactInteger = 1L << 53;
+    private static readonly JsonDocumentOptions LenientJson = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
     private const NumberStyles IntegerStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign;
 
     private readonly IFileAccess fileAccess;
@@ -29,6 +32,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private List<TokenNodeViewModel> roots = [];
     private List<TokenNodeViewModel> visibleNodes = [];
     private TokenNodeViewModel? selectedNode;
+    private int savedVersion;
     private bool deferVisibleNodes;
     private bool visibleNodesStale;
 
@@ -156,13 +160,15 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     /// <param name="text">A number for a <see cref="ValueEditKind.Number"/> token; one JSON value for any other.</param>
     /// <returns>
     /// <see langword="true"/> when the edit applied and the tree, details and problems show the edited document, or when
-    /// <paramref name="text"/> is the value <see cref="Details"/> shows, which changes nothing;
+    /// <paramref name="text"/> has the value <see cref="Details"/> shows, which changes nothing;
     /// <see langword="false"/> when it was refused, with <see cref="EditMessage"/> (and, for a refusal by the library,
     /// <see cref="EditError"/>) saying why and the document, tree and selection unchanged.
     /// </returns>
     /// <remarks>
-    /// The shown value is the resolved one, so an alias shows its target's value; applying it unchanged must not replace
-    /// the alias with that literal. A number too small for a <see cref="double"/> (<c>1e-400</c>) is written as 0, as the
+    /// The shown value is the resolved one, so an alias shows its target's value; applying that value, however it is
+    /// spelled (<c>120.0</c>, <c>+120</c>, a raw value with other spacing or line breaks), must not replace the alias with a
+    /// literal, so a number is compared with the resolved <see cref="double"/> and raw JSON with
+    /// <see cref="JsonElement.DeepEquals(JsonElement, JsonElement)"/>. A number too small for a <see cref="double"/> (<c>1e-400</c>) is written as 0, as the
     /// library reads it.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
@@ -178,23 +184,31 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             throw new InvalidOperationException("The selection has no value to edit: select a token written in the file.");
         }
 
-        if (string.Equals(text, Details?.Value, StringComparison.Ordinal))
-        {
-            SetEditOutcome(null, null);
-            return true;
-        }
-
+        // The shown value is the resolved one, compared by value, so the same value typed another way (120.0, a raw
+        // value with other line breaks) leaves an alias, and the file's own spelling, alone.
         var path = selectedNode!.Path;
+        var shown = Details;
+        var wasDirty = IsDirty;
         TokenEditResult result;
         if (kind == ValueEditKind.Number)
         {
             // An integer goes through the long overload first, so one beyond double precision is written exactly.
             if (long.TryParse(text, IntegerStyle, CultureInfo.InvariantCulture, out var integer))
             {
+                if (integer is >= -MaxExactInteger and <= MaxExactInteger && shown?.Number == integer)
+                {
+                    return Unchanged();
+                }
+
                 result = document.SetValue(path, integer);
             }
             else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
             {
+                if (shown?.Number == number)
+                {
+                    return Unchanged();
+                }
+
                 result = document.SetValue(path, number);
             }
             else
@@ -205,6 +219,11 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         }
         else
         {
+            if (SameJson(text, shown?.Value))
+            {
+                return Unchanged();
+            }
+
             result = document.SetRawValue(path, text);
         }
 
@@ -215,6 +234,43 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         }
 
         Show(document, path, ExpandedPaths());
+        RaiseIfDirtyChanged(wasDirty);
+        return true;
+    }
+
+    /// <summary>
+    /// Gets whether <see cref="Document"/> has edits that are not saved: an applied edit changed its text
+    /// (<see cref="TokenDocument.Version"/>) since it was opened or last saved. A head asks before discarding them.
+    /// </summary>
+    public bool IsDirty => Document is not null && Document.Version != savedVersion;
+
+    /// <summary>
+    /// Saves the open document through the head's <see cref="IFileAccess.SaveAsync"/>: the bytes
+    /// <see cref="TokenDocument.Save(System.IO.Stream)"/> writes, so an untouched file is written back exactly as it was read.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns><see langword="false"/> when the head wrote nothing (the user cancelled); <see cref="IsDirty"/> is unchanged.</returns>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    /// <remarks>What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller.</remarks>
+    public async Task<bool> SaveAsync(CancellationToken cancellationToken = default)
+    {
+        if (Document is not { } document || FileName is not { } name)
+        {
+            throw new InvalidOperationException("No file is open.");
+        }
+
+        var version = document.Version;
+        var saved = await fileAccess.SaveAsync(name, document.ToUtf8Bytes(), cancellationToken).ConfigureAwait(true);
+
+        // An open that replaced the document while the save ran leaves the new one's state alone.
+        if (!saved || !ReferenceEquals(document, Document))
+        {
+            return saved;
+        }
+
+        var wasDirty = IsDirty;
+        savedVersion = version;
+        RaiseIfDirtyChanged(wasDirty);
         return true;
     }
 
@@ -234,12 +290,15 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             return false;
         }
 
+        var wasDirty = IsDirty;
         var document = TokenDocument.Load(file.Content.Span);
+        savedVersion = document.Version;
         Document = document;
         FileName = file.Name;
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(Document));
         Show(document, selectedPath: null, expandedPaths: null);
+        RaiseIfDirtyChanged(wasDirty);
         return true;
     }
 
@@ -426,6 +485,41 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         }
 
         return errors;
+    }
+
+    private void RaiseIfDirtyChanged(bool wasDirty)
+    {
+        if (wasDirty != IsDirty)
+        {
+            OnPropertyChanged(nameof(IsDirty));
+        }
+    }
+
+    private bool Unchanged()
+    {
+        SetEditOutcome(null, null);
+        return true;
+    }
+
+    // Lenient like the reader's default, since the shown value is source text that may hold comments.
+    private static bool SameJson(string text, string? shown)
+    {
+        if (shown is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var typed = JsonDocument.Parse(text, LenientJson);
+            using var current = JsonDocument.Parse(shown, LenientJson);
+            return JsonElement.DeepEquals(typed.RootElement, current.RootElement);
+        }
+        catch (JsonException)
+        {
+            // Not one JSON value: the library refuses it with its own error.
+            return false;
+        }
     }
 
     private void SetEditOutcome(TokenError? error, string? message)

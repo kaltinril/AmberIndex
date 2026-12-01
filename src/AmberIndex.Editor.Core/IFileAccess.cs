@@ -1,14 +1,15 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace AmberIndex.Editor.Core;
 
 /// <summary>
-/// How an editor head lets the user pick a token file. Each head implements it for its platform (the desktop
-/// file system and an open dialog, the browser's file picker), so the editor core holds no platform code.
+/// How an editor head lets the user pick a token file and save it. Each head implements it for its platform (the desktop
+/// file system and an open dialog, the browser's file picker and a download), so the editor core holds no platform code.
 /// </summary>
 /// <remarks>
-/// <see cref="EditorViewModel.OpenAsync"/> resumes on the caller's synchronization context, so an implementation may
+/// <see cref="EditorViewModel.OpenAsync"/> and <see cref="EditorViewModel.SaveAsync"/> resume on the caller's synchronization context, so an implementation may
 /// complete on any thread, and the head must call it on a thread with a context that runs work on the UI thread (the
 /// Gum head installs one for its game loop).
 /// </remarks>
@@ -18,4 +19,14 @@ public interface IFileAccess
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The file, or <see langword="null"/> when the user cancels.</returns>
     Task<OpenedFile?> OpenAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes the open file's bytes back where it came from (the file the last <see cref="OpenAsync"/> read), or where
+    /// the platform cannot write files (the browser), offers them as a download.
+    /// </summary>
+    /// <param name="name">The open file's name, as <see cref="OpenedFile.Name"/> gave it.</param>
+    /// <param name="content">The bytes to write, exactly.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns><see langword="false"/> when nothing was written: the user cancelled, or the head cannot save yet.</returns>
+    Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
 }

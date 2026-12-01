@@ -22,6 +22,13 @@ Each entry: what is wrong, how it shows up, where it was found, and what AmberIn
 - **Found:** Phase 04, T04.2.4 (`apps/AmberIndex.Editor.Web`).
 - **Meanwhile:** T04.2.4 stays open; the desktop head works. A JavaScript stub for the missing function was considered and not done.
 
+### KNI's `Game.Exiting` cannot be cancelled
+
+- **Upstream:** KNI (`Xna.Framework.Game`, `Game.Exiting` and `OnExiting(EventArgs)` in the source on its main branch).
+- **Symptom:** a game cannot refuse to close, so an editor built on KNI cannot ask about unsaved changes when its window is closed; MonoGame 3.8.1 added `ExitingEventArgs.Cancel` for this.
+- **Found:** Phase 04, T04.7.1.
+- **Meanwhile:** the desktop editor marks unsaved changes in its file line and the close prompt waits (phase-04 Open questions).
+
 ### KNI 4.2 BlazorGL needs the `Module` global removed in .NET 9
 
 - **Upstream:** nkast/Wasm 8.0.11 (KNI 4.2.9001).
