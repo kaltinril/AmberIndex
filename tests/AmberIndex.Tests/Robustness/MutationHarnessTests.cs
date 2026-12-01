@@ -51,6 +51,22 @@ public sealed class MutationHarnessTests
 
         failure.Message.ShouldContain(", over the budget of ", Case.Sensitive);
     }
+
+    [Fact]
+    public void Run_holds_a_case_with_its_own_allocation_budget_to_that_budget()
+    {
+        static MutationCase<string> DrawWithBudget(Mutator mutator)
+        {
+            var drawn = Draw(mutator);
+            return new MutationCase<string>(drawn.Input, drawn.Size, "{color.accent}", [], MutationHarness.ShowText, 2 * MutationHarness.AllocationBudget(drawn.Size));
+        }
+
+        MutationHarness.Run(0x5EED, 3, DrawWithBudget, text => new byte[MutationHarness.AllocationBudget(text.Length) + 1].Length > 0);
+        var failure = Should.Throw<FailException>(() => MutationHarness.Run(0x5EED, 3, DrawWithBudget, text =>
+            new byte[(2 * MutationHarness.AllocationBudget(text.Length)) + 1].Length > 0));
+
+        failure.Message.ShouldContain(", over the budget of ", Case.Sensitive);
+    }
 #endif
 
     [Fact]

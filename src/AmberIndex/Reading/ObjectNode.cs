@@ -66,6 +66,9 @@ internal sealed class ObjectNode
 
     public NodeKind Kind { get; internal set; }
 
+    /// <summary>Gets the source the spans of this object and its members index.</summary>
+    public byte[] Source => source;
+
     /// <summary>Gets the dot path: names joined with periods, the empty string for the document root.</summary>
     public string Path => Volatile.Read(ref path) ?? BuildPath();
 
