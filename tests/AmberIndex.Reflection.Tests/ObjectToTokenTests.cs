@@ -6,6 +6,7 @@ using Xunit;
 using Golden = AmberIndex.Reflection.Tests.Models.Golden;
 using Naming = AmberIndex.Reflection.Tests.Models.Naming;
 using Order = AmberIndex.Reflection.Tests.Models.Order;
+using Overrides = AmberIndex.Reflection.Tests.Models.Overrides;
 using Small = AmberIndex.Reflection.Tests.Models.Small;
 using Unmappable = AmberIndex.Reflection.Tests.Models.Unmappable;
 
@@ -106,6 +107,67 @@ public sealed class ObjectToTokenTests
         var model = filled ? new Small.Model { Speed = 7, Old = 0.1f, Eye = new Small.Eye { Spread = 4 } } : new Small.Model();
 
         Reflection.ToDocument(model).ToString().ShouldBe(Small.Context.ToDocument(model).ToString());
+    }
+
+    // ObjectTokensTests.A_float_is_written_as_its_shortest_text.
+    [Fact]
+    public void A_float_is_written_as_its_shortest_text_as_the_generator_writes_it()
+    {
+        var model = new Small.Model { Old = 0.1f };
+
+        var reflected = Reflection.ToDocument(model).ToString();
+
+        reflected.ShouldBe(Small.Context.ToDocument(model).ToString());
+        reflected.ShouldContain("\"$value\": 0.1\n", Case.Sensitive);
+    }
+
+    // ObjectTokensTests.An_overridden_property_is_one_member.
+    [Fact]
+    public void An_overridden_property_is_one_member_as_the_generator_writes_it()
+    {
+        var model = new Overrides.Model();
+
+        var reflected = Reflection.ToDocument(model).ToString();
+
+        reflected.ShouldBe(Overrides.Context.ToDocument(model).ToString());
+        reflected.ShouldContain("\"$value\": 2\n", Case.Sensitive);
+    }
+
+    // An override of one accessor keeps the other from the base, so the member is still written.
+    [Fact]
+    public void An_override_of_the_setter_alone_is_still_written_as_the_generator_writes_it()
+    {
+        var model = new Overrides.SetterOnly();
+
+        var reflected = Reflection.ToDocument(model).ToString();
+
+        reflected.ShouldBe(Overrides.Context.ToDocument(model).ToString());
+        reflected.ShouldContain("\"Speed\": {", Case.Sensitive);
+    }
+
+#if NET // Covariant return types need .NET 5 or later.
+    [Fact]
+    public void A_covariant_override_is_one_member_of_the_derived_type_as_the_generator_writes_it()
+    {
+        var model = new Overrides.Covariant();
+
+        var reflected = Reflection.ToDocument(model).ToString();
+
+        reflected.ShouldBe(Overrides.Context.ToDocument(model).ToString());
+        reflected.ShouldContain("\"Tail\": {", Case.Sensitive);
+    }
+#endif
+
+    [Fact]
+    public void Integers_keep_every_digit_as_the_generator_writes_them()
+    {
+        var model = new Overrides.Digits();
+
+        var reflected = Reflection.ToDocument(model).ToString();
+
+        reflected.ShouldBe(Overrides.Context.ToDocument(model).ToString());
+        reflected.ShouldContain("\"$value\": 9007199254740993\n", Case.Sensitive);
+        reflected.ShouldContain("\"$value\": 18446744073709551615\n", Case.Sensitive);
     }
 
     [Fact]
@@ -218,6 +280,7 @@ public sealed class ObjectToTokenTests
     [InlineData(typeof(Unmappable.DollarName), "AMB0506")]
     [InlineData(typeof(Unmappable.TwinNames), "AMB0507")]
     [InlineData(typeof(Unmappable.Mistyped), "AMB0508")]
+    [InlineData(typeof(Unmappable.MistypedConverter), "AMB0508")]
     public void A_type_the_rules_cannot_map_throws_naming_the_generator_diagnostic(Type type, string id)
     {
         var error = Should.Throw<InvalidOperationException>(() => Generic.Call(Reflection, nameof(TokenReflectionContext.ToDocument), type, Activator.CreateInstance(type)));

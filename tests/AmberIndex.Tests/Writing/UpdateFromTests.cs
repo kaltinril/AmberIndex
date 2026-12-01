@@ -46,6 +46,22 @@ public sealed class UpdateFromTests
             .Replace("\"Legacy\": { \"$value\": 7 }", "\"Legacy\": { \"$value\": 7 },\n    \"Health\": { \"$type\": \"number\", \"$value\": 300 }"));
     }
 
+    // An integer the source writes with more digits than a double holds keeps every digit, and is edited even when the
+    // file's integer reads as the same double.
+    [Theory]
+    [InlineData("1")]
+    [InlineData("9007199254740992")]
+    public void An_integer_beyond_a_double_keeps_every_digit(string current)
+    {
+        var document = TokenDocument.Load("{\"Big\": {\"$type\": \"number\", \"$value\": " + current + "}}");
+
+        var result = document.UpdateFrom(new TokenDocumentBuilder().Token("Big", 9007199254740993L).Build());
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Changed.ShouldBe(["Big"]);
+        document.ToString().ShouldBe("{\"Big\": {\"$type\": \"number\", \"$value\": 9007199254740993}}");
+    }
+
     [Fact]
     public void A_reference_is_overwritten_only_when_asked()
     {

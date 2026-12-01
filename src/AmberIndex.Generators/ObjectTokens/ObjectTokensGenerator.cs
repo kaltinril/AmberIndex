@@ -7,7 +7,7 @@ namespace AmberIndex.Generators.ObjectTokens;
 /// <summary>
 /// Phase 05: generates, for every <c>partial</c> class marked <c>[TokenSerializable(typeof(T))]</c> (a context), a
 /// <c>ToDocument(T)</c> and an <c>Update(TokenDocument, T, ...)</c> method that write a <c>T</c> as tokens through the
-/// core's <c>TokenDocumentBuilder</c>, with no reflection (plan/phase-05-appendix/mapping-rules.md).
+/// core's <c>TokenDocumentBuilder</c>, with no reflection (plan/done/phase-05-appendix/mapping-rules.md).
 /// </summary>
 #if ROSLYN38
 [Generator]

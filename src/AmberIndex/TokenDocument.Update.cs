@@ -106,7 +106,9 @@ public sealed partial class TokenDocument
             }
             else
             {
-                if (SetFrom(work, values, info) is not { } set)
+                sourceTokens ??= copy.Resolve();
+                var written = sourceTokens.TryGet(info.Path, out var from) ? Written(from.Node) : string.Empty;
+                if (SetFrom(work, values, info, written) is not { } set)
                 {
                     return TokenUpdateResult.Refused(ErrorOf(values, info.Path));
                 }
@@ -204,12 +206,14 @@ public sealed partial class TokenDocument
     }
 
     // The source token's value, edited in with the edit for its type: a number, a typed value, or its JSON as written; null
-    // when the source token has no value.
-    private static TokenEditResult? SetFrom(TokenDocument work, TokenSet values, TokenInfo info)
+    // when the source token has no value. A number the source writes as a plain integer is set from its digits, so an
+    // integer a double cannot hold keeps every digit (and is edited when the file's integer only reads as the same double).
+    private static TokenEditResult? SetFrom(TokenDocument work, TokenSet values, TokenInfo info, string written)
     {
         var path = info.Path;
         return info.Kind switch
         {
+            TokenValueKind.Number when PlainInteger(written) is { } digits => work.SetNumber(path, digits, integer: true),
             TokenValueKind.Number => values.TryGetDouble(path, out var number) ? work.SetValue(path, number) : null,
             TokenValueKind.Dimension => values.TryGetDimension(path, out var dimension) ? work.SetValue(path, dimension) : null,
             TokenValueKind.Duration => values.TryGetDuration(path, out var duration) ? work.SetValue(path, duration) : null,
@@ -246,6 +250,26 @@ public sealed partial class TokenDocument
 
             return resolved;
         }
+    }
+
+    // The UTF-8 digits of a plain JSON integer (an optional minus, then digits with no leading zero; not -0), or null.
+    private static byte[]? PlainInteger(string text)
+    {
+        var start = text.Length > 0 && text[0] == '-' ? 1 : 0;
+        if (text.Length == start || (text[start] == '0' && text.Length > start + 1) || (start == 1 && text == "-0"))
+        {
+            return null;
+        }
+
+        for (var i = start; i < text.Length; i++)
+        {
+            if (text[i] is < '0' or > '9')
+            {
+                return null;
+            }
+        }
+
+        return JsonText.Utf8(text);
     }
 
     // Applies new text as one edit: the bytes between the common start and end of the two texts.

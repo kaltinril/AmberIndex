@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace AmberIndex.Generators.ObjectTokens;
 
 /// <summary>
-/// Maps a context's types to token writers by the shared mapping rules (plan/phase-05-appendix/mapping-rules.md) and
+/// Maps a context's types to token writers by the shared mapping rules (plan/done/phase-05-appendix/mapping-rules.md) and
 /// emits them. Generated code compiles at C# 9 (Unity) with nullable warnings as errors; it uses no reflection.
 /// </summary>
 internal static class ObjectTokensAnalyzer
@@ -150,30 +150,9 @@ internal static class ObjectTokensAnalyzer
             return name;
         }
 
-        private static IEnumerable<ISymbol> Members(INamedTypeSymbol type)
-        {
-            var chain = new List<INamedTypeSymbol>();
-            for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
-            {
-                chain.Insert(0, current);
-            }
-
-            foreach (var declaring in chain)
-            {
-                foreach (var member in declaring.GetMembers())
-                {
-                    if (member.IsStatic || member.DeclaredAccessibility != Accessibility.Public || member.IsImplicitlyDeclared)
-                    {
-                        continue;
-                    }
-
-                    if (member is IPropertySymbol { IsIndexer: false, GetMethod: { DeclaredAccessibility: Accessibility.Public } } || member is IFieldSymbol)
-                    {
-                        yield return member;
-                    }
-                }
-            }
-        }
+        private static IEnumerable<ISymbol> Members(INamedTypeSymbol type) =>
+            MappingMembers.Ordered(type).Where(member =>
+                member is IPropertySymbol { IsIndexer: false, GetMethod: { DeclaredAccessibility: Accessibility.Public } } || member is IFieldSymbol);
 
         private void Member(INamedTypeSymbol owner, ISymbol member, List<ITypeSymbol> path, Dictionary<string, ISymbol> names, StringBuilder body)
         {
@@ -233,12 +212,12 @@ internal static class ObjectTokensAnalyzer
                 return null;
             }
 
+            var tokenType = Argument(attributes, "TokenTypeAttribute");
             if (attributes.FirstOrDefault(a => a.AttributeClass?.Name == "TokenConverterAttribute") is { } converterAttribute)
             {
-                return Converted(member, type, converterAttribute, expression, path, location);
+                return Converted(member, type, converterAttribute, tokenType, expression, path, location);
             }
 
-            var tokenType = Argument(attributes, "TokenTypeAttribute");
             if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
             {
                 var inner = Value(member, nullable.TypeArguments[0], attributes, "__v" + depth.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".Value", path, types, location, depth);
@@ -310,7 +289,7 @@ internal static class ObjectTokensAnalyzer
             return null;
         }
 
-        private string? Converted(ISymbol member, ITypeSymbol type, AttributeData attribute, string expression, string path, Location? location)
+        private string? Converted(ISymbol member, ITypeSymbol type, AttributeData attribute, string? tokenType, string expression, string path, Location? location)
         {
             var converter = attribute.ConstructorArguments.Length == 1 ? attribute.ConstructorArguments[0].Value as INamedTypeSymbol : null;
             var face = converter?.AllInterfaces.FirstOrDefault(i =>
@@ -322,6 +301,13 @@ internal static class ObjectTokensAnalyzer
             if (!usable)
             {
                 Diagnostics.Add(DiagnosticInfo.Create(BadConverter, location, converter?.ToDisplayString() ?? "?", member.Name, type.ToDisplayString()));
+                return null;
+            }
+
+            // The converter's TValue gives the token's type; a [TokenType] beside it must name the same one.
+            if (tokenType is not null && tokenType != TypeOfValue[face!.TypeArguments[1].Name])
+            {
+                Diagnostics.Add(DiagnosticInfo.Create(TypeDoesNotFit, location, member.Name, type.ToDisplayString(), tokenType));
                 return null;
             }
 
@@ -366,9 +352,18 @@ internal static class ObjectTokensAnalyzer
             {
                 case SpecialType.System_Double:
                     return ("number", e => e);
-                case SpecialType.System_Single or SpecialType.System_Decimal or SpecialType.System_Byte or SpecialType.System_SByte
-                    or SpecialType.System_Int16 or SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32
-                    or SpecialType.System_Int64 or SpecialType.System_UInt64:
+                case SpecialType.System_Single:
+                    // The builder's float overload writes the float's own shortest text (0.1f is 0.1, not the double
+                    // 0.10000000149011612), so a float read from a file and written back is unchanged.
+                    return ("number", e => e);
+                case SpecialType.System_Byte or SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_UInt16
+                    or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64:
+                    // The builder's long overload writes every digit.
+                    return ("number", e => "(long)" + e);
+                case SpecialType.System_UInt64:
+                    // The builder's ulong overload writes every digit.
+                    return ("number", e => e);
+                case SpecialType.System_Decimal:
                     return ("number", e => "(double)" + e);
             }
 

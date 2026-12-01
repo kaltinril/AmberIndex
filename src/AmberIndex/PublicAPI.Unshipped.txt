@@ -213,6 +213,10 @@ AmberIndex.TokenDocumentBuilder.Describe(string! path, string! description) -> A
 AmberIndex.TokenDocumentBuilder.Group(string! path) -> AmberIndex.TokenDocumentBuilder!
 AmberIndex.TokenDocumentBuilder.RawToken(string! path, string! type, string! valueJson) -> AmberIndex.TokenDocumentBuilder!
 AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenBorder value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, float value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, int value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, long value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, ulong value) -> AmberIndex.TokenDocumentBuilder!
 AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenColor value) -> AmberIndex.TokenDocumentBuilder!
 AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenCubicBezier value) -> AmberIndex.TokenDocumentBuilder!
 AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenDimension value) -> AmberIndex.TokenDocumentBuilder!

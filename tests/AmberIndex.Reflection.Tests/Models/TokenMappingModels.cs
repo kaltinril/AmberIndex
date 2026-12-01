@@ -31,6 +31,44 @@ namespace AmberIndex.Reflection.Tests.Models.Matching
     }
 }
 
+// TokenMappingTests.An_overridden_property_is_one_member: an override is the member it overrides.
+namespace AmberIndex.Reflection.Tests.Models.ReadOverrides
+{
+    public class Base
+    {
+        public virtual double Speed { get; set; }
+    }
+
+    public sealed class Boss : Base
+    {
+        public override double Speed { get; set; }
+    }
+
+    // Overrides of one accessor: the property keeps the other from the base, so it is still read.
+    public class PartialBase
+    {
+        public virtual double Speed { get; set; }
+
+        public virtual double Range { get; set; }
+    }
+
+    public sealed class Partial : PartialBase
+    {
+        public override double Speed => base.Speed;
+
+        public override double Range
+        {
+            set => base.Range = value;
+        }
+    }
+
+    [TokenMappable(typeof(Partial))]
+    [TokenMappable(typeof(Boss))]
+    public static partial class Context
+    {
+    }
+}
+
 namespace AmberIndex.Reflection.Tests.Models.Policy
 {
     public sealed class Eye
@@ -561,6 +599,21 @@ namespace AmberIndex.Reflection.Tests.Models.Unreadable
 
     public class Mistyped
     {
+        [TokenType("color")]
+        public double Value { get; set; }
+    }
+
+    // [TokenType] beside a converter is checked against the converter's TValue.
+    public sealed class Half : ITokenConverter<double, double>
+    {
+        public double ToToken(double value) => value / 2;
+
+        public double FromToken(double value) => value * 2;
+    }
+
+    public class MistypedConverter
+    {
+        [TokenConverter(typeof(Half))]
         [TokenType("color")]
         public double Value { get; set; }
     }

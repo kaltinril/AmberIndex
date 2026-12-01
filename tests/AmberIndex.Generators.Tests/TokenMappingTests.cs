@@ -14,7 +14,7 @@ namespace AmberIndex.Generators.Tests;
 
 /// <summary>
 /// Phase 06 (F06.1 to F06.7): a <c>[TokenMappable]</c> context gets generated <c>Populate</c>, <c>Create</c> and
-/// <c>Bind</c> methods that read a type from a token set by the shared mapping rules (plan/phase-05-appendix/mapping-rules.md),
+/// <c>Bind</c> methods that read a type from a token set by the shared mapping rules (plan/done/phase-05-appendix/mapping-rules.md),
 /// convert without truncating, report what did not map instead of throwing, compile at C# 9 with nullable warnings as
 /// errors, and raise one diagnostic per member they cannot map.
 /// </summary>
@@ -45,6 +45,27 @@ public sealed class TokenMappingTests
         result.AppliedMembers.ShouldBe(["Boss.Speed", "Boss.Eye", "Eye.SpreadRight"]);
         result.UnmatchedMembers.ShouldBe(["Eye.Blink"]);
         result.UnmatchedTokens.ShouldBe(["Boss.Cache", "Boss.Extra"]);
+    }
+
+    // An overriding property is the member it overrides, read once (mapping rules, Member selection).
+    [Fact]
+    public void An_overridden_property_is_one_member()
+    {
+        const string Models = """
+            namespace Game
+            {
+                public class Base { public virtual double Speed { get; set; } }
+                public sealed class Boss : Base { public override double Speed { get; set; } }
+                [TokenMappable(typeof(Boss))] public static partial class Context { }
+            }
+            """;
+        const string Tokens = """{"Boss": {"Speed": {"$type": "number", "$value": 140}}}""";
+
+        var (target, result) = Populate(Models, Tokens, "Game.Boss", "Boss");
+
+        result.Errors.ShouldBeEmpty();
+        ((double)target.Speed).ShouldBe(140);
+        result.AppliedMembers.ShouldBe(["Boss.Speed"]);
     }
 
     [Fact]
@@ -326,6 +347,7 @@ public sealed class TokenMappingTests
     [InlineData("[TokenName(\"X\"), TokenPath(\"A.X\")] public double Both { get; set; }", "AMB0607")]
     [InlineData("public double Twin { get; set; } [TokenName(\"Twin\")] public double Other { get; set; }", "AMB0608")]
     [InlineData("[TokenType(\"color\")] public double Mistyped { get; set; }", "AMB0609")]
+    [InlineData("public sealed class Half : ITokenConverter<double, double> { public double ToToken(double value) => value / 2; public double FromToken(double value) => value * 2; } [TokenConverter(typeof(Half)), TokenType(\"color\")] public double Converted { get; set; }", "AMB0609")]
     public void A_member_the_rules_cannot_map_raises_its_diagnostic(string member, string id)
     {
         var (_, _, diagnostics) = Run(Usings + "namespace Game { public class Model { " + member + " } [TokenMappable(typeof(Model))] public static partial class Context { } }");

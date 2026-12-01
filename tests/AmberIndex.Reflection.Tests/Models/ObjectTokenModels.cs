@@ -162,6 +162,75 @@ namespace AmberIndex.Reflection.Tests.Models.Order
     }
 }
 
+// ObjectTokensTests.An_overridden_property_is_one_member: an override is the member it overrides.
+namespace AmberIndex.Reflection.Tests.Models.Overrides
+{
+    public class Base
+    {
+        public virtual double Speed { get; set; } = 1;
+    }
+
+    public class Model : Base
+    {
+        public override double Speed { get; set; } = 2;
+    }
+
+    // An override of the setter alone: the property keeps the base getter, so it is written.
+    public class SetterBase
+    {
+        public virtual double Speed { get; set; } = 1;
+    }
+
+    public class SetterOnly : SetterBase
+    {
+        public override double Speed
+        {
+            set => base.Speed = value;
+        }
+    }
+
+    public class Animal
+    {
+        public double Legs { get; set; } = 4;
+    }
+
+    public sealed class Dog : Animal
+    {
+        public double Tail { get; set; } = 1;
+    }
+
+#if NET // Covariant return types need .NET 5 or later.
+    public class CovariantBase
+    {
+        public virtual Animal Pet { get; } = new Animal();
+    }
+
+    // A covariant override (C# 9): one member, of the derived type.
+    public class Covariant : CovariantBase
+    {
+        public override Dog Pet { get; } = new Dog();
+    }
+#endif
+
+    // Integers keep every digit, ulong included.
+    public class Digits
+    {
+        public long Big { get; set; } = 9007199254740993L;
+
+        public ulong Huge { get; set; } = ulong.MaxValue;
+    }
+
+    [TokenSerializable(typeof(SetterOnly))]
+#if NET
+    [TokenSerializable(typeof(Covariant))]
+#endif
+    [TokenSerializable(typeof(Digits))]
+    [TokenSerializable(typeof(Model))]
+    public static partial class Context
+    {
+    }
+}
+
 // The members the Phase 05 generator test rejects, one type each, with no context (the generator would fail the build).
 namespace AmberIndex.Reflection.Tests.Models.Unmappable
 {
@@ -218,6 +287,21 @@ namespace AmberIndex.Reflection.Tests.Models.Unmappable
 
     public class Mistyped
     {
+        [TokenType("color")]
+        public double Value { get; set; }
+    }
+
+    // [TokenType] beside a converter is checked against the converter's TValue.
+    public sealed class Half : ITokenConverter<double, double>
+    {
+        public double ToToken(double value) => value / 2;
+
+        public double FromToken(double value) => value * 2;
+    }
+
+    public class MistypedConverter
+    {
+        [TokenConverter(typeof(Half))]
         [TokenType("color")]
         public double Value { get; set; }
     }

@@ -30,7 +30,7 @@
 ### F06.1 Matching rules
 
 - [x] T06.1.1 Write the failing tests (mapping): with base path `Boss`, member `Speed` matches token `Boss.Speed`; nested class member `Eye` with member `SpreadRight` matches `Boss.Eye.SpreadRight`; a camelCase file (`boss.eye.spreadRight`) matches with the camelCase policy; exact match wins over policy match; two tokens that map to one member under a case-insensitive policy is an ambiguity error, not a silent pick. **Accept:** red.
-- [x] T06.1.2 Implement the rules from the shared mapping-rules appendix (`plan/phase-05-appendix/mapping-rules.md`). Default: exact, case-sensitive (spec 5.1 names are case-sensitive). **Accept:** tests green.
+- [x] T06.1.2 Implement the rules from the shared mapping-rules appendix (`plan/done/phase-05-appendix/mapping-rules.md`). Default: exact, case-sensitive (spec 5.1 names are case-sensitive). **Accept:** tests green.
 - Done: matching in `TokenMappingCollector.Find` (core): the member's name (or `[TokenName]`), then its naming-policy name, then, only with `[TokenCaseInsensitive]` on the context, the one name equal to either ignoring case; two such names are an `Ambiguous` error. Tests in `TokenMappingTests` and `Mapping/TokenMappingCollectorTests.cs`.
 
 ### F06.2 Attribute overrides

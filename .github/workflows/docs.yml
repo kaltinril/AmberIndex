@@ -62,22 +62,26 @@ jobs:
           DOTNET_ROLL_FORWARD: LatestMajor
         run: dotnet docfx docs/docfx.json --warningsAsErrors
 
-  # T15.1.2: publishing to GitHub Pages waits for the owner to enable Pages for the repository
-  # (Settings > Pages > Source: GitHub Actions). When it is enabled, uncomment this job, pin the
-  # current major versions of the Pages actions, add an upload step to the build job that publishes
-  # docs/_site with actions/upload-pages-artifact, and limit deployment to pushes to main.
-  #
-  # deploy:
-  #   name: Deploy to GitHub Pages
-  #   needs: build
-  #   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-  #   runs-on: ubuntu-latest
-  #   permissions:
-  #     pages: write
-  #     id-token: write
-  #   environment:
-  #     name: github-pages
-  #     url: ${{ steps.deployment.outputs.page_url }}
-  #   steps:
-  #     - id: deployment
-  #       uses: actions/deploy-pages@<current major>
+      # T15.1.2: on a push to main, publish the built site as the Pages artifact the deploy job serves.
+      - name: Upload the site for GitHub Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/_site
+
+  # T15.1.2: GitHub Pages is enabled for the repository with GitHub Actions as its source (build type:
+  # workflow). Only a push to main deploys; a pull request builds the site and stops.
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

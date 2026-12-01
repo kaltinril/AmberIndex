@@ -13,6 +13,7 @@ using InError = AmberIndex.Reflection.Tests.Models.InError;
 using Many = AmberIndex.Reflection.Tests.Models.Many;
 using Matching = AmberIndex.Reflection.Tests.Models.Matching;
 using NotCreatable = AmberIndex.Reflection.Tests.Models.NotCreatable;
+using ReadOverrides = AmberIndex.Reflection.Tests.Models.ReadOverrides;
 using Policy = AmberIndex.Reflection.Tests.Models.Policy;
 using Records = AmberIndex.Reflection.Tests.Models.Records;
 using Snapshot = AmberIndex.Reflection.Tests.Models.Snapshot;
@@ -41,6 +42,29 @@ public sealed class TokenToClassTests
 
         reflected.AppliedMembers.ShouldBe(["Boss.Speed", "Boss.Eye", "Eye.SpreadRight"]);
         reflected.UnmatchedTokens.ShouldBe(["Boss.Cache", "Boss.Extra"]);
+    }
+
+    // TokenMappingTests.An_overridden_property_is_one_member.
+    [Fact]
+    public void An_overridden_property_is_one_member_as_the_generated_mapper_reads_it()
+    {
+        var set = Set("""{"Boss": {"Speed": {"$type": "number", "$value": 140}}}""");
+
+        var (reflected, _) = Both(new ReadOverrides.Boss(), new ReadOverrides.Boss(), (t, b) => Reflection.Populate(t, set, b), (t, b) => ReadOverrides.Context.Populate(t, set, b), "Boss");
+
+        reflected.AppliedMembers.ShouldBe(["Boss.Speed"]);
+    }
+
+    // An override of one accessor keeps the other from the base, so the member is still read.
+    [Fact]
+    public void An_override_of_one_accessor_is_still_read_as_the_generated_mapper_reads_it()
+    {
+        var set = Set("""{"Speed": {"$type": "number", "$value": 140}, "Range": {"$type": "number", "$value": 9}}""");
+
+        var (reflected, _) = Both(new ReadOverrides.Partial(), new ReadOverrides.Partial(), (t, b) => Reflection.Populate(t, set, b), (t, b) => ReadOverrides.Context.Populate(t, set, b), string.Empty);
+
+        reflected.AppliedMembers.ShouldBe(["Partial.Speed", "Partial.Range"]);
+        reflected.UnmatchedMembers.ShouldBeEmpty();
     }
 
     [Fact]
@@ -352,6 +376,7 @@ public sealed class TokenToClassTests
     [InlineData(typeof(Unreadable.NameAndPath), "AMB0607")]
     [InlineData(typeof(Unreadable.TwinNames), "AMB0608")]
     [InlineData(typeof(Unreadable.Mistyped), "AMB0609")]
+    [InlineData(typeof(Unreadable.MistypedConverter), "AMB0609")]
     public void A_type_the_rules_cannot_map_throws_naming_the_generator_diagnostic(Type type, string id)
     {
         var error = Should.Throw<InvalidOperationException>(() => Generic.Call(Reflection, nameof(TokenReflectionContext.Populate), type, Activator.CreateInstance(type), Set("{}"), string.Empty));
