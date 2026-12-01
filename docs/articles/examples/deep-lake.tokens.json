@@ -1,0 +1,5 @@
+{
+  "Water": {
+    "Submersion": { "$value": 0.8 }
+  }
+}

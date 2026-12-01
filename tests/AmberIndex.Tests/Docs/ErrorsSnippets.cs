@@ -90,30 +90,33 @@ public sealed class ErrorsSnippets
     }
 
     [Fact]
-    public void Types_outside_the_spec_and_wrong_shapes_are_warnings_and_stay_raw()
+    public void Types_and_units_outside_the_spec_are_warnings_and_stay_raw()
     {
         #region raw-warnings
         var document = TokenDocument.Load("""
             {
               "flags": { "godMode": { "$type": "boolean", "$value": false } },
-              "size": { "gap": { "$type": "dimension", "$value": { "value": 4 } } }
+              "size": { "gap": { "$type": "dimension", "$value": { "value": 4, "unit": "em" } } }
             }
             """);
         var tokens = new TokenSet();
         tokens.AddLayer(document);
-        // tokens.Errors: UnknownType at flags.godMode (boolean is not a DTCG type) and TypeMismatch at size.gap (a
-        // dimension needs a unit), both warnings; Strict makes them errors. Both values stay readable as raw JSON.
+        // tokens.Errors: UnknownType at flags.godMode (boolean is not a DTCG type) and UnknownUnit at size.gap (em is not
+        // a DTCG unit, though a later format version may add it), both warnings; Strict makes them errors. Both tokens
+        // keep their raw JSON: the typed read (GetDimension) fails, and GetRaw reads them.
         string godMode = tokens.GetRaw("flags.godMode").GetRawText(); // false
+        string gap = tokens.GetRaw("size.gap").GetRawText();          // { "value": 4, "unit": "em" }
         #endregion
 
         tokens.Errors.Select(e => (e.Kind, e.Path, e.Severity)).ShouldBe(
             [
                 (TokenErrorKind.UnknownType, "flags.godMode", TokenErrorSeverity.Warning),
-                (TokenErrorKind.TypeMismatch, "size.gap", TokenErrorSeverity.Warning),
+                (TokenErrorKind.UnknownUnit, "size.gap", TokenErrorSeverity.Warning),
             ],
             ignoreOrder: true);
         godMode.ShouldBe("false");
-        tokens.GetRaw("size.gap").GetRawText().ShouldBe("""{ "value": 4 }""");
+        gap.ShouldBe("""{ "value": 4, "unit": "em" }""");
+        tokens.TryGetDimension("size.gap", out _).ShouldBeFalse();
     }
 
     [Theory]
@@ -128,4 +131,15 @@ public sealed class ErrorsSnippets
     private List<string> Logged { get; } = [];
 
     private void Log(string line) => Logged.Add(line);
+
+    [Fact]
+    public void A_value_that_does_not_fit_its_official_type_is_an_error()
+    {
+        var tokens = new TokenSet();
+        tokens.AddLayer(TokenDocument.Load("""{ "gap": { "$type": "dimension", "$value": { "value": 4 } } }"""));
+
+        var error = tokens.Errors.ShouldHaveSingleItem();
+        (error.Kind, error.Severity).ShouldBe((TokenErrorKind.TypeMismatch, TokenErrorSeverity.Error));
+        tokens.TryGetDimension("gap", out _).ShouldBeFalse();
+    }
 }
