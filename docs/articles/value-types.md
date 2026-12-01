@@ -39,7 +39,7 @@ A duration is a number of `ms` or `s`; `ToTimeSpan` rounds to the nearest tick, 
 
 ## Colors
 
-A color is read as written: its color space (any of the [DTCG Color Module](https://www.designtokens.org/TR/2025.10/color/)'s), three components in that space's order (`null` for `none`), an alpha (1 when the file has none) and the optional `hex` fallback. `TryToSrgbBytes` converts an `srgb` color to 8-bit channels; other color spaces have no conversion yet and return `false`.
+A color is read as written: its color space (any of the [DTCG Color Module](https://www.designtokens.org/TR/2025.10/color/)'s), three components in that space's order (`null` for `none`), an alpha (1 when the file has none) and the optional `hex` fallback. `TryToSrgbBytes` converts an `srgb`, `srgb-linear` or `hsl` color to 8-bit channels, the same on every target framework; other color spaces return `false`, because converting a space wider than sRGB needs a gamut rule that is not chosen yet.
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ValueTypesSnippets.cs#color)]
 
