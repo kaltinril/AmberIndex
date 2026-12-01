@@ -1,0 +1,26 @@
+<Project>
+
+  <!--
+    Uses the typed-accessor generator (src/AmberIndex.Generators, default build) from inside this repository, as the
+    package will from its analyzers folder (T09.5.1). Import it, then list token files:
+      <AdditionalFiles Include="game.tokens.json" AmberIndexClassName="GameTokens" AmberIndexNamespace="My.Namespace" />
+    The compiler loads a generator's dependencies only when they are passed as analyzers too; from a project reference only
+    the generator itself is passed, so the target below adds its dependencies once it is built, leaving out the
+    compiler's own assemblies.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\AmberIndex.Generators\AmberIndex.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="$(AmberIndexReferenceGenerator)" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AmberIndexClassName" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AmberIndexNamespace" />
+  </ItemGroup>
+
+  <Target Name="AmberIndexGeneratorDependencies" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_AmberIndexGeneratorOutput>$(MSBuildThisFileDirectory)..\src\AmberIndex.Generators\bin\$(Configuration)\netstandard2.0\</_AmberIndexGeneratorOutput>
+    </PropertyGroup>
+    <ItemGroup>
+      <Analyzer Include="$(_AmberIndexGeneratorOutput)*.dll" Exclude="$(_AmberIndexGeneratorOutput)AmberIndex.Generators.dll;$(_AmberIndexGeneratorOutput)Microsoft.CodeAnalysis*.dll;$(_AmberIndexGeneratorOutput)System.Collections.Immutable.dll;$(_AmberIndexGeneratorOutput)System.Reflection.Metadata.dll;$(_AmberIndexGeneratorOutput)System.Text.Encoding.CodePages.dll" />
+    </ItemGroup>
+  </Target>
+
+</Project>

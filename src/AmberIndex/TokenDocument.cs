@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using AmberIndex.Internal;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
 
@@ -146,7 +147,7 @@ public sealed partial class TokenDocument
     public IReadOnlyList<TokenMember> GetExtraMembers(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        var node = FindNode(path) ?? throw new KeyNotFoundException($"No token or group has the path '{path}'.");
+        var node = FindNode(path) ?? throw new KeyNotFoundException($"No token or group has the path '{Excerpt.Of(path)}'.");
         var extra = new List<TokenMember>();
         foreach (var member in node.Members)
         {

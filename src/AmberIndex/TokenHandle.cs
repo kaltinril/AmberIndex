@@ -10,7 +10,8 @@ namespace AmberIndex;
 /// <typeparam name="T">The type the value is read as.</typeparam>
 /// <remarks>
 /// Get one from <see cref="TokenSet.Single(string)"/>, <see cref="TokenSet.Double(string)"/>,
-/// <see cref="TokenSet.Int32(string)"/> or <see cref="TokenSet.Raw(string)"/>; a set has one handle per path and type.
+/// <see cref="TokenSet.Int32(string)"/>, <see cref="TokenSet.Raw(string)"/> or a typed handle method such as
+/// <see cref="TokenSet.Dimension(string)"/>; a set has one handle per path and type.
 /// Reading <see cref="Value"/> or <see cref="State"/> takes no lock and allocates nothing, so it suits a per-frame read,
 /// from any thread.
 /// </remarks>
@@ -106,6 +107,28 @@ public sealed class Int32TokenHandle : TokenHandle<int>
 
     /// <inheritdoc/>
     public override TokenHandleState<int> State => Owner.Handles.Int32s[Slot];
+}
+
+/// <summary>
+/// A handle reading a token of an official type resolved to a typed value (<see cref="TokenDimension"/>,
+/// <see cref="TokenColor"/>, <see cref="TokenShadow"/> and the rest), from <see cref="TokenSet.Dimension(string)"/> and the
+/// other typed handle methods. Reading it unboxes a value the set boxed once, so it allocates nothing.
+/// </summary>
+/// <typeparam name="T">The value type the token's type resolves to.</typeparam>
+public sealed class TypedTokenHandle<T> : TokenHandle<T>
+    where T : struct, IEquatable<T>
+{
+    internal TypedTokenHandle(TokenSet owner, string path, int slot, int column)
+        : base(owner, path, slot)
+    {
+        Column = column;
+    }
+
+    /// <inheritdoc/>
+    public override TokenHandleState<T> State => ((TokenHandleState<T>[])Owner.Handles.Typed[Column]!)[Slot];
+
+    // The handle's type column in the set's handle-state table.
+    internal int Column { get; }
 }
 
 /// <summary>A handle reading a token's value as written where it resolves, for any type.</summary>

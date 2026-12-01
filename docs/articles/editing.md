@@ -24,7 +24,8 @@ An edit is refused when it would leave the file worse than before: an alias that
 
 - `SetValue` sets a `number` token from a `double`, `float`, `int` or `long`, written as the shortest text that reads back as the same value (`0.35`, `140`, `1e+21`), the same on every target framework.
 - `SetAlias` makes the token's `$value` an alias such as `"{Enemy.Speed}"`.
-- `SetRawValue` writes one strict JSON value: the way to edit `color` and every other type AmberIndex keeps raw, including non-standard types such as `boolean`. A value on several lines is indented to fit where it lands.
+- `SetValue` also takes a typed value of every official type (`TokenDimension`, `TokenColor`, `TokenShadow` and the rest) and rewrites only the parts that change, keeping member order, formatting and aliases whose resolved part is unchanged.
+- `SetRawValue` writes one strict JSON value: the way to edit a type AmberIndex keeps raw, such as the non-standard `boolean`, or to write a value exactly as you want it. A value on several lines is indented to fit where it lands.
 - `SetDescription` changes, adds or (with `null`) removes the `$description` of a token, a group or the root group.
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/EditingSnippets.cs#alias-and-raw)]

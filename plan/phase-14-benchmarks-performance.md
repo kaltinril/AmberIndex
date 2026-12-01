@@ -64,4 +64,4 @@ The `LoadBenchmarks` baseline (`benchmarks/README.md`) shows `TokenDocument.Load
 
 ## Open questions
 
-- [ ] What per-read cost is acceptable for FRB2 on mobile and web? Recommendation: within 2x of a dictionary lookup for `GetSingle`, a field read plus a volatile load for `handle.Value`.
+- [x] What per-read cost is acceptable for FRB2 on mobile and web? Recommendation: within 2x of a dictionary lookup for `GetSingle`, a field read plus a volatile load for `handle.Value`. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): `GetSingle` within 2x of a dictionary lookup; `handle.Value` a field read plus a volatile load.

@@ -54,4 +54,4 @@
 
 ## Open questions
 
-- [ ] On by default in lenient mode, or opt-in? Recommendation: opt-in, so AmberIndex's default stays strictly spec-following.
+- [x] On by default in lenient mode, or opt-in? Recommendation: opt-in, so AmberIndex's default stays strictly spec-following. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): opt-in.

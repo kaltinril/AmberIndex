@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The typed-accessor generator's tests (Phase 09): they run the generator's default build in-process through Roslyn's own
+    CSharpGeneratorDriver and compare emitted source as strings (snapshots), so they need no further package. Only net10.0:
+    a generator runs inside the compiler, never in a consumer's process.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Generators.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <!--
+    The generator is both a referenced assembly (the snapshot tests drive it) and this project's own generator: the token
+    files below become GameTokens and UiTokens, which the runtime tests read through a real TokenSet (F09.2).
+  -->
+  <PropertyGroup>
+    <AmberIndexReferenceGenerator>true</AmberIndexReferenceGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="Fixtures\game.tokens.json" AmberIndexClassName="GameTokens" AmberIndexNamespace="AmberIndex.Generators.Tests.Generated" />
+    <AdditionalFiles Include="Fixtures\ui.tokens.json" AmberIndexClassName="UiTokens" AmberIndexNamespace="AmberIndex.Generators.Tests.Generated" />
+    <None Include="Fixtures\*.tokens.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Import Project="..\..\eng\AmberIndex.Generators.InRepo.targets" />
+
+</Project>
