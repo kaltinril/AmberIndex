@@ -83,17 +83,17 @@ internal static class InPlaceFileWriter
                 input.CopyTo(output);
                 output.Flush(flushToDisk: true);
             }
+
+            if (OperatingSystem.IsWindows())
+            {
+                File.SetAttributes(backup, File.GetAttributes(backup) | FileAttributes.Hidden);
+            }
         }
         catch
         {
             // Only a copy this call created is removed (CreateNew never opens an existing file).
             Delete(backup);
             throw;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            File.SetAttributes(backup, File.GetAttributes(backup) | FileAttributes.Hidden);
         }
 
         return backup;
