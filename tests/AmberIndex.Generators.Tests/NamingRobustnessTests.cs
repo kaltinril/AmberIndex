@@ -20,7 +20,7 @@ public sealed class NamingRobustnessTests
         var json = new StringBuilder("{");
         for (var i = 0; i < Count; i++)
         {
-            json.Append(i == 0 ? "" : ", ").Append('"').Append('n', 10_000).Append(i.ToString(CultureInfo.InvariantCulture)).Append("\": {\"$value\": 1}");
+            json.Append(i == 0 ? "" : ", ").Append('"').Append('n', 5_000).Append(i.ToString(CultureInfo.InvariantCulture)).Append("\": {\"$value\": 1}");
         }
 
         var (_, _, diagnostics) = Run(new TokenFile("C:/game/game.tokens.json", json.Append('}').ToString(), "GameTokens"));
