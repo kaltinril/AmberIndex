@@ -20,7 +20,10 @@ public sealed class ClassTreeTests
             "Speed": {"$value": 120},
             "Boss": {"Eye": {"$value": "{Enemy.Speed}"}}
           },
-          "brand": {"primary": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}}
+          "brand": {
+            "primary": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}},
+            "gap": {"$type": "dimension", "$value": {"value": 2, "unit": "em"}}
+          }
         }
         """;
 
@@ -75,14 +78,20 @@ public sealed class ClassTreeTests
 
                 public static partial class brand
                 {
-                    private static global::AmberIndex.RawTokenHandle? __primary;
+                    private static global::AmberIndex.TypedTokenHandle<global::AmberIndex.TokenColor>? __primary;
 
                     /// <summary>The handle of <c>brand.primary</c> (color).</summary>
-                    public static global::AmberIndex.RawTokenHandle primary => __primary ??= __Set.Raw("brand.primary");
+                    public static global::AmberIndex.TypedTokenHandle<global::AmberIndex.TokenColor> primary => __primary ??= __Set.Color("brand.primary");
+
+                    private static global::AmberIndex.RawTokenHandle? __gap;
+
+                    /// <summary>The handle of <c>brand.gap</c> (dimension).</summary>
+                    public static global::AmberIndex.RawTokenHandle gap => __gap ??= __Set.Raw("brand.gap");
 
                     internal static void __Reset()
                     {
                         __primary = null;
+                        __gap = null;
                     }
                 }
 
@@ -133,7 +142,7 @@ public sealed class ClassTreeTests
         driver = driver.RunGenerators(Compilation("class Unrelated { }"), TestContext.Current.CancellationToken);
         Reasons(driver).ShouldAllBe(reason => reason == IncrementalStepRunReason.Cached || reason == IncrementalStepRunReason.Unchanged);
 
-        // A value change alone leaves the generated source as it was (it holds no values), so the output stays cached;
+        // A value change that keeps the value's kind leaves the generated source as it was (it holds no values), so the output stays cached;
         // a new token changes the class tree.
         var edited = new TokenFile(file.Path, Game.Replace("\"Speed\": {\"$value\": 120},", "\"Speed\": {\"$value\": 120}, \"Armor\": {\"$value\": 2},"), "GameTokens", "Game.Tokens");
         driver = driver.ReplaceAdditionalText(file, edited).RunGenerators(Compilation(), TestContext.Current.CancellationToken);

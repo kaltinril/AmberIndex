@@ -1,0 +1,15 @@
+{
+  "size": { "$type": "dimension", "$value": { "value": 4, "unit": "px" } },
+  "wide": { "$type": "dimension", "$value": { "value": 2, "unit": "em" } },
+  "fade": { "$type": "duration", "$value": { "value": 200, "unit": "ms" } },
+  "ink": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0, 0, 1] } },
+  "heavy": { "$type": "fontWeight", "$value": 700 },
+  "body": { "$type": "fontFamily", "$value": ["Inter", "sans-serif"] },
+  "ease": { "$type": "cubicBezier", "$value": [0.5, 0, 1, 1] },
+  "dashed": { "$type": "strokeStyle", "$value": "dashed" },
+  "frame": { "$type": "border", "$value": { "color": "{ink}", "width": "{size}", "style": "solid" } },
+  "slide": { "$type": "transition", "$value": { "duration": "{fade}", "delay": { "value": 0, "unit": "ms" }, "timingFunction": "{ease}" } },
+  "lift": { "$type": "shadow", "$value": { "color": "{ink}", "offsetX": "{size}", "offsetY": "{size}", "blur": "{size}", "spread": { "value": 0, "unit": "px" } } },
+  "sky": { "$type": "gradient", "$value": [{ "color": "{ink}", "position": 0 }, { "color": { "colorSpace": "srgb", "components": [1, 1, 1] }, "position": 1 }] },
+  "heading": { "$type": "typography", "$value": { "fontFamily": "{body}", "fontSize": "{size}", "fontWeight": "{heavy}", "letterSpacing": { "value": 0, "unit": "px" }, "lineHeight": 1.2 } }
+}

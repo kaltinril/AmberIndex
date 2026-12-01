@@ -20,7 +20,8 @@ public sealed class UnityBuildTests
 {
     private const string Game = """
         {"Enemy": {"$type": "number", "Speed": {"$value": 120}, "Boss": {"Eye": {"$value": "{Enemy.Speed}"}}},
-         "brand": {"primary": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}, "$root": {"$type": "number", "$value": 1}}}
+         "brand": {"primary": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}, "$root": {"$type": "number", "$value": 1}},
+         "space": {"$type": "dimension", "small": {"$value": {"value": 4, "unit": "px"}}, "wide": {"$value": {"value": 2, "unit": "em"}}}}
         """;
 
     [Fact]

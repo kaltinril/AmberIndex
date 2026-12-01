@@ -143,7 +143,7 @@ var generated = new TokenSet();
 generated.AddLayer(TokenDocument.Load(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "game.tokens.json"))));
 AmberIndex.AotSmoke.SmokeTokens.Initialize(generated);
 if (AmberIndex.AotSmoke.SmokeTokens.Enemy.Speed.Value != 120f || AmberIndex.AotSmoke.SmokeTokens.Enemy.Range.Value != 120f
-    || AmberIndex.AotSmoke.SmokeTokens.brand.primary.Value.Type != "color")
+    || AmberIndex.AotSmoke.SmokeTokens.brand.primary.Value.ColorSpace != TokenColorSpace.Srgb)
 {
     Console.Error.WriteLine("AOT smoke FAILED: the generated accessors did not read the token file.");
     return 1;

@@ -63,7 +63,7 @@ internal static class TypedTokensEmitter
     // The groups and readable tokens of the file, as the set lists them: each group before what it holds, in document order.
     private static Node Tree(TokenSet tokens)
     {
-        var root = new Node(string.Empty, string.Empty, isGroup: true, type: null);
+        var root = new Node(string.Empty, string.Empty, isGroup: true, type: null, TokenValueKind.Raw);
         var byPath = new Dictionary<string, Node> { [string.Empty] = root };
         foreach (var info in tokens.GetTokens())
         {
@@ -74,7 +74,7 @@ internal static class TypedTokensEmitter
                 continue;
             }
 
-            var node = new Node(info.Path, info.Path.Substring(dot + 1), info.IsGroup, info.Type);
+            var node = new Node(info.Path, info.Path.Substring(dot + 1), info.IsGroup, info.Type, info.Kind);
             parent.Children.Add(node);
             if (info.IsGroup)
             {
@@ -99,8 +99,7 @@ internal static class TypedTokensEmitter
                 continue;
             }
 
-            var handle = child.Type == "number" ? "global::AmberIndex.SingleTokenHandle" : "global::AmberIndex.RawTokenHandle";
-            var create = child.Type == "number" ? "Single" : "Raw";
+            var (handle, create) = Handle(child.Kind);
             var name = Identifier(child.Name);
             Line(source, depth, $"private static {handle}? {Field(name)};");
             source.Append('\n');
@@ -117,6 +116,32 @@ internal static class TypedTokensEmitter
         }
 
         Line(source, depth, "}");
+    }
+
+    // The handle the core gives a token by what its value resolves to, so a value the core keeps raw (a dimension in em)
+    // never becomes a typed property that throws when read.
+    private static (string Handle, string Create) Handle(TokenValueKind kind)
+    {
+        var typed = kind switch
+        {
+            TokenValueKind.Dimension => "Dimension",
+            TokenValueKind.Duration => "Duration",
+            TokenValueKind.Color => "Color",
+            TokenValueKind.FontWeight => "FontWeight",
+            TokenValueKind.FontFamily => "FontFamily",
+            TokenValueKind.CubicBezier => "CubicBezier",
+            TokenValueKind.StrokeStyle => "StrokeStyle",
+            TokenValueKind.Border => "Border",
+            TokenValueKind.Transition => "Transition",
+            TokenValueKind.Shadow => "Shadow",
+            TokenValueKind.Gradient => "Gradient",
+            TokenValueKind.Typography => "Typography",
+            _ => null,
+        };
+
+        return kind == TokenValueKind.Number ? ("global::AmberIndex.SingleTokenHandle", "Single")
+            : typed is null ? ("global::AmberIndex.RawTokenHandle", "Raw")
+            : ($"global::AmberIndex.TypedTokenHandle<global::AmberIndex.Token{typed}>", typed);
     }
 
     private static void Line(StringBuilder source, int depth, string text)
@@ -189,12 +214,13 @@ internal static class TypedTokensEmitter
 
     private sealed class Node
     {
-        public Node(string path, string name, bool isGroup, string? type)
+        public Node(string path, string name, bool isGroup, string? type, TokenValueKind kind)
         {
             Path = path;
             Name = name;
             IsGroup = isGroup;
             Type = type;
+            Kind = kind;
         }
 
         public string Path { get; }
@@ -204,6 +230,8 @@ internal static class TypedTokensEmitter
         public bool IsGroup { get; }
 
         public string? Type { get; }
+
+        public TokenValueKind Kind { get; }
 
         public List<Node> Children { get; } = [];
     }

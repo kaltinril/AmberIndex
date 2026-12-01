@@ -8,14 +8,17 @@ using Xunit;
 namespace AmberIndex.Generators.Tests;
 
 /// <summary>
-/// F09.2: the accessors this project's own build generated from <c>Fixtures/game.tokens.json</c> (the generator is its
-/// analyzer) are handles bound to the set given to <c>Initialize</c>: typed by Phase 02's rules, created on first read,
-/// updated by reloads. The tests share one static class, so they run one at a time.
+/// F09.2: the accessors this project's own build generated from <c>Fixtures/game.tokens.json</c> and
+/// <c>Fixtures/ui.tokens.json</c> (the generator is its analyzer) are handles bound to the set given to <c>Initialize</c>:
+/// typed by the core's rules, created on first read, updated by reloads. The tests share static classes, so they run one
+/// at a time.
 /// </summary>
 [Collection(nameof(TypedPropertyTests))]
 public sealed class TypedPropertyTests
 {
     private static readonly string Json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "game.tokens.json"));
+
+    private static readonly string Ui = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ui.tokens.json"));
 
     [Fact]
     public void Number_tokens_are_float_handles_typed_by_the_core_s_rules()
@@ -32,14 +35,46 @@ public sealed class TypedPropertyTests
         GameTokens.Enemy.Speed.ShouldBeSameAs(tokens.Single("Enemy.Speed"));
     }
 
-    // Every other type, official, non-standard or vendor, is a raw handle until a typed one exists.
+    // Every official type the core resolves (Phase 10) is the core's own typed handle for the token.
     [Fact]
-    public void Other_types_are_raw_handles()
+    public void Official_types_the_core_resolves_are_typed_handles()
+    {
+        var game = Set(Json);
+        GameTokens.Initialize(game);
+        var ui = Set(Ui);
+        UiTokens.Initialize(ui);
+
+        ((object)GameTokens.brand.primary).ShouldBeSameAs(game.Color("brand.primary"));
+        var pairs = new (object Generated, object Core)[]
+        {
+            (UiTokens.size, ui.Dimension("size")),
+            (UiTokens.fade, ui.Duration("fade")),
+            (UiTokens.ink, ui.Color("ink")),
+            (UiTokens.heavy, ui.FontWeight("heavy")),
+            (UiTokens.body, ui.FontFamily("body")),
+            (UiTokens.ease, ui.CubicBezier("ease")),
+            (UiTokens.dashed, ui.StrokeStyle("dashed")),
+            (UiTokens.frame, ui.Border("frame")),
+            (UiTokens.slide, ui.Transition("slide")),
+            (UiTokens.lift, ui.Shadow("lift")),
+            (UiTokens.sky, ui.Gradient("sky")),
+            (UiTokens.heading, ui.Typography("heading")),
+        };
+        foreach (var (generated, core) in pairs)
+        {
+            generated.ShouldBeSameAs(core);
+        }
+    }
+
+    // A value the core keeps raw (a dimension in em), non-standard and vendor types are raw handles.
+    [Fact]
+    public void Other_values_are_raw_handles()
     {
         GameTokens.Initialize(Set(Json));
+        UiTokens.Initialize(Set(Ui));
 
-        RawTokenHandle primary = GameTokens.brand.primary;
-        primary.Value.Type.ShouldBe("color");
+        RawTokenHandle wide = UiTokens.wide;
+        wide.Value.Type.ShouldBe("dimension");
         GameTokens.flags.godMode.Value.GetRawText().ShouldBe("false");
         GameTokens.vendor.thing.Value.GetRawText().ShouldBe("{ \"a\": 1 }");
     }
