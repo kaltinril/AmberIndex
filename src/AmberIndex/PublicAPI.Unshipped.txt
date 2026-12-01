@@ -272,12 +272,14 @@ AmberIndex.TokenSet.GetTokens(string! type) -> System.Collections.Generic.IReadO
 AmberIndex.TokenSet.Int32(AmberIndex.TokenPath path) -> AmberIndex.Int32TokenHandle!
 AmberIndex.TokenSet.Int32(string! path) -> AmberIndex.Int32TokenHandle!
 AmberIndex.TokenSet.Layers.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenDocument!>!
+AmberIndex.TokenSet.Move(string! path, string! newParentPath) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenSet.MoveLayer(int fromIndex, int toIndex) -> void
 AmberIndex.TokenSet.Raw(AmberIndex.TokenPath path) -> AmberIndex.RawTokenHandle!
 AmberIndex.TokenSet.Raw(string! path) -> AmberIndex.RawTokenHandle!
 AmberIndex.TokenSet.Reload(int layerIndex, System.IO.Stream! utf8Json) -> void
 AmberIndex.TokenSet.Reload(int layerIndex, string! json) -> void
 AmberIndex.TokenSet.RemoveLayer(int layerIndex) -> void
+AmberIndex.TokenSet.Rename(string! path, string! newName) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenSet.SetLayers(System.Collections.Generic.IEnumerable<AmberIndex.TokenDocument!>! documents) -> void
 AmberIndex.TokenSet.Single(AmberIndex.TokenPath path) -> AmberIndex.SingleTokenHandle!
 AmberIndex.TokenSet.Single(string! path) -> AmberIndex.SingleTokenHandle!
