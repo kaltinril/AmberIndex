@@ -24,7 +24,7 @@ public sealed class FormatSuiteResolutionTests
         ["negative/borders/border-missing-style.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
         ["negative/borders/border-missing-width.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
         ["negative/borders/border-style-wrong-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
-        ["negative/borders/border-wrong-color-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
+        ["negative/borders/border-wrong-color-type.json"] = (TokenErrorKind.LegacyValueForm, "invalid-border"), // a "#rrggbb" color, an error under Strict (A27)
         ["negative/colors/color-alpha-out-of-range.json"] = (TokenErrorKind.TypeMismatch, "invalid-color"),
         ["negative/colors/color-component-out-of-range.json"] = (TokenErrorKind.TypeMismatch, "invalid-color"),
         ["negative/colors/color-components-not-array.json"] = (TokenErrorKind.TypeMismatch, "invalid-color"),

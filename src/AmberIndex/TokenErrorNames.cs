@@ -53,6 +53,7 @@ internal static class TokenErrorNames
         TokenErrorKind.ConversionFailed => "ConversionFailed",
         TokenErrorKind.FileTooLarge => "FileTooLarge",
         TokenErrorKind.AliasChainTooLong => "AliasChainTooLong",
+        TokenErrorKind.LegacyValueForm => "LegacyValueForm",
         // A value this build does not name prints as its number, so TokenError.ToString never throws.
         _ => ((int)kind).ToString(CultureInfo.InvariantCulture),
     };

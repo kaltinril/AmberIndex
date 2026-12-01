@@ -55,6 +55,10 @@ A composite value is read with every sub-value typed: aliases and `$ref` pointer
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ValueTypesSnippets.cs#composite)]
 
+## Older token files
+
+Files written for the drafts before the 2025.10 format hold colors, dimensions and durations as strings: `"#ff0000"` (also `#f00`, `#ff000080` and `#f008`), `"16px"`, `"0.5rem"`, `"200ms"`, `"0.5s"`. These are read as the same typed values (a hex color as `srgb`), with a `LegacyValueForm` warning for each token, or an error under `Strict`. The text stays as written until you edit the value.
+
 ## Non-standard types
 
 `GetRaw` reads any token as the JSON it was written as. Types outside the DTCG format, such as `boolean` and `string` (which some tools add), are kept as raw JSON too, with an `UnknownType` warning, and are saved back unchanged:

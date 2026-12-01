@@ -1424,11 +1424,12 @@ internal static class TokenResolver
 
         // Phase 10: a type with a typed value is parsed in full, with each reference written inside the value ({"$ref"}
         // objects, and the aliases a composite lets stand for a sub-value) substituted first (spec 7.3, 9). A shape problem is
-        // an error and the token has no value; a unit or color space a later spec may add, any JSON string for a color,
-        // dimension or duration, and a composite sub-value in that string form (the pre-2025.10 form, until the
-        // LegacyValueForm reading), is a Violation and the token keeps its raw value (project_decisions.md, Phase 10 typed
-        // values). A value that contains itself once substituted is circular (spec 6.7.4, T10.4.3). Each place is parsed
-        // once per kind and the outcome shared by every token whose value it is (QA B1).
+        // an error and the token has no value; a unit or color space a later spec may add, and a JSON string for a color,
+        // dimension or duration that is not the pre-2025.10 string form, is a Violation and the token keeps its raw value
+        // (project_decisions.md, Phase 10 typed values). That older form, at the top or as a composite's sub-value, is read
+        // with a LegacyValueForm Violation (matrix A27, T10.10.1). A value that contains itself once substituted is
+        // circular (spec 6.7.4, T10.4.3). Each place is parsed once per kind and the outcome shared by every token whose
+        // value it is (QA B1).
         private void CheckTyped(ResolvedToken token, ValueLocation location, int at, TokenValueKind kind)
         {
             var type = token.Type!;
@@ -1478,14 +1479,12 @@ internal static class TokenResolver
             }
 
             var error = outcome.Error;
-            if (outcome.LegacyString || (outcome.Parsed && error == ValueParseError.LegacyStringForm))
+            if (outcome.UnreadableString)
             {
                 token.KeptRaw = true;
                 if (MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token, outcome.Message ??= outcome.LegacyString
-                        ? ValueShape.OlderStringForm(type)
-                        : ValueShape.OlderStringFormInside(type));
+                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token, outcome.Message ??= ValueShape.UnreadableString(type));
                 }
 
                 return;
@@ -1496,9 +1495,9 @@ internal static class TokenResolver
                 token.Kind = kind;
                 token.Typed = outcome.Value;
 
-                // A bad hex fallback, which is never used, or a member a composite does not define (spec 9.2): the value
-                // stands, with a Violation.
-                if (error is ValueParseError.InvalidHex or ValueParseError.UnknownMember && MayName(token))
+                // A bad hex fallback, which is never used, a member a composite does not define (spec 9.2) or the
+                // pre-2025.10 string form (spec 6.8): the value stands, with a Violation.
+                if (error is ValueParseError.InvalidHex or ValueParseError.UnknownMember or ValueParseError.LegacyStringForm && MayName(token))
                 {
                     errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
@@ -1521,14 +1520,17 @@ internal static class TokenResolver
         private TypedOutcome ParseTyped(ValueLocation location, TokenValueKind kind, string type)
         {
             var outcome = new TypedOutcome();
-            if (location.Kind == RawValueKind.String && kind is TokenValueKind.Color or TokenValueKind.Dimension or TokenValueKind.Duration)
-            {
-                outcome.LegacyString = true;
-                return outcome;
-            }
-
             var raw = location.Holder.Node.Raw(location.Span, location.Kind, type);
             outcome.Parsed = TypedValues.TryParse(kind, raw, out var value, out var error);
+
+            // A string that is not the pre-2025.10 form is kept raw with a warning; one whose number overflows is
+            // NumberOutOfRange, as in the object form (matrix A27).
+            if (!outcome.Parsed && error != ValueParseError.NumberOutOfRange && location.Kind == RawValueKind.String
+                && kind is TokenValueKind.Color or TokenValueKind.Dimension or TokenValueKind.Duration)
+            {
+                outcome.UnreadableString = true;
+                return outcome;
+            }
             var hasSites = location.Kind is RawValueKind.Object or RawValueKind.Array && ExpansionSitesIn(location.Holder, location.Span).Count > 0;
             if (!outcome.Parsed && hasSites)
             {
@@ -1913,7 +1915,7 @@ internal static class TokenResolver
 
             public ValueParseError Error { get; set; }
 
-            public bool LegacyString { get; set; }
+            public bool UnreadableString { get; set; }
 
             public SiteFailure? Failure { get; set; }
 
