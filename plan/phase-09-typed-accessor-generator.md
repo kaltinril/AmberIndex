@@ -1,6 +1,6 @@
 # Phase 09: Typed token accessor source generator
 
-> **Status**: In Progress (design decided; F09.1 next)
+> **Status**: In Progress (F09.1 done)
 
 **Goal:** A game references a token file as an `AdditionalFiles` item and gets generated, strongly typed properties (`GameTokens.Enemy.Speed`) that wrap handles, so a renamed or deleted token becomes a compile error instead of a runtime throw.
 
@@ -29,9 +29,9 @@
 
 ### F09.1 Compile-time token file reader
 
-- [ ] T09.1.1 Write the failing tests (generator snapshot): a token file passed as `AdditionalFiles` with metadata (`AmberIndexClassName="GameTokens"`, namespace) produces the expected class tree; the generator re-runs incrementally only when the file changes. **Accept:** red.
-- [ ] T09.1.2 Decide how the generator parses DTCG without loading the runtime package into the compiler (options: compile the core's parser sources into the generator via linked files; a minimal reader inside the generator). Record the decision, since `System.Text.Json` version conflicts in analyzer hosts are a known hazard. **Accept:** decision recorded; the chosen option builds in Visual Studio, `dotnet build` and Rider.
-- [ ] T09.1.3 Implement the reader and incremental pipeline. **Accept:** tests green.
+- [x] T09.1.1 Write the failing tests (generator snapshot): a token file passed as `AdditionalFiles` with metadata (`AmberIndexClassName="GameTokens"`, namespace) produces the expected class tree; the generator re-runs incrementally only when the file changes. **Accept:** red.
+- [x] T09.1.2 Decide how the generator parses DTCG without loading the runtime package into the compiler (options: compile the core's parser sources into the generator via linked files; a minimal reader inside the generator). Record the decision, since `System.Text.Json` version conflicts in analyzer hosts are a known hazard. **Accept:** decision recorded; the chosen option builds in Visual Studio, `dotnet build` and Rider.
+- [x] T09.1.3 Implement the reader and incremental pipeline. **Accept:** tests green.
 
 ### F09.2 Typed properties over handles
 
@@ -53,6 +53,13 @@
 - [ ] T09.5.1 Pack the generator in the `AmberIndex.Generators` package (`analyzers/dotnet/cs`), with a `buildTransitive` props file that maps `*.tokens.json` items to `AdditionalFiles` when opted in. **Accept:** a sample project gets accessors by adding the package and one item.
 - [ ] T09.5.2 Make generated code compile inside Unity: emitted source builds at C# 9 (Unity's language version) with nullable annotations guarded, and the generator assembly targets `netstandard2.0` and a `Microsoft.CodeAnalysis` version Unity's compiler loads (library code is unaffected; it compiles with a modern `LangVersion`). **Accept:** a snapshot test compiles the generated source with `LangVersion` 9; checked once in the Unity smoke project (F16.5).
 
+## Owner manual checks
+
+Checks no automated test can make here; each is the owner's to run and record:
+
+- [ ] The generator's default build in Visual Studio and in Rider: a project with a token file as an `AdditionalFiles` item and `AmberIndexClassName` metadata shows the generated accessors in the editor and builds (T09.1.2; `dotnet build` is covered by the tests and the spike).
+- [ ] The generator's Unity build (`bin/<Configuration>/roslyn3.8/`) in a Unity 2021.3 or 2022.3 Editor with the `RoslynAnalyzer` label: it generates the accessors (T09.1.2, T09.5.2; with the F16.5 smoke project).
+
 ## Done when
 
 - A sample game with a token file gets typed accessors, reload updates them, and deleting a token breaks the build with a clear diagnostic.
@@ -61,6 +68,7 @@
 ## Decisions
 
 - Owner-approved (Phase 09 questions): the `Microsoft.CodeAnalysis.CSharp` package in `Directory.Packages.props`, the projects `src/AmberIndex.Generators` and `tests/AmberIndex.Generators.Tests` in `AmberIndex.slnx`, and both generator builds in the one `AmberIndex.Generators` package: an `IIncrementalGenerator` against Microsoft.CodeAnalysis 4.x in `analyzers/dotnet/roslyn4.x/cs` and an `ISourceGenerator` against 3.8 in `analyzers/dotnet/roslyn3.8/cs` for Unity 2021.3 and 2022.3. A second, hand-written reader was rejected: the generator reads token files with the core's own code, never a copy (T09.1.2).
+- F09.1: one project builds both generators. The default build (`AmberIndexRoslyn=4.4`, an `IIncrementalGenerator` over Microsoft.CodeAnalysis 4.4, the first version with the incremental step tracking the tests check) references the core; building it builds the Unity one after it (`AmberIndexRoslyn=3.8`, its own `obj/roslyn3.8` and `bin/<Configuration>/roslyn3.8` folders, `ROSLYN38` defined), whose package versions sit beside the others in `Directory.Packages.props`, chosen by that property. A file opts in with `AmberIndexClassName` item metadata and takes the item's `AmberIndexNamespace`, else the project's root namespace. The pipeline carries value tuples of strings, so an unchanged file, or a change that alters no generated text (a value), is not emitted again. Generated code is a static class per file with `Initialize(TokenSet)`, a nested static partial class per group in document order, and per readable token a lazily created handle (`SingleTokenHandle` for `number`, `RawTokenHandle` for every other type until typed handles exist); its internals start with two underscores (`__set`, `__Set`, `__Reset`, `__Speed`), so they cannot clash with token names, and `Initialize` drops the handles cached for an earlier set. `UnityBuildTests` loads the Unity build on its own and checks it emits exactly what the default build emits.
 - T09.1.2, how the generator reads DTCG with no duplicated code, chosen per build, both evidenced on 2026-11-30:
   - The Roslyn 4.x build references the core `AmberIndex` (`netstandard2.0`) and calls the real `TokenDocument` and `TokenSet` (reader, merge, type determination) at compile time, shipping `AmberIndex.dll`, `System.Text.Json.dll` 11.0.0 and its `netstandard2.0` dependencies (`System.Text.Encodings.Web`, `System.IO.Pipelines`, `Microsoft.Bcl.AsyncInterfaces`, `System.Buffers`, `System.Memory`, `System.Numerics.Vectors`, `System.Runtime.CompilerServices.Unsafe`, `System.Threading.Tasks.Extensions`) beside the generator, the layout Roslyn's source-generator cookbook gives for generation-time dependencies ("Use functionality from NuGet packages"). Evidence: a spike generator built that way, loaded by a `net10.0` app through `Analyzer` items from one folder, read an `AdditionalFiles` token file through `TokenSet` under .NET SDK 10.0.404 (compiler server) and emitted the right token count and an alias's resolved value; the app's output folder held only its own files, so analyzer assemblies never reach a consumer's runtime, trimming or Native AOT.
   - The Roslyn 3.8 build for Unity cannot carry the core assembly: Unity's manual for 2021.3 and 2022.3 says "Unity only supports version 6.0.0-preview of the 'System.Text.Json' namespace" in analyzers and source generators, and the core is built against 11.0.0. So it compiles the core's own source files (`src/AmberIndex/**/*.cs`, linked, one source of truth) into the generator against System.Text.Json 6.0.0-preview, which Unity's compiler provides, plus one seam file compiled into that build alone: `Utf8JsonReader.ValueIsEscaped` and `CopyString`, the two members the core uses that arrived in System.Text.Json 7 (C# 14 extension members over the reader). Evidence: the core's sources compiled against System.Text.Json 6.0.0-preview.7 failed only on those two members (18 sites), and with the seam file built with no error.

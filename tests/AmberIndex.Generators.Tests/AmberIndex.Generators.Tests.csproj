@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The typed-accessor generator's tests (Phase 09): they run the generator's default build in-process through Roslyn's own
+    CSharpGeneratorDriver and compare emitted source as strings (snapshots), so they need no further package. Only net10.0:
+    a generator runs inside the compiler, never in a consumer's process.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Generators.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AmberIndex.Generators\AmberIndex.Generators.csproj" />
+  </ItemGroup>
+
+</Project>
