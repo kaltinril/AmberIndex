@@ -30,9 +30,15 @@
     <PackageVersion Include="nkast.Kni.Platform.Blazor.GL" Version="4.3.9001" />
   </ItemGroup>
 
-  <!-- Keep equal to the gumcli version in .config/dotnet-tools.json: codegen output follows the Gum version. -->
+  <!--
+    Keep equal to the gumcli version in .config/dotnet-tools.json: codegen output follows the Gum version. A preview,
+    owner-approved 2026-11-30: the first releases with Gum's fix for a plain Tab key combo also matching Alt+Tab
+    (commit fb548dd) and the Dark Pro theme are previews. Gum.Themes.DarkPro.Kni brings Gum.Shapes.KNI (with
+    Apos.Shapes.KNI) for its rounded shapes and KernSmith.KniGum for its runtime fonts.
+  -->
   <ItemGroup Label="Gum">
-    <PackageVersion Include="Gum.KNI" Version="2026.11.2.1" />
+    <PackageVersion Include="Gum.KNI" Version="2026.11.30.1-preview.14" />
+    <PackageVersion Include="Gum.Themes.DarkPro.Kni" Version="2026.11.30.1-preview.14" />
   </ItemGroup>
 
   <ItemGroup Label="Blazor WebAssembly">

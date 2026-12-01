@@ -62,10 +62,24 @@ Each entry: what is wrong, how it shows up, where it was found, and what AmberIn
 
 ### `Gum.KNI` carries trim warnings under Native AOT
 
-- **Upstream:** Gum (`GumCommon` and `KniGum` in `Gum.KNI` 2026.11.2.1, and the `CsvHelper` 33.1.0 and `BrotliSharpLib` 0.3.3 packages they pull in).
+- **Upstream:** Gum (`GumCommon` and `KniGum` in `Gum.KNI` 2026.11.2.1 and 2026.11.30.1-preview.14, and the `CsvHelper` 33.1.0 and `BrotliSharpLib` 0.3.3 packages they pull in). The preview adds IL2026 and IL2075 in Forms' binding machinery (`BinderHelpers`, `NpcBindingExpression`), which resolves view-model members by name; the editor sets no binding.
 - **Symptom:** a Native AOT publish with `TrimmerSingleWarn=false` reports IL2067 in `ElementSaveExtensions.TryCreateStrongTypeForElement`, whose `UnconditionalSuppressMessage` names IL2072 instead (its justification holds: every registered `Type` comes through `RegisterGueInstantiationType`, annotated `PublicConstructors`); IL2070 in `BehaviorFormsPropertyApplier.TrySet`, whose `Type formsType` parameter lacks the `PublicProperties` annotation its callers' `formsControl.GetType()` carries; four IL2070 in CsvHelper's record-mapping reflection, reachable from the CSV localization loader, which only reads cells as strings; IL2091 in `BrotliSharpLib.Brotli.CreateStruct<T>`, reachable from the `.gumpkg` bundle reader. Collapsed (the default), they show as IL2104 for `GumCommon`, `KniGum`, `CsvHelper` and `BrotliSharpLib`.
 - **Found:** Phase 04, F04.9 (desktop head AOT publish).
 - **Meanwhile:** none affects the editor (no localization files, no bundle, codegen registers factories rather than types). They are listed with these reasons in `apps/aot-known-warnings.txt`, which `apps/aot-warning-gate.sh` lets through while still printing them; there is no documented way to suppress one warning inside another assembly. T04.9.2 (zero warnings) waits on this entry and the KNI content entry.
+
+### KernSmith's Gum font generator discovers rasterizers by reflection
+
+- **Upstream:** KernSmith (`KernSmith.GumCommon` 2026.11.30.1-preview.14, through `Gum.Themes.DarkPro.Kni`).
+- **Symptom:** under Native AOT the generator's static constructor finds rasterizer backends by type name (IL2059), which trimming removes, so every runtime font fails with "Rasterizer backend 'FreeType' is not registered" and text falls back to the default font, icon glyphs to '?'. A theme consumer cannot tell from the theme's README that a registration is needed.
+- **Found:** Phase 04, the Dark Pro theme in the desktop head's AOT binary (off-screen snapshot).
+- **Meanwhile:** `EditorGame` registers `FreeTypeRasterizer` before `DarkProTheme.Apply()`, as KernSmith's README documents for Native AOT; the warning is listed in `apps/aot-known-warnings.txt`. A theme (or Gum) registering its backend itself would make this automatic.
+
+### KNI buffers reflect over vertex and index types
+
+- **Upstream:** KNI (`nkast.Xna.Framework.Graphics` 4.3.9001), reached through `Apos.Shapes.KNI` 0.10.1 (`Gum.Shapes.KNI`).
+- **Symptom:** a Native AOT publish reports IL2067 in `VertexDeclaration.FromType(Type)` and IL3050 in `IndexBuffer.SizeForType(GraphicsDevice, Type)`: both take a `Type` without the annotations their reflection needs.
+- **Found:** Phase 04, the Dark Pro theme's shapes in the desktop head's AOT publish.
+- **Meanwhile:** Apos.Shapes passes its own vertex struct, referenced directly, and the AOT binary draws the shapes; listed in `apps/aot-known-warnings.txt`.
 
 ### `gumcli new --platform kni` scaffolds an out-of-support target
 

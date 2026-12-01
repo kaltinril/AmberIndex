@@ -35,6 +35,7 @@
     <PackageReference Include="nkast.Xna.Framework.Storage" />
     <PackageReference Include="nkast.Xna.Framework.XR" />
     <PackageReference Include="Gum.KNI" />
+    <PackageReference Include="Gum.Themes.DarkPro.Kni" />
   </ItemGroup>
 
   <!-- The editing logic and view models (D-11), shared with the Phase 11 panel; this project is only their Gum view. -->

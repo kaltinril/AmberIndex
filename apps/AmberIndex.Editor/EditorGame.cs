@@ -7,6 +7,10 @@ using AmberIndex.Editor.Core;
 using AmberIndex.Editor.Screens;
 using Gum;
 using Gum.Forms.Controls;
+using Gum.Themes.DarkPro;
+using KernSmith;
+using KernSmith.Rasterizer;
+using KernSmith.Rasterizers.FreeType;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -36,6 +40,9 @@ public sealed class EditorGame : Game
             PreferredBackBufferWidth = EditorView.LayoutWidth,
             PreferredBackBufferHeight = EditorView.LayoutHeight,
 
+            // The Dark Pro theme draws through Apos.Shapes, whose shape batch needs 32-bit indices.
+            GraphicsProfile = GraphicsProfile.HiDef,
+
             // A snapshot's frame time measures the editor's work, not the wait for the display's refresh.
             SynchronizeWithVerticalRetrace = snapshot is null,
         };
@@ -60,6 +67,18 @@ public sealed class EditorGame : Game
     protected override void Initialize()
     {
         GumUI.Initialize(this, "GumProject/GumProject.gumj");
+
+        // The theme's fonts are made at run time by KernSmith with the FreeType rasterizer Gum asks for. KernSmith finds its
+        // rasterizers by reflection, which Native AOT trims away (IL2059 in its Gum font generator), so the desktop
+        // registers it here, by KernSmith's documented AOT route. FreeTypeSharp has no browser build.
+        if (!OperatingSystem.IsBrowser())
+        {
+            RasterizerFactory.Register(RasterizerBackend.FreeType, () => new FreeTypeRasterizer());
+        }
+
+        // Gum's Dark Pro theme (owner-approved 2026-11-30) styles every Forms control the view creates in code; it must run
+        // after Initialize and before the first control is created.
+        DarkProTheme.Apply();
 
         // The editor resumes awaited file access on the caller's context. KNI DesktopGL's game thread has none, so the
         // desktop gets one that runs continuations once per frame. The browser is single-threaded (any continuation runs

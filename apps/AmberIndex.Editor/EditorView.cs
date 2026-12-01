@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
@@ -13,6 +12,8 @@ using Gum;
 using Gum.DataTypes;
 using Gum.Forms;
 using Gum.Forms.Controls;
+using Gum.GueDeriving;
+using Gum.Themes.DarkPro;
 using Gum.Wireframe;
 using Microsoft.Xna.Framework;
 
@@ -29,15 +30,16 @@ internal sealed class EditorView : IUserPrompt
     public const int LayoutWidth = 1280;
     public const int LayoutHeight = 800;
 
-    /// <summary>The window's background: the Gum project's Styles.InputBackgroundDark (Gum's Dark Pro palette).</summary>
-    public static readonly Color WindowBackground = new(26, 27, 30);
+    /// <summary>Gets the window's background: the Dark Pro theme's app background.</summary>
+    public static Color WindowBackground => DarkProStyling.ActiveStyle.Colors.Background;
 
     private const float Margin = 8;
     private const float LineHeight = 24;
     private const float TreeWidth = 440;
 
-    // The height of a tree row in the Gum project's Normal font; the tree draws as many rows as fit (RowWindow).
-    private const float TreeRowHeight = 16;
+    // The tree draws as many rows as fit (RowWindow).
+    private const float TreeRowHeight = EditorVisuals.RowHeight;
+    private const float TitleHeight = 22;
     private const float ScrollBarWidth = 24;
     private const float ErrorsHeight = 180;
     private const float ValueBoxHeight = 32;
@@ -51,7 +53,13 @@ internal sealed class EditorView : IUserPrompt
     private readonly ListBox tree;
     private readonly ScrollBar treeScroll;
     private readonly int treePage;
-    private readonly Label detailsLabel;
+    private readonly ContainerRuntime detailsRows;
+    private readonly float detailsWidth;
+    private readonly List<GraphicalUiElement> detailsShown = [];
+
+    // Which row each list item shows: BindingContext would do it, but setting it is not trim-safe.
+    private readonly Dictionary<ListBoxItem, TreeRow> pageRows = [];
+    private readonly Dictionary<ListBoxItem, TokenError> problemRows = [];
     private readonly Label valueLabel;
     private readonly TextBox valueBox;
     private readonly Button applyButton;
@@ -63,7 +71,7 @@ internal sealed class EditorView : IUserPrompt
     private readonly Button keepButton;
     private TaskCompletionSource<bool>? pendingPrompt;
     private readonly Label messageLabel;
-    private readonly Label errorsLabel;
+    private readonly TextRuntime errorsLabel;
     private readonly ListBox errorList;
     private List<TreeRow> treeRows = [];
     private TreeRow? selectedRow;
@@ -81,22 +89,28 @@ internal sealed class EditorView : IUserPrompt
 
     public EditorView(FrameworkElement screen, IFileAccess fileAccess)
     {
-        const float PaneTop = Margin + LineHeight + Margin;
+        const float TitleTop = Margin + LineHeight + Margin;
+        const float PaneTop = TitleTop + TitleHeight;
         const float PaneHeight = LayoutHeight - PaneTop - ErrorsHeight - (2 * Margin);
         const float DetailsLeft = (2 * Margin) + TreeWidth;
         const float DetailsWidth = LayoutWidth - DetailsLeft - Margin;
         const float DetailsInnerWidth = DetailsWidth - (2 * PanePadding);
         const float ErrorsTop = LayoutHeight - ErrorsHeight - Margin;
+        detailsWidth = DetailsInnerWidth;
 
         fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (5 * Margin) - (3 * ApplyWidth));
         openButton = new Button { Text = "Open..." };
         Place(screen, openButton, LayoutWidth - (3 * Margin) - (3 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
         closeButton = new Button { Text = "Close" };
         Place(screen, closeButton, LayoutWidth - (2 * Margin) - (2 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
-        saveButton = new Button { Text = "Save" };
+        // Save is the main action, so it alone is filled with the accent; Open and Close keep the theme's outlined button.
+        saveButton = (Button)new PrimaryButtonVisual().FormsControlAsObject!;
+        saveButton.Text = "Save";
         Place(screen, saveButton, LayoutWidth - Margin - ApplyWidth, Margin, ApplyWidth, LineHeight + 4);
         // The list holds only the rows on the page, so a frame costs the same for 50 tokens or 5,000; the scroll bar beside
         // it moves the page over the whole tree.
+        AddTitle(screen, "TOKENS", Margin, TitleTop);
+        AddTitle(screen, "DETAILS", DetailsLeft, TitleTop);
         tree = AddList(screen, Margin, PaneTop, TreeWidth - ScrollBarWidth, PaneHeight);
         tree.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
         treePage = (int)((PaneHeight - 4) / TreeRowHeight);
@@ -110,7 +124,8 @@ internal sealed class EditorView : IUserPrompt
         Place(screen, detailsPane, DetailsLeft, PaneTop, DetailsWidth, PaneHeight);
         var details = new StackPanel { Spacing = Margin, X = PanePadding, Y = PanePadding, Width = DetailsInnerWidth };
         detailsPane.AddChild(details);
-        detailsLabel = NewLabel(details, DetailsInnerWidth);
+        detailsRows = EditorVisuals.Stack(horizontal: false, spacing: 6);
+        details.Visual.AddChild(detailsRows);
         valueLabel = NewLabel(details, DetailsInnerWidth);
         var valueRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Margin };
         valueRow.Visual.WidthUnits = DimensionUnitType.RelativeToChildren;
@@ -122,8 +137,12 @@ internal sealed class EditorView : IUserPrompt
         Size(applyButton, ApplyWidth, 32);
         valueRow.AddChild(applyButton);
         messageLabel = NewLabel(details, DetailsInnerWidth);
-        errorsLabel = AddLabel(screen, Margin, ErrorsTop, LayoutWidth - (2 * Margin));
-        errorList = AddList(screen, Margin, ErrorsTop + LineHeight, LayoutWidth - (2 * Margin), ErrorsHeight - LineHeight);
+        AddTitle(screen, "PROBLEMS", Margin, ErrorsTop);
+        errorsLabel = EditorVisuals.Text(string.Empty, DarkProStyling.ActiveStyle.Colors.Muted, fontSize: 12);
+        errorsLabel.X = Margin + 90;
+        errorsLabel.Y = ErrorsTop + 2;
+        screen.Visual.AddChild(errorsLabel);
+        errorList = AddList(screen, Margin, ErrorsTop + TitleHeight, LayoutWidth - (2 * Margin), ErrorsHeight - TitleHeight);
 
         // The unsaved-changes prompt, shown over the details pane while the editor waits for an answer.
         const float PromptLeft = DetailsLeft + ((DetailsWidth - PromptWidth) / 2);
@@ -311,7 +330,7 @@ internal sealed class EditorView : IUserPrompt
         if (detailsStale)
         {
             detailsStale = false;
-            detailsLabel.Text = DescribeDetails(editor.Details);
+            ShowDetails(editor.Details);
         }
 
         if (editStale)
@@ -379,16 +398,31 @@ internal sealed class EditorView : IUserPrompt
         firstRow = RowWindow.ScrollIntoView(firstRow, index, treeRows.Count, treePage);
         ShowPage();
 
-        // A new selection (or a new state of the selected token after an edit) starts the editor from its value.
-        valueBox.Text = editor.Details?.Value ?? string.Empty;
+        // A new selection (or a new state of the selected token after an edit) starts the editor from its value: an alias as
+        // written, so applying it unchanged keeps the alias; the details show the value it resolves to.
+        valueBox.Text = editor.Details?.Alias ?? editor.Details?.Value ?? string.Empty;
     }
 
     private void ShowPage()
     {
         firstRow = RowWindow.Clamp(firstRow, treeRows.Count, treePage);
         showingSelection = true;
-        tree.Items = treeRows.GetRange(firstRow, Math.Min(treePage, treeRows.Count - firstRow));
-        tree.SelectedObject = selectedRow;
+        var count = Math.Min(treePage, treeRows.Count - firstRow);
+        var items = new List<ListBoxItem>(count);
+        var selectedIndex = -1;
+        pageRows.Clear();
+        for (var i = firstRow; i < firstRow + count; i++)
+        {
+            var row = treeRows[i];
+            var item = (ListBoxItem)new TokenRowVisual(row.Node).FormsControlAsObject!;
+            pageRows.Add(item, row);
+            items.Add(item);
+            selectedIndex = ReferenceEquals(row, selectedRow) ? i - firstRow : selectedIndex;
+        }
+
+        tree.Items = items;
+        // By index: the list finds an object by the data behind its items, and these items have none.
+        tree.SelectedIndex = selectedIndex;
         // Shown before Maximum and Value are set: the thumb's position is computed from the laid-out track.
         treeScroll.IsVisible = treeRows.Count > treePage;
         treeScroll.Maximum = Math.Max(0, treeRows.Count - treePage);
@@ -408,11 +442,14 @@ internal sealed class EditorView : IUserPrompt
     private void ShowErrors()
     {
         var errors = editor.Errors;
-        var rows = new List<ErrorRow>(errors.Count);
+        var rows = new List<ListBoxItem>(errors.Count);
         var errorCount = 0;
+        problemRows.Clear();
         foreach (var error in errors)
         {
-            rows.Add(new ErrorRow(error));
+            var item = (ListBoxItem)new ProblemRowVisual(error).FormsControlAsObject!;
+            problemRows.Add(item, error);
+            rows.Add(item);
             errorCount += error.Severity == TokenErrorSeverity.Error ? 1 : 0;
         }
 
@@ -422,7 +459,7 @@ internal sealed class EditorView : IUserPrompt
 
     private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!showingSelection && tree.SelectedObject is TreeRow row)
+        if (!showingSelection && tree.SelectedObject is ListBoxItem item && pageRows.TryGetValue(item, out var row))
         {
             editor.Select(row.Node.Path);
         }
@@ -430,7 +467,7 @@ internal sealed class EditorView : IUserPrompt
 
     private void OnTreeItemClicked(object? sender, EventArgs e)
     {
-        if ((sender as FrameworkElement)?.BindingContext is TreeRow { Node.IsGroup: true } row)
+        if (sender is ListBoxItem item && pageRows.TryGetValue(item, out var row) && row.Node.IsGroup)
         {
             row.Node.IsExpanded = !row.Node.IsExpanded;
         }
@@ -438,9 +475,9 @@ internal sealed class EditorView : IUserPrompt
 
     private void OnErrorClicked(object? sender, EventArgs e)
     {
-        if ((sender as FrameworkElement)?.BindingContext is ErrorRow row)
+        if (sender is ListBoxItem item && problemRows.TryGetValue(item, out var error))
         {
-            editor.JumpTo(row.Error);
+            editor.JumpTo(error);
         }
     }
 
@@ -457,50 +494,67 @@ internal sealed class EditorView : IUserPrompt
         }
     }
 
-    private static string DescribeDetails(TokenDetails? details)
+    private void ShowDetails(TokenDetails? details)
     {
-        if (details is null)
+        foreach (var row in detailsShown)
         {
-            return "Select a token or group to see its details.";
+            row.Parent = null;
         }
 
-        var text = new StringBuilder();
-        Line(text, details.IsGroup ? "Group" : "Token", details.Path);
-        Line(text, "Type", details.Type ?? "(none)");
+        detailsShown.Clear();
+        if (details is null)
+        {
+            AddDetail(EditorVisuals.Text("Select a token or group to see its details.", DarkProStyling.ActiveStyle.Colors.Muted, width: detailsWidth));
+            return;
+        }
+
+        AddDetail(EditorVisuals.DetailRow(details.IsGroup ? "Group" : "Token", details.Path, detailsWidth));
+        AddDetail(EditorVisuals.DetailRow("Type", details.Type ?? "(none)", detailsWidth));
         if (!details.IsGroup)
         {
-            Line(text, "Value", details.Value ?? "(no value)");
+            var value = details.Value ?? "(no value)";
+            AddDetail(EditorVisuals.DetailRow("Value", details.Alias is { } alias ? value + "   (alias " + alias + ")" : value, detailsWidth, swatch: details.Color));
         }
 
         if (details.Description is { } description)
         {
-            Line(text, "Description", description);
+            AddDetail(EditorVisuals.DetailRow("Description", description, detailsWidth));
         }
 
         if (details.IsDeprecated)
         {
-            Line(text, "DEPRECATED", details.DeprecationReason ?? "yes");
+            AddDetail(EditorVisuals.DetailRow("Deprecated", details.DeprecationReason ?? "yes", detailsWidth, EditorVisuals.Warning));
         }
 
         if (details.IsInherited)
         {
-            Line(text, "Inherited", details.InheritedNote ?? "through $extends");
+            AddDetail(EditorVisuals.DetailRow("Inherited", details.InheritedNote ?? "through $extends", detailsWidth));
         }
 
         if (details.Extensions is { } extensions)
         {
-            Line(text, "$extensions (read-only)", extensions);
+            AddDetail(EditorVisuals.DetailRow("$extensions", extensions, detailsWidth));
         }
 
         foreach (var error in details.Errors)
         {
-            Line(text, error.Severity.ToString(), error.Kind + ": " + error.Message);
+            AddDetail(EditorVisuals.Callout(error, detailsWidth));
         }
-
-        return text.ToString();
     }
 
-    private static void Line(StringBuilder text, string label, string value) => text.Append(label).Append(": ").Append(value).Append('\n');
+    private void AddDetail(GraphicalUiElement row)
+    {
+        detailsRows.AddChild(row);
+        detailsShown.Add(row);
+    }
+
+    private static void AddTitle(FrameworkElement screen, string text, float x, float y)
+    {
+        var title = EditorVisuals.Text(text, DarkProStyling.ActiveStyle.Colors.Muted, fontSize: 12, bold: true);
+        title.X = x + 2;
+        title.Y = y + 2;
+        screen.Visual.AddChild(title);
+    }
 
     private static Label AddLabel(FrameworkElement screen, float x, float y, float width)
     {
@@ -546,39 +600,9 @@ internal sealed class EditorView : IUserPrompt
         control.Height = height;
     }
 
-    // A ListBox shows each item's ToString().
+    // One row of the tree, kept by reference so the selection and paging find it.
     private sealed class TreeRow(TokenNodeViewModel node)
     {
         public TokenNodeViewModel Node { get; } = node;
-
-        public override string ToString()
-        {
-            var marker = Node.IsGroup ? (Node.IsExpanded ? "- " : "+ ") : "  ";
-            var text = new StringBuilder().Append(' ', Node.Depth * 4).Append(marker).Append(Node.Name);
-            if (Node.IsInError)
-            {
-                text.Append("  [error]");
-            }
-
-            if (Node.IsDeprecated)
-            {
-                text.Append("  [deprecated]");
-            }
-
-            if (Node.IsInherited)
-            {
-                text.Append("  [inherited]");
-            }
-
-            return text.ToString();
-        }
-    }
-
-    private sealed class ErrorRow(TokenError error)
-    {
-        public TokenError Error { get; } = error;
-
-        public override string ToString() =>
-            string.Create(CultureInfo.InvariantCulture, $"{Error.Severity} {Error.Kind} at {Error.Line}:{Error.Column} {Error.Path}: {Error.Message}");
     }
 }

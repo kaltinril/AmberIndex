@@ -61,17 +61,24 @@ sees all of them.
 
 ## Look and fonts
 
-The editor's colours come from the Gum project's `Styles` component, which every Forms component references (Gum's
-Dark Pro palette; see the Phase 04 decisions). Change a colour there, in the Gum tool, which also updates the values
-stored next to each reference; a `Styles` value edited by hand leaves those stale and `gumcli check` reports GUM0002 for
-each. Text uses the bitmap fonts in `Content/GumProject/FontCache`, committed so no build or run needs a font
-generator; after a change that needs a new font size or style, run:
+The editor uses Gum's Dark Pro theme (`Gum.Themes.DarkPro.Kni`): `EditorGame` calls `DarkProTheme.Apply()` after
+`GumService.Initialize`, so every control `EditorView` creates is the theme's, and `EditorVisuals.cs` adds the
+editor's own rows, pills, swatches and the accent Save button from the theme's palette (`DarkProStyling`). Gum, the
+theme and gumcli are on a preview (see `Directory.Packages.props`); keep the three equal.
+
+Text uses the theme's runtime fonts (DM Mono, and DejaVu Sans Mono for icon glyphs), made by KernSmith with FreeType.
+`EditorGame` registers the FreeType rasterizer itself, because Native AOT trims KernSmith's discovery and text would
+fall back to the default font. A glyph outside the Gum project's `FontRanges` (in `GumProject.gumj`) draws as '?' with
+a "[Gum] ... Add <code> to FontRanges" message: add its code point there.
+
+The Gum project's own components still use its `Styles` palette and the bitmap fonts in
+`Content/GumProject/FontCache` (for the Gum tool and `gumcli`). Change a `Styles` colour in the Gum tool, which also
+updates the values stored next to each reference; a value edited by hand leaves those stale and `gumcli check` reports
+GUM0002. After a change that needs a new bitmap font size or style, run:
 
 ```bash
 dotnet gumcli fonts apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj
 ```
-
-Without them Gum falls back to its default font and prints "No usable font could be resolved" for each.
 
 ## Generated code is committed
 
