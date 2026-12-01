@@ -225,6 +225,44 @@ public sealed class RenameMoveTests
         error.Message.ShouldContain("'pointed'", Case.Sensitive);
     }
 
+    // Accepted by default (2026-11-30): a move never retypes a token. Into a group with another $type, the moved token or a
+    // token inside a moved group would take a new type (and with it every token typed through an alias to it), so the move
+    // is refused, even though every token still resolves.
+    [Theory]
+    [InlineData("{\"a\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"b\": {\"$type\": \"fontWeight\"}}", "a.x", "x")]
+    [InlineData("{\"a\": {\"$type\": \"number\", \"g\": {\"x\": {\"$value\": 1}}}, \"b\": {\"$type\": \"fontWeight\"}}", "a.g", "x")]
+    public void Move_that_retypes_a_token_is_refused(string json, string path, string retyped)
+    {
+        var (set, document) = Single(json);
+
+        var error = Refused(set, s => s.Move(path, "b"), TokenErrorKind.TypeMismatch, document);
+
+        error.Message.ShouldContain(retyped, Case.Sensitive);
+    }
+
+    // A move that types an untyped token, or keeps every type, is applied.
+    [Theory]
+    [InlineData("{\"x\": {\"$value\": 1}, \"b\": {\"$type\": \"number\"}}", "x")]
+    [InlineData("{\"a\": {\"$type\": \"number\", \"x\": {\"$type\": \"number\", \"$value\": 1}}, \"b\": {\"$type\": \"fontWeight\"}}", "a.x")]
+    [InlineData("{\"a\": {\"$type\": \"number\", \"x\": {\"$value\": 1}}, \"b\": {\"$type\": \"number\"}}", "a.x")]
+    public void Move_that_types_or_keeps_types_is_applied(string json, string path)
+    {
+        var (set, _) = Single(json);
+
+        set.Move(path, "b").Error.ShouldBeNull();
+    }
+
+    // Accepted by default (2026-11-30): a comment on the lines directly above a moved member goes with it, re-indented.
+    [Fact]
+    public void A_comment_directly_above_a_moved_member_goes_with_it()
+    {
+        var (set, document) = Single("{\n  \"$type\": \"number\",\n  \"a\": {\n    \"w\": {\"$value\": 0},\n    // note\n    \"x\": {\"$value\": 1}\n  },\n  \"b\": {\n    \"g\": {\n      \"y\": {\"$value\": 2}\n    }\n  }\n}\n");
+
+        set.Move("a.x", "b.g").Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("{\n  \"$type\": \"number\",\n  \"a\": {\n    \"w\": {\"$value\": 0}\n  },\n  \"b\": {\n    \"g\": {\n      \"y\": {\"$value\": 2},\n      // note\n      \"x\": {\"$value\": 1}\n    }\n  }\n}\n");
+    }
+
     [Fact]
     public void Rename_of_a_root_token_is_refused()
     {

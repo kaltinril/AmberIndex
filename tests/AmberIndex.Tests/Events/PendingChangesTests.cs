@@ -87,6 +87,20 @@ public sealed class PendingChangesTests
         source.Opens.ShouldBe(2);
     }
 
+    // A watched file's read failure names the file, never its folders, and the exception's type, never its message, which
+    // can hold the full local path.
+    [Fact]
+    public void A_failed_read_names_the_file_without_its_folders()
+    {
+        var (tokens, first, _) = Two();
+        var source = new FakeSource(Base) { Failures = 1, Failure = "Access to C:/Users/someone/private/game.tokens.json is denied." };
+        tokens.Flag(tokens.Watch(first, source.Open, Path.Combine("C:", "Users", "someone", "private", "game.tokens.json")));
+
+        tokens.ApplyPendingChanges();
+
+        tokens.Errors.Single().Message.ShouldBe("The new content of layer 0 could not be read from game.tokens.json (IOException).");
+    }
+
     // S2: a layer that stays unreadable neither rebuilds the set nor allocates once its failure is listed.
     [Fact]
     public void A_persistently_unreadable_layer_does_not_rebuild_the_set()
@@ -222,6 +236,8 @@ public sealed class PendingChangesTests
 
         public int Failures { get; set; }
 
+        public string Failure { get; set; } = "The file is locked.";
+
         public int Opens { get; private set; }
 
         public Stream Open()
@@ -230,7 +246,7 @@ public sealed class PendingChangesTests
             if (Failures > 0)
             {
                 Failures--;
-                throw new IOException("The file is locked.");
+                throw new IOException(Failure);
             }
 
             return new MemoryStream(Encoding.UTF8.GetBytes(Content));

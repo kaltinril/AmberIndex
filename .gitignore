@@ -241,3 +241,18 @@ Desktop.ini
 ~$*
 *~
 *.swp
+
+# ---------------------------------------------------------------------------
+# The Unity smoke project (samples/Unity/SmokeProject): its text sources are
+# tracked, binaries and Unity's generated folders are not.
+# ---------------------------------------------------------------------------
+!samples/Unity/SmokeProject/Packages/
+!samples/Unity/SmokeProject/Packages/manifest.json
+!samples/Unity/SmokeProject/Assets/csc.rsp
+!samples/Unity/SmokeProject/Assets/**/*.meta
+samples/Unity/SmokeProject/Assets/**/*.dll
+samples/Unity/SmokeProject/Library/
+samples/Unity/SmokeProject/Temp/
+samples/Unity/SmokeProject/Logs/
+samples/Unity/SmokeProject/UserSettings/
+samples/Unity/SmokeProject/Builds/

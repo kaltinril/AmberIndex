@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!--
+    browser-wasm measurement of the per-frame reads (T14.1.2), run under Node.js (V8, the engine in Chrome and Edge).
+    Not BenchmarkDotNet's WebAssembly toolchain: a small Stopwatch harness that needs nothing beyond the SDK and
+    Node.js, timing the same reads as ReadBenchmarks over the same 5,000-token file and printing a table.
+    benchmarks/README.md (browser-wasm) has the commands and the recorded numbers.
+
+    Two builds:
+      - interpreter (the default for a browser-wasm app; no workload needed):
+          dotnet publish benchmarks/AmberIndex.WasmBenchmarks -c Release -o artifacts/wasm-bench
+      - WebAssembly AOT (-p:AmberIndexWasmAot=true; needs the wasm-tools workload, which brings the Emscripten
+        toolchain the AOT compiler links with):
+          dotnet publish benchmarks/AmberIndex.WasmBenchmarks -c Release -p:AmberIndexWasmAot=true -o artifacts/wasm-bench-aot
+    Then run wwwroot/main.mjs from the output folder with Node.js: no arguments for the steady state, or the
+    cold-all switch with a launch count for first calls (main.mjs explains both).
+
+    Not in AmberIndex.slnx, like tests/AmberIndex.WasmSmoke: it would add the browser-wasm runtime pack restore and a
+    WebAssembly build to every solution build. CI publishes the interpreter build in the browser-wasm job so it keeps
+    compiling. Never packed (IsPackable is false in Directory.Build.props).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.WasmBenchmarks</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(AmberIndexWasmAot)' == 'true'">
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <DefineConstants>$(DefineConstants);AMBERINDEX_WASM_AOT</DefineConstants>
+  </PropertyGroup>
+
+  <!-- The same seeded generator as the BenchmarkDotNet project, so both measure the same file. -->
+  <ItemGroup>
+    <Compile Include="../AmberIndex.Benchmarks/Support/SyntheticTokenFile.cs" Link="Support/SyntheticTokenFile.cs" />
+    <Compile Include="../AmberIndex.Benchmarks/Support/SplitMix64.cs" Link="Support/SplitMix64.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -4,7 +4,7 @@ namespace AmberIndex.Resolving;
 
 /// <summary>
 /// The official types Phase 10 resolves to typed values, their parsers, and what a parse failure is reported as
-/// (plan/phase-10-more-value-types.md, Decisions, the <c>ValueParseError</c> mapping; project_decisions.md, Phase 10 typed
+/// (plan/done/phase-10-more-value-types.md, Decisions, the <c>ValueParseError</c> mapping; project_decisions.md, Phase 10 typed
 /// values). The full check replaced Phase 02's cheap checks, so each problem is reported once. Messages never quote the value (<see cref="TokenError.Message"/>).
 /// </summary>
 internal static class TypedValues

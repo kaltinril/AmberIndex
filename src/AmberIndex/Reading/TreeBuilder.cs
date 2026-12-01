@@ -48,9 +48,10 @@ internal sealed class TreeBuilder
     public ObjectNode? Root { get; private set; }
 
     /// <summary>
-    /// Gets the path of the innermost token or group around the reader's position, or null outside the root object.
+    /// Gets the innermost token or group around the reader's position, whose path a finding there carries (built when read),
+    /// or null outside the root object.
     /// </summary>
-    public string? EnclosingPath => depth == 0 ? null : Top.Owner.Path;
+    public ObjectNode? EnclosingOwner => depth == 0 ? null : Top.Owner;
 
     /// <summary>Takes the reader's current token; <paramref name="start"/> is its offset in the content after any BOM.</summary>
     public void Add(ref Utf8JsonReader reader, int start)
@@ -88,7 +89,7 @@ internal sealed class TreeBuilder
         var key = name;
         if (!decoded)
         {
-            errors.Add(TokenErrorKind.InvalidUtf8, offset, frame.Owner.Path, SurrogateMessage);
+            errors.Add(TokenErrorKind.InvalidUtf8, offset, frame.Owner, SurrogateMessage);
             name = Encoding.UTF8.GetString(source, keySpan.Start + 1, keySpan.Length - 2);
             key = UnescapeKeepingSurrogates(source, keySpan.Start + 1, keySpan.End - 1);
         }
@@ -209,7 +210,7 @@ internal sealed class TreeBuilder
                 }
                 else
                 {
-                    errors.Add(TokenErrorKind.InvalidUtf8, offset, node.Path, SurrogateMessage);
+                    errors.Add(TokenErrorKind.InvalidUtf8, offset, node, SurrogateMessage);
                 }
 
                 break;
@@ -219,7 +220,7 @@ internal sealed class TreeBuilder
             case Value when reader.ValueIsEscaped || IsBraced(reader.ValueSpan):
                 if (!TryGetString(ref reader, out var value))
                 {
-                    errors.Add(TokenErrorKind.InvalidUtf8, offset, node.Path, SurrogateMessage);
+                    errors.Add(TokenErrorKind.InvalidUtf8, offset, node, SurrogateMessage);
                 }
                 else if (value.Length >= 2 && value[0] == '{' && value[value.Length - 1] == '}')
                 {
@@ -261,12 +262,12 @@ internal sealed class TreeBuilder
             child.HasUnaddressableName = true;
             if (syntax == PathSyntaxError.EmptyName)
             {
-                errors.Add(TokenErrorKind.EmptyName, holder.KeySpan.Start, parent.Path,
+                errors.Add(TokenErrorKind.EmptyName, holder.KeySpan.Start, parent,
                     "A token or group named with the empty string cannot be reached by an alias or a dot path.");
             }
             else
             {
-                errors.Add(TokenErrorKind.InvalidName, holder.KeySpan.Start, parent.Path,
+                errors.Add(TokenErrorKind.InvalidName, holder.KeySpan.Start, parent,
                     $"The name '{Excerpt.Of(holder.Name)}' contains '{{', '}}' or '.', which no token or group name may hold (spec 5.1.1); it is kept but cannot be reached by a path.");
             }
         }
@@ -276,7 +277,7 @@ internal sealed class TreeBuilder
         {
             if (!string.Equals(sibling.Name, holder.Name, StringComparison.Ordinal))
             {
-                errors.Add(TokenErrorKind.CaseOnlyNameCollision, holder.KeySpan.Start, parent.Path,
+                errors.Add(TokenErrorKind.CaseOnlyNameCollision, holder.KeySpan.Start, parent,
                     $"The names '{Excerpt.Of(sibling.Name)}' and '{Excerpt.Of(holder.Name)}' differ only by case; both are kept as separate tokens or groups (spec 5.1).");
             }
         }
@@ -322,12 +323,12 @@ internal sealed class TreeBuilder
                     {
                         if (isRootToken)
                         {
-                            errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, node.Path,
+                            errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, node,
                                 "A $root token cannot hold child tokens or groups (spec 6.2); they are kept but not listed.");
                         }
                         else
                         {
-                            errors.Add(TokenErrorKind.ValueAndChildren, member.KeySpan.Start, node.Path,
+                            errors.Add(TokenErrorKind.ValueAndChildren, member.KeySpan.Start, node,
                                 $"A token cannot also hold the child '{Excerpt.Of(member.Name)}' (spec 6.1); the child is kept but not listed.");
                         }
                     }
@@ -344,7 +345,7 @@ internal sealed class TreeBuilder
                     if (effective && member.Node is null or { Kind: NodeKind.Group })
                     {
                         // A $root object keeps its own path, the spelling an alias to it would use (spec 6.2).
-                        errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, member.Node?.Path ?? node.Path,
+                        errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, (object?)member.Node ?? node,
                             "$root must be a token: an object with $value (spec 6.2).");
                     }
 
@@ -352,26 +353,26 @@ internal sealed class TreeBuilder
 
                 case MemberRole.NoteMember when effective:
                     noteNamedLikeAToken |= member.Name is "value" or "type";
-                    errors.Add(TokenErrorKind.InvalidMember, member.KeySpan.Start, node.Path,
+                    errors.Add(TokenErrorKind.InvalidMember, member.KeySpan.Start, node,
                         $"'{Excerpt.Of(member.Name)}' is not a token, group or DTCG property, so other tools may reject the file; it is kept as written. Put a note in $description (spec 5.2.1) or tool data in $extensions (spec 5.2.3).");
                     break;
 
                 case MemberRole.UnknownProperty when effective:
                     if (!(isDocumentRoot && string.Equals(member.Name, Schema, StringComparison.Ordinal)))
                     {
-                        errors.Add(TokenErrorKind.UnknownProperty, member.KeySpan.Start, node.Path,
+                        errors.Add(TokenErrorKind.UnknownProperty, member.KeySpan.Start, node,
                             $"'{Excerpt.Of(member.Name)}' is not a DTCG property of a {KindName(node.Kind)}; names beginning with $ are reserved (spec 5.1.1). It is kept as written.");
                     }
 
                     break;
 
                 case MemberRole.Ref when effective && node.Kind == NodeKind.Token:
-                    errors.Add(TokenErrorKind.RefAndValue, member.KeySpan.Start, node.Path,
+                    errors.Add(TokenErrorKind.RefAndValue, member.KeySpan.Start, node,
                         "A token cannot have both $value and $ref (spec 6.1, 7.1.2); both are kept, and the token has no value.");
                     break;
 
                 case MemberRole.Value when effective && isDocumentRoot:
-                    errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, node.Path,
+                    errors.Add(TokenErrorKind.InvalidRootToken, member.KeySpan.Start, node,
                         "The document's root object is a group and cannot have $value (spec 6.1).");
                     break;
             }
@@ -383,7 +384,7 @@ internal sealed class TreeBuilder
         CheckPropertyKind(node, node.ExtensionsMember, RawValueKind.Object, "$extensions must be a JSON object (spec 5.2.3).");
         if (node.DeprecatedMember is { ValueKind: not (RawValueKind.True or RawValueKind.False or RawValueKind.String) } deprecated)
         {
-            errors.Add(TokenErrorKind.InvalidPropertyValue, deprecated.ValueSpan.Start, node.Path,
+            errors.Add(TokenErrorKind.InvalidPropertyValue, deprecated.ValueSpan.Start, node,
                 "$deprecated must be true, false or a string giving the reason (spec 5.2.4).");
         }
 
@@ -394,7 +395,7 @@ internal sealed class TreeBuilder
 
         if (!isRootToken && !hasChildren && node.ExtendsMember is null && (node.TypeMember is not null || noteNamedLikeAToken))
         {
-            errors.Add(TokenErrorKind.IncompleteToken, node.Holder!.KeySpan.Start, node.Path,
+            errors.Add(TokenErrorKind.IncompleteToken, node.Holder!.KeySpan.Start, node,
                 "This group has no tokens or groups but looks like a token without $value; add $value if it is meant to be a token (spec 6.5).");
         }
     }
@@ -403,12 +404,12 @@ internal sealed class TreeBuilder
     {
         if (member is not null && member.ValueKind != expected)
         {
-            errors.Add(TokenErrorKind.InvalidPropertyValue, member.ValueSpan.Start, node.Path, message);
+            errors.Add(TokenErrorKind.InvalidPropertyValue, member.ValueSpan.Start, node, message);
         }
     }
 
     private void ReportDuplicate(ObjectNode owner, string name, int offset, int earlierOffset) =>
-        errors.Add(TokenErrorKind.DuplicateKey, offset, owner.Path,
+        errors.Add(TokenErrorKind.DuplicateKey, offset, owner,
             $"The member '{Excerpt.Of(name)}' appears more than once in one object; this later one is used and the one at ", earlierOffset, " is ignored.");
 
     private static MemberRole RoleOf(ObjectNode node, Member member)

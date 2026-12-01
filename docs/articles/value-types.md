@@ -39,7 +39,7 @@ A duration is a number of `ms` or `s`; `ToTimeSpan` rounds to the nearest tick, 
 
 ## Colors
 
-A color is read as written: its color space (any of the [DTCG Color Module](https://www.designtokens.org/TR/2025.10/color/)'s), three components in that space's order (`null` for `none`), an alpha (1 when the file has none) and the optional `hex` fallback. `TryToSrgbBytes` converts an `srgb`, `srgb-linear` or `hsl` color to 8-bit channels, the same on every target framework; other color spaces return `false`, because converting a space wider than sRGB needs a gamut rule that is not chosen yet.
+A color is read as written: its color space (any of the [DTCG Color Module](https://www.designtokens.org/TR/2025.10/color/)'s), three components in that space's order (`null` for `none`), an alpha (1 when the file has none) and the optional `hex` fallback. `TryToSrgbBytes` converts a color of any space to 8-bit sRGB channels by the CSS Color 4 formulas, with the same bytes on every target framework. A color outside the sRGB gamut (a `display-p3` or `oklch` color sRGB cannot show, say) is gamut mapped the CSS Color 4 way: its OKLCh chroma is reduced at constant lightness and hue until it fits, or until clipping it is no longer a visible change. It returns `false` only when a `lab`/`oklab` axis or an `lch`/`oklch` chroma is so large (around 1e100 and up) that the conversion overflows.
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ValueTypesSnippets.cs#color)]
 

@@ -120,7 +120,8 @@ jobs:
         id: login
         uses: NuGet/login@v1
         with:
-          user: ${{ secrets.NUGET_USER }}
+          # The nuget.org profile name that owns the Trusted Publishing policy. Not a secret: it is public on nuget.org.
+          user: Kaltinril
 
       # dotnet nuget push sends each package's .snupkg with it. --skip-duplicate lets a re-run after a partial failure
       # finish the packages that did not go out; a version already on nuget.org is never replaced.

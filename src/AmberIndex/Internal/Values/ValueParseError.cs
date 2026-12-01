@@ -3,7 +3,7 @@ namespace AmberIndex.Internal.Values;
 /// <summary>
 /// Why <see cref="TokenValueParsers"/> did not produce a typed value, or the one warning a successful parse can
 /// carry. The resolver turns these into <c>TokenError</c>s; the intended mapping onto <c>TokenErrorKind</c> is in
-/// plan/phase-10-more-value-types.md (Decisions).
+/// plan/done/phase-10-more-value-types.md (Decisions).
 /// </summary>
 /// <remarks>
 /// <para>

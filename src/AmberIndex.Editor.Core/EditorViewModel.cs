@@ -24,6 +24,10 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private const string NumberType = "number";
     private const string RootSuffix = ".$root";
     private const long MaxExactInteger = 1L << 53;
+
+    // The user picked the file, so the loader's 16 MB default, a guard against untrusted input, would only open a large
+    // file empty; the editor allows far more.
+    private const long MaxFileSize = 256L * 1024 * 1024;
     private static readonly JsonDocumentOptions LenientJson = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
     private const NumberStyles IntegerStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign;
 
@@ -369,7 +373,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             return false;
         }
 
-        var document = TokenDocument.Load(file.Content.Span);
+        var document = TokenDocument.Load(file.Content.Span, new TokenLoadOptions { MaxFileSize = MaxFileSize });
         savedVersion = document.Version;
         Document = document;
         FileName = file.Name;

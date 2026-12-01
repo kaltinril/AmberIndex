@@ -99,8 +99,10 @@ public sealed partial class TokenDocument
             quoted.Add(name);
         }
 
-        // The item's own text travels with its inner rewrites applied; the rest are splices of the layer.
-        var start = holderMember.KeySpan.Start;
+        // The item's own text travels with its inner rewrites applied, and with the comment directly above it, which belongs
+        // to it (accepted by default, 2026-11-30); the rest are splices of the layer.
+        var parent = node.Parent!;
+        var start = MemberWriter.CommentStart(source, parent, IndexOf(parent, holderMember));
         var end = holderMember.ValueSpan.End;
         var inside = new List<Splice>();
         var outside = new List<Splice>();
@@ -118,7 +120,6 @@ public sealed partial class TokenDocument
 
         var memberBytes = TextSplice.Replace(source.AsSpan(start, end - start).ToArray(), Sorted(inside));
         var oldIndent = MemberWriter.LineIndent(source, start);
-        var parent = node.Parent!;
         outside.AddRange(MemberWriter.Remove(source, parent, IndexOf(parent, holderMember)));
         if (group != parent)
         {

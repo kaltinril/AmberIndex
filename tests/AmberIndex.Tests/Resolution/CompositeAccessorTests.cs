@@ -163,7 +163,7 @@ public sealed class CompositeAccessorTests
     [InlineData("""{"b": {"$type": "border", "$value": {"color": {"$ref": "#/b/$value"}, "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""", new[] { "b" })]
     public void A_value_that_contains_itself_is_circular_at_every_token_holding_it(string json, string[] holders)
     {
-        var set = Support.Guard.Within(20, () => Set(json));
+        var set = Support.Guard.Within(Support.Guard.HangSeconds, () => Set(json));
 
         set.Errors.Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path).ShouldBe(holders.Select(h => (TokenErrorKind.CircularAlias, (string?)h)));
         foreach (var holder in holders)

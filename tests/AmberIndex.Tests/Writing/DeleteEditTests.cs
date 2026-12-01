@@ -9,8 +9,9 @@ namespace AmberIndex.Tests.Writing;
 /// <summary>
 /// Deleting tokens and groups (F03.6; design "Structural edits: ... delete tokens and groups", "an edit that would leave
 /// ... a dangling alias is refused"): the member goes with its comma (or the previous member's, for a last member) and,
-/// when it has its line to itself, its line; comments stay; an object left empty becomes <c>{}</c>; and a delete that
-/// would leave an alias naming nothing is refused with the document unchanged.
+/// when it has its line to itself, its line; a comment on the lines directly above a member that starts its line goes
+/// with it (accepted by default, 2026-11-30), and every other comment stays; an object left empty becomes <c>{}</c>; and a
+/// delete that would leave an alias naming nothing is refused with the document unchanged.
 /// </summary>
 public sealed class DeleteEditTests
 {
@@ -26,9 +27,9 @@ public sealed class DeleteEditTests
         ["delete-single-line-first"] = "Enemy.Speed",
         ["delete-single-line-last"] = "Enemy.Spread",
         ["delete-single-line-only"] = "g.a",
-        ["delete-comments-last"] = "Enemy.Spread",
+        ["delete-comment-above-last"] = "Enemy.Spread",
         ["delete-comments-first"] = "Enemy.Speed",
-        ["delete-comments-group"] = "Enemy",
+        ["delete-comment-above-group"] = "Enemy",
     };
 
     public static TheoryData<string> PairNames { get; } = new(Pairs.Keys);
@@ -38,6 +39,19 @@ public sealed class DeleteEditTests
     [Theory]
     [MemberData(nameof(PairNames))]
     public void Edit_pair_produces_the_after_file_byte_for_byte(string name) => EditPairs.Check(name, d => d.Delete(Pairs[name]));
+
+    // Only a comment directly above goes: across a blank line it stays; a block and a line comment above both go.
+    [Theory]
+    [InlineData("{\n  \"$type\": \"number\",\n  // a\n\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\"\n  // a\n\n}\n")]
+    [InlineData("{\n  \"$type\": \"number\",\n  /* one\n     two */\n  // three\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\"\n}\n")]
+    public void Only_a_comment_directly_above_goes_with_the_member(string json, string expected)
+    {
+        var document = TokenDocument.Load(json);
+
+        document.Delete("b").Error.ShouldBeNull();
+
+        document.ToString().ShouldBe(expected);
+    }
 
     [Theory]
     [MemberData(nameof(LfPairVariants))]

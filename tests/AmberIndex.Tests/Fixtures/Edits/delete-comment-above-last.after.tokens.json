@@ -3,7 +3,6 @@
   "Enemy": {
     "$type": "number",
     "Speed": { "$value": 120 } // walking
-    /* the last one */
     // aim cone
   }
 }

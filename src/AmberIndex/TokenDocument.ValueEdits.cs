@@ -194,6 +194,166 @@ public sealed partial class TokenDocument
         }
     }
 
+    /// <summary>
+    /// Sets, replaces or removes the <c>$type</c> of a token or group: a change replaces only its string, a new one is written
+    /// as a member formatted like its neighbours (in a token before its <c>$value</c>, in a group before its first token or
+    /// group), and a removal takes its member, comma and line.
+    /// </summary>
+    /// <param name="path">The dot path of the token or group, such as <c>Enemy.Speed</c>; the empty string for the document's root group.</param>
+    /// <param name="type">The type, such as <c>number</c> or <c>dimension</c>, or <see langword="null"/> to remove the <c>$type</c>.</param>
+    /// <returns>
+    /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused when no token or
+    /// group has the path (<see cref="TokenErrorKind.PathNotFound"/>), when the path or the <c>$type</c> member is written more
+    /// than once (<see cref="TokenErrorKind.DuplicateKey"/>), when <paramref name="type"/> is empty or blank
+    /// (<see cref="TokenErrorKind.InvalidPropertyValue"/>) or holds an unpaired surrogate (<see cref="TokenErrorKind.InvalidUtf8"/>),
+    /// when the new type leaves a token without a valid type or value, the token itself or, for a group, any token it types
+    /// (the error's kind, such as <see cref="TokenErrorKind.TypeMismatch"/> or <see cref="TokenErrorKind.MissingType"/>; under
+    /// <see cref="TokenLoadOptions.Strict"/>, <see cref="TokenErrorKind.UnknownType"/> for a type the format does not define),
+    /// or, with the document's own load error, when the document could not be read.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// When the type is already this text, or there is none to remove, the edit is applied without changing any text.
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
+    /// </remarks>
+    public TokenEditResult SetType(string path, string? type)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        using (EnterEdit())
+        {
+            var current = state;
+            if (FindObject(current, path, out var node) is { } refusal)
+            {
+                return TokenEditResult.Refused(refusal);
+            }
+
+            var existing = node!.TypeMember;
+            if (existing?.Supersedes is not null)
+            {
+                return Refuse(current, TokenErrorKind.DuplicateKey, path, $"{Named(path)} has more than one $type, so the edit cannot tell which to change.", existing.KeySpan.Start);
+            }
+
+            // Every type change can retype tokens (the token, or each token the group types), so each resolves the document.
+            if (type is null)
+            {
+                return existing is null
+                    ? TokenEditResult.Success
+                    : Apply(path, current, MemberWriter.Remove(current.Source, node, IndexOf(node, existing)), verify: null, resolves: true);
+            }
+
+            if (string.IsNullOrWhiteSpace(type))
+            {
+                return Refuse(current, TokenErrorKind.InvalidPropertyValue, path, $"The $type set on {Named(path)} is empty; pass null to remove the $type.", node.Span.Start);
+            }
+
+            if (JsonText.QuoteOrNull(type) is not { } quoted)
+            {
+                return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The $type set on {Named(path)} holds an unpaired surrogate, which UTF-8 cannot encode.", node.Span.Start);
+            }
+
+            if (existing is not null)
+            {
+                return existing.ValueKind == RawValueKind.String && existing.Text == type
+                    ? TokenEditResult.Success
+                    : Apply(path, current, [new Splice(existing.ValueSpan, JsonText.Utf8(quoted))], verify: null, resolves: true);
+            }
+
+            var position = node.Kind == NodeKind.Group ? FirstChild(node) : FirstValueMember(node);
+            return Apply(path, current, [NewMember(current, node, position, "\"$type\"", quoted)], verify: null, resolves: true);
+        }
+    }
+
+    /// <summary>
+    /// Marks a token or group deprecated, with or without a reason, or removes its <c>$deprecated</c>: a change replaces only
+    /// its value, a new one is written as a member formatted like its neighbours (after a token's last member, before a
+    /// group's first token or group), and a removal takes its member, comma and line.
+    /// </summary>
+    /// <param name="path">The dot path of the token or group; the empty string for the document's root group.</param>
+    /// <param name="deprecated">Whether it is deprecated; <see langword="false"/> removes <c>$deprecated</c>.</param>
+    /// <param name="reason">The reason, written as <c>"$deprecated": "reason"</c>, or <see langword="null"/> for <c>"$deprecated": true</c>.</param>
+    /// <returns>
+    /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused when no token or
+    /// group has the path (<see cref="TokenErrorKind.PathNotFound"/>), when the path or the <c>$deprecated</c> member is
+    /// written more than once (<see cref="TokenErrorKind.DuplicateKey"/>), when <paramref name="reason"/> holds an unpaired
+    /// surrogate (<see cref="TokenErrorKind.InvalidUtf8"/>), or, with the document's own load error, when the document could
+    /// not be read.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="deprecated"/> is <see langword="false"/> and <paramref name="reason"/> is not null.</exception>
+    /// <remarks>
+    /// When <c>$deprecated</c> already says this, or there is none to remove, the edit is applied without changing any text.
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
+    /// </remarks>
+    public TokenEditResult SetDeprecated(string path, bool deprecated, string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!deprecated && reason is not null)
+        {
+            throw new ArgumentException("A reason is written only for a deprecated token or group.", nameof(reason));
+        }
+
+        using (EnterEdit())
+        {
+            var current = state;
+            if (FindObject(current, path, out var node) is { } refusal)
+            {
+                return TokenEditResult.Refused(refusal);
+            }
+
+            var existing = node!.DeprecatedMember;
+            if (existing?.Supersedes is not null)
+            {
+                return Refuse(current, TokenErrorKind.DuplicateKey, path, $"{Named(path)} has more than one $deprecated, so the edit cannot tell which to change.", existing.KeySpan.Start);
+            }
+
+            if (!deprecated)
+            {
+                return existing is null
+                    ? TokenEditResult.Success
+                    : Apply(path, current, MemberWriter.Remove(current.Source, node, IndexOf(node, existing)), verify: null);
+            }
+
+            var text = reason is null ? "true" : JsonText.QuoteOrNull(reason);
+            if (text is null)
+            {
+                return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The deprecation reason set on {Named(path)} holds an unpaired surrogate, which UTF-8 cannot encode.", node.Span.Start);
+            }
+
+            var utf8 = JsonText.Utf8(text);
+            if (existing is not null)
+            {
+                return node.Bytes(existing.ValueSpan).SequenceEqual(utf8)
+                    ? TokenEditResult.Success
+                    : Apply(path, current, [new Splice(existing.ValueSpan, utf8)], verify: null);
+            }
+
+            var position = node.Kind == NodeKind.Group ? FirstChild(node) : node.Members.Count;
+            return Apply(path, current, [NewMember(current, node, position, "\"$deprecated\"", text)], verify: null);
+        }
+    }
+
+    // A new member written like its neighbours at the insertion point, without a trailing comma under Strict.
+    private Splice NewMember(DocumentState current, ObjectNode node, int position, string name, string value)
+    {
+        var format = DocumentFormatting.Infer(current.Source, defaults).ForInsertion(node.Span.Start);
+        format = strict ? format.WithoutTrailingCommas() : format;
+        return MemberWriter.Insert(current.Source, node, position, format, name + format.NameSeparator + value);
+    }
+
+    // Where a token's $type goes: before its $value or $ref, else after its last member.
+    private static int FirstValueMember(ObjectNode token)
+    {
+        for (var i = 0; i < token.Members.Count; i++)
+        {
+            if (token.Members[i].Name is "$value" or "$ref")
+            {
+                return i;
+            }
+        }
+
+        return token.Members.Count;
+    }
+
     private TokenEditResult SetAliasText(string path, string target)
     {
         using (EnterEdit())

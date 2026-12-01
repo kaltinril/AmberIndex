@@ -42,13 +42,18 @@ public sealed partial class TokenDocument
         }
 
         options ??= new TokenUpdateOptions();
+        var loadOptions = Options;
+        var copy = Load(source.ToUtf8Bytes(), loadOptions);
         var values = new TokenSet();
-        values.AddLayer(Load(source.ToUtf8Bytes()));
+        values.AddLayer(copy);
+        Resolving.ResolvedTokens? sourceTokens = null;
 
         // The edits run on a copy, so a refusal part way leaves this document unchanged; the copy's text then applies as
         // one edit, which changes only the bytes the edits changed.
         var start = state;
-        var work = Load(start.Source, new TokenLoadOptions { Strict = strict });
+        var work = Load(start.Source, loadOptions);
+        var inherits = new Inheritance(work);
+        var same = new Resolving.SnapshotDiff.SameValues();
         var changed = new List<string>();
         var added = new List<string>();
         var removed = new List<string>();
@@ -58,9 +63,14 @@ public sealed partial class TokenDocument
             sourcePaths.Add(info.Path);
             if (info.IsGroup)
             {
-                if (work.FindNode(info.Path) is null && Fail(work.AddGroup(info.Path)) is { } groupError)
+                if (work.FindNode(info.Path) is null && (!TokenPath.TryParse(info.Path, out var groupPath) || inherits.Current().FindGroup(groupPath) is null))
                 {
-                    return TokenUpdateResult.Refused(groupError);
+                    if (Fail(work.AddGroup(info.Path)) is { } groupError)
+                    {
+                        return TokenUpdateResult.Refused(groupError);
+                    }
+
+                    added.Add(info.Path);
                 }
 
                 continue;
@@ -71,7 +81,20 @@ public sealed partial class TokenDocument
             TokenEditResult result;
             if (node is null)
             {
-                result = work.AddToken(info.Path, info.Type, Written(source, info.Path), info.Description);
+                // A path this document inherits through $extends (spec 6.4.2) is not missing: a local override would pin it,
+                // so one is written only when the value it resolves to now, after the edits so far, differs.
+                sourceTokens ??= copy.Resolve();
+                if (!sourceTokens.TryGet(info.Path, out var wanted) || wanted.Good() is not { } value)
+                {
+                    return TokenUpdateResult.Refused(ErrorOf(values, info.Path));
+                }
+
+                if (inherits.Current().TryGet(info.Path, out var inherited) && inherited.Good() is { } has && same.Same(has, value))
+                {
+                    continue;
+                }
+
+                result = work.AddToken(info.Path, info.Type, Written(wanted.Node), info.Description);
                 if (result.Applied)
                 {
                     added.Add(info.Path);
@@ -83,7 +106,12 @@ public sealed partial class TokenDocument
             }
             else
             {
-                result = SetFrom(work, values, info);
+                if (SetFrom(work, values, info) is not { } set)
+                {
+                    return TokenUpdateResult.Refused(ErrorOf(values, info.Path));
+                }
+
+                result = set;
                 if (result.Applied && work.Version != before)
                 {
                     changed.Add(info.Path);
@@ -99,7 +127,7 @@ public sealed partial class TokenDocument
         if (options.DeleteMissing)
         {
             var present = new TokenSet();
-            present.AddLayer(Load(work.ToUtf8Bytes()));
+            present.AddLayer(Load(work.ToUtf8Bytes(), loadOptions));
             foreach (var info in present.GetTokens())
             {
                 if (!info.IsGroup && !sourcePaths.Contains(info.Path) && !info.IsInherited && work.FindNode(info.Path) is not null)
@@ -125,9 +153,26 @@ public sealed partial class TokenDocument
 
     private static TokenError? Fail(TokenEditResult result) => result.Error;
 
-    // A value as the source document writes it: its $value text.
-    private static string Written(TokenDocument source, string path) =>
-        source.FindNode(path)?.RawValue is { } raw ? raw.GetRawText() : "null";
+    // A source token's value as written: its $value text, or for a $ref token the same reference as a {"$ref"} value (spec
+    // 7.3), since references are kept (Phase 05) and AddToken writes a $value.
+    private static string Written(ObjectNode node) =>
+        node.RawValue is { } raw ? raw.GetRawText()
+        : node.RefMember is { } pointer ? "{\"$ref\": " + node.Raw(pointer).GetRawText() + "}"
+        : "null";
+
+    // Why a source token has no value to write: its first error.
+    private static TokenError ErrorOf(TokenSet values, string path)
+    {
+        foreach (var error in values.Errors)
+        {
+            if (error.Severity == TokenErrorSeverity.Error && string.Equals(error.Path, path, StringComparison.Ordinal))
+            {
+                return error;
+            }
+        }
+
+        return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, "The source document has no value for '" + Excerpt.Of(path) + "'.", 0, 0);
+    }
 
     // A token whose whole value is a reference: a $ref token, an alias string, or a {"$ref"} object (spec 7.3, matrix A07).
     private static bool IsReference(ObjectNode node)
@@ -158,24 +203,50 @@ public sealed partial class TokenDocument
             && reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.EndObject;
     }
 
-    // The source token's value, edited in with the edit for its type: a number, a typed value, or its JSON as written.
-    private static TokenEditResult SetFrom(TokenDocument work, TokenSet values, TokenInfo info) => info.Kind switch
+    // The source token's value, edited in with the edit for its type: a number, a typed value, or its JSON as written; null
+    // when the source token has no value.
+    private static TokenEditResult? SetFrom(TokenDocument work, TokenSet values, TokenInfo info)
     {
-        TokenValueKind.Number => work.SetValue(info.Path, values.GetDouble(info.Path)),
-        TokenValueKind.Dimension => work.SetValue(info.Path, values.GetDimension(info.Path)),
-        TokenValueKind.Duration => work.SetValue(info.Path, values.GetDuration(info.Path)),
-        TokenValueKind.Color => work.SetValue(info.Path, values.GetColor(info.Path)),
-        TokenValueKind.FontWeight => work.SetValue(info.Path, values.GetFontWeight(info.Path)),
-        TokenValueKind.FontFamily => work.SetValue(info.Path, values.GetFontFamily(info.Path)),
-        TokenValueKind.CubicBezier => work.SetValue(info.Path, values.GetCubicBezier(info.Path)),
-        TokenValueKind.StrokeStyle => work.SetValue(info.Path, values.GetStrokeStyle(info.Path)),
-        TokenValueKind.Border => work.SetValue(info.Path, values.GetBorder(info.Path)),
-        TokenValueKind.Transition => work.SetValue(info.Path, values.GetTransition(info.Path)),
-        TokenValueKind.Shadow => work.SetValue(info.Path, values.GetShadow(info.Path)),
-        TokenValueKind.Gradient => work.SetValue(info.Path, values.GetGradient(info.Path)),
-        TokenValueKind.Typography => work.SetValue(info.Path, values.GetTypography(info.Path)),
-        _ => work.SetRawValue(info.Path, values.GetRaw(info.Path).GetRawText()),
-    };
+        var path = info.Path;
+        return info.Kind switch
+        {
+            TokenValueKind.Number => values.TryGetDouble(path, out var number) ? work.SetValue(path, number) : null,
+            TokenValueKind.Dimension => values.TryGetDimension(path, out var dimension) ? work.SetValue(path, dimension) : null,
+            TokenValueKind.Duration => values.TryGetDuration(path, out var duration) ? work.SetValue(path, duration) : null,
+            TokenValueKind.Color => values.TryGetColor(path, out var color) ? work.SetValue(path, color) : null,
+            TokenValueKind.FontWeight => values.TryGetFontWeight(path, out var weight) ? work.SetValue(path, weight) : null,
+            TokenValueKind.FontFamily => values.TryGetFontFamily(path, out var family) ? work.SetValue(path, family) : null,
+            TokenValueKind.CubicBezier => values.TryGetCubicBezier(path, out var bezier) ? work.SetValue(path, bezier) : null,
+            TokenValueKind.StrokeStyle => values.TryGetStrokeStyle(path, out var stroke) ? work.SetValue(path, stroke) : null,
+            TokenValueKind.Border => values.TryGetBorder(path, out var border) ? work.SetValue(path, border) : null,
+            TokenValueKind.Transition => values.TryGetTransition(path, out var transition) ? work.SetValue(path, transition) : null,
+            TokenValueKind.Shadow => values.TryGetShadow(path, out var shadow) ? work.SetValue(path, shadow) : null,
+            TokenValueKind.Gradient => values.TryGetGradient(path, out var gradient) ? work.SetValue(path, gradient) : null,
+            TokenValueKind.Typography => values.TryGetTypography(path, out var typography) ? work.SetValue(path, typography) : null,
+            _ => values.TryGetRaw(path, out var raw) ? work.SetRawValue(path, raw.GetRawText()) : null,
+        };
+    }
+
+    // The working copy resolved, again only after an edit changed it, so an update that edits nothing resolves it once.
+    private sealed class Inheritance
+    {
+        private readonly TokenDocument work;
+        private Resolving.ResolvedTokens? resolved;
+        private int version = -1;
+
+        public Inheritance(TokenDocument work) => this.work = work;
+
+        public Resolving.ResolvedTokens Current()
+        {
+            if (resolved is null || version != work.Version)
+            {
+                resolved = work.Resolve();
+                version = work.Version;
+            }
+
+            return resolved;
+        }
+    }
 
     // Applies new text as one edit: the bytes between the common start and end of the two texts.
     private TokenEditResult ApplyText(DocumentState expected, byte[] text)
@@ -238,7 +309,7 @@ public sealed class TokenUpdateResult
     /// <summary>Gets the paths of the tokens whose value changed, in the source's order.</summary>
     public IReadOnlyList<string> Changed { get; }
 
-    /// <summary>Gets the paths of the tokens added.</summary>
+    /// <summary>Gets the paths of the tokens and groups added.</summary>
     public IReadOnlyList<string> Added { get; }
 
     /// <summary>Gets the paths of the tokens deleted.</summary>
