@@ -86,10 +86,36 @@ public sealed class SnapshotDiffTests
         Diff(Before, """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}}""").ShouldBeEmpty();
         Diff(Before, """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0.5]}}}""")
             .ShouldBe([("c", TokenChangeKind.Updated, "color {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}", "color {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0.5]}")]);
-        Diff(Before, """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0], "alpha": 1}}}""").Single().Item2
+        Diff(Before, """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0], "alpha": 0.5}}}""").Single().Item2
             .ShouldBe(TokenChangeKind.Updated);
         Diff(Before, """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [0, 1, 0]}}}""").Single().Item2
             .ShouldBe(TokenChangeKind.Updated);
+    }
+
+    // A typed value compares by what it resolves to: an alias inside a composite changes it when its target changes, though
+    // the composite's own text does not (QA on the release candidate, finding 1).
+    [Theory]
+    [InlineData(
+        """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}, "b": {"$type": "border", "$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""",
+        """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [0, 1, 0]}}, "b": {"$type": "border", "$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""",
+        "c", "b")]
+    [InlineData(
+        """{"lh": {"$type": "number", "$value": 1.5}, "t": {"$type": "typography", "$value": {"fontFamily": "Arial", "fontSize": {"value": 16, "unit": "px"}, "fontWeight": 400, "letterSpacing": {"value": 0, "unit": "px"}, "lineHeight": "{lh}"}}}""",
+        """{"lh": {"$type": "number", "$value": 2}, "t": {"$type": "typography", "$value": {"fontFamily": "Arial", "fontSize": {"value": 16, "unit": "px"}, "fontWeight": 400, "letterSpacing": {"value": 0, "unit": "px"}, "lineHeight": "{lh}"}}}""",
+        "lh", "t")]
+    public void A_composite_changes_when_an_alias_inside_it_resolves_to_another_value(string before, string after, string target, string composite)
+    {
+        Diff(before, after).Select(c => (c.Path, c.Kind)).ShouldBe([(target, TokenChangeKind.Updated), (composite, TokenChangeKind.Updated)]);
+    }
+
+    // The members of a typed value in another order, or a default written out, are the same value (finding 7).
+    [Fact]
+    public void A_typed_value_written_another_way_is_not_a_change()
+    {
+        Diff("""{"d": {"$type": "dimension", "$value": {"value": 1, "unit": "px"}}}""", """{"d": {"$type": "dimension", "$value": {"unit": "px", "value": 1}}}""").ShouldBeEmpty();
+        Diff(
+            """{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}}""",
+            """{"c": {"$type": "color", "$value": {"components": [1, 0, 0], "alpha": 1, "colorSpace": "srgb"}}}""").ShouldBeEmpty();
     }
 
     [Fact]
