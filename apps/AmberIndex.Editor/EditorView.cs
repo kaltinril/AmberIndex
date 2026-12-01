@@ -1,0 +1,355 @@
+namespace AmberIndex.Editor;
+
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using AmberIndex.Editor.Core;
+using Gum.DataTypes;
+using Gum.Forms;
+using Gum.Forms.Controls;
+using Gum.Wireframe;
+
+/// <summary>
+/// The editor's Gum view over an <see cref="EditorViewModel"/>: the file line, the token tree, the details pane with the
+/// value editor, and the errors pane, laid out in code on the main screen.
+/// </summary>
+/// <remarks>
+/// A view model change only marks what to redraw, and <see cref="Refresh"/> redraws it once per frame, so a click handler
+/// never replaces the list it was raised from and an edit's many property changes cost one redraw.
+/// </remarks>
+internal sealed class EditorView
+{
+    public const int LayoutWidth = 1280;
+    public const int LayoutHeight = 800;
+
+    private const float Margin = 8;
+    private const float LineHeight = 24;
+    private const float TreeWidth = 440;
+    private const float ErrorsHeight = 180;
+    private const float ValueBoxHeight = 80;
+    private const float ApplyWidth = 100;
+    private const string NoFile = "No token file open. The desktop editor opens the token file named on its command line.";
+
+    private readonly EditorViewModel editor;
+    private readonly Label fileLabel;
+    private readonly ListBox tree;
+    private readonly Label detailsLabel;
+    private readonly Label valueLabel;
+    private readonly TextBox valueBox;
+    private readonly Button applyButton;
+    private readonly Label messageLabel;
+    private readonly Label errorsLabel;
+    private readonly ListBox errorList;
+    private List<TreeRow> treeRows = [];
+    private string? openProblem;
+    private bool fileStale = true;
+    private bool treeStale = true;
+    private bool selectionStale = true;
+    private bool detailsStale = true;
+    private bool editStale = true;
+    private bool errorsStale = true;
+    private bool showingSelection;
+
+    public EditorView(FrameworkElement screen, EditorViewModel editor)
+    {
+        this.editor = editor;
+        const float PaneTop = Margin + LineHeight + Margin;
+        const float PaneHeight = LayoutHeight - PaneTop - ErrorsHeight - (2 * Margin);
+        const float DetailsLeft = (2 * Margin) + TreeWidth;
+        const float DetailsWidth = LayoutWidth - DetailsLeft - Margin;
+        const float ValueTop = PaneTop + PaneHeight - ValueBoxHeight - (2 * LineHeight);
+        const float ErrorsTop = LayoutHeight - ErrorsHeight - Margin;
+
+        fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (2 * Margin));
+        tree = AddList(screen, Margin, PaneTop, TreeWidth, PaneHeight);
+        detailsLabel = AddLabel(screen, DetailsLeft, PaneTop, DetailsWidth);
+        valueLabel = AddLabel(screen, DetailsLeft, ValueTop, DetailsWidth);
+        valueBox = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
+        Place(screen, valueBox, DetailsLeft, ValueTop + LineHeight, DetailsWidth - ApplyWidth - Margin, ValueBoxHeight);
+        applyButton = new Button { Text = "Apply" };
+        Place(screen, applyButton, LayoutWidth - Margin - ApplyWidth, ValueTop + LineHeight, ApplyWidth, 32);
+        messageLabel = AddLabel(screen, DetailsLeft, ValueTop + LineHeight + ValueBoxHeight + 4, DetailsWidth);
+        errorsLabel = AddLabel(screen, Margin, ErrorsTop, LayoutWidth - (2 * Margin));
+        errorList = AddList(screen, Margin, ErrorsTop + LineHeight, LayoutWidth - (2 * Margin), ErrorsHeight - LineHeight);
+
+        tree.SelectionChanged += OnTreeSelectionChanged;
+        tree.ItemClicked += OnTreeItemClicked;
+        errorList.ItemClicked += OnErrorClicked;
+        applyButton.Click += OnApplyClicked;
+        editor.PropertyChanged += OnEditorChanged;
+    }
+
+    /// <summary>Opens the first file through the head's file access; a file it cannot read is shown, not thrown.</summary>
+    public async void Open()
+    {
+        // async void: a UI action with nobody to await it, so every failure must end here.
+        try
+        {
+            openProblem = await editor.OpenAsync() ? null : NoFile;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // What the file system throws for a missing, locked, empty or malformed path.
+            openProblem = "Could not open the file: " + exception.Message;
+        }
+
+        fileStale = true;
+    }
+
+    /// <summary>Redraws what changed since the last frame.</summary>
+    public void Refresh()
+    {
+        if (fileStale)
+        {
+            fileStale = false;
+            fileLabel.Text = editor.FileName ?? openProblem ?? NoFile;
+        }
+
+        if (treeStale)
+        {
+            treeStale = false;
+            selectionStale = true;
+            treeRows = new List<TreeRow>(editor.VisibleNodes.Count);
+            foreach (var node in editor.VisibleNodes)
+            {
+                treeRows.Add(new TreeRow(node));
+            }
+
+            showingSelection = true;
+            tree.Items = treeRows;
+            showingSelection = false;
+        }
+
+        if (selectionStale)
+        {
+            selectionStale = false;
+            ShowSelection();
+        }
+
+        if (detailsStale)
+        {
+            detailsStale = false;
+            detailsLabel.Text = DescribeDetails(editor.Details);
+        }
+
+        if (editStale)
+        {
+            editStale = false;
+            var kind = editor.ValueEditKind;
+            valueLabel.Text = kind switch
+            {
+                ValueEditKind.Number => "Value (a number)",
+                ValueEditKind.RawJson => "Value (one JSON value)",
+                _ => editor.Details?.InheritedNote ?? "Select a token to edit its value",
+            };
+            valueBox.IsEnabled = kind != ValueEditKind.None;
+            applyButton.IsEnabled = kind != ValueEditKind.None;
+            messageLabel.Text = editor.EditMessage ?? string.Empty;
+        }
+
+        if (errorsStale)
+        {
+            errorsStale = false;
+            ShowErrors();
+        }
+    }
+
+    private void OnEditorChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(EditorViewModel.FileName):
+                fileStale = true;
+                break;
+            case nameof(EditorViewModel.VisibleNodes):
+                treeStale = true;
+                break;
+            case nameof(EditorViewModel.SelectedNode):
+                selectionStale = true;
+                editStale = true;
+                break;
+            case nameof(EditorViewModel.Details):
+                detailsStale = true;
+                break;
+            case nameof(EditorViewModel.ValueEditKind) or nameof(EditorViewModel.EditMessage):
+                editStale = true;
+                break;
+            case nameof(EditorViewModel.Errors):
+                errorsStale = true;
+                break;
+        }
+    }
+
+    private void ShowSelection()
+    {
+        var selected = editor.SelectedNode;
+        var row = treeRows.Find(r => ReferenceEquals(r.Node, selected));
+        showingSelection = true;
+        tree.SelectedObject = row;
+        showingSelection = false;
+
+        // A new selection (or a new state of the selected token after an edit) starts the editor from its value.
+        valueBox.Text = editor.Details?.Value ?? string.Empty;
+    }
+
+    private void ShowErrors()
+    {
+        var errors = editor.Errors;
+        var rows = new List<ErrorRow>(errors.Count);
+        var errorCount = 0;
+        foreach (var error in errors)
+        {
+            rows.Add(new ErrorRow(error));
+            errorCount += error.Severity == TokenErrorSeverity.Error ? 1 : 0;
+        }
+
+        errorsLabel.Text = string.Create(CultureInfo.InvariantCulture, $"Problems: {errorCount} errors, {errors.Count - errorCount} warnings (click one to select its token)");
+        errorList.Items = rows;
+    }
+
+    private void OnTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!showingSelection && tree.SelectedObject is TreeRow row)
+        {
+            editor.Select(row.Node.Path);
+        }
+    }
+
+    private void OnTreeItemClicked(object? sender, EventArgs e)
+    {
+        if ((sender as FrameworkElement)?.BindingContext is TreeRow { Node.IsGroup: true } row)
+        {
+            row.Node.IsExpanded = !row.Node.IsExpanded;
+        }
+    }
+
+    private void OnErrorClicked(object? sender, EventArgs e)
+    {
+        if ((sender as FrameworkElement)?.BindingContext is ErrorRow row)
+        {
+            editor.JumpTo(row.Error);
+        }
+    }
+
+    private void OnApplyClicked(object? sender, EventArgs e)
+    {
+        if (editor.ValueEditKind != ValueEditKind.None)
+        {
+            editor.EditValue(valueBox.Text ?? string.Empty);
+        }
+    }
+
+    private static string DescribeDetails(TokenDetails? details)
+    {
+        if (details is null)
+        {
+            return "Select a token or group to see its details.";
+        }
+
+        var text = new StringBuilder();
+        Line(text, details.IsGroup ? "Group" : "Token", details.Path);
+        Line(text, "Type", details.Type ?? "(none)");
+        if (!details.IsGroup)
+        {
+            Line(text, "Value", details.Value ?? "(no value)");
+        }
+
+        if (details.Description is { } description)
+        {
+            Line(text, "Description", description);
+        }
+
+        if (details.IsDeprecated)
+        {
+            Line(text, "DEPRECATED", details.DeprecationReason ?? "yes");
+        }
+
+        if (details.IsInherited)
+        {
+            Line(text, "Inherited", details.InheritedNote ?? "through $extends");
+        }
+
+        if (details.Extensions is { } extensions)
+        {
+            Line(text, "$extensions (read-only)", extensions);
+        }
+
+        foreach (var error in details.Errors)
+        {
+            Line(text, error.Severity.ToString(), error.Kind + ": " + error.Message);
+        }
+
+        return text.ToString();
+    }
+
+    private static void Line(StringBuilder text, string label, string value) => text.Append(label).Append(": ").Append(value).Append('\n');
+
+    private static Label AddLabel(FrameworkElement screen, float x, float y, float width)
+    {
+        // An absolute width makes the text wrap instead of widening the label.
+        var label = new Label();
+        label.Visual.WidthUnits = DimensionUnitType.Absolute;
+        label.X = x;
+        label.Y = y;
+        label.Width = width;
+        screen.AddChild(label);
+        return label;
+    }
+
+    private static ListBox AddList(FrameworkElement screen, float x, float y, float width, float height)
+    {
+        var list = new ListBox();
+        Place(screen, list, x, y, width, height);
+        return list;
+    }
+
+    private static void Place(FrameworkElement screen, FrameworkElement control, float x, float y, float width, float height)
+    {
+        control.Visual.WidthUnits = DimensionUnitType.Absolute;
+        control.Visual.HeightUnits = DimensionUnitType.Absolute;
+        control.X = x;
+        control.Y = y;
+        control.Width = width;
+        control.Height = height;
+        screen.AddChild(control);
+    }
+
+    // A ListBox shows each item's ToString().
+    private sealed class TreeRow(TokenNodeViewModel node)
+    {
+        public TokenNodeViewModel Node { get; } = node;
+
+        public override string ToString()
+        {
+            var marker = Node.IsGroup ? (Node.IsExpanded ? "- " : "+ ") : "  ";
+            var text = new StringBuilder().Append(' ', Node.Depth * 4).Append(marker).Append(Node.Name);
+            if (Node.IsInError)
+            {
+                text.Append("  [error]");
+            }
+
+            if (Node.IsDeprecated)
+            {
+                text.Append("  [deprecated]");
+            }
+
+            if (Node.IsInherited)
+            {
+                text.Append("  [inherited]");
+            }
+
+            return text.ToString();
+        }
+    }
+
+    private sealed class ErrorRow(TokenError error)
+    {
+        public TokenError Error { get; } = error;
+
+        public override string ToString() =>
+            string.Create(CultureInfo.InvariantCulture, $"{Error.Severity} {Error.Kind} at {Error.Line}:{Error.Column} {Error.Path}: {Error.Message}");
+    }
+}

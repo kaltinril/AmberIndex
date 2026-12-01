@@ -12,6 +12,14 @@
     <PackageReference Include="Shouldly" />
   </ItemGroup>
 
+  <!--
+    T04.6.2: Phase 03's value edit before/after pairs, shared byte for byte (embedded, so the tests never read the disk).
+    Their bytes are guarded by the core tests' fixture manifest.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="../AmberIndex.Tests/Fixtures/Edits/set-*.tokens.json" LogicalName="Edits/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/AmberIndex.Editor.Core/AmberIndex.Editor.Core.csproj" />
   </ItemGroup>
