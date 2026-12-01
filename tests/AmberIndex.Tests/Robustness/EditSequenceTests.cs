@@ -117,8 +117,8 @@ public sealed class EditSequenceTests
     // file whose cases came closest (terrazzo format/input.json, 16,763 bytes), a case allocated up to 39 MB, about
     // 1,300 bytes per input byte over the fixed 16 MiB: 20 MB the model snapshots, 14 MB the library's edits and set
     // refreshes, the rest the loads. Most of its cases sat just under the harness's own budget and some over it, with
-    // no change in the library (the normal suite does not draw the file). A quadratic pass over the file would still be
-    // hundreds of megabytes.
+    // no change in the library (the normal suite's fixed seeds happen not to draw the file). A quadratic pass over the
+    // file would still be hundreds of megabytes.
     private static long AllocationBudget(int size) => MutationHarness.AllocationBudget(2 * size);
 
     private static string Show(EditRun run) => $"Strict = {run.Strict}, edit seed 0x{run.EditSeed:X}: " + string.Join("; ", run.Log);
