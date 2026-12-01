@@ -237,7 +237,7 @@ public sealed class TokenReloader : MonoBehaviour
 
 This runs on the thread that calls it, so from a coroutine or `Update` your code stays on Unity's main thread, where it can touch GameObjects. Loading never throws because of content.
 
-> **Planned (Phase 07):** `TokenSet.Reload(layerIndex, stream)`, cached handles and change events, so a reload updates values in place and raises an event for exactly what changed. A file watcher is planned too, but `FileSystemWatcher` is missing or unreliable on some Unity players (WebGL, mobile, consoles), so in Unity, reloading will stay something you call.
+> `TokenSet.Reload(layerIndex, stream)` also replaces a layer in place: cached handles (`tokens.Single(path)`) update and the `Changed` event lists exactly what changed, so a reload does not need a new set. AmberIndex has a file watcher (`TokenFileWatcher`), but `FileSystemWatcher` is missing or unreliable on some Unity players (WebGL, mobile, consoles), so in Unity, reloading stays something you call.
 
 ## WebGL and other players without a file system
 
