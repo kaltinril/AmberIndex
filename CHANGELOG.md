@@ -90,3 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `TokenDocument.Load` reports `MalformedJson` when a JSON comment stands where a comma or a value is missing (`{"a": 1 /* c */ "b": 2}`, `{"a": /* c */ }`), which `Utf8JsonReader` accepts when comments are read; such a file used to load with no error, or only `StrictJsonViolation` under `Strict`.
 - A name or string written with an escaped unpaired surrogate (`"\ud800"`) is found by scanning its escapes instead of from the exception `Utf8JsonReader` throws, so loading, resolving and editing a file with many of them no longer costs one caught exception each (about 8 s per million).
 - `TokenSet.Rename` and `Move` no longer throw `InvalidOperationException` when a value holds an object whose first member name has an escaped unpaired surrogate.
+
+### Security
+
+- `AmberIndex.Generators` (CWE-94): a token, group or file name holding a line break (CR, LF, U+0085, U+2028 or U+2029) ended the comment the typed-accessor generator wrote it into, so a token file could add code to the build of any project that generated accessors from it. Names, types and the file name now reach comments as printable ASCII with XML character references, and string literals as printable ASCII with `\u` escapes, in both builds of the generator.

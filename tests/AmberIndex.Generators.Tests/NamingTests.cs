@@ -31,8 +31,8 @@ public sealed class NamingTests
         foreach (var (identifier, path) in new[]
         {
             ("my_speed", "names.my speed"), ("max_hp", "names.max-hp"), ("_2x", "names.2x"), ("@class", "names.class"),
-            ("Speed", "names.Speed"), ("speed", "names.speed"), ("Equals", "names.Equals"), ("café", "names.café"),
-            ("a_b", "names.a\u200Db"), ("Root", "names.accent.$root"),
+            ("Speed", "names.Speed"), ("speed", "names.speed"), ("Equals", "names.Equals"), ("café", @"names.caf\u00e9"),
+            ("a_b", @"names.a\u200db"), ("Root", "names.accent.$root"),
         })
         {
             source.ShouldContain($" {identifier} => __{identifier.TrimStart('@')} ??= __Set.Single(\"{path}\");", Case.Sensitive);
