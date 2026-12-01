@@ -1,13 +1,16 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.Json;
 
 namespace AmberIndex.Editor.Core;
 
 /// <summary>What the details pane shows for the selected token or group, taken from one state of the open file.</summary>
 public sealed class TokenDetails
 {
-    private TokenDetails(TokenInfo info, string? value, double? number, IReadOnlyList<TokenError> errors)
+    private TokenDetails(TokenInfo info, string? value, double? number, TokenColor? color, IReadOnlyList<TokenError> errors)
     {
+        Color = color;
         Number = number;
         Path = info.Path;
         IsGroup = info.IsGroup;
@@ -21,6 +24,53 @@ public sealed class TokenDetails
         IsInherited = info.IsInherited;
         IsInError = info.IsInError;
         Errors = errors;
+        Alias = info.WrittenValue is { Kind: RawValueKind.String } written ? AliasOf(written) : null;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="text"/> trimmed when it is an alias, <c>{group.token}</c>: braces around a path with no
+    /// braces or quotes, and not JSON. Null otherwise.
+    /// </summary>
+    internal static string? AliasText(string text)
+    {
+        var trimmed = text.Trim();
+        if (trimmed.Length < 3 || trimmed[0] != '{' || trimmed[^1] != '}' || trimmed.AsSpan(1, trimmed.Length - 2).IndexOfAny('{', '}', '"') >= 0)
+        {
+            return null;
+        }
+
+        // A one-line JSON object such as { "a": 1 } has the same outer braces; it is a value, not an alias.
+        try
+        {
+            using var json = JsonDocument.Parse(trimmed);
+            return null;
+        }
+        catch (JsonException)
+        {
+            return trimmed;
+        }
+    }
+
+    // The shape is checked on the raw text before decoding (an escaped string is decoded to check it), and a string with an
+    // unpaired surrogate escape, which has no text, is no alias: a decode never throws out of the editor.
+    private static string? AliasOf(RawTokenValue written)
+    {
+        var utf8 = written.Utf8.Span;
+        var escaped = utf8.IndexOf((byte)'\\') >= 0;
+        if (utf8.Length < 5 || (!escaped && (utf8[1] != (byte)'{' || utf8[^2] != (byte)'}')))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var json = JsonDocument.Parse(written.Utf8);
+            return json.RootElement.GetString() is { } text && AliasText(text) == text ? text : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Gets the dot path, such as <c>Enemy.Speed</c>.</summary>
@@ -41,6 +91,12 @@ public sealed class TokenDetails
     /// error with no value.
     /// </summary>
     public string? Value { get; }
+
+    /// <summary>Gets the alias the token's <c>$value</c> is written as, such as <c>{Enemy.Speed}</c>, or null when it is not one.</summary>
+    public string? Alias { get; }
+
+    /// <summary>Gets a <c>color</c> token's resolved color, for a swatch; null for any other token, a group, or a color in error.</summary>
+    public TokenColor? Color { get; }
 
     /// <summary>Gets the <c>$description</c>, or null when there is none.</summary>
     public string? Description { get; }
@@ -92,6 +148,10 @@ public sealed class TokenDetails
             value = raw.GetRawText();
         }
 
-        return new TokenDetails(info, value, resolved, errors);
+        return new TokenDetails(info, value, resolved, ColorOf(set, info), errors);
     }
+
+    /// <summary>Returns a <c>color</c> token's resolved color, or null for anything else or a color in error.</summary>
+    internal static TokenColor? ColorOf(TokenSet set, TokenInfo info) =>
+        info.Kind == TokenValueKind.Color && set.TryGetColor(info.Path, out var color) ? color : null;
 }

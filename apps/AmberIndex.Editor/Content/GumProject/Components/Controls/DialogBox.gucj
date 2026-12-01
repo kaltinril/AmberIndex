@@ -81,7 +81,7 @@
           "Name": "NineSliceInstance.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 177
+          "ValueAsInt": 156
         },
         {
           "Name": "NineSliceInstance.ExposeChildrenEvents",
@@ -93,7 +93,7 @@
           "Name": "NineSliceInstance.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 159
+          "ValueAsInt": 99
         },
         {
           "Name": "NineSliceInstance.Height",
@@ -111,7 +111,7 @@
           "Name": "NineSliceInstance.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 6
+          "ValueAsInt": 14
         },
         {
           "Name": "NineSliceInstance.SourceFile",
@@ -196,7 +196,7 @@
           "Name": "TextInstance.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 255
+          "ValueAsInt": 212
         },
         {
           "Name": "TextInstance.CustomFontFile",
@@ -228,7 +228,7 @@
           "Name": "TextInstance.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 255
+          "ValueAsInt": 212
         },
         {
           "Name": "TextInstance.Height",
@@ -264,7 +264,7 @@
           "Name": "TextInstance.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 255
+          "ValueAsInt": 212
         },
         {
           "Name": "TextInstance.Text",

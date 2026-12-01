@@ -1,0 +1,10 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120 },
+    /*
+      // tuned by hand */ // see the notes
+    "Spread": { "$value": 1.5 },
+    "Range": { "$value": 300 }
+  }
+}

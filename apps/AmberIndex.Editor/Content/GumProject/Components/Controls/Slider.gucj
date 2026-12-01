@@ -9,7 +9,7 @@
           "Name": "FocusedIndicator.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 25
+          "ValueAsInt": 0
         },
         {
           "Name": "FocusedIndicator.ExposeChildrenEvents",
@@ -21,7 +21,7 @@
           "Name": "FocusedIndicator.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 171
+          "ValueAsInt": 167
         },
         {
           "Name": "FocusedIndicator.Height",
@@ -44,7 +44,7 @@
           "Name": "FocusedIndicator.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 232
+          "ValueAsInt": 204
         },
         {
           "Name": "FocusedIndicator.SourceFile",
@@ -204,7 +204,7 @@
           "Name": "TrackBackground.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 80
+          "ValueAsInt": 38
         },
         {
           "Name": "TrackBackground.ExposeChildrenEvents",
@@ -216,7 +216,7 @@
           "Name": "TrackBackground.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "TrackBackground.Height",
@@ -240,7 +240,7 @@
           "Name": "TrackBackground.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "TrackBackground.SourceFile",

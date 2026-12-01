@@ -259,7 +259,7 @@
           "Name": "TextInstance.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 80
+          "ValueAsInt": 38
         },
         {
           "Name": "TextInstance.Font",
@@ -278,7 +278,7 @@
           "Name": "TextInstance.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "TextInstance.Height",
@@ -308,7 +308,7 @@
           "Name": "TextInstance.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "TextInstance.Text",
@@ -511,19 +511,19 @@
               "Name": "TextInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             },
             {
               "Name": "TextInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             },
             {
               "Name": "TextInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             }
           ],
           "VariableLists": [
@@ -562,19 +562,19 @@
               "Name": "TextInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             },
             {
               "Name": "TextInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             },
             {
               "Name": "TextInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             }
           ],
           "VariableLists": [

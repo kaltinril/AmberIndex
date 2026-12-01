@@ -30,6 +30,8 @@ public sealed class DeleteEditTests
         ["delete-comment-above-last"] = "Enemy.Spread",
         ["delete-comments-first"] = "Enemy.Speed",
         ["delete-comment-above-group"] = "Enemy",
+        ["delete-comment-block-ends-in-slashes"] = "Enemy.Spread",
+        ["delete-comment-block-ends-mid-line"] = "Enemy.Spread",
     };
 
     public static TheoryData<string> PairNames { get; } = new(Pairs.Keys);
@@ -46,6 +48,7 @@ public sealed class DeleteEditTests
     [InlineData("{\n  \"$type\": \"number\",\n  /* one\n     two */\n  // three\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\"\n}\n")]
     [InlineData("{\n  \"$type\": \"number\",\n  /* one\n  /* two */\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\"\n}\n")]
     [InlineData("{\n  \"$type\": \"number\", // see /*\n  /* two */\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\" // see /*\n}\n")]
+    [InlineData("{\n  \"$type\": \"number\",\n  // a line comment that ends */\n  \"b\": {\"$value\": 1}\n}\n", "{\n  \"$type\": \"number\"\n}\n")]
     public void Only_a_comment_directly_above_goes_with_the_member(string json, string expected)
     {
         var document = TokenDocument.Load(json);

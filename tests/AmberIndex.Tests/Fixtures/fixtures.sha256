@@ -46,6 +46,10 @@ ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356  Edits/create-a
 3d7f2642d99d1349e2058aa42612cfd678506017bc070b5a67fb74c50f06ee2f  Edits/delete-comment-above-group.before.tokens.json
 1036811b235d6e15a59ad08e9d6eda875d442a0cd748608b90d16290ad5f7dab  Edits/delete-comment-above-last.after.tokens.json
 80c71fd1410a6bce02ca3333bca01817be7c2befa98e36a774af8555d768c1fa  Edits/delete-comment-above-last.before.tokens.json
+83ee73b592e6889884e282fe4f4f4e9e3c48862709ffb37c5bbdbb0c1ec71d50  Edits/delete-comment-block-ends-in-slashes.after.tokens.json
+7b26045f25284b36dbe49b752593df54899d58b0ff0e99547af8c6e66045b2a6  Edits/delete-comment-block-ends-in-slashes.before.tokens.json
+83ee73b592e6889884e282fe4f4f4e9e3c48862709ffb37c5bbdbb0c1ec71d50  Edits/delete-comment-block-ends-mid-line.after.tokens.json
+93256d251cba77de1a0747890a0f5ff24e26a53fed422c4c472c4d2576886735  Edits/delete-comment-block-ends-mid-line.before.tokens.json
 a4ee8f241957fa6f77f8aeca484c769af8127c0745494bec1e3487c64093c3b8  Edits/delete-comments-first.after.tokens.json
 80c71fd1410a6bce02ca3333bca01817be7c2befa98e36a774af8555d768c1fa  Edits/delete-comments-first.before.tokens.json
 a94d8f6c09866b6c2e2f3265f905ad0fce02917f4f29a5a24f81403822bec53f  Edits/delete-first.after.tokens.json

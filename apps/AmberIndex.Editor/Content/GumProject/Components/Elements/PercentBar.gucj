@@ -9,7 +9,7 @@
           "Name": "Background.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 80
+          "ValueAsInt": 38
         },
         {
           "Name": "Background.ExposeChildrenEvents",
@@ -21,7 +21,7 @@
           "Name": "Background.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "Background.Height",
@@ -39,7 +39,7 @@
           "Name": "Background.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "Background.SourceFile",
@@ -575,19 +575,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 80
+              "ValueAsInt": 38
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             }
           ],
           "VariableLists": [
@@ -608,19 +608,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             }
           ],
           "VariableLists": [
@@ -641,19 +641,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 170
+              "ValueAsInt": 136
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 170
+              "ValueAsInt": 136
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 170
+              "ValueAsInt": 136
             }
           ],
           "VariableLists": [
@@ -674,19 +674,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 255
+              "ValueAsInt": 212
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 255
+              "ValueAsInt": 212
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 255
+              "ValueAsInt": 212
             }
           ],
           "VariableLists": [
@@ -707,19 +707,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 137
+              "ValueAsInt": 113
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 120
+              "ValueAsInt": 71
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 4
+              "ValueAsInt": 9
             }
           ],
           "VariableLists": [
@@ -740,19 +740,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 177
+              "ValueAsInt": 156
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 159
+              "ValueAsInt": 99
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 6
+              "ValueAsInt": 14
             }
           ],
           "VariableLists": [
@@ -773,19 +773,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 193
+              "ValueAsInt": 187
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 180
+              "ValueAsInt": 119
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 74
+              "ValueAsInt": 17
             }
           ],
           "VariableLists": [
@@ -806,19 +806,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 48
+              "ValueAsInt": 176
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 167
+              "ValueAsInt": 201
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 62
+              "ValueAsInt": 78
             }
           ],
           "VariableLists": [
@@ -839,19 +839,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 25
+              "ValueAsInt": 0
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 171
+              "ValueAsInt": 167
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 232
+              "ValueAsInt": 204
             }
           ],
           "VariableLists": [
@@ -872,19 +872,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 41
+              "ValueAsInt": 76
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 18
+              "ValueAsInt": 76
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 212
+              "ValueAsInt": 241
             }
           ],
           "VariableLists": [
@@ -905,19 +905,19 @@
               "Name": "Bar.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 138
+              "ValueAsInt": 204
             },
             {
               "Name": "Bar.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 48
+              "ValueAsInt": 122
             },
             {
               "Name": "Bar.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 140
+              "ValueAsInt": 0
             }
           ],
           "VariableLists": [

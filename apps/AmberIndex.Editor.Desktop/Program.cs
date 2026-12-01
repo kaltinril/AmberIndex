@@ -1,6 +1,85 @@
+using System;
+using System.IO;
 using AmberIndex.Editor;
 using AmberIndex.Editor.Desktop;
 
-var files = new CommandLineFileAccess(args.Length > 0 ? args[0] : null);
-using var game = new EditorGame(files, openAtStartup: files.HasStartupFile);
-game.Run();
+// AmberIndex.Editor.Desktop [file] [--snapshot out.png [--select path] [--jump-error index] [--edit value] [--save]]
+string? file = null;
+string? snapshotPath = null;
+string? select = null;
+int? jumpToError = null;
+string? edit = null;
+var save = false;
+for (var i = 0; i < args.Length; i++)
+{
+    switch (args[i])
+    {
+        case "--snapshot" when i + 1 < args.Length:
+            snapshotPath = args[++i];
+            break;
+        case "--select" when i + 1 < args.Length:
+            select = args[++i];
+            break;
+        case "--jump-error" when i + 1 < args.Length && int.TryParse(args[i + 1], out var index):
+            jumpToError = index;
+            i++;
+            break;
+        case "--edit" when i + 1 < args.Length:
+            edit = args[++i];
+            break;
+        case "--save":
+            save = true;
+            break;
+        default:
+            file ??= args[i];
+            break;
+    }
+}
+
+var files = new CommandLineFileAccess(file);
+if (snapshotPath is null)
+{
+    using var game = new EditorGame(files, openAtStartup: files.HasStartupFile);
+    game.Run();
+    return 0;
+}
+
+// A snapshot never shows the window: RunOneFrame initializes and ticks the game without the loop that shows it.
+using (var output = File.Create(snapshotPath))
+{
+    var snapshot = new EditorSnapshot(output) { Select = select, JumpToError = jumpToError, EditValue = edit, Save = save };
+    using var game = new EditorGame(files, openAtStartup: files.HasStartupFile, snapshot);
+    for (var frame = 0; frame < 600 && !game.SnapshotTaken; frame++)
+    {
+        game.RunOneFrame();
+    }
+
+    if (game.SnapshotTaken)
+    {
+        // Frame time with the snapshot's state on screen (T04.4.2), unthrottled so it measures the work, not the 60 Hz wait.
+        game.IsFixedTimeStep = false;
+        var frameMs = new double[120];
+        var workMs = new double[frameMs.Length];
+        for (var frame = 0; frame < frameMs.Length; frame++)
+        {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            game.RunOneFrame();
+            frameMs[frame] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            workMs[frame] = game.LastFrameWork.TotalMilliseconds;
+        }
+
+        Report("Frame time", frameMs);
+        Report("Update and Draw", workMs);
+        return 0;
+    }
+}
+
+Console.Error.WriteLine("No snapshot: the file did not open within 600 frames.");
+return 1;
+
+static void Report(string what, double[] milliseconds)
+{
+    Array.Sort(milliseconds);
+    Console.WriteLine(FormattableString.Invariant(
+        $"{what} over {milliseconds.Length} frames: median {milliseconds[milliseconds.Length / 2]:F2} ms, 95th percentile {milliseconds[(milliseconds.Length * 95) / 100]:F2} ms, max {milliseconds[^1]:F2} ms"));
+}

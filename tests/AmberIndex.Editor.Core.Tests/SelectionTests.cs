@@ -76,6 +76,18 @@ public sealed class SelectionTests
     }
 
     [Fact]
+    public async Task An_alias_gives_its_reference_as_written_and_a_literal_gives_none()
+    {
+        var editor = await Editors.OpenAsync(Game);
+
+        editor.Select("Enemy.Boss.Hp");
+        editor.Details.ShouldNotBeNull().Alias.ShouldBe("{Enemy.Speed}");
+
+        editor.Select("Enemy.Speed");
+        editor.Details.ShouldNotBeNull().Alias.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_deprecated_token_shows_the_badge_and_its_reason()
     {
         var editor = await Editors.OpenAsync(Game);

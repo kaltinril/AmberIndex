@@ -16,8 +16,9 @@ public sealed class TokenNodeViewModel : INotifyPropertyChanged
     private readonly Action<TokenNodeViewModel> expandedChanged;
     private bool isExpanded;
 
-    internal TokenNodeViewModel(TokenInfo info, TokenNodeViewModel? parent, bool isExpanded, Action<TokenNodeViewModel> expandedChanged)
+    internal TokenNodeViewModel(TokenInfo info, TokenColor? color, TokenNodeViewModel? parent, bool isExpanded, Action<TokenNodeViewModel> expandedChanged)
     {
+        Color = color;
         Path = info.Path;
         Name = parent is null ? Path : Path[(parent.Path.Length + 1)..];
         Depth = parent is null ? 0 : parent.Depth + 1;
@@ -37,6 +38,9 @@ public sealed class TokenNodeViewModel : INotifyPropertyChanged
 
     /// <summary>Gets the dot path, such as <c>Enemy.Speed</c>.</summary>
     public string Path { get; }
+
+    /// <summary>Gets a <c>color</c> token's resolved color, for a swatch; null for any other node.</summary>
+    public TokenColor? Color { get; }
 
     /// <summary>Gets the last segment of the path, the name the tree shows.</summary>
     public string Name { get; }

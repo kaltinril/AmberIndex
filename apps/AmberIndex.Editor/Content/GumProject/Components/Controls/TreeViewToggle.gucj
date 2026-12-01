@@ -63,7 +63,7 @@
           "Name": "NineSliceInstance.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 177
+          "ValueAsInt": 156
         },
         {
           "Name": "NineSliceInstance.ExposeChildrenEvents",
@@ -75,7 +75,7 @@
           "Name": "NineSliceInstance.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 159
+          "ValueAsInt": 99
         },
         {
           "Name": "NineSliceInstance.Height",
@@ -93,7 +93,7 @@
           "Name": "NineSliceInstance.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 6
+          "ValueAsInt": 14
         },
         {
           "Name": "NineSliceInstance.SourceFile",
@@ -239,19 +239,19 @@
               "Name": "NineSliceInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 177
+              "ValueAsInt": 156
             },
             {
               "Name": "NineSliceInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 159
+              "ValueAsInt": 99
             },
             {
               "Name": "NineSliceInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 6
+              "ValueAsInt": 14
             }
           ],
           "VariableLists": [
@@ -300,19 +300,19 @@
               "Name": "NineSliceInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 177
+              "ValueAsInt": 156
             },
             {
               "Name": "NineSliceInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 159
+              "ValueAsInt": 99
             },
             {
               "Name": "NineSliceInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 6
+              "ValueAsInt": 14
             }
           ],
           "VariableLists": [
@@ -360,19 +360,19 @@
               "Name": "NineSliceInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 80
+              "ValueAsInt": 38
             },
             {
               "Name": "NineSliceInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             },
             {
               "Name": "NineSliceInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             }
           ],
           "VariableLists": [
@@ -421,19 +421,19 @@
               "Name": "NineSliceInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 80
+              "ValueAsInt": 38
             },
             {
               "Name": "NineSliceInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             },
             {
               "Name": "NineSliceInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             }
           ],
           "VariableLists": [
@@ -482,19 +482,19 @@
               "Name": "NineSliceInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 193
+              "ValueAsInt": 187
             },
             {
               "Name": "NineSliceInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 180
+              "ValueAsInt": 119
             },
             {
               "Name": "NineSliceInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 74
+              "ValueAsInt": 17
             }
           ],
           "VariableLists": [
@@ -543,19 +543,19 @@
               "Name": "NineSliceInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 193
+              "ValueAsInt": 187
             },
             {
               "Name": "NineSliceInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 180
+              "ValueAsInt": 119
             },
             {
               "Name": "NineSliceInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 74
+              "ValueAsInt": 17
             }
           ],
           "VariableLists": [
@@ -604,19 +604,19 @@
               "Name": "NineSliceInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 137
+              "ValueAsInt": 113
             },
             {
               "Name": "NineSliceInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 120
+              "ValueAsInt": 71
             },
             {
               "Name": "NineSliceInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 4
+              "ValueAsInt": 9
             }
           ],
           "VariableLists": [
@@ -665,19 +665,19 @@
               "Name": "NineSliceInstance.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 137
+              "ValueAsInt": 113
             },
             {
               "Name": "NineSliceInstance.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 120
+              "ValueAsInt": 71
             },
             {
               "Name": "NineSliceInstance.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 4
+              "ValueAsInt": 9
             }
           ],
           "VariableLists": [

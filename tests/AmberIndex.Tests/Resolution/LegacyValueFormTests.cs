@@ -113,6 +113,35 @@ public sealed class LegacyValueFormTests
             new TokenColor(TokenColorSpace.Srgb, 1, 0, 0), new TokenDimension(1, TokenDimensionUnit.Px), new TokenStrokeStyle(TokenStrokeStyleKeyword.Solid)));
     }
 
+    // An alias inside a composite to an older-form token reports the one cause once, at the target, as a whole-value alias
+    // does; the composite reports the older form only when its own text holds one (under Strict, one error, not two).
+    [Theory]
+    [InlineData("""{"size": {"$type": "dimension", "$value": "1px"}, "red": {"$type": "color", "$value": "#ff0000"}, "b": {"$type": "border", "$value": {"color": "{red}", "width": "{size}", "style": "solid"}}}""", new[] { "size", "red" })]
+    [InlineData("""{"size": {"$type": "dimension", "$value": "1px"}, "b": {"$type": "border", "$value": {"color": "#ff0000", "width": "{size}", "style": "solid"}}}""", new[] { "size", "b" })]
+    [InlineData("""{"d": {"$type": "duration", "$value": "200ms"}, "t": {"$type": "transition", "$value": {"duration": "{d}", "delay": {"value": 0, "unit": "ms"}, "timingFunction": [0, 0, 1, 1]}}}""", new[] { "d" })]
+    public void An_alias_inside_a_composite_to_an_older_form_is_reported_at_its_target_only(string json, string[] paths)
+    {
+        foreach (var strict in new[] { false, true })
+        {
+            var set = new TokenSet();
+            set.AddLayer(TokenDocument.Load(json, new TokenLoadOptions { Strict = strict }));
+
+            set.Errors.Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path, StringComparer.Ordinal)
+                .ShouldBe(paths.Select(p => (TokenErrorKind.LegacyValueForm, (string?)p)).OrderBy(e => e.Item2, StringComparer.Ordinal), $"strict: {strict}");
+        }
+
+        var resolved = Set(json);
+        if (resolved.TryGetBorder("b", out var border))
+        {
+            border.Width.ShouldBe(new TokenDimension(1, TokenDimensionUnit.Px));
+            border.Color.ShouldBe(new TokenColor(TokenColorSpace.Srgb, 1, 0, 0));
+        }
+        else
+        {
+            resolved.GetTransition("t").Duration.ShouldBe(new TokenDuration(200, TokenDurationUnit.Milliseconds));
+        }
+    }
+
     // Matrix A27 (decided): a valid number lexeme beyond double is NumberOutOfRange, as in the object form.
     [Fact]
     public void An_older_form_whose_number_overflows_is_NumberOutOfRange()

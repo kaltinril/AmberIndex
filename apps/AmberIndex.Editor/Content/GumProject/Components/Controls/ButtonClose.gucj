@@ -9,7 +9,7 @@
           "Name": "Background.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 41
+          "ValueAsInt": 76
         },
         {
           "Name": "Background.ExposeChildrenEvents",
@@ -21,7 +21,7 @@
           "Name": "Background.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 18
+          "ValueAsInt": 76
         },
         {
           "Name": "Background.Height",
@@ -44,7 +44,7 @@
           "Name": "Background.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 212
+          "ValueAsInt": 241
         },
         {
           "Name": "Background.SourceFile",
@@ -145,7 +145,7 @@
           "Name": "FocusedIndicator.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 25
+          "ValueAsInt": 0
         },
         {
           "Name": "FocusedIndicator.ExposeChildrenEvents",
@@ -157,7 +157,7 @@
           "Name": "FocusedIndicator.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 171
+          "ValueAsInt": 167
         },
         {
           "Name": "FocusedIndicator.Height",
@@ -175,7 +175,7 @@
           "Name": "FocusedIndicator.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 232
+          "ValueAsInt": 204
         },
         {
           "Name": "FocusedIndicator.SourceFile",
@@ -366,19 +366,19 @@
               "Name": "Background.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 41
+              "ValueAsInt": 76
             },
             {
               "Name": "Background.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 18
+              "ValueAsInt": 76
             },
             {
               "Name": "Background.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 212
+              "ValueAsInt": 241
             },
             {
               "Name": "FocusedIndicator.Visible",
@@ -412,19 +412,19 @@
               "Name": "Background.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 80
+              "ValueAsInt": 38
             },
             {
               "Name": "Background.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             },
             {
               "Name": "Background.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             },
             {
               "Name": "FocusedIndicator.Visible",
@@ -457,19 +457,19 @@
               "Name": "Background.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 25
+              "ValueAsInt": 0
             },
             {
               "Name": "Background.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 171
+              "ValueAsInt": 167
             },
             {
               "Name": "Background.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 232
+              "ValueAsInt": 204
             },
             {
               "Name": "FocusedIndicator.Visible",
@@ -503,19 +503,19 @@
               "Name": "Background.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 177
+              "ValueAsInt": 156
             },
             {
               "Name": "Background.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 159
+              "ValueAsInt": 99
             },
             {
               "Name": "Background.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 6
+              "ValueAsInt": 14
             },
             {
               "Name": "FocusedIndicator.Visible",
@@ -549,19 +549,19 @@
               "Name": "Background.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 25
+              "ValueAsInt": 0
             },
             {
               "Name": "Background.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 171
+              "ValueAsInt": 167
             },
             {
               "Name": "Background.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 232
+              "ValueAsInt": 204
             },
             {
               "Name": "FocusedIndicator.Visible",
@@ -595,19 +595,19 @@
               "Name": "Background.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 41
+              "ValueAsInt": 76
             },
             {
               "Name": "Background.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 18
+              "ValueAsInt": 76
             },
             {
               "Name": "Background.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 212
+              "ValueAsInt": 241
             },
             {
               "Name": "FocusedIndicator.Visible",
@@ -641,19 +641,19 @@
               "Name": "Background.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 80
+              "ValueAsInt": 38
             },
             {
               "Name": "Background.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             },
             {
               "Name": "Background.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             },
             {
               "Name": "FocusedIndicator.Visible",

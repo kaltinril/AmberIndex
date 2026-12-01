@@ -180,6 +180,109 @@ public sealed class EditValueTests
         editor.Details.ShouldNotBeNull().Value.ShouldBe("121");
     }
 
+    [Theory]
+    [InlineData("Enemy.Hp", "{Enemy.Speed}")]
+    [InlineData("Enemy.Hp", " {Enemy.Speed} ")]
+    [InlineData("shade", "{accent}")]
+    public async Task Applying_the_alias_as_written_keeps_it(string path, string text)
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select(path);
+
+        editor.EditValue(text).ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+        editor.Document.ToString().ShouldBe(Game);
+        editor.EditMessage.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_typed_alias_points_a_number_token_at_another_token()
+    {
+        const string Json = """{ "a": { "$type": "number", "$value": 1 }, "b": { "$type": "number", "$value": 2 }, "c": { "$type": "number", "$value": "{a}" } }""";
+        var editor = await Editors.OpenAsync(Json);
+        editor.Select("c");
+
+        editor.EditValue("{b}").ShouldBeTrue();
+
+        editor.Document.ShouldNotBeNull().ToString().ShouldBe(Json.Replace("\"{a}\"", "\"{b}\"", StringComparison.Ordinal));
+        editor.Details.ShouldNotBeNull().Alias.ShouldBe("{b}");
+        editor.Details.Value.ShouldBe("2");
+    }
+
+    // A typed alias is written as typed, escaped only where JSON requires: a name with non-ASCII letters or a plus sign
+    // keeps them, as the library's SetAlias writes it.
+    [Theory]
+    [InlineData("Größe")]
+    [InlineData("a+b")]
+    [InlineData("Ünïcödé.<tag>")]
+    public async Task A_typed_alias_is_written_as_typed(string name)
+    {
+        var json = "{ \"" + name.Replace(".", "\": { \"", StringComparison.Ordinal) + "\": { \"$type\": \"number\", \"$value\": 1 }" + (name.Contains('.', StringComparison.Ordinal) ? " }" : "") + ", \"b\": { \"$type\": \"number\", \"$value\": 2 } }";
+        var editor = await Editors.OpenAsync(json);
+        editor.Select("b");
+
+        editor.EditValue("{" + name + "}").ShouldBeTrue(editor.EditMessage);
+
+        editor.Document.ShouldNotBeNull().ToString().ShouldContain("\"$value\": \"{" + name + "}\"", Case.Sensitive);
+        editor.Details.ShouldNotBeNull().Alias.ShouldBe("{" + name + "}");
+    }
+
+    // A string value holding an unpaired surrogate escape has no text: selecting it, and editing it, never throws.
+    [Theory]
+    [InlineData("number", "1")]
+    [InlineData("color", "\"\\uD800\"")]
+    [InlineData("x-vendor", "\"\\uD800\"")]
+    public async Task A_value_with_an_unpaired_surrogate_escape_is_selected_and_edited_without_throwing(string type, string text)
+    {
+        var json = "{\"s\": {\"$type\": \"" + type + "\", \"$value\": \"\\uD800\"}, \"b\": {\"$type\": \"number\", \"$value\": 2}}";
+        var editor = await Editors.OpenAsync(json);
+
+        editor.Select("s").ShouldBeTrue();
+        editor.Details.ShouldNotBeNull().Alias.ShouldBeNull();
+        Should.NotThrow(() => editor.EditValue(text));
+    }
+
+    [Fact]
+    public async Task A_color_token_and_its_tree_node_give_the_resolved_color_and_others_none()
+    {
+        var editor = await Editors.OpenAsync(Game);
+
+        editor.Select("shade");
+        var color = editor.Details.ShouldNotBeNull().Color.ShouldNotBeNull();
+        color.TryToSrgbBytes(out var red, out var green, out var blue, out var alpha).ShouldBeTrue();
+        (red, green, blue, alpha).ShouldBe(((byte)255, (byte)128, (byte)0, (byte)255));
+        editor.SelectedNode.ShouldNotBeNull().Color.ShouldBe(color);
+
+        editor.Select("Enemy.Speed");
+        editor.Details.ShouldNotBeNull().Color.ShouldBeNull();
+        editor.SelectedNode.ShouldNotBeNull().Color.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_typed_alias_that_would_make_a_cycle_gets_the_library_s_refusal()
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("Enemy.Speed");
+
+        editor.EditValue("{Enemy.Hp}").ShouldBeFalse();
+
+        editor.EditError.ShouldNotBeNull().Kind.ShouldBe(TokenErrorKind.CircularAlias);
+        editor.Document.ShouldNotBeNull().ToString().ShouldBe(Game);
+    }
+
+    [Fact]
+    public async Task A_typed_alias_to_a_missing_token_gets_the_library_s_refusal()
+    {
+        var editor = await Editors.OpenAsync(Game);
+        editor.Select("Enemy.Speed");
+
+        editor.EditValue("{Enemy.Missing}").ShouldBeFalse();
+
+        editor.EditError.ShouldNotBeNull().Kind.ShouldBe(TokenErrorKind.MissingAliasTarget);
+        editor.Document.ShouldNotBeNull().Version.ShouldBe(0);
+    }
+
     [Fact]
     public async Task A_CRLF_raw_value_resubmitted_with_LF_line_breaks_keeps_the_alias()
     {
@@ -305,7 +408,6 @@ public sealed class EditValueTests
     [InlineData("")]
     [InlineData("0x10")]
     [InlineData("1,5")]
-    [InlineData("{Enemy.Hp}")]
     public async Task The_number_field_rejects_text_that_is_not_a_number_without_calling_the_library(string text)
     {
         var editor = await Editors.OpenAsync(Game);
