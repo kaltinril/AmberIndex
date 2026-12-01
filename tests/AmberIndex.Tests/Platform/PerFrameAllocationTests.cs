@@ -95,7 +95,7 @@ public sealed class PerFrameAllocationTests
         handle.Changed += (_, _) => events++;
 
         tokens.Reload(0, Json);
-        tokens.Reload(0, Json.Replace("\"$value\": 120", "\"$value\":   1.2e2", System.StringComparison.Ordinal));
+        tokens.Reload(0, Json.Replace("\"$value\": 120", "\"$value\":   1.2e2"));
 
         events.ShouldBe(0);
         handle.Value.ShouldBe(120f);
