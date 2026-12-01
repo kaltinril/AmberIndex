@@ -1,6 +1,7 @@
-# Top navigation. An "Articles" entry (pointing at articles/toc.yml) is added with the first article
-# (F15.2), and only for features that work.
+# Top navigation. Articles cover only features that work.
 - name: Home
   href: index.md
+- name: Articles
+  href: articles/
 - name: API reference
   href: api/

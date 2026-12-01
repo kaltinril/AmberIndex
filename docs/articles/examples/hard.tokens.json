@@ -1,0 +1,6 @@
+{
+  "Enemy": {
+    "Speed": { "$value": 180 },
+    "Armor": { "$value": 5 }
+  }
+}
