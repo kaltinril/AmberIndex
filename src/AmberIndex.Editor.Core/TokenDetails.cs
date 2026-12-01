@@ -51,10 +51,26 @@ public sealed class TokenDetails
         }
     }
 
+    // The shape is checked on the raw text before decoding (an escaped string is decoded to check it), and a string with an
+    // unpaired surrogate escape, which has no text, is no alias: a decode never throws out of the editor.
     private static string? AliasOf(RawTokenValue written)
     {
-        using var json = JsonDocument.Parse(written.Utf8);
-        return json.RootElement.GetString() is { } text && AliasText(text) == text ? text : null;
+        var utf8 = written.Utf8.Span;
+        var escaped = utf8.IndexOf((byte)'\\') >= 0;
+        if (utf8.Length < 5 || (!escaped && (utf8[1] != (byte)'{' || utf8[^2] != (byte)'}')))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var json = JsonDocument.Parse(written.Utf8);
+            return json.RootElement.GetString() is { } text && AliasText(text) == text ? text : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Gets the dot path, such as <c>Enemy.Speed</c>.</summary>

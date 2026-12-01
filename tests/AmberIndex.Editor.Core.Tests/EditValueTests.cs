@@ -210,6 +210,39 @@ public sealed class EditValueTests
         editor.Details.Value.ShouldBe("2");
     }
 
+    // A typed alias is written as typed, escaped only where JSON requires: a name with non-ASCII letters or a plus sign
+    // keeps them, as the library's SetAlias writes it.
+    [Theory]
+    [InlineData("Größe")]
+    [InlineData("a+b")]
+    [InlineData("Ünïcödé.<tag>")]
+    public async Task A_typed_alias_is_written_as_typed(string name)
+    {
+        var json = "{ \"" + name.Replace(".", "\": { \"", StringComparison.Ordinal) + "\": { \"$type\": \"number\", \"$value\": 1 }" + (name.Contains('.', StringComparison.Ordinal) ? " }" : "") + ", \"b\": { \"$type\": \"number\", \"$value\": 2 } }";
+        var editor = await Editors.OpenAsync(json);
+        editor.Select("b");
+
+        editor.EditValue("{" + name + "}").ShouldBeTrue(editor.EditMessage);
+
+        editor.Document.ShouldNotBeNull().ToString().ShouldContain("\"$value\": \"{" + name + "}\"", Case.Sensitive);
+        editor.Details.ShouldNotBeNull().Alias.ShouldBe("{" + name + "}");
+    }
+
+    // A string value holding an unpaired surrogate escape has no text: selecting it, and editing it, never throws.
+    [Theory]
+    [InlineData("number", "1")]
+    [InlineData("color", "\"\\uD800\"")]
+    [InlineData("x-vendor", "\"\\uD800\"")]
+    public async Task A_value_with_an_unpaired_surrogate_escape_is_selected_and_edited_without_throwing(string type, string text)
+    {
+        var json = "{\"s\": {\"$type\": \"" + type + "\", \"$value\": \"\\uD800\"}, \"b\": {\"$type\": \"number\", \"$value\": 2}}";
+        var editor = await Editors.OpenAsync(json);
+
+        editor.Select("s").ShouldBeTrue();
+        editor.Details.ShouldNotBeNull().Alias.ShouldBeNull();
+        Should.NotThrow(() => editor.EditValue(text));
+    }
+
     [Fact]
     public async Task A_color_token_and_its_tree_node_give_the_resolved_color_and_others_none()
     {
