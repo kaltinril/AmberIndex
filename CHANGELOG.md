@@ -94,6 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An entry of `TokenSet.Errors` can no longer lose its `Path` when another thread reads the document error's `Path` while the set copies it.
 - A raw handle (`TokenSet.Raw`) raises `Changed` by the same rule as the set-wide `Changed` event: when an alias inside its composite value resolves to another value, and not when the value's members are only written in another order; before, the two disagreed both ways.
 - Mapping a token into a `long` or `ulong` member (generated mappers and `TokenReflectionContext`) reads the token's digits through the new `TokenMappingCollector.ReadInt64` and `ReadUInt64`, never through a `double`: a `long` beyond 2^53 reads exactly instead of rounded, `ulong.MaxValue` reads instead of refused, and a fraction or a value outside the range is a `ConversionFailed` error.
 - `TokenDocument.SetValue(string, ulong)` writes a `ulong` as its exact digits; before, a `ulong` argument bound the `float` overload and wrote the nearest float (`123456789UL` became `123456790`). The other integer types already bind `int` or `long` and keep every digit.
