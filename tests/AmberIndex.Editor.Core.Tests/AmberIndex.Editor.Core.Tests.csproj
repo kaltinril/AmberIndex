@@ -25,13 +25,16 @@
   </ItemGroup>
 
   <!--
-    The editor app's code that uses only the base library (the game-loop context, T04.3.4, and the errors pane heading) is
+    The editor app's code that uses only the base library (the game-loop context, T04.3.4, the errors pane heading, the tree's row window, and the desktop head's file access and open dialog) is
     compiled in here instead of referencing apps/AmberIndex.Editor, which would bring KNI and Gum into AmberIndex.slnx and
     the core CI.
   -->
   <ItemGroup>
     <Compile Include="../../apps/AmberIndex.Editor/GameLoopSynchronizationContext.cs" Link="Apps/GameLoopSynchronizationContext.cs" />
     <Compile Include="../../apps/AmberIndex.Editor/ProblemSummary.cs" Link="Apps/ProblemSummary.cs" />
+    <Compile Include="../../apps/AmberIndex.Editor/RowWindow.cs" Link="Apps/RowWindow.cs" />
+    <Compile Include="../../apps/AmberIndex.Editor.Desktop/CommandLineFileAccess.cs" Link="Apps/CommandLineFileAccess.cs" />
+    <Compile Include="../../apps/AmberIndex.Editor.Desktop/NativeOpenDialog.cs" Link="Apps/NativeOpenDialog.cs" />
   </ItemGroup>
 
 </Project>

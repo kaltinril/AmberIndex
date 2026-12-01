@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
+using Gum;
 using Gum.DataTypes;
 using Gum.Forms;
 using Gum.Forms.Controls;
@@ -34,6 +35,10 @@ internal sealed class EditorView : IUserPrompt
     private const float Margin = 8;
     private const float LineHeight = 24;
     private const float TreeWidth = 440;
+
+    // The height of a tree row in the Gum project's Normal font; the tree draws as many rows as fit (RowWindow).
+    private const float TreeRowHeight = 16;
+    private const float ScrollBarWidth = 24;
     private const float ErrorsHeight = 180;
     private const float ValueBoxHeight = 32;
     private const float ApplyWidth = 100;
@@ -44,6 +49,8 @@ internal sealed class EditorView : IUserPrompt
     private readonly EditorViewModel editor;
     private readonly Label fileLabel;
     private readonly ListBox tree;
+    private readonly ScrollBar treeScroll;
+    private readonly int treePage;
     private readonly Label detailsLabel;
     private readonly Label valueLabel;
     private readonly TextBox valueBox;
@@ -59,6 +66,9 @@ internal sealed class EditorView : IUserPrompt
     private readonly Label errorsLabel;
     private readonly ListBox errorList;
     private List<TreeRow> treeRows = [];
+    private TreeRow? selectedRow;
+    private int firstRow;
+    private bool pageStale;
     private string? openProblem;
     private string? saveNote;
     private bool fileStale = true;
@@ -85,7 +95,14 @@ internal sealed class EditorView : IUserPrompt
         Place(screen, closeButton, LayoutWidth - (2 * Margin) - (2 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
         saveButton = new Button { Text = "Save" };
         Place(screen, saveButton, LayoutWidth - Margin - ApplyWidth, Margin, ApplyWidth, LineHeight + 4);
-        tree = AddList(screen, Margin, PaneTop, TreeWidth, PaneHeight);
+        // The list holds only the rows on the page, so a frame costs the same for 50 tokens or 5,000; the scroll bar beside
+        // it moves the page over the whole tree.
+        tree = AddList(screen, Margin, PaneTop, TreeWidth - ScrollBarWidth, PaneHeight);
+        tree.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        treePage = (int)((PaneHeight - 4) / TreeRowHeight);
+        treeScroll = new ScrollBar { Minimum = 0, SmallChange = 1, LargeChange = treePage, ViewportSize = treePage };
+        Place(screen, treeScroll, Margin + TreeWidth - ScrollBarWidth, PaneTop, ScrollBarWidth, PaneHeight);
+        treeScroll.ValueChanged += OnTreeScrolled;
 
         // The details pane stacks the details, the value editor and the edit message, so the editor follows the details
         // however long they are instead of sitting at the bottom of the pane; long details scroll.
@@ -270,15 +287,25 @@ internal sealed class EditorView : IUserPrompt
                 treeRows.Add(new TreeRow(node));
             }
 
-            showingSelection = true;
-            tree.Items = treeRows;
-            showingSelection = false;
         }
 
         if (selectionStale)
         {
             selectionStale = false;
             ShowSelection();
+        }
+
+        var cursor = GumService.Default.Cursor;
+        if (cursor.ScrollWheelChange != 0 && tree.Visual.HasCursorOver(cursor))
+        {
+            firstRow -= cursor.ScrollWheelChange * 3;
+            pageStale = true;
+        }
+
+        if (pageStale)
+        {
+            pageStale = false;
+            ShowPage();
         }
 
         if (detailsStale)
@@ -347,13 +374,35 @@ internal sealed class EditorView : IUserPrompt
     private void ShowSelection()
     {
         var selected = editor.SelectedNode;
-        var row = treeRows.Find(r => ReferenceEquals(r.Node, selected));
-        showingSelection = true;
-        tree.SelectedObject = row;
-        showingSelection = false;
+        var index = treeRows.FindIndex(r => ReferenceEquals(r.Node, selected));
+        selectedRow = index >= 0 ? treeRows[index] : null;
+        firstRow = RowWindow.ScrollIntoView(firstRow, index, treeRows.Count, treePage);
+        ShowPage();
 
         // A new selection (or a new state of the selected token after an edit) starts the editor from its value.
         valueBox.Text = editor.Details?.Value ?? string.Empty;
+    }
+
+    private void ShowPage()
+    {
+        firstRow = RowWindow.Clamp(firstRow, treeRows.Count, treePage);
+        showingSelection = true;
+        tree.Items = treeRows.GetRange(firstRow, Math.Min(treePage, treeRows.Count - firstRow));
+        tree.SelectedObject = selectedRow;
+        // Shown before Maximum and Value are set: the thumb's position is computed from the laid-out track.
+        treeScroll.IsVisible = treeRows.Count > treePage;
+        treeScroll.Maximum = Math.Max(0, treeRows.Count - treePage);
+        treeScroll.Value = firstRow;
+        showingSelection = false;
+    }
+
+    private void OnTreeScrolled(object? sender, EventArgs e)
+    {
+        if (!showingSelection)
+        {
+            firstRow = (int)Math.Round(treeScroll.Value);
+            pageStale = true;
+        }
     }
 
     private void ShowErrors()

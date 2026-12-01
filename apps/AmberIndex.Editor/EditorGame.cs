@@ -35,6 +35,9 @@ public sealed class EditorGame : Game
         {
             PreferredBackBufferWidth = EditorView.LayoutWidth,
             PreferredBackBufferHeight = EditorView.LayoutHeight,
+
+            // A snapshot's frame time measures the editor's work, not the wait for the display's refresh.
+            SynchronizeWithVerticalRetrace = snapshot is null,
         };
         _fileAccess = fileAccess;
         _openAtStartup = openAtStartup;
@@ -46,6 +49,11 @@ public sealed class EditorGame : Game
 
     /// <summary>Gets whether the snapshot's PNG has been written.</summary>
     public bool SnapshotTaken { get; private set; }
+
+    /// <summary>Gets the time the last frame's Update and Draw took: the editor's own work, without the platform's present.</summary>
+    public TimeSpan LastFrameWork { get; private set; }
+
+    private long _updateStart;
 
     private static GumService GumUI => GumService.Default;
 
@@ -77,6 +85,7 @@ public sealed class EditorGame : Game
 
     protected override void Update(GameTime gameTime)
     {
+        _updateStart = System.Diagnostics.Stopwatch.GetTimestamp();
         GumUI.Update(gameTime);
         _gameLoop?.RunPending();
         _view?.Refresh();
@@ -103,6 +112,7 @@ public sealed class EditorGame : Game
         GraphicsDevice.Clear(EditorView.WindowBackground);
         GumUI.Draw();
         base.Draw(gameTime);
+        LastFrameWork = System.Diagnostics.Stopwatch.GetElapsedTime(_updateStart);
     }
 
     protected override void Dispose(bool disposing)

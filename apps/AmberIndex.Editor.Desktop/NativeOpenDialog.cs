@@ -83,14 +83,8 @@ internal static class NativeOpenDialog
                 Flags = FileMustExist | PathMustExist | NoChangeDirectory | Explorer,
             };
 
-            if (GetOpenFileName(ref dialog) != 0)
-            {
-                return Marshal.PtrToStringUni(file);
-            }
-
-            // Zero is a cancel, or a failure that CommDlgExtendedError names.
-            var error = CommDlgExtendedError();
-            return error == 0 ? null : throw new Win32Exception(error, "The open file dialog failed (CommDlgExtendedError " + error + ").");
+            var chosen = GetOpenFileName(ref dialog) != 0;
+            return WindowsResult(chosen, chosen ? Marshal.PtrToStringUni(file) : null, chosen ? 0 : CommDlgExtendedError());
         }
         finally
         {
@@ -121,6 +115,22 @@ internal static class NativeOpenDialog
         // Exits 0 with the POSIX path, or 1 when the user cancels (AppleScript error -128).
         var chosen = await TryRunAsync("osascript", ["-e", "POSIX path of (choose file with prompt \"" + Title + "\")"], cancellationToken).ConfigureAwait(false);
         return chosen.Started ? chosen.Path : throw new PlatformNotSupportedException("osascript is missing, so no open file dialog can be shown.");
+    }
+
+    /// <summary>
+    /// The Windows dialog's answer: the chosen path, or <see langword="null"/> for a cancel. GetOpenFileName returns zero both
+    /// for a cancel and for a failure, which only CommDlgExtendedError tells apart.
+    /// </summary>
+    internal static string? WindowsResult(bool chosen, string? path, int extendedError) =>
+        chosen ? path
+        : extendedError == 0 ? null
+        : throw new Win32Exception(extendedError, "The open file dialog failed (CommDlgExtendedError " + extendedError + ").");
+
+    /// <summary>A dialog program's answer: exit code 0 with the path on its output, anything else a cancel.</summary>
+    internal static string? ProgramResult(int exitCode, string output)
+    {
+        var path = output.TrimEnd('\r', '\n');
+        return exitCode == 0 && path.Length > 0 ? path : null;
     }
 
     // Runs a dialog program. Not started means the program is not installed; a non-zero exit is a cancel.
@@ -156,8 +166,7 @@ internal static class NativeOpenDialog
         {
             var output = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            var path = output.TrimEnd('\r', '\n');
-            return (true, process.ExitCode == 0 && path.Length > 0 ? path : null);
+            return (true, ProgramResult(process.ExitCode, output));
         }
     }
 

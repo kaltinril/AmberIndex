@@ -59,19 +59,27 @@ using (var output = File.Create(snapshotPath))
         // Frame time with the snapshot's state on screen (T04.4.2), unthrottled so it measures the work, not the 60 Hz wait.
         game.IsFixedTimeStep = false;
         var frameMs = new double[120];
+        var workMs = new double[frameMs.Length];
         for (var frame = 0; frame < frameMs.Length; frame++)
         {
             var start = System.Diagnostics.Stopwatch.GetTimestamp();
             game.RunOneFrame();
             frameMs[frame] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            workMs[frame] = game.LastFrameWork.TotalMilliseconds;
         }
 
-        Array.Sort(frameMs);
-        Console.WriteLine(FormattableString.Invariant(
-            $"Frame time over {frameMs.Length} frames: median {frameMs[frameMs.Length / 2]:F2} ms, 95th percentile {frameMs[(frameMs.Length * 95) / 100]:F2} ms, max {frameMs[^1]:F2} ms"));
+        Report("Frame time", frameMs);
+        Report("Update and Draw", workMs);
         return 0;
     }
 }
 
 Console.Error.WriteLine("No snapshot: the file did not open within 600 frames.");
 return 1;
+
+static void Report(string what, double[] milliseconds)
+{
+    Array.Sort(milliseconds);
+    Console.WriteLine(FormattableString.Invariant(
+        $"{what} over {milliseconds.Length} frames: median {milliseconds[milliseconds.Length / 2]:F2} ms, 95th percentile {milliseconds[(milliseconds.Length * 95) / 100]:F2} ms, max {milliseconds[^1]:F2} ms"));
+}

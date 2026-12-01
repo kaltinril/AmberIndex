@@ -13,11 +13,20 @@ using AmberIndex.Editor.Core;
 internal sealed class CommandLineFileAccess : IFileAccess
 {
     private readonly FileSystemFileAccess files;
+    private readonly Func<CancellationToken, Task<string?>> chooseFile;
     private string? startupPath;
 
     public CommandLineFileAccess(string? path)
+        : this(path, NativeOpenDialog.ChooseAsync)
+    {
+    }
+
+    /// <param name="path">The file named on the command line, opened first without asking.</param>
+    /// <param name="chooseFile">Asks the user for a file: the system's open dialog, or a stand-in in tests.</param>
+    internal CommandLineFileAccess(string? path, Func<CancellationToken, Task<string?>> chooseFile)
     {
         startupPath = path;
+        this.chooseFile = chooseFile;
         files = new FileSystemFileAccess(ChoosePathAsync);
     }
 
@@ -29,10 +38,11 @@ internal sealed class CommandLineFileAccess : IFileAccess
     public Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
         files.SaveAsync(name, content, cancellationToken);
 
-    private Task<string?> ChoosePathAsync(CancellationToken cancellationToken)
+    /// <summary>Returns the command-line file the first time, and asks through the dialog every later time.</summary>
+    internal Task<string?> ChoosePathAsync(CancellationToken cancellationToken)
     {
         var path = startupPath;
         startupPath = null;
-        return path is not null ? Task.FromResult<string?>(path) : NativeOpenDialog.ChooseAsync(cancellationToken);
+        return path is not null ? Task.FromResult<string?>(path) : chooseFile(cancellationToken);
     }
 }
