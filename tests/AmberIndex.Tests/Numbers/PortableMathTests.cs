@@ -38,9 +38,8 @@ public sealed class PortableMathTests
             Math.Abs((cube / x * cube * cube) - 1).ShouldBeLessThan(1.5e-15, $"cube root of {x:R}");
             Math.Abs((fifth / x * fifth * fifth * fifth * fifth) - 1).ShouldBeLessThan(2.5e-15, $"fifth root of {x:R}");
             PortableMath.Cbrt(-x).ShouldBe(-cube);
-#if NET
-            Math.Abs(cube - Math.Cbrt(x)).ShouldBeLessThanOrEqualTo(Math.Abs(cube) * 4.5e-16, $"Math.Cbrt of {x:R}"); // two units in the last place
-#endif
+            // No comparison with Math.Cbrt: it calls the platform C library, and glibc's cbrt is off by more units in
+            // the last place than Windows', so it is no oracle. The round trip above bounds the error on every platform.
         }
     }
 

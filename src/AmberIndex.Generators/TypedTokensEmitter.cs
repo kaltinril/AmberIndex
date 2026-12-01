@@ -284,7 +284,10 @@ internal static class TypedTokensEmitter
         return text.Substring(0, head) + "..." + text.Substring(tail);
     }
 
-    private static string Field(string identifier) => "__" + identifier.TrimStart('@');
+    // A handle's field: __h_ and the accessor's identifier. No member the generator writes itself (__set, __Set, __Reset,
+    // __pathN) starts with __h_, and no accessor or class starts with two underscores (those names are reserved, AMB1002),
+    // so a token named set, Reset or path1 keeps its accessor and its field takes no generated member's place.
+    private static string Field(string identifier) => "__h_" + identifier.TrimStart('@');
 
     // A C# identifier for a token or group name: every character C# allows in an identifier kept, anything else an
     // underscore, an underscore before a character that cannot start one (a digit), and a keyword escaped with @. $root is

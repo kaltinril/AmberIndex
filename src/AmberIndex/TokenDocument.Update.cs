@@ -43,7 +43,15 @@ public sealed partial class TokenDocument
 
         options ??= new TokenUpdateOptions();
         var loadOptions = Options;
-        var copy = Load(source.ToUtf8Bytes(), loadOptions);
+
+        // The source is read with its own options (a source larger than this document's limit is still valid), and an
+        // unreadable copy refuses the update: read as empty, it would add nothing and, with DeleteMissing, delete everything.
+        var copy = Load(source.ToUtf8Bytes(), source.Options);
+        if (Unreadable(copy) is { } sourceError)
+        {
+            return TokenUpdateResult.Refused(sourceError);
+        }
+
         var values = new TokenSet();
         values.AddLayer(copy);
         Resolving.ResolvedTokens? sourceTokens = null;
@@ -52,6 +60,11 @@ public sealed partial class TokenDocument
         // one edit, which changes only the bytes the edits changed.
         var start = state;
         var work = Load(start.Source, loadOptions);
+        if (Unreadable(work) is { } workError)
+        {
+            return TokenUpdateResult.Refused(workError);
+        }
+
         var inherits = new Inheritance(work);
         var same = new Resolving.SnapshotDiff.SameValues();
         var changed = new List<string>();
@@ -126,8 +139,14 @@ public sealed partial class TokenDocument
 
         if (options.DeleteMissing)
         {
+            var reread = Load(work.ToUtf8Bytes(), loadOptions);
+            if (Unreadable(reread) is { } presentError)
+            {
+                return TokenUpdateResult.Refused(presentError);
+            }
+
             var present = new TokenSet();
-            present.AddLayer(Load(work.ToUtf8Bytes(), loadOptions));
+            present.AddLayer(reread);
             foreach (var info in present.GetTokens())
             {
                 if (!info.IsGroup && !sourcePaths.Contains(info.Path) && !info.IsInherited && work.FindNode(info.Path) is not null)
@@ -152,6 +171,25 @@ public sealed partial class TokenDocument
     }
 
     private static TokenError? Fail(TokenEditResult result) => result.Error;
+
+    // The load error of a copy that could not be read at all (malformed JSON, past MaxFileSize, too deep), or null.
+    private static TokenError? Unreadable(TokenDocument copy)
+    {
+        if (copy.Root is not null)
+        {
+            return null;
+        }
+
+        foreach (var error in copy.Errors)
+        {
+            if (error.Severity == TokenErrorSeverity.Error)
+            {
+                return error;
+            }
+        }
+
+        return new TokenError(TokenErrorKind.MalformedJson, TokenErrorSeverity.Error, null, "The document could not be read.", 1, 1);
+    }
 
     // A source token's value as written: its $value text, or for a $ref token the same reference as a {"$ref"} value (spec
     // 7.3), since references are kept (Phase 05) and AddToken writes a $value.

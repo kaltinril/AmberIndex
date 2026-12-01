@@ -198,6 +198,43 @@ public sealed class UpdateFromTests
         tokens.GetDouble("r").ShouldBe(2);
     }
 
+    // The source is read with its own load options, so a valid source larger than the target's MaxFileSize is read whole;
+    // an unreadable copy never stands for an empty source, which DeleteMissing would turn into deleting every token (PR #50
+    // review).
+    [Fact]
+    public void A_source_past_the_target_s_size_limit_is_read_with_its_own_options()
+    {
+        const string Target = """{"a": {"$type": "number", "$value": 1}, "b": {"$type": "number", "$value": 2}}""";
+        var document = TokenDocument.Load(Target, new TokenLoadOptions { MaxFileSize = 200 });
+        var sourceJson = Target.Substring(0, Target.Length - 1) + new string(' ', 320) + "}";
+        sourceJson.Length.ShouldBeInRange(380, 420);
+        var source = TokenDocument.Load(sourceJson, new TokenLoadOptions { MaxFileSize = 10000 });
+        source.Errors.ShouldBeEmpty();
+
+        var result = document.UpdateFrom(source, new TokenUpdateOptions { DeleteMissing = true });
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Removed.ShouldBeEmpty();
+        document.ToString().ShouldBe(Target);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_malformed_source_is_refused_and_the_target_is_unchanged(bool deleteMissing)
+    {
+        const string Target = """{"a": {"$type": "number", "$value": 1}, "b": {"$type": "number", "$value": 2}}""";
+        var document = TokenDocument.Load(Target);
+
+        var result = document.UpdateFrom(TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}"""), new TokenUpdateOptions { DeleteMissing = deleteMissing });
+
+        result.Applied.ShouldBeFalse();
+        result.Error!.Kind.ShouldBe(TokenErrorKind.MalformedJson);
+        result.Removed.ShouldBeEmpty();
+        document.ToString().ShouldBe(Target);
+        document.Version.ShouldBe(0);
+    }
+
     // A new empty group is added and reported (finding 5).
     [Fact]
     public void A_new_empty_group_is_added_and_reported()

@@ -35,7 +35,7 @@ public sealed class NamingTests
             ("a_b", @"__path1 + "".a\u200db"""), ("Root", "__path2 + \".$root\""),
         })
         {
-            source.ShouldContain($" {identifier} => __{identifier.TrimStart('@')} ??= __Set.Single({path});", Case.Sensitive);
+            source.ShouldContain($" {identifier} => __h_{identifier.TrimStart('@')} ??= __Set.Single({path});", Case.Sensitive);
         }
 
         output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
@@ -99,7 +99,7 @@ public sealed class NamingTests
         ]);
 
         var source = sources["GameTokens.g.cs"];
-        source.ShouldContain("public static global::AmberIndex.SingleTokenHandle Initialize => __Initialize ??= __Set.Single(__path1 + \".Initialize\");", Case.Sensitive);
+        source.ShouldContain("public static global::AmberIndex.SingleTokenHandle Initialize => __h_Initialize ??= __Set.Single(__path1 + \".Initialize\");", Case.Sensitive);
         source.ShouldNotContain("__Set.Single(\"Initialize\")", Case.Sensitive);
         source.ShouldNotContain("\".Enemy\"", Case.Sensitive);
         output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
