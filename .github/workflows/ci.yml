@@ -80,6 +80,12 @@ jobs:
         shell: pwsh
         run: ./eng/Test-GeneratorPackage.ps1
 
+      # T08.6.1: the consumer spike references AmberIndex by package version and runs against a fresh pack.
+      - name: Run the package spike
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./eng/Test-PackageSpike.ps1
+
   aot-smoke:
     name: Native AOT smoke (${{ matrix.rid }})
     strategy:

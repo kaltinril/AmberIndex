@@ -31,26 +31,19 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'LocalPackageFeed.ps1')
+
 $root = Split-Path -Parent $PSScriptRoot
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('amberindex-generator-package-' + [guid]::NewGuid().ToString('N'))
-$feed = Join-Path $work 'feed'
-$packages = Join-Path $work 'packages'
-
-function Invoke-Dotnet([string[]] $arguments) {
-    & dotnet @arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet $($arguments -join ' ') failed with exit code $LASTEXITCODE."
-    }
-}
 
 try {
-    New-Item -ItemType Directory -Path $feed, $packages | Out-Null
-    Invoke-Dotnet @('pack', (Join-Path $root (Join-Path 'src' (Join-Path 'AmberIndex' 'AmberIndex.csproj'))), '-c', $Configuration, '-o', $feed)
-    Invoke-Dotnet @('pack', (Join-Path $root (Join-Path 'src' (Join-Path 'AmberIndex.Generators' 'AmberIndex.Generators.csproj'))), '-c', $Configuration, '-o', $feed)
+    $feed = New-LocalPackageFeed $work $Configuration @(
+        (Join-Path $root (Join-Path 'src' (Join-Path 'AmberIndex' 'AmberIndex.csproj'))),
+        (Join-Path $root (Join-Path 'src' (Join-Path 'AmberIndex.Generators' 'AmberIndex.Generators.csproj'))))
 
-    $package = @(Get-ChildItem -LiteralPath $feed -File -Filter 'AmberIndex.Generators.*.nupkg' | Where-Object { $_.Name -notlike '*.symbols.nupkg' })
+    $package = @(Get-ChildItem -LiteralPath $feed.Feed -File -Filter 'AmberIndex.Generators.*.nupkg' | Where-Object { $_.Name -notlike '*.symbols.nupkg' })
     if ($package.Count -ne 1) {
-        throw "Expected exactly one AmberIndex.Generators .nupkg in '$feed' but found $($package.Count)."
+        throw "Expected exactly one AmberIndex.Generators .nupkg in '$($feed.Feed)' but found $($package.Count)."
     }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -99,20 +92,8 @@ try {
 
     Write-Host "Layout OK: $($entries.Count) entries."
 
-    # A config of its own, so the machine's sources and package source mapping play no part.
-    $config = Join-Path $work 'nuget.config'
-    $configText = '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear /><add key="feed" value="{0}" /></packageSources><packageSourceMapping><clear /></packageSourceMapping></configuration>'
-    [System.IO.File]::WriteAllText($config, ($configText -f [System.Security.SecurityElement]::Escape($feed)))
-
     $smoke = Join-Path $root (Join-Path 'tests' (Join-Path 'AmberIndex.Generators.PackageSmoke' 'AmberIndex.Generators.PackageSmoke.csproj'))
-    Invoke-Dotnet @('restore', $smoke, '--force', '--configfile', $config, '--packages', $packages)
-    Invoke-Dotnet @('build', $smoke, '-c', $Configuration, '--no-restore')
-    $output = & dotnet run --project $smoke -c $Configuration --no-build
-    if ($LASTEXITCODE -ne 0 -or -not ($output -match 'Generator package smoke OK')) {
-        throw "The package smoke failed: $output"
-    }
-
-    Write-Host $output
+    Write-Host (Invoke-PackageConsumer $smoke $feed $Configuration 'Generator package smoke OK')
 }
 finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
