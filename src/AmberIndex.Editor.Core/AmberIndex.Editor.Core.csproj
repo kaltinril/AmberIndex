@@ -18,4 +18,10 @@
     <ProjectReference Include="../AmberIndex/AmberIndex.csproj" />
   </ItemGroup>
 
+  <!-- InPlaceFileWriter stays internal until the Phase 11 panel needs it public: the disk-backed head and the tests reach it. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="AmberIndex.Editor.Desktop" />
+    <InternalsVisibleTo Include="AmberIndex.Editor.Core.Tests" />
+  </ItemGroup>
+
 </Project>
