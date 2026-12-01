@@ -73,7 +73,7 @@ public sealed class DeleteEditTests
     [InlineData("{\"$type\": \"number\", \"a\": {\"$value\": \"{b}\"}, \"b\": {\"$value\": \"{a}\"}}", "a", "b")]
     [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, \"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": {\"value\": 1, \"unit\": \"px\"}, \"style\": \"solid\"}}}", "c", "b")]
     [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, \"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": 7, \"style\": \"solid\"}}}", "c", "b")]
-    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"x\": {\"$type\": \"custom\", \"$value\": {\"x\": [\"{c}\"]}}}", "c", "x")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"x\": {\"$type\": \"custom\", \"$value\": {\"x\": [\"{c}\"]}}}", "c", "x")]
     public void Deleting_what_an_alias_names_is_refused(string json, string path, string referrer)
     {
         var document = TokenDocument.Load(json);

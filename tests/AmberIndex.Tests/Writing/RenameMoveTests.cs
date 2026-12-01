@@ -217,7 +217,7 @@ public sealed class RenameMoveTests
     public void Move_that_breaks_a_reference_is_refused()
     {
         var (set, document) = Single(
-            "{\"colors\": {\"$type\": \"color\", \"red\": {\"$value\": {}}}, \"borders\": {\"$type\": \"border\"}, "
+            "{\"colors\": {\"$type\": \"color\", \"red\": {\"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}, \"borders\": {\"$type\": \"border\"}, "
             + "\"pointed\": {\"$type\": \"color\", \"$value\": \"{colors.red}\"}}");
 
         var error = Refused(set, s => s.Move("colors.red", "borders"), TokenErrorKind.TypeMismatch, document);

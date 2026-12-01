@@ -168,7 +168,7 @@ public sealed class RawValueEditTests
     {
         var document = TokenDocument.Load(
             "{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, "
-            + "\"g\": {\"x\": {\"$type\": \"color\", \"$value\": {}}}, "
+            + "\"g\": {\"x\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}}, "
             + "\"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": {\"value\": 1, \"unit\": \"px\"}, \"style\": \"solid\"}}}");
 
         EditAssert.Refused(document, d => d.SetRawValue("b", raw), kind).Path.ShouldBe("b");
@@ -240,7 +240,7 @@ public sealed class RawValueEditTests
     [InlineData("[{\"b\": {\"a\": 1, \"\\u0061\": 2}}]")]
     public void Raw_value_with_a_duplicate_name_is_refused_under_Strict_and_kept_with_a_warning_otherwise(string raw)
     {
-        const string Json = "{\"c\": {\"$type\": \"color\", \"$value\": \"#fff\"}}";
+        const string Json = "{\"c\": {\"$type\": \"shadow\", \"$value\": []}}";
         var strict = TokenDocument.Load(Json, new TokenLoadOptions { Strict = true });
         var lenient = TokenDocument.Load(Json);
 
@@ -260,7 +260,7 @@ public sealed class RawValueEditTests
     {
         var document = TokenDocument.Load(
             "{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, "
-            + "\"g\": {\"y\": {\"$type\": \"color\", \"$value\": {}}}, "
+            + "\"g\": {\"y\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}}, "
             + "\"x\": {\"$type\": \"custom\", \"$value\": {}}, "
             + "\"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": {\"value\": 1, \"unit\": \"px\"}, \"style\": \"solid\"}}}");
 

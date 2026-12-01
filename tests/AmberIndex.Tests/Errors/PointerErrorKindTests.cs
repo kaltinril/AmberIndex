@@ -173,7 +173,7 @@ public sealed class PointerErrorKindTests
             ? """ "g": {"$type": "border", "b": {"$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}"""
             : """ "b": {"$type": "border", "$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}""";
         var pointer = " \"t\": {\"$type\": \"number\", \"$ref\": \"#/" + (groupTyped ? "g/b" : "b") + "/$value/color/k\"}";
-        const string Target = """ "c": {"$type": "color", "$value": {"k": 9}}""";
+        const string Target = """ "c": {"$type": "border", "$value": {"k": 9}}""";
         var json = "{" + (pointerFirst ? pointer + "," + holder : holder + "," + pointer) + "," + Target + "}";
 
         var resolved = TypeDeterminationTests.Resolve(json);

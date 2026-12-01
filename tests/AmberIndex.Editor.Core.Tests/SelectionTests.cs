@@ -90,7 +90,7 @@ public sealed class SelectionTests
     }
 
     [Fact]
-    public async Task A_type_not_resolved_yet_shows_its_raw_JSON_and_its_extensions_as_written()
+    public async Task A_typed_value_other_than_a_number_shows_its_raw_JSON_and_its_extensions_as_written()
     {
         var editor = await Editors.OpenAsync(Game);
 
@@ -98,9 +98,30 @@ public sealed class SelectionTests
 
         var details = editor.Details.ShouldNotBeNull();
         details.Type.ShouldBe("color");
-        details.Kind.ShouldBe(TokenValueKind.Raw);
+        details.Kind.ShouldBe(TokenValueKind.Color);
         details.Value.ShouldBe("""{ "colorSpace": "srgb", "components": [1, 0.5, 0] }""");
         details.Extensions.ShouldBe("""{ "com.example": { "tool": "x" } }""");
+    }
+
+    // Phase 10 resolves the single-value types to typed values; the editor still shows and edits them as raw JSON, and
+    // only a number as a number.
+    [Theory]
+    [InlineData("dimension", "{\"value\": 16, \"unit\": \"px\"}", TokenValueKind.Dimension)]
+    [InlineData("duration", "{\"value\": 0.5, \"unit\": \"s\"}", TokenValueKind.Duration)]
+    [InlineData("fontWeight", "\"bold\"", TokenValueKind.FontWeight)]
+    [InlineData("fontFamily", "[\"Inter\", \"sans-serif\"]", TokenValueKind.FontFamily)]
+    [InlineData("color", "{\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}", TokenValueKind.Color)]
+    [InlineData("cubicBezier", "[0.42, 0, 0.58, 1]", TokenValueKind.CubicBezier)]
+    public async Task A_typed_single_value_type_shows_and_edits_as_raw_JSON(string type, string value, TokenValueKind kind)
+    {
+        var editor = await Editors.OpenAsync("{ \"t\": { \"$type\": \"" + type + "\", \"$value\": " + value + " } }");
+
+        editor.Select("t");
+
+        var details = editor.Details.ShouldNotBeNull();
+        details.Kind.ShouldBe(kind);
+        details.Value.ShouldBe(value);
+        editor.ValueEditKind.ShouldBe(ValueEditKind.RawJson);
     }
 
     [Fact]

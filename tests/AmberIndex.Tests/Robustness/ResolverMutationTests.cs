@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
 using AmberIndex.Tests.Support;
@@ -282,8 +283,10 @@ public sealed class ResolverMutationTests
             return null;
         }
 
-        // Spec 8.7 and matrix A22, A30: no type takes null, and a number is a JSON number with a finite double.
-        private static bool Fits(ObjectNode node, string type)
+        // Spec 8.7 and matrix A22, A30: no type takes null, and a number is a JSON number with a finite double. A Phase 10
+        // typed value parses, or fails only with a Violation that keeps it raw (an unknown unit); one that needs a {"$ref"}
+        // inside it substituted is left to the unit tests, so such a token is skipped.
+        private bool Fits(ObjectNode node, string type)
         {
             var value = node.ValueMember!;
             if (value.ValueKind == RawValueKind.Null)
@@ -291,8 +294,36 @@ public sealed class ResolverMutationTests
                 return false;
             }
 
-            return type != "number"
-                || (value.ValueKind == RawValueKind.Number && AmberIndex.Internal.Numbers.JsonNumber.TryParseDouble(node.Raw(value.ValueSpan, value.ValueKind, null).Utf8.Span, out _));
+            // QA S1: any string for a color, dimension or duration is the older string form, kept raw with a warning.
+            if (value.ValueKind == RawValueKind.String && type is "color" or "dimension" or "duration")
+            {
+                return true;
+            }
+
+            var raw = node.Raw(value.ValueSpan, value.ValueKind, type);
+            ValueParseError error;
+            var parsed = type switch
+            {
+                "number" => value.ValueKind == RawValueKind.Number && AmberIndex.Internal.Numbers.JsonNumber.TryParseDouble(raw.Utf8.Span, out _),
+                "color" => TokenValueParsers.TryParseColor(raw, out _, out error) || error == ValueParseError.UnknownColorSpace
+                    || Skip(error == ValueParseError.UnresolvedReference),
+                "cubicBezier" => TokenValueParsers.TryParseCubicBezier(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
+                "dimension" => TokenValueParsers.TryParseDimension(raw, out _, out error) || error == ValueParseError.UnknownUnit
+                    || Skip(error == ValueParseError.UnresolvedReference),
+                "duration" => TokenValueParsers.TryParseDuration(raw, out _, out error) || error == ValueParseError.UnknownUnit
+                    || Skip(error == ValueParseError.UnresolvedReference),
+                "fontFamily" => TokenValueParsers.TryParseFontFamily(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
+                "fontWeight" => TokenValueParsers.TryParseFontWeight(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
+                _ => true,
+            };
+
+            return parsed;
+        }
+
+        private bool Skip(bool skip)
+        {
+            skipped |= skip;
+            return false;
         }
 
         private static bool HoldsChildren(ObjectNode node) =>

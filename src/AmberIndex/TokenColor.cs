@@ -7,12 +7,12 @@ namespace AmberIndex;
 
 /// <summary>
 /// A resolved <c>color</c> value (spec 8.1, DTCG Color Module 2025.10 section 4): a color space, three components
-/// in that space's order, an alpha and an optional <c>hex</c> fallback, exactly as the token file holds them. No
-/// conversion between color spaces is made.
+/// in that space's order, an alpha and an optional <c>hex</c> fallback, exactly as the token file holds them. The only
+/// conversion so far is <see cref="TryToSrgbBytes"/>, from <c>srgb</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A component is <see langword="null"/> where the file says <c>"none"</c> (Color Module 4.1: "not applicable or
+/// A component is <see langword="null"/> where the file says <c>"none"</c> (Color Module 4.1.1.1: "not applicable or
 /// not specified"), which is not the same as <c>0</c>. Each component lies in its space's range (Color Module 4.2):
 /// <c>[0, 1]</c> for the RGB and XYZ spaces; for <c>hsl</c> and <c>hwb</c> a hue in <c>[0, 360)</c> then two values
 /// in <c>[0, 100]</c>; for <c>lab</c> and <c>lch</c> a lightness in <c>[0, 100]</c>; for <c>oklab</c> and
@@ -105,6 +105,36 @@ public readonly struct TokenColor : IEquatable<TokenColor>
         2 => Component2,
         _ => throw new ArgumentOutOfRangeException(nameof(index), index, "The color space has no component at this position."),
     };
+
+    /// <summary>
+    /// Converts the color to 8-bit sRGB channels for game use: each component and <see cref="Alpha"/> times 255, rounded
+    /// to the nearest byte with halves away from zero, and a <c>none</c> component read as 0 (CSS Color 4, missing
+    /// components in a conversion). Only <c>srgb</c> converts so far; other spaces return false until their conversions
+    /// are added with reference values.
+    /// </summary>
+    /// <remarks>
+    /// An <c>srgb</c> color is always in gamut: its components are in [0, 1] (Color Module 4.2), so nothing is clipped.
+    /// The <see cref="Hex"/> fallback is never used.
+    /// </remarks>
+    /// <param name="red">The red channel, or 0 when the method returns false.</param>
+    /// <param name="green">The green channel, or 0 when the method returns false.</param>
+    /// <param name="blue">The blue channel, or 0 when the method returns false.</param>
+    /// <param name="alpha">The alpha channel, 255 for opaque, or 0 when the method returns false.</param>
+    /// <returns>False when <see cref="ColorSpace"/> has no conversion to sRGB yet.</returns>
+    public bool TryToSrgbBytes(out byte red, out byte green, out byte blue, out byte alpha)
+    {
+        if (ColorSpace != TokenColorSpace.Srgb)
+        {
+            red = green = blue = alpha = 0;
+            return false;
+        }
+
+        red = ToByte(Component0 ?? 0);
+        green = ToByte(Component1 ?? 0);
+        blue = ToByte(Component2 ?? 0);
+        alpha = ToByte(Alpha);
+        return true;
+    }
 
     /// <summary>Compares two colors; see <see cref="Equals(TokenColor)"/>.</summary>
     /// <param name="left">The first color.</param>
@@ -215,6 +245,9 @@ public readonly struct TokenColor : IEquatable<TokenColor>
 
     /// <summary>Returns whether <paramref name="alpha"/> is in <c>[0, 1]</c>.</summary>
     internal static bool IsAlphaInRange(double alpha) => alpha is >= 0 and <= 1;
+
+    // A channel in [0, 1] to a byte; the range is the constructor's check.
+    private static byte ToByte(double channel) => (byte)Math.Round(channel * 255, MidpointRounding.AwayFromZero);
 
     /// <summary>Returns whether <paramref name="text"/> is <c>#</c> followed by exactly six hex digits, either case.</summary>
     internal static bool IsHex6(string text)

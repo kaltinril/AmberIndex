@@ -64,7 +64,7 @@ public sealed class AliasErrorKindTests
     [InlineData("{g.t.$value}x")]
     public void Spec_7_5_2_AliasToNonTokenMemberIsReported(string alias)
     {
-        var json = "{\"g\": {\"note\": \"x\", \"t\": {\"$value\": 1, \"$type\": \"number\"}}, \"arr\": {\"$value\": [1], \"$type\": \"cubicBezier\"}, \"a\": {\"$value\": \"" + alias + "\", \"$type\": \"number\"}}";
+        var json = "{\"g\": {\"note\": \"x\", \"t\": {\"$value\": 1, \"$type\": \"number\"}}, \"arr\": {\"$value\": [0, 1, 0, 1], \"$type\": \"cubicBezier\"}, \"a\": {\"$value\": \"" + alias + "\", \"$type\": \"number\"}}";
         if (alias.EndsWith("x", StringComparison.Ordinal))
         {
             // Not wholly in braces: a plain string, not an alias (A16).
