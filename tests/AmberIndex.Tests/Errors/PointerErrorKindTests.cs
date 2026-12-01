@@ -243,20 +243,19 @@ public sealed class PointerErrorKindTests
         resolved.Tokens.ShouldAllBe(t => t.IsBroken && t.IsInCycle);
     }
 
-    // A {"$ref"} or alias inside a value that names nothing is reported where the type is resolved (Phase 10's single-value
-    // types). The composite types stay raw until F10.4 resolves their sub-values (T10.4.1), so inside one it reports
-    // nothing yet; this pin changes to expect MissingPointerTarget and MissingAliasTarget then.
+    // Spec 7.4.5: a {"$ref"} or alias inside a composite value (F10.4) that names nothing is reported at the reference,
+    // and the token has no value, as inside a single value.
     [Theory]
-    [InlineData("""{"t": {"$type": "border", "$value": {"color": {"$ref": "#/nope/$value"}, "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""")]
-    [InlineData("""{"t": {"$type": "border", "$value": {"color": "{nope}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""")]
-    [InlineData("""{"t": {"$type": "shadow", "$value": [{"color": {"$ref": "#/nope/$value"}, "offsetX": {"value": 1, "unit": "px"}, "offsetY": {"value": 1, "unit": "px"}, "blur": {"value": 1, "unit": "px"}, "spread": {"value": 1, "unit": "px"}}]}}""")]
-    public void A_dangling_reference_inside_a_composite_value_is_left_to_Phase_10(string json)
+    [InlineData("""{"t": {"$type": "border", "$value": {"color": {"$ref": "#/nope/$value"}, "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""", TokenErrorKind.MissingPointerTarget, "\"#/nope")]
+    [InlineData("""{"t": {"$type": "border", "$value": {"color": "{nope}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}""", TokenErrorKind.MissingAliasTarget, "\"{nope}")]
+    [InlineData("""{"t": {"$type": "shadow", "$value": [{"color": {"$ref": "#/nope/$value"}, "offsetX": {"value": 1, "unit": "px"}, "offsetY": {"value": 1, "unit": "px"}, "blur": {"value": 1, "unit": "px"}, "spread": {"value": 1, "unit": "px"}}]}}""", TokenErrorKind.MissingPointerTarget, "\"#/nope")]
+    public void A_dangling_reference_inside_a_composite_value_is_reported(string json, TokenErrorKind kind, string reference)
     {
         var resolved = TypeDeterminationTests.Resolve(json);
 
-        resolved.Errors.ShouldBeEmpty();
+        resolved.Errors.Select(e => (e.Kind, e.Path, e.Column)).ShouldBe([(kind, (string?)"t", json.IndexOf(reference, StringComparison.Ordinal) + 1)]);
         resolved.TryGet("t", out var t).ShouldBeTrue();
-        t.IsBroken.ShouldBeFalse();
+        t.IsBroken.ShouldBeTrue();
     }
 
     [Fact]
