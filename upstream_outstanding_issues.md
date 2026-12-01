@@ -4,6 +4,15 @@ Problems AmberIndex found in projects it depends on or follows. **Nothing here h
 
 Each entry: what is wrong, how it shows up, where it was found, and what AmberIndex does about it meanwhile.
 
+## DTCG test suite
+
+### Two negative fixtures contradict the Format Module 2025.10 text
+
+- **Upstream:** design-tokens/community-group `test-suite/` (Format 2025.10 fixtures, vendored at commit `882ebd6716abef9a46d8ef5fb12e82009d6cee2e`).
+- **Symptom:** `negative/references/json-pointer-missing-value.json` calls `{"$ref": "#/colors/color"}` (a pointer to a whole token object) invalid, but spec 6.6.2 Example 21 writes exactly that form (`"alias": { "$ref": "#/base" }`), and 7.4.6 equates `#/colors/blue` with `{colors.blue}`. `negative/references/json-pointer-space-in-path.json` says a space in a pointer must be percent-encoded, but spec 7.4.6 shows `#/brand colors/primary` with a raw space.
+- **Found:** Phase 01, T01.1.2 (conformance matrix A06, A07); confirmed in Phase 02, T02.10.2 (`Conformance/FormatSuiteResolutionTests`).
+- **Meanwhile:** AmberIndex follows the spec text. The first fixture is a recorded deliberate deviation (it resolves); the second still fails here, because its pointer also names a path that does not exist, so it is not a deviation in practice.
+
 ## KNI and nkast.Wasm
 
 ### KNI 4.3 BlazorGL on net10.0: `nkCanvasGLContext.BufferSubData1` is not defined

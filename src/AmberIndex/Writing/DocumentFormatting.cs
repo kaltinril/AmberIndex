@@ -39,7 +39,13 @@ internal sealed class DocumentFormatting
     public FormattingProfile Profile { get; }
 
     /// <summary>Infers the formatting of <paramref name="source"/>, a document's bytes including any BOM.</summary>
-    public static DocumentFormatting Infer(ReadOnlySpan<byte> source)
+    public static DocumentFormatting Infer(ReadOnlySpan<byte> source) => Infer(source, FormattingProfile.Default);
+
+    /// <summary>
+    /// Infers the formatting of <paramref name="source"/>, taking from <paramref name="fallback"/> every style the bytes
+    /// give no sample of (the formatting a created document was given, F03.9).
+    /// </summary>
+    public static DocumentFormatting Infer(ReadOnlySpan<byte> source, FormattingProfile fallback)
     {
         var contentStart = source.Length >= 3 && source[0] == 0xEF && source[1] == 0xBB && source[2] == 0xBF ? 3 : 0;
         var content = source.Slice(contentStart);
@@ -108,7 +114,7 @@ internal sealed class DocumentFormatting
             // A malformed document has no edits to format; what was read so far still informs the profile.
         }
 
-        return new DocumentFormatting(BuildProfile(source, state), state.Containers, contentStart);
+        return new DocumentFormatting(BuildProfile(source, state, fallback), state.Containers, contentStart);
     }
 
     /// <summary>
@@ -166,9 +172,8 @@ internal sealed class DocumentFormatting
         return null;
     }
 
-    private static FormattingProfile BuildProfile(ReadOnlySpan<byte> source, PassState state)
+    private static FormattingProfile BuildProfile(ReadOnlySpan<byte> source, PassState state, FormattingProfile defaults)
     {
-        var defaults = FormattingProfile.Default;
         var separator = state.Separators.Winner() ?? defaults.NameSeparator;
 
         // A file with no same-line comma to copy writes one like its colon: "a": 1, "b" or "a":1,"b".

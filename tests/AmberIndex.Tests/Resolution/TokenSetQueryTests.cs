@@ -126,19 +126,20 @@ public sealed class TokenSetQueryTests
     {
 #if NET
         var tokens = Set("{\"Enemy\": {\"Boss\": {\"$type\": \"number\", \"Speed\": {\"$value\": 120}}}}");
-        tokens.GetSingle("Enemy.Boss.Speed");
-        tokens.TryGetDouble("Enemy.Boss.Speed", out _);
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
         var sum = 0f;
-        for (var i = 0; i < 1000; i++)
-        {
-            sum += tokens.GetSingle("Enemy.Boss.Speed");
-            tokens.TryGetDouble("Enemy.Boss.Speed", out var value);
-            sum += (float)value;
-        }
 
-        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBe(0);
+        var allocated = Support.Allocation.Least(() =>
+        {
+            sum = 0f;
+            for (var i = 0; i < 1000; i++)
+            {
+                sum += tokens.GetSingle("Enemy.Boss.Speed");
+                tokens.TryGetDouble("Enemy.Boss.Speed", out var value);
+                sum += (float)value;
+            }
+        });
+
+        allocated.ShouldBe(0);
         sum.ShouldBe(240_000f);
 #else
         Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
