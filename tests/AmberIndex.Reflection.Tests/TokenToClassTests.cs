@@ -311,7 +311,7 @@ public sealed class TokenToClassTests
         reflected.Last.AppliedMembers.ShouldBe(["BossEnemyAnimation.WindUp", "BossEnemyAnimation.Tint"]);
 
         // The boss also writes as the generator writes it (it is a [TokenSerializable] type too).
-        Reflection.ToDocument(reflectedBoss).ToString().ShouldBe(Boss.GameWriteContext.ToDocument(generatedBoss).ToString());
+        Reflection.ToDocument(reflectedBoss).ToString().ShouldBe(Boss.GameTokenContext.ToDocument(generatedBoss).ToString());
     }
 
     // TokenMappingTests.A_type_with_no_constructor_create_can_use_gets_populate_and_a_warning: Populate works, Create throws.

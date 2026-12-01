@@ -54,5 +54,5 @@
 
 ## Open questions
 
-- [ ] Should the shared mapping attributes gain an explicit member order (for example `[TokenOrder(n)]`), so the reflection route can match the generator for a public field declared after a computed property? Recommendation: no until a consumer hits it; the documented fix (declare the field first, or use auto properties) covers it.
+- [x] Should the shared mapping attributes gain an explicit member order (for example `[TokenOrder(n)]`), so the reflection route can match the generator for a public field declared after a computed property? Recommendation: no until a consumer hits it; the documented fix (declare the field first, or use auto properties) covers it. Accepted by default 2026-11-30 (coordinator, revisitable): no `[TokenOrder]` until a consumer hits it.
 - [x] Target frameworks of `AmberIndex.Reflection`? Recommendation: the core's (`netstandard2.0;net10.0`), so editor tooling on either can use it. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): the core's (`netstandard2.0;net10.0`).

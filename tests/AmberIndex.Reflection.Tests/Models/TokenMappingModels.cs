@@ -485,13 +485,8 @@ namespace AmberIndex.Reflection.Tests.Models.Boss
     }
 
     [TokenMappable(typeof(BossEnemyAnimation))]
-    public static partial class GameTokenContext
-    {
-    }
-
-    // A separate context: one context with both attributes and a converter gets two generated fields named __converter0.
     [TokenSerializable(typeof(BossEnemyAnimation))]
-    public static partial class GameWriteContext
+    public static partial class GameTokenContext
     {
     }
 }

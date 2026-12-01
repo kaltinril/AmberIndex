@@ -685,7 +685,8 @@ internal static class TokenMappingAnalyzer
 
             if (!converters.TryGetValue(converter!, out var field))
             {
-                field = "__converter" + Number(converters.Count);
+                // Not "__converter": a context that is also [TokenSerializable] gets the object-to-token part's fields of that name.
+                field = "__readConverter" + Number(converters.Count);
                 converters[converter!] = field;
             }
 
