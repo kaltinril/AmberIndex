@@ -24,4 +24,12 @@
     <ProjectReference Include="../../src/AmberIndex.Editor.Core/AmberIndex.Editor.Core.csproj" />
   </ItemGroup>
 
+  <!--
+    T04.3.4: the editor app's game-loop context uses only the base library, so its source is compiled in here instead of
+    referencing apps/AmberIndex.Editor, which would bring KNI and Gum into AmberIndex.slnx and the core CI.
+  -->
+  <ItemGroup>
+    <Compile Include="../../apps/AmberIndex.Editor/GameLoopSynchronizationContext.cs" Link="Apps/GameLoopSynchronizationContext.cs" />
+  </ItemGroup>
+
 </Project>
