@@ -227,6 +227,16 @@ public sealed class TokenDocumentBuilder
         return this;
     }
 
+    /// <summary>Returns whether a token or group has been added at a path.</summary>
+    /// <param name="path">The dot path.</param>
+    /// <returns>True when something is at the path; false when nothing is, or the path is not a valid token path.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool Contains(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return TokenPath.TryParse(path, out _) && Find(path, create: false, token: null) is not null;
+    }
+
     /// <summary>Writes the document added so far.</summary>
     /// <returns>A new document, read in the lenient mode, with no load error.</returns>
     public TokenDocument Build()

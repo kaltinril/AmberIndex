@@ -1,6 +1,37 @@
 #nullable enable
 AmberIndex.DoubleTokenHandle
 AmberIndex.Int32TokenHandle
+AmberIndex.Mapping.ITokenConverter<TModel, TValue>
+AmberIndex.Mapping.ITokenConverter<TModel, TValue>.ToToken(TModel value) -> TValue
+AmberIndex.Mapping.TokenConverterAttribute
+AmberIndex.Mapping.TokenConverterAttribute.ConverterType.get -> System.Type!
+AmberIndex.Mapping.TokenConverterAttribute.TokenConverterAttribute(System.Type! converterType) -> void
+AmberIndex.Mapping.TokenDeprecatedAttribute
+AmberIndex.Mapping.TokenDeprecatedAttribute.Reason.get -> string?
+AmberIndex.Mapping.TokenDeprecatedAttribute.TokenDeprecatedAttribute() -> void
+AmberIndex.Mapping.TokenDeprecatedAttribute.TokenDeprecatedAttribute(string! reason) -> void
+AmberIndex.Mapping.TokenDescriptionAttribute
+AmberIndex.Mapping.TokenDescriptionAttribute.Description.get -> string!
+AmberIndex.Mapping.TokenDescriptionAttribute.TokenDescriptionAttribute(string! description) -> void
+AmberIndex.Mapping.TokenIgnoreAttribute
+AmberIndex.Mapping.TokenIgnoreAttribute.TokenIgnoreAttribute() -> void
+AmberIndex.Mapping.TokenNameAttribute
+AmberIndex.Mapping.TokenNameAttribute.Name.get -> string!
+AmberIndex.Mapping.TokenNameAttribute.TokenNameAttribute(string! name) -> void
+AmberIndex.Mapping.TokenNamingAttribute
+AmberIndex.Mapping.TokenNamingAttribute.Policy.get -> AmberIndex.Mapping.TokenNamingPolicy
+AmberIndex.Mapping.TokenNamingAttribute.TokenNamingAttribute(AmberIndex.Mapping.TokenNamingPolicy policy) -> void
+AmberIndex.Mapping.TokenNamingPolicy
+AmberIndex.Mapping.TokenNamingPolicy.AsDeclared = 0 -> AmberIndex.Mapping.TokenNamingPolicy
+AmberIndex.Mapping.TokenNamingPolicy.CamelCase = 1 -> AmberIndex.Mapping.TokenNamingPolicy
+AmberIndex.Mapping.TokenNamingPolicy.KebabCase = 2 -> AmberIndex.Mapping.TokenNamingPolicy
+AmberIndex.Mapping.TokenNamingPolicy.SnakeCase = 3 -> AmberIndex.Mapping.TokenNamingPolicy
+AmberIndex.Mapping.TokenSerializableAttribute
+AmberIndex.Mapping.TokenSerializableAttribute.TokenSerializableAttribute(System.Type! type) -> void
+AmberIndex.Mapping.TokenSerializableAttribute.Type.get -> System.Type!
+AmberIndex.Mapping.TokenTypeAttribute
+AmberIndex.Mapping.TokenTypeAttribute.TokenTypeAttribute(string! type) -> void
+AmberIndex.Mapping.TokenTypeAttribute.Type.get -> string!
 AmberIndex.RawTokenHandle
 AmberIndex.RawTokenValue
 AmberIndex.RawTokenValue.Equals(AmberIndex.RawTokenValue other) -> bool
@@ -112,10 +143,12 @@ AmberIndex.TokenDocument.SetValue(string! path, int value) -> AmberIndex.TokenEd
 AmberIndex.TokenDocument.SetValue(string! path, long value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SourcePath.get -> string?
 AmberIndex.TokenDocument.ToUtf8Bytes() -> byte[]!
+AmberIndex.TokenDocument.UpdateFrom(AmberIndex.TokenDocument! source, AmberIndex.TokenUpdateOptions? options = null) -> AmberIndex.TokenUpdateResult!
 AmberIndex.TokenDocument.Version.get -> int
 AmberIndex.TokenDocumentBuilder
 AmberIndex.TokenDocumentBuilder.Alias(string! path, string! targetPath, string? type = null) -> AmberIndex.TokenDocumentBuilder!
 AmberIndex.TokenDocumentBuilder.Build() -> AmberIndex.TokenDocument!
+AmberIndex.TokenDocumentBuilder.Contains(string! path) -> bool
 AmberIndex.TokenDocumentBuilder.Deprecate(string! path, string? reason = null) -> AmberIndex.TokenDocumentBuilder!
 AmberIndex.TokenDocumentBuilder.Describe(string! path, string! description) -> AmberIndex.TokenDocumentBuilder!
 AmberIndex.TokenDocumentBuilder.Group(string! path) -> AmberIndex.TokenDocumentBuilder!
@@ -457,6 +490,18 @@ AmberIndex.TokenTypography.LetterSpacing.get -> AmberIndex.TokenDimension
 AmberIndex.TokenTypography.LineHeight.get -> double
 AmberIndex.TokenTypography.TokenTypography() -> void
 AmberIndex.TokenTypography.TokenTypography(AmberIndex.TokenFontFamily fontFamily, AmberIndex.TokenDimension fontSize, AmberIndex.TokenFontWeight fontWeight, AmberIndex.TokenDimension letterSpacing, double lineHeight) -> void
+AmberIndex.TokenUpdateOptions
+AmberIndex.TokenUpdateOptions.DeleteMissing.get -> bool
+AmberIndex.TokenUpdateOptions.DeleteMissing.set -> void
+AmberIndex.TokenUpdateOptions.OverwriteReferences.get -> bool
+AmberIndex.TokenUpdateOptions.OverwriteReferences.set -> void
+AmberIndex.TokenUpdateOptions.TokenUpdateOptions() -> void
+AmberIndex.TokenUpdateResult
+AmberIndex.TokenUpdateResult.Added.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.TokenUpdateResult.Applied.get -> bool
+AmberIndex.TokenUpdateResult.Changed.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.TokenUpdateResult.Error.get -> AmberIndex.TokenError?
+AmberIndex.TokenUpdateResult.Removed.get -> System.Collections.Generic.IReadOnlyList<string!>!
 AmberIndex.TokenValue
 AmberIndex.TokenValue.Kind.get -> AmberIndex.TokenValueKind
 AmberIndex.TokenValue.Number.get -> double
