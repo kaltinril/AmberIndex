@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using AmberIndex.Resolving;
+using AmberIndex.Tests.Support;
 using Shouldly;
 using Xunit;
 
@@ -95,6 +96,47 @@ public sealed class LongNameAmplificationTests
 #else
         Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
 #endif
+    }
+
+    // T13.2.4 (paths built on demand, accepted by default 2026-11-30): many findings under a long-named group, at load
+    // (an unknown property each) and at resolution (a value of the wrong type each), cost what they cost under a short
+    // name; each finding's path is built only when read, so the name is not copied once per finding.
+    [Fact]
+    public void Many_findings_under_a_long_named_group_cost_what_they_cost_under_a_short_one()
+    {
+        var longInput = Findings(LongName);
+        var shortInput = Findings("n");
+        Layered(longInput).Errors.Count.ShouldBe(2 * Count);
+#if NET
+        var longCost = Allocation.Least(() => LoadAndResolve(longInput), attempts: 1);
+        var shortCost = Allocation.Least(() => LoadAndResolve(shortInput), attempts: 1);
+
+        // The long file is NameLength bytes longer, read and kept a few times; a path per finding would add Count times it.
+        (longCost - shortCost).ShouldBeLessThan(64L * NameLength, $"{longCost} bytes under the long name, {shortCost} under a short one");
+        var errors = Layered(longInput).Errors;
+        errors.Count(e => e.Kind == TokenErrorKind.TypeMismatch).ShouldBe(Count);
+        errors[0].Path.ShouldBe(LongName + ".c0");
+#else
+        Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
+#endif
+    }
+
+    private static void LoadAndResolve(byte[] input)
+    {
+        var set = new TokenSet();
+        set.AddLayer(TokenDocument.Load(input));
+        set.Errors.Count.ShouldBe(2 * Count);
+    }
+
+    private static byte[] Findings(string groupName)
+    {
+        var json = new StringBuilder("{\"").Append(groupName).Append("\": {\"$type\": \"number\"");
+        for (var i = 0; i < Count; i++)
+        {
+            json.Append(", \"c").Append(i).Append("\": {\"$value\": \"x\", \"$foo\": 1}");
+        }
+
+        return Encoding.UTF8.GetBytes(json.Append("}}").ToString());
     }
 
     // QA S1: every dependent names the broken token, so they share one message; each error's own path says which it is.

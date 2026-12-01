@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using System.Threading;
 
 namespace AmberIndex;
 
@@ -14,11 +15,29 @@ namespace AmberIndex;
 /// </remarks>
 public sealed class TokenError : IEquatable<TokenError>
 {
+    // The path, or what builds it on first read: the tree node or resolved token or group the problem is at (T13.2.4), so
+    // many problems under a long-named group do not each copy its name unless their paths are read.
+    private object? pathSource;
+    private string? path;
+
     internal TokenError(TokenErrorKind kind, TokenErrorSeverity severity, string? path, string message, int line, int column)
+        : this(kind, severity, (object?)path, message, line, column)
+    {
+    }
+
+    internal TokenError(TokenErrorKind kind, TokenErrorSeverity severity, object? pathSource, string message, int line, int column)
     {
         Kind = kind;
         Severity = severity;
-        Path = path;
+        if (pathSource is string text)
+        {
+            path = text;
+        }
+        else
+        {
+            this.pathSource = pathSource;
+        }
+
         Message = message;
         Line = line;
         Column = column;
@@ -45,7 +64,7 @@ public sealed class TokenError : IEquatable<TokenError>
 
     // The same problem as an entry of a token set: in the document at layerIndex.
     internal TokenError InLayer(TokenDocument document, int layerIndex) =>
-        new(Kind, Severity, Path, Message, Line, Column) { Document = document, LayerIndex = layerIndex };
+        new(Kind, Severity, Volatile.Read(ref path) ?? Volatile.Read(ref pathSource), Message, Line, Column) { Document = document, LayerIndex = layerIndex };
 
     /// <summary>Gets whether the problem is an error or a warning.</summary>
     public TokenErrorSeverity Severity { get; }
@@ -63,7 +82,35 @@ public sealed class TokenError : IEquatable<TokenError>
     /// only through another layer or <c>$extends</c>; <see cref="TokenDocument.GetExtraMembers(string)"/> on
     /// <see cref="Document"/> accepts it only when that document writes the path itself.
     /// </remarks>
-    public string? Path { get; }
+    public string? Path
+    {
+        get
+        {
+            if (Volatile.Read(ref path) is { } built)
+            {
+                return built;
+            }
+
+            // Another thread may have just built it and dropped the source; then its path is set.
+            if (Volatile.Read(ref pathSource) is not { } source)
+            {
+                return Volatile.Read(ref path);
+            }
+
+            built = PathOf(source);
+            Volatile.Write(ref path, built);
+            Volatile.Write(ref pathSource, null);
+            return built;
+        }
+    }
+
+    private static string PathOf(object source) => source switch
+    {
+        Reading.ObjectNode node => node.Path,
+        Resolving.ResolvedToken token => token.Path,
+        Resolving.EffectiveGroup group => group.Path,
+        _ => (string)source,
+    };
 
     /// <summary>
     /// Gets a description of the cause. It may name the token, group, member or reference involved, quoting a name or

@@ -78,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Many findings under a long-named group no longer copy the group's name once per finding: a `TokenError` builds its `Path` when it is first read (5,000 findings under a 10,000-character name allocated about 100 MB more than under a short one).
 - `TokenFileWatcher` watches its directory again after it is deleted and created again, and flags every watched layer then; before, no change was seen once the directory came back.
 - A long token or group name is no longer copied once per token under it or per token that refers to it: `TokenDocument.Load` builds a token's path only when it reports a problem there, alias resolution finds targets name by name, and the tokens that depend on one broken token share one message. A group with a 10,000-character name and 5,000 tokens allocated about 100 MB to load before.
 

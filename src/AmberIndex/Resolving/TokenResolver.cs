@@ -395,7 +395,7 @@ internal static class TokenResolver
         {
             if (MayName(token))
             {
-                errors.Add(layer, kind, at, token.Path, message);
+                errors.Add(layer, kind, at, token, message);
             }
         }
 
@@ -1483,7 +1483,7 @@ internal static class TokenResolver
                 token.KeptRaw = true;
                 if (MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, outcome.Message ??= outcome.LegacyString
+                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token, outcome.Message ??= outcome.LegacyString
                         ? ValueShape.OlderStringForm(type)
                         : ValueShape.OlderStringFormInside(type));
                 }
@@ -1500,7 +1500,7 @@ internal static class TokenResolver
                 // stands, with a Violation.
                 if (error is ValueParseError.InvalidHex or ValueParseError.UnknownMember && MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
+                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
             }
             else if (TypedValues.KeepsRaw(error))
@@ -1508,7 +1508,7 @@ internal static class TokenResolver
                 token.KeptRaw = true;
                 if (MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
+                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
             }
             else
