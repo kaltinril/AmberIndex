@@ -48,7 +48,7 @@ Already decided and not reopened here: D-01 targets, D-03 lenient JSON (comments
 
 ## Cross-cutting: TokenError severity
 
-**Why it blocks D-06 and D-07.** The design doc's `TokenError` has only path, kind and message (*Design*, core types). D-03 already needs a non-blocking finding: a plain `"comment"` member is kept "with a warning". The same applies to case-only name collisions (spec §5.1: "Tools MAY display a warning when token names differ only by case"), to duplicate keys if D-07 picks last-wins, and to unknown `$type` values if D-06 reports them by default. Without a severity, each of these must be either a full error, which blocks that token and contradicts "lenient", or silent, which contradicts D-03. The question is open in [phase-02-read.md](../phase-02-read.md), Open questions ("Add `Severity` (Error, Warning) to `TokenError`?").
+**Why it blocks D-06 and D-07.** The design doc's `TokenError` has only path, kind and message (*Design*, core types). D-03 already needs a non-blocking finding: a plain `"comment"` member is kept "with a warning". The same applies to case-only name collisions (spec §5.1: "Tools MAY display a warning when token names differ only by case"), to duplicate keys if D-07 picks last-wins, and to unknown `$type` values if D-06 reports them by default. Without a severity, each of these must be either a full error, which blocks that token and contradicts "lenient", or silent, which contradicts D-03. The question is open in [phase-02-read.md](../done/phase-02-read.md), Open questions ("Add `Severity` (Error, Warning) to `TokenError`?").
 
 **Options.**
 
@@ -262,7 +262,7 @@ The draft in phase-01-design.md line 93 has `Strict` reject "case-only name coll
 | `{`, `}` or `.` in a name | §5.1.1 MUST NOT | Error | Error |
 | Value not matching its resolved type (`number` with a string value) | §8.7: "MUST be a JSON number value"; §8: an error "SHOULD be displayed" | Error | Error |
 
-Note on `$foo`: [phase-02-read.md](../phase-02-read.md) T02.2.1 currently treats a name starting with `$` (other than the reserved ones) as an invalid-name **error** in both modes. Classing it as a Violation instead lets files from other tools load cleanly in lenient mode. A top-level `"$schema"` member is a common example; the 2025.10 text does not define `$schema`, and its §4.2 editor's note only says the group "is currently exploring the addition of a JSON Schema". The owner should pick one; this draft recommends Violation.
+Note on `$foo`: [phase-02-read.md](../done/phase-02-read.md) T02.2.1 currently treats a name starting with `$` (other than the reserved ones) as an invalid-name **error** in both modes. Classing it as a Violation instead lets files from other tools load cleanly in lenient mode. A top-level `"$schema"` member is a common example; the 2025.10 text does not define `$schema`, and its §4.2 editor's note only says the group "is currently exploring the addition of a JSON Schema". The owner should pick one; this draft recommends Violation.
 
 Adjacent, but outside D-06: shape checks for raw official types (a `dimension` without `unit`) are T02.7.3, and unknown units are Phase 10 (T10.1.1).
 

@@ -54,7 +54,8 @@ if (!saved.ToArray().AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(Golden)))
     return 1;
 }
 
-// T01.7.2, F02.8: resolve through a token set with an override layer; the base's alias follows the override.
+// T01.7.2, F02.8, T02.11.2: resolve through a token set with an override layer; the base's alias follows the override,
+// and the values read are printed.
 var set = new TokenSet();
 set.AddLayer(document);
 set.AddLayer(TokenDocument.Load("{\"Enemy\": {\"Base\": {\"$value\": 250}}}"));
@@ -84,9 +85,18 @@ if (typed.Errors.Count != 0 || typed.GetDimension("size") != new TokenDimension(
     return 1;
 }
 
+var created = TokenDocument.Create(new TokenFormatting { Indent = "\t" });
+if (!created.AddGroup("a").Applied || created.ToString() != "{\n\t\"a\": {}\n}\n")
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the created document gave:\n" + created);
+    return 1;
+}
+
 var error = truncated.Errors[0];
 Console.WriteLine(
     "AOT smoke OK: valid document has 0 errors; truncated document has MalformedJson at line "
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
-    + "; 5 edits saved byte for byte; a two-layer token set resolved; six typed values read.");
+    + "; 5 edits saved byte for byte; a two-layer token set resolved Enemy.Speed=" + set.GetDouble("Enemy.Speed").ToString(CultureInfo.InvariantCulture)
+    + ", Enemy.Base=" + baseValue.ToString(CultureInfo.InvariantCulture) + " (override), Enemy.Range=" + set.GetInt32("Enemy.Range").ToString(CultureInfo.InvariantCulture)
+    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; a created document edits.");
 return 0;

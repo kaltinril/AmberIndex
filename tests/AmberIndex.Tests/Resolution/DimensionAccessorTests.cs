@@ -196,18 +196,19 @@ public sealed class DimensionAccessorTests
     {
 #if NET
         var path = P("size.rem");
-        var total = Read(path);
+        var total = 0d;
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
+        var allocated = Support.Allocation.Least(() =>
         {
-            total += Read(path);
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            total = 0d;
+            for (var i = 0; i < 1000; i++)
+            {
+                total += Read(path);
+            }
+        });
 
         allocated.ShouldBe(0L);
-        total.ShouldBe(1001 * 3);
+        total.ShouldBe(1000 * 3);
 #else
         Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
 #endif

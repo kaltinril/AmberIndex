@@ -146,6 +146,16 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Success;
             }
 
+            // A number over anything but a number changes how the token's inherited copies are typed and checked where
+            // $extends gives their group another $type (an alias or $ref retypes them; under Strict, an extending group's
+            // shape check meets the new number), which can break a reference to a copy or add an error at it; only then is
+            // the document resolved and the tokens paired by path. A number over a number changes neither and never
+            // resolves (a slider moved every frame).
+            if (value.ValueKind != RawValueKind.Number && HasExtends(current.Root!))
+            {
+                return Apply(path, current, [new Splice(span, text)], edited => VerifyValueEdit(current, edited, path, span.Start), resolves: true);
+            }
+
             return Apply(path, current, [new Splice(span, text)], verify: null);
         }
     }
@@ -393,7 +403,12 @@ public sealed partial class TokenDocument
                 return TokenEditResult.Refused(new TokenError(cause.Kind, TokenErrorSeverity.Error, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", line: 0, column: 0));
             }
 
-            if (FirstNewError(before.Errors, after.Errors) is { } broken)
+            // Past the $extends path budget, which inherited copies are listed depends on how much budget other paths use,
+            // so a fix can list copies whose errors they always had; those are left to the path pairing above.
+            Func<TokenError, bool>? inherited = HasError(before.Errors, TokenErrorKind.ExtendsTooLarge)
+                ? error => error.Path is { } errorPath && FindNode(next.Root, errorPath) is null
+                : null;
+            if (FirstNewError(before.Errors, after.Errors, inherited) is { } broken)
             {
                 return TokenEditResult.Refused(new TokenError(broken.Kind, TokenErrorSeverity.Error, path, $"The edit would add an error to the resolved tokens: {broken.Message}", line: 0, column: 0));
             }
@@ -406,7 +421,7 @@ public sealed partial class TokenDocument
     // The first error-severity finding of after that before does not hold, matched by kind and path (each finding of
     // before matches one of after), so an edit that fixes one error and makes another is seen. The paths are the ones the
     // findings already carry.
-    private static TokenError? FirstNewError(IReadOnlyList<TokenError> before, IReadOnlyList<TokenError> after)
+    private static TokenError? FirstNewError(IReadOnlyList<TokenError> before, IReadOnlyList<TokenError> after, Func<TokenError, bool>? ignore = null)
     {
         var held = new Dictionary<string, List<TokenErrorKind>>(StringComparer.Ordinal);
         foreach (var error in before)
@@ -428,13 +443,27 @@ public sealed partial class TokenDocument
         foreach (var error in after)
         {
             if (error.Severity == TokenErrorSeverity.Error
-                && !(held.TryGetValue(error.Path ?? string.Empty, out var kinds) && kinds.Remove(error.Kind)))
+                && !(held.TryGetValue(error.Path ?? string.Empty, out var kinds) && kinds.Remove(error.Kind))
+                && ignore?.Invoke(error) != true)
             {
                 return error;
             }
         }
 
         return null;
+    }
+
+    private static bool HasError(IReadOnlyList<TokenError> errors, TokenErrorKind kind)
+    {
+        foreach (var error in errors)
+        {
+            if (error.Kind == kind)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The first token of the merged view that resolves before an edit and is broken after it, the two versions paired by

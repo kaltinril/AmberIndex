@@ -675,7 +675,7 @@ public sealed class TokenSet
             {
                 if (error.Severity == TokenErrorSeverity.Error && string.Equals(error.Path, path, StringComparison.Ordinal))
                 {
-                    return new InvalidOperationException($"The token '{path}' has no value: {error.Kind}: {error.Message}");
+                    return new InvalidOperationException($"The token '{path}' has no value: {TokenErrorNames.Of(error.Kind)}: {error.Message}");
                 }
             }
 
@@ -696,7 +696,7 @@ public sealed class TokenSet
             {
                 if (string.Equals(error.Path, path, StringComparison.Ordinal))
                 {
-                    return new InvalidOperationException($"The token '{path}' has no {type} value; it is kept raw: {error.Kind}: {error.Message}");
+                    return new InvalidOperationException($"The token '{path}' has no {type} value; it is kept raw: {TokenErrorNames.Of(error.Kind)}: {error.Message}");
                 }
             }
 

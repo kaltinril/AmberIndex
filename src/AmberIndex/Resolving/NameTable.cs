@@ -17,7 +17,6 @@ internal sealed class NameTable<T>
 
     public int Count => count;
 
-
     public T? Find(string name) => Find(name.AsSpan());
 
     public T? Find(ReadOnlySpan<char> name)

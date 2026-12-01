@@ -259,18 +259,19 @@ public sealed class TokenPathTests
     {
 #if NET
         TokenPath.TryParse("color.brand colors.accent.$root", out var path).ShouldBeTrue();
-        var total = CountSegmentChars(path);
+        var total = 0;
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
+        var allocated = Support.Allocation.Least(() =>
         {
-            total += CountSegmentChars(path);
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            total = 0;
+            for (var i = 0; i < 1000; i++)
+            {
+                total += CountSegmentChars(path);
+            }
+        });
 
         allocated.ShouldBe(0L);
-        total.ShouldBe(1001 * 28);
+        total.ShouldBe(1000 * 28);
 #else
         Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
 #endif
@@ -282,18 +283,19 @@ public sealed class TokenPathTests
 #if NET
         TokenPath.TryParse("Enemy.Speed", out var first).ShouldBeTrue();
         TokenPath.TryParse(new string("Enemy.Speed".ToCharArray()), out var second).ShouldBeTrue();
-        var hits = CompareAndHash(first, second);
+        var hits = 0;
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
+        var allocated = Support.Allocation.Least(() =>
         {
-            hits += CompareAndHash(first, second);
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            hits = 0;
+            for (var i = 0; i < 1000; i++)
+            {
+                hits += CompareAndHash(first, second);
+            }
+        });
 
         allocated.ShouldBe(0L);
-        hits.ShouldBe(1001 * 3);
+        hits.ShouldBe(1000 * 3);
 #else
         Assert.Skip("GC.GetAllocatedBytesForCurrentThread does not exist on .NET Framework 4.8; the net10.0 run measures this.");
 #endif
