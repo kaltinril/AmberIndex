@@ -1,6 +1,6 @@
 # Phase 07: Live token sets: handles, change events and hot reload
 
-> **Status**: Planning
+> **Status**: In Progress (F07.1 done)
 
 **Goal:** A game or tool reads token values every frame through cached handles, reloads files (from a watcher on desktop or a stream on web and mobile), switches the override stack, and gets change events for exactly the values that changed, while a broken reload never throws and handles keep their last good value.
 
@@ -30,8 +30,8 @@
 
 ### F07.1 Typed handles
 
-- [ ] T07.1.1 Write the failing tests (change events): `tokens.Single("Enemy.Speed").Value` returns the resolved value; creating a handle for a missing path throws (typo fails at startup); creating a `Single` handle for a token whose type is not `number` (for example a `color`) throws; repeated calls for the same path and type return the same handle instance (or equivalent cheap object, per decision); raw handle for a `color` token. **Accept:** red.
-- [ ] T07.1.2 Implement `TokenHandle<T>` reading from the current snapshot with no lock on the read path. **Accept:** tests green; an allocation test shows `handle.Value` allocates zero bytes; a microbenchmark number is recorded for Phase 14.
+- [x] T07.1.1 Write the failing tests (change events): `tokens.Single("Enemy.Speed").Value` returns the resolved value; creating a handle for a missing path throws (typo fails at startup); creating a `Single` handle for a token whose type is not `number` (for example a `color`) throws; repeated calls for the same path and type return the same handle instance (or equivalent cheap object, per decision); raw handle for a `color` token. **Accept:** red.
+- [x] T07.1.2 Implement `TokenHandle<T>` reading from the current snapshot with no lock on the read path. **Accept:** tests green; an allocation test shows `handle.Value` allocates zero bytes; a microbenchmark number is recorded for Phase 14.
 
 ### F07.2 Snapshot diff
 
@@ -86,6 +86,10 @@
 - A `$description`-only change raises no value event; tools that care (the editor) observe document edits directly.
 - `SetLayers` (T07.4.2) must build one snapshot for the whole new stack, never call `AddLayer` per document: each `AddLayer` re-resolves every layer (F02.8), and a pointer step that fails checks every layer's written group for data (`WrittenGroup.HasData`), so adding layers one at a time costs quadratic work in the layer count (QA on PR #39, N5).
 - A handle whose path a reload removes keeps its last good value and reports an error until the path returns (public API draft, accessor table).
+- F07.1 handles, decided by recommendation where the plan and the draft were silent:
+  - Creating a handle validates through the matching `Get*` (`GetSingle`, `GetDouble`, `GetInt32`, `GetRaw`), so it throws exactly what the draft's accessor table gives `Get*` and handle creation alike, every time it is asked, also for a path whose handle already exists. A token in error with a last good value gets a handle reading that value, in error, its `State.Error` the entry `Errors` holds at its path.
+  - The snapshot carries the handle-state table (object model section 6): one column per handle type, indexed by the handle's slot, each entry value, error and generation together, so `State` is one volatile read of the set's snapshot plus one array read, with no lock and no allocation (measured by `Allocation.Least`; `benchmarks/README.md` records about 0.8 ns). A new handle publishes the same state with one more entry; every rebuild refreshes every handle, and one that can no longer read a value keeps its previous value and error until F07.3 adds the handle errors (`ConversionFailed`, a removed path).
+  - `TokenSet` becomes `partial`; handles live in `TokenSet.Handles.cs`, so the parallel accessor work (Phase 10) and TokenSet-level edits (F03.7) touch different code.
 - Handle identity and event order follow the public API draft (F01.3): a handle is a cached reference to one path, and within one write the set-wide event fires before the per-handle events, each carrying the snapshot `Generation`.
 
 ## Open questions

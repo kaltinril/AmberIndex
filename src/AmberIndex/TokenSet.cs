@@ -18,7 +18,7 @@ namespace AmberIndex;
 /// A token that a new state leaves in error keeps the value it had before (its last good value) for every read, while
 /// <see cref="Errors"/> lists the error.
 /// </remarks>
-public sealed class TokenSet
+public sealed partial class TokenSet
 {
     private const string NumberType = "number";
 
@@ -67,7 +67,8 @@ public sealed class TokenSet
             var documents = new TokenDocument[current.Documents.Length + 1];
             Array.Copy(current.Documents, documents, current.Documents.Length);
             documents[current.Documents.Length] = document;
-            snapshot = Snapshot.Build(documents, current);
+            var built = Snapshot.Build(documents, current);
+            snapshot = built.WithHandles(Refresh(built, current.Handles));
         }
     }
 
@@ -308,19 +309,27 @@ public sealed class TokenSet
     /// <summary>One state of the set: its layers, what resolving them found, and what is built from it on first use.</summary>
     private sealed class Snapshot
     {
-        public static readonly Snapshot Empty = new([], TokenResolver.Resolve(Array.Empty<ResolveLayer>()), []);
+        public static readonly Snapshot Empty = new([], TokenResolver.Resolve(Array.Empty<ResolveLayer>()), [], HandleTable.Empty, generation: 0);
 
         private readonly ResolvedTokens resolved;
         private IReadOnlyList<TokenInfo>? listing;
         private HashSet<object>? inError;
 
-        private Snapshot(TokenDocument[] documents, ResolvedTokens resolved, IReadOnlyList<TokenError> errors)
+        private Snapshot(TokenDocument[] documents, ResolvedTokens resolved, IReadOnlyList<TokenError> errors, HandleTable handles, int generation)
         {
             Documents = documents;
             Layers = Array.AsReadOnly(documents);
             this.resolved = resolved;
             Errors = errors;
+            Handles = handles;
+            Generation = generation;
         }
+
+        // The state every live handle reads here (object model section 6).
+        public HandleTable Handles { get; }
+
+        // Grows by one with every change to the set's tokens, values or errors; a new handle alone does not change it.
+        public int Generation { get; }
 
         public TokenDocument[] Documents { get; }
 
@@ -397,7 +406,7 @@ public sealed class TokenSet
             }
 
             CarryLastGood(previous.resolved.Root, resolved.Root);
-            return new Snapshot(documents, resolved, errors.AsReadOnly());
+            return new Snapshot(documents, resolved, errors.AsReadOnly(), previous.Handles, previous.Generation + 1);
         }
 
         // Object model section 6: a token broken now keeps the value it had in the previous state, its own or the one it was
@@ -431,6 +440,23 @@ public sealed class TokenSet
                     }
                 }
             }
+        }
+
+        // The same state with another handle-state table: a new handle joined it, or a rebuild refreshed every handle.
+        public Snapshot WithHandles(HandleTable handles) => new(Documents, resolved, Errors, handles, Generation);
+
+        // The error-severity entry at a path, the one a token in error reports.
+        public TokenError? ErrorAt(string path)
+        {
+            foreach (var error in Errors)
+            {
+                if (error.Severity == TokenErrorSeverity.Error && string.Equals(error.Path, path, StringComparison.Ordinal))
+                {
+                    return error;
+                }
+            }
+
+            return null;
         }
 
         // What a dot path names, found name by name over slices of the path: nothing is allocated, and a long group name is
