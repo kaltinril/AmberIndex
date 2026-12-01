@@ -31,6 +31,7 @@ public sealed class DeleteEditTests
         ["delete-comments-first"] = "Enemy.Speed",
         ["delete-comment-above-group"] = "Enemy",
         ["delete-comment-block-ends-in-slashes"] = "Enemy.Spread",
+        ["delete-comment-block-ends-mid-line"] = "Enemy.Spread",
     };
 
     public static TheoryData<string> PairNames { get; } = new(Pairs.Keys);
