@@ -200,8 +200,8 @@ public sealed class RenameMoveTests
         document.Version.ShouldBe(0);
     }
 
-    // The move retypes the token (swatches has no color type here, borders is a border group), so the pointer whose own
-    // $type is color would stop resolving.
+    // The move retypes the token (borders is a border group, and a color is no border, so it breaks), so the alias that
+    // names it would stop resolving.
     [Fact]
     public void Move_that_breaks_a_reference_is_refused()
     {
@@ -209,7 +209,7 @@ public sealed class RenameMoveTests
             "{\"colors\": {\"$type\": \"color\", \"red\": {\"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}, \"borders\": {\"$type\": \"border\"}, "
             + "\"pointed\": {\"$type\": \"color\", \"$value\": \"{colors.red}\"}}");
 
-        var error = Refused(set, s => s.Move("colors.red", "borders"), TokenErrorKind.TypeMismatch, document);
+        var error = Refused(set, s => s.Move("colors.red", "borders"), TokenErrorKind.DependsOnBrokenToken, document);
 
         error.Message.ShouldContain("'pointed'", Case.Sensitive);
     }

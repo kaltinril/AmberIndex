@@ -158,7 +158,7 @@ public sealed class DimensionAccessorTests
     public void A_ref_inside_the_value_that_fails_is_reported_at_the_token()
     {
         const string Json = """
-            {"s": {"$type": "number", "$value": "x"}, "o": {"$value": {"k": 1}, "$type": "border"},
+            {"s": {"$type": "number", "$value": "x"}, "o": {"$value": {"colorSpace": "srgb", "components": [0, 0, 0]}, "$type": "color"},
              "missing": {"$type": "dimension", "$value": {"value": {"$ref": "#/nope/$value"}, "unit": "px"}},
              "broken": {"$type": "dimension", "$value": {"value": {"$ref": "#/s/$value"}, "unit": "px"}},
              "object": {"$type": "dimension", "$value": {"value": {"$ref": "#/o/$value"}, "unit": "px"}}}

@@ -87,6 +87,49 @@ public sealed class TypedParseWorkTests
         allocated.ShouldBeLessThan(Budget(length));
     }
 
+    // F10.4: a composite's own sites and its references are listed once per written token and type, shared by its inherited
+    // copies, so many $extends copies of a shadow holding many aliases do not each list them again.
+    [Fact]
+    public void Many_inherited_copies_of_a_composite_full_of_aliases_list_them_once()
+    {
+        var json = new StringBuilder("{\"one\": {\"$type\": \"shadow\", \"$value\": {\"color\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}, ")
+            .Append("\"offsetX\": {\"value\": 1, \"unit\": \"px\"}, \"offsetY\": {\"value\": 1, \"unit\": \"px\"}, \"blur\": {\"value\": 1, \"unit\": \"px\"}, \"spread\": {\"value\": 1, \"unit\": \"px\"}}}, ")
+            .Append("\"base\": {\"$type\": \"shadow\", \"s\": {\"$value\": [").Append(string.Join(", ", Enumerable.Repeat("\"{one}\"", Names / 4))).Append("]}}");
+        for (var i = 0; i < Tokens; i++)
+        {
+            json.Append(", \"g").Append(i).Append("\": {\"$extends\": \"{base}\"}");
+        }
+
+        var set = Resolve(json.Append('}').ToString(), out var allocated, out var length);
+
+        set.Errors.ShouldBeEmpty();
+        set.GetShadow("g" + (Tokens - 1) + ".s").Shadows.Count.ShouldBe(Names / 4);
+        allocated.ShouldBeLessThan(Budget(length) + (Tokens * 8192L));
+    }
+
+    // F10.4: substituting a long chain of shadow aliases (each an array of one alias to the next) ends without recursion,
+    // each place substituted once.
+    [Fact]
+    public void A_long_chain_of_element_aliases_is_substituted_without_recursion()
+    {
+        const int Chain = 20_000;
+        var json = new StringBuilder("{\"end\": {\"$type\": \"shadow\", \"$value\": {\"color\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}, ")
+            .Append("\"offsetX\": {\"value\": 1, \"unit\": \"px\"}, \"offsetY\": {\"value\": 1, \"unit\": \"px\"}, \"blur\": {\"value\": 1, \"unit\": \"px\"}, \"spread\": {\"value\": 1, \"unit\": \"px\"}}}");
+        for (var i = 0; i < Chain; i++)
+        {
+            json.Append(", \"s").Append(i).Append("\": {\"$type\": \"shadow\", \"$value\": [\"{").Append(i + 1 < Chain ? "s" + (i + 1) : "end").Append("}\"]}");
+        }
+
+        var set = Resolve(json.Append('}').ToString(), out var allocated, out var length);
+
+        set.Errors.ShouldBeEmpty();
+        set.GetShadow("s0").Shadows.Single().Blur.Value.ShouldBe(1);
+
+        // Linear: the tokens are short, so the bound counts a fixed amount per token (about 6.5 KiB is measured; one
+        // substituted copy of the chain per token would be quadratic, gigabytes here).
+        allocated.ShouldBeLessThan(Budget(length) + (Chain * 8192L));
+    }
+
     private static string Refs(string pointer) =>
         "[" + string.Join(", ", Enumerable.Repeat("{\"$ref\": \"" + pointer + "\"}", Names)) + "]";
 

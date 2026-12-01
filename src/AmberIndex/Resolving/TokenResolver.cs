@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using AmberIndex.Internal.Numbers;
@@ -309,8 +310,7 @@ internal static class TokenResolver
         private const long PathCharactersPerByte = 64;
 
         private static readonly List<ValueSite> NoSites = [];
-        private static readonly byte[] EmptyObject = [(byte)'{', (byte)'}'];
-        private static readonly byte[] EmptyArray = [(byte)'[', (byte)']'];
+        private static readonly CompositeInfo NoComposite = new();
 
         private readonly ResolvedTokens resolved;
         private readonly LayerErrors errors;
@@ -331,8 +331,15 @@ internal static class TokenResolver
         // The {"$ref"} sites inside each place, and each typed place's sites with those of the arrays they stand for, by
         // layer and where the place starts (SitesIn, ExpandSites), shared by every token whose value is that place.
         private readonly Dictionary<long, List<ValueSite>> placeSites = [];
-        private readonly Dictionary<long, List<ValueSite>> expandedSites = [];
+        private readonly Dictionary<long, List<ValueSite>> expansionSites = [];
         private readonly HashSet<long> settledPlaces = [];
+
+        // Per written token and holder type: its own sites, and its composite references (OwnSites, Composite).
+        private readonly Dictionary<(ObjectNode Node, string? Type), List<ValueSite>> ownSiteLists = [];
+        private readonly Dictionary<(ObjectNode Node, string? Type), CompositeInfo> composites = [];
+
+        // Each place's text with its references substituted (Expand).
+        private readonly Dictionary<long, PlaceText> placeTexts = [];
 
         // The typed parse of each place, by layer and where it starts, and kind (CheckTyped).
         private readonly Dictionary<(long Place, TokenValueKind Kind), TypedOutcome> typedOutcomes = [];
@@ -513,20 +520,21 @@ internal static class TokenResolver
                 token.OwnSiteIndex++;
             }
 
-            // A place whose sites another token has already waited on is settled: every site in it is finished for good.
-            var place = token.Location is { } here ? Key(here.Holder.Layer, here.Span.Start) : -1;
-            if (!token.SitesExpanded && settledPlaces.Contains(place))
+            // A typed value needs every reference it will substitute resolved first: the sites in its place, and in the places
+            // those stand for, transitively. A place whose closure another token has waited on is settled for good, so it is
+            // never walked again (QA B1b); the queue and the places seen are dropped once the token is through.
+            if (token.SiteQueue is null && !token.IsBroken && IsTyped(token) && token.Location is { Kind: RawValueKind.Object or RawValueKind.Array } here
+                && !settledPlaces.Contains(PlaceKey(here)))
             {
-                token.SitesExpanded = true;
-                token.LocationSites = NoSites;
+                token.SiteQueue = [.. ExpansionSitesIn(here.Holder, here.Span)];
+                token.SeenPlaces = [PlaceKey(here)];
             }
 
-            while (true)
+            if (token.SiteQueue is { } queue)
             {
-                var located = token.LocationSites ??= LocationSites(token);
-                while (token.LocationSiteIndex < located.Count)
+                while (token.SiteIndex < queue.Count)
                 {
-                    var site = located[token.LocationSiteIndex];
+                    var site = queue[token.SiteIndex];
                     if (site.Visit != Finished)
                     {
                         token.Need = site;
@@ -534,79 +542,101 @@ internal static class TokenResolver
                         return site;
                     }
 
-                    token.LocationSiteIndex++;
-                }
-
-                if (token.SitesExpanded)
-                {
-                    if (expandedSites.ContainsKey(place))
+                    token.SiteIndex++;
+                    if (site.Failure is null && site.Location is { Kind: RawValueKind.Object or RawValueKind.Array } stood)
                     {
-                        settledPlaces.Add(place);
+                        var key = PlaceKey(stood);
+                        if (!settledPlaces.Contains(key) && token.SeenPlaces!.Add(key))
+                        {
+                            queue.AddRange(ExpansionSitesIn(stood.Holder, stood.Span));
+                        }
                     }
-
-                    break;
                 }
 
-                token.SitesExpanded = true;
-                ExpandSites(token);
+                if (token.SeenPlaces is { } seen)
+                {
+                    settledPlaces.UnionWith(seen);
+                    token.SeenPlaces = null;
+                    token.SiteQueue = NoSites;
+                }
             }
 
             token.Need = null;
             return null;
         }
 
-        // A typed value's sites that stand for an array are substituted with that array, whose own sites must then be
-        // resolved too (one level; TrySubstitute). The list is built once per place and shared, read-only, by every token
-        // whose value is that place, each array expanded once however many sites stand for it (QA B1b).
-        private void ExpandSites(ResolvedToken token)
+        private static long PlaceKey(ValueLocation place) => Key(place.Holder.Layer, place.Span.Start);
+
+        // Whether the token's value is parsed into a typed value: its type, the token's own or its nearest group's when its
+        // value is not a whole-value reference, is one Phase 10 resolves.
+        private static bool IsTyped(ResolvedToken token) =>
+            !token.IsWholeReference && TypedValues.KindOf(HolderType(token)) is not null;
+
+        // A token's type as a holder of a literal value: its own $type, else its nearest group's, known before the token is
+        // resolved (a walk only steps into a literal).
+        private static string? HolderType(ResolvedToken token) =>
+            token.Node.TypeMember is { } own ? own.Text : token.NearestGroupType()?.Member.Text;
+
+        // The {"$ref"} objects written inside a token's value, in source order, read once per defining token, with the aliases
+        // its composite type lets stand for a sub-value (matrix A18), so a loop through one makes its holder circular. One
+        // list per written token and type, shared by its inherited copies. The value's own root, when it is a {"$ref"}
+        // object, is the token's whole-value reference, not a site inside it.
+        private List<ValueSite> OwnSites(ResolvedToken token)
         {
-            if (token.IsBroken || !IsTyped(token))
+            var type = HolderType(token);
+            var sites = RefSitesIn(token);
+            var aliases = Composite(token.Node, type).Curly;
+            if (aliases.Count == 0)
             {
-                return;
+                return sites;
             }
 
-            var location = token.Location!;
-            var key = Key(location.Holder.Layer, location.Span.Start);
-            if (!expandedSites.TryGetValue(key, out var all))
+            if (ownSiteLists.TryGetValue((token.Node, type), out var known))
             {
-                List<ValueSite>? more = null;
-                var expanded = new HashSet<long>();
-                if (location.Holder == token)
-                {
-                    foreach (var site in token.OwnSites!)
-                    {
-                        Expand(site, expanded, ref more);
-                    }
-                }
-
-                foreach (var site in token.LocationSites!)
-                {
-                    Expand(site, expanded, ref more);
-                }
-
-                all = token.LocationSites!;
-                if (more is not null)
-                {
-                    all = new List<ValueSite>(token.LocationSites!.Count + more.Count);
-                    all.AddRange(token.LocationSites!);
-                    all.AddRange(more);
-                }
-
-                expandedSites[key] = all;
+                return known;
             }
 
-            token.LocationSites = all;
+            // Merged in source order, so the first looping reference is the first in the value.
+            sites = new List<ValueSite>(sites);
+            foreach (var reference in aliases.Values)
+            {
+                sites.Add(AliasSite(reference, token));
+            }
+
+            sites.Sort((a, b) => a.ReferenceAt.CompareTo(b.ReferenceAt));
+            ownSiteLists[(token.Node, type)] = sites;
+            return sites;
         }
 
-        private void Expand(ValueSite site, HashSet<long> expanded, ref List<ValueSite>? more)
+        // Every reference a typed value substitutes inside one place of a holder's value: its {"$ref"} objects and the aliases
+        // its composite type lets stand there. One list per place, shared.
+        private List<ValueSite> ExpansionSitesIn(ResolvedToken holder, TextSpan span)
         {
-            if (site.IsAlias || site.Failure is not null || site.Location is not { Kind: RawValueKind.Array } array
-                || !expanded.Add(Key(array.Holder.Layer, array.Span.Start)))
+            var key = Key(holder.Layer, span.Start);
+            if (expansionSites.TryGetValue(key, out var known))
             {
-                return;
+                return known;
             }
 
-            (more ??= []).AddRange(SitesIn(array.Holder, array.Span));
+            known = SitesIn(holder, span);
+            var aliases = Composite(holder.Node, HolderType(holder)).Curly;
+            List<ValueSite>? merged = null;
+            foreach (var reference in aliases.Values)
+            {
+                if (reference.Span.Start >= span.Start && reference.Span.Start < span.End)
+                {
+                    (merged ??= new List<ValueSite>(known)).Add(AliasSite(reference, holder));
+                }
+            }
+
+            if (merged is not null)
+            {
+                merged.Sort((a, b) => a.ReferenceAt.CompareTo(b.ReferenceAt));
+                known = merged;
+            }
+
+            expansionSites[key] = known;
+            return known;
         }
 
         // The {"$ref"} sites written inside one place of a holder's value, found by binary search in the holder's sites
@@ -643,50 +673,6 @@ internal static class TokenResolver
             known = end == low ? NoSites : all.GetRange(low, end - low);
             placeSites[key] = known;
             return known;
-        }
-
-        // Whether the token's value is parsed into a typed value: its type, the token's own or its nearest group's when its
-        // value is not a whole-value reference, is one Phase 10 resolves.
-        private static bool IsTyped(ResolvedToken token) =>
-            !token.IsWholeReference
-            && TypedValues.KindOf(token.Node.TypeMember is { } own ? own.Text : token.NearestGroupType()?.Member.Text) is not null;
-
-        // The {"$ref"} objects written inside a token's value, in source order, read once per defining token. The value's own
-        // root, when it is a {"$ref"} object, is the token's whole-value reference, not a site inside it.
-        private List<ValueSite> OwnSites(ResolvedToken token)
-        {
-            var sites = RefSitesIn(token);
-            var aliases = CurlySites(token);
-            if (aliases.Count == 0)
-            {
-                return sites;
-            }
-
-            // An alias a composite holds is part of the value's references too (matrix A18), so a loop through one makes its
-            // holder circular. Merged in source order, so the first looping reference is the first in the value.
-            var all = new List<ValueSite>(sites);
-            foreach (var reference in aliases.Values)
-            {
-                all.Add(AliasSite(reference, token));
-            }
-
-            all.Sort((a, b) => a.ReferenceAt.CompareTo(b.ReferenceAt));
-            return all;
-        }
-
-        // A typed token whose value is a place inside another token's value needs the {"$ref"} sites written in that place
-        // resolved, to substitute them (spec 7.3); its own value's sites are its own sites. The type is the token's own or
-        // its nearest group's, as for any value that is not a whole-value reference.
-        private List<ValueSite> LocationSites(ResolvedToken token)
-        {
-            var location = token.Location;
-            if (token.IsBroken || location is null || location.Holder == token
-                || location.Kind is not (RawValueKind.Object or RawValueKind.Array) || !IsTyped(token))
-            {
-                return NoSites;
-            }
-
-            return SitesIn(location.Holder, location.Span);
         }
 
         private List<ValueSite> RefSitesIn(ResolvedToken token)
@@ -795,10 +781,15 @@ internal static class TokenResolver
                 {
                     site.Need = target;
                 }
+                else if (resolved.FindGroup(site.AliasTarget) is not null)
+                {
+                    site.Failure = SiteFailure.Own(TokenErrorKind.AliasToGroup, site.Layer, site.ReferenceAt,
+                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.AliasToGroup, () => $"An alias in this value, or one a $ref leads to, names the group '{site.AliasTarget.Text}'; an alias can only name a token (spec 7.1.1)."));
+                }
                 else
                 {
                     site.Failure = SiteFailure.Own(TokenErrorKind.MissingAliasTarget, site.Layer, site.ReferenceAt,
-                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"This $ref leads to an alias naming '{site.AliasTarget.Text}', which is not a token in the document (spec 7.4.5)."));
+                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"An alias in this value, or one a $ref leads to, names '{site.AliasTarget.Text}', which is not a token in the document (spec 7.4.5)."));
                 }
 
                 return;
@@ -1188,7 +1179,7 @@ internal static class TokenResolver
                 return site;
             }
 
-            return landing.Kind == RawValueKind.String && CurlySites(holder).TryGetValue(start, out var reference)
+            return landing.Kind == RawValueKind.String && Composite(holder.Node, HolderType(holder)).Curly.TryGetValue(start, out var reference)
                 ? AliasSite(reference, holder)
                 : null;
         }
@@ -1204,30 +1195,6 @@ internal static class TokenResolver
             }
 
             return site;
-        }
-
-        // The aliases a holder's composite value lets stand for a sub-value (matrix A18), by where they start. The holder's
-        // value is a literal (a walk only steps into one), so its type is its own $type, else its nearest group's, known
-        // before the holder itself is resolved; so a walk finds them in any document order.
-        private static Dictionary<int, ReferenceSite> CurlySites(ResolvedToken holder)
-        {
-            if (holder.CurlySites is { } built)
-            {
-                return built;
-            }
-
-            built = [];
-            var type = holder.Node.TypeMember is { } own ? own.Text : holder.NearestGroupType()?.Member.Text;
-            foreach (var reference in CompositeReferences(holder.Node, type))
-            {
-                if (reference.Syntax == ValueReferenceSyntax.Curly)
-                {
-                    built[reference.Span.Start] = reference;
-                }
-            }
-
-            holder.CurlySites = built;
-            return built;
         }
 
         // Spec 7.2.3: every token in the cycle is reported, each message naming the cycle (its first ten nodes, then how
@@ -1394,7 +1361,7 @@ internal static class TokenResolver
             }
 
             token.Segments = null;
-            token.LocationSites = null;
+            token.SiteQueue = null;
             RecordReferences(token);
         }
 
@@ -1426,14 +1393,6 @@ internal static class TokenResolver
                 {
                     CheckTyped(token, location, at, kind);
                 }
-                else if (token.Type is { } type && ValueShape.Check(type, location.Holder.Node.Bytes(location.Span), location.Kind) is { } problem)
-                {
-                    // T02.7.3: a Violation, so the token keeps its raw value in both modes (Strict changes severity only).
-                    if (MayName(token))
-                    {
-                        errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, problem);
-                    }
-                }
 
                 return;
             }
@@ -1456,20 +1415,37 @@ internal static class TokenResolver
             token.Number = number;
         }
 
-        // Phase 10: a type with a typed value is parsed in full, with each {"$ref"} written inside the value substituted (spec
-        // 7.3). A shape problem is an error and the token has no value; a unit or color space a later spec may add, and any
-        // JSON string for a color, dimension or duration (the pre-2025.10 form, until the LegacyValueForm reading), is a
-        // Violation and the token keeps its raw value (project_decisions.md, Phase 10 typed values). Each place is parsed
-        // once per kind and the outcome shared by every token whose value it is (QA B1): pointers into one value and the
-        // inherited copies of one token would otherwise each parse it again.
+        // Phase 10: a type with a typed value is parsed in full, with each reference written inside the value ({"$ref"}
+        // objects, and the aliases a composite lets stand for a sub-value) substituted first (spec 7.3, 9). A shape problem is
+        // an error and the token has no value; a unit or color space a later spec may add, any JSON string for a color,
+        // dimension or duration, and a composite sub-value in that string form (the pre-2025.10 form, until the
+        // LegacyValueForm reading), is a Violation and the token keeps its raw value (project_decisions.md, Phase 10 typed
+        // values). A value that contains itself once substituted is circular (spec 6.7.4, T10.4.3). Each place is parsed
+        // once per kind and the outcome shared by every token whose value it is (QA B1).
         private void CheckTyped(ResolvedToken token, ValueLocation location, int at, TokenValueKind kind)
         {
             var type = token.Type!;
-            var key = (Key(location.Holder.Layer, location.Span.Start), kind);
+            var key = (PlaceKey(location), kind);
             if (!typedOutcomes.TryGetValue(key, out var outcome))
             {
                 outcome = ParseTyped(location, kind, type);
                 typedOutcomes[key] = outcome;
+            }
+
+            if (outcome.Cycle is { } cycle)
+            {
+                if (cycle.Sites.TryGetValue(token.Node, out var site))
+                {
+                    Break(token, token);
+                    token.IsInCycle = true;
+                    Report(TokenErrorKind.CircularAlias, site.Layer, site.ReferenceAt, token, cycle.Message);
+                }
+                else
+                {
+                    Depend(token, cycle.Cause);
+                }
+
+                return;
             }
 
             if (outcome.Failure is { } failure)
@@ -1494,25 +1470,28 @@ internal static class TokenResolver
                 return;
             }
 
-            if (outcome.LegacyString)
+            var error = outcome.Error;
+            if (outcome.LegacyString || (outcome.Parsed && error == ValueParseError.LegacyStringForm))
             {
                 token.KeptRaw = true;
                 if (MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, outcome.Message ??= ValueShape.OlderStringForm(type));
+                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, outcome.Message ??= outcome.LegacyString
+                        ? ValueShape.OlderStringForm(type)
+                        : ValueShape.OlderStringFormInside(type));
                 }
 
                 return;
             }
 
-            var error = outcome.Error;
             if (outcome.Parsed)
             {
                 token.Kind = kind;
                 token.Typed = outcome.Value;
 
-                // A bad hex fallback, which is never used: the color stands, with a Violation.
-                if (error == ValueParseError.InvalidHex && MayName(token))
+                // A bad hex fallback, which is never used, or a member a composite does not define (spec 9.2): the value
+                // stands, with a Violation.
+                if (error is ValueParseError.InvalidHex or ValueParseError.UnknownMember && MayName(token))
                 {
                     errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
@@ -1543,14 +1522,29 @@ internal static class TokenResolver
 
             var raw = location.Holder.Node.Raw(location.Span, location.Kind, type);
             outcome.Parsed = TypedValues.TryParse(kind, raw, out var value, out var error);
-            if (!outcome.Parsed && error == ValueParseError.UnresolvedReference)
+            var hasSites = location.Kind is RawValueKind.Object or RawValueKind.Array && ExpansionSitesIn(location.Holder, location.Span).Count > 0;
+            if (!outcome.Parsed && hasSites)
             {
-                if (!TrySubstitute(location, type, outcome, out raw))
+                // Substituted first when references are the value's one problem; otherwise only checked for a value that
+                // contains itself, which is circular whatever else is wrong (T10.4.3).
+                var text = Expand(location);
+                if (text.Cycle is not null || error == ValueParseError.UnresolvedReference)
                 {
-                    return outcome;
-                }
+                    outcome.Cycle = text.Cycle;
+                    outcome.Failure = text.Failure;
+                    outcome.OverLimit = text.OverLimit;
+                    if (text.Cycle is not null || text.Failure is not null || text.OverLimit)
+                    {
+                        return outcome;
+                    }
 
-                outcome.Parsed = TypedValues.TryParse(kind, raw, out value, out error);
+                    var expanded = text.Text;
+                    var bytes = MemoryMarshal.TryGetArray(expanded, out var segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length
+                        ? segment.Array
+                        : expanded.ToArray();
+                    raw = new RawTokenValue(bytes, 0, bytes.Length, location.Kind, type);
+                    outcome.Parsed = TypedValues.TryParse(kind, raw, out value, out error);
+                }
             }
 
             outcome.Value = value;
@@ -1558,89 +1552,111 @@ internal static class TokenResolver
             return outcome;
         }
 
-        // The value with each {"$ref"} object written inside it replaced by the text it resolves to, every one already
-        // resolved (the token's own sites, its location sites and the sites inside the arrays they stand for). An array a
-        // site in the value stands for is copied with its own sites replaced, one level deep, for color components (spec
-        // Example 35); any other object or array is replaced by an empty one of its kind, because no position a single-value
-        // type allows a reference at holds one, so the parse reports the wrong kind and substitution never expands a value
-        // that contains itself. The bytes copied are limited per resolve. A site that resolves to nothing, or a copy past the
-        // limit, is recorded in the outcome; each token whose value this is reports it.
-        private bool TrySubstitute(ValueLocation location, string type, TypedOutcome outcome, out RawTokenValue substituted)
+        // The text of one place with every reference inside it replaced by the text it stands for, places inside those
+        // expanded the same way, each place once (memoized) and without recursion. A {"$ref"} stands for the value at its
+        // location; an alias at a sub-value position for its token's value, which must have the sub-value's type (spec 9);
+        // an alias element of a shadow or gradient array for its target's one item (matrix A19). A place met again while it
+        // is being expanded contains itself (spec 6.7.4, T10.4.3). Bytes copied are limited per resolve.
+        private PlaceText Expand(ValueLocation root)
         {
-            substituted = default;
-            var pieces = new List<(ObjectNode? Node, TextSpan Span, byte[]? Literal)>();
-            if (Collect(location, expand: true, pieces) is { } failure)
+            if (placeTexts.TryGetValue(PlaceKey(root), out var done))
             {
-                outcome.Failure = failure;
-                return false;
+                return done;
             }
 
-            long length = 0;
-            foreach (var piece in pieces)
+            var frames = new List<ExpandFrame> { Frame(root) };
+            var onStack = new Dictionary<long, int> { [PlaceKey(root)] = 0 };
+            while (true)
             {
-                length += piece.Literal?.Length ?? piece.Span.Length;
-            }
+                var frame = frames[frames.Count - 1];
+                if (frame.Next == frame.Replacements.Count)
+                {
+                    var text = Build(frame);
+                    placeTexts[PlaceKey(frame.Place)] = text;
+                    onStack.Remove(PlaceKey(frame.Place));
+                    frames.RemoveAt(frames.Count - 1);
+                    if (frames.Count == 0)
+                    {
+                        return text;
+                    }
 
-            if (length > substitutionBytes)
-            {
-                outcome.OverLimit = true;
-                return false;
-            }
+                    if (Consume(frames[frames.Count - 1], text) is { } failed)
+                    {
+                        return FailAll(frames, new PlaceText { Failure = failed });
+                    }
 
-            substitutionBytes -= length;
-            var bytes = new byte[length];
-            var to = 0;
-            foreach (var (node, span, literal) in pieces)
-            {
-                var from = literal is null ? node!.Bytes(span) : literal;
-                from.CopyTo(bytes.AsSpan(to));
-                to += from.Length;
-            }
+                    continue;
+                }
 
-            substituted = new RawTokenValue(bytes, 0, bytes.Length, location.Kind, type);
-            return true;
+                var (_, _, site, element) = frame.Replacements[frame.Next];
+                if (site.Failure is { } failure)
+                {
+                    return FailAll(frames, new PlaceText { Failure = failure });
+                }
+
+                if (Mismatch(frame, site, element) is { } mismatch)
+                {
+                    return FailAll(frames, new PlaceText { Failure = mismatch });
+                }
+
+                var target = site.Location!;
+                if (target.Kind is not (RawValueKind.Object or RawValueKind.Array))
+                {
+                    Splice(frame, target.Holder.Node.Raw(target.Span, target.Kind, null).Utf8);
+                    continue;
+                }
+
+                var key = PlaceKey(target);
+                if (placeTexts.TryGetValue(key, out var known))
+                {
+                    if (Consume(frame, known) is { } failed)
+                    {
+                        return FailAll(frames, new PlaceText { Failure = failed });
+                    }
+
+                    continue;
+                }
+
+                if (onStack.TryGetValue(key, out var start))
+                {
+                    return CloseCycle(frames, start);
+                }
+
+                onStack[key] = frames.Count;
+                frames.Add(Frame(target));
+            }
         }
 
-        private SiteFailure? Collect(ValueLocation location, bool expand, List<(ObjectNode? Node, TextSpan Span, byte[]? Literal)> pieces)
+        // The references a place substitutes, in source order: each {"$ref"} object and each alias site inside it.
+        private ExpandFrame Frame(ValueLocation place)
         {
-            var holder = location.Holder;
-            var source = holder.Node.Bytes(location.Span);
-            var reader = new Utf8JsonReader(source, ValueReading);
-            var from = 0;
+            var frame = new ExpandFrame(place, place.Holder.Node.Raw(place.Span, place.Kind, null).Utf8);
+            var holder = place.Holder;
+            var type = HolderType(holder);
+            var composite = Composite(holder.Node, type);
+            var reader = new Utf8JsonReader(frame.Source.Span, ValueReading);
             try
             {
                 var top = true;
                 while (reader.Read())
                 {
-                    if (reader.TokenType == JsonTokenType.StartObject && !top
-                        && refSites.TryGetValue(Key(holder.Layer, location.Span.Start + (int)reader.TokenStartIndex), out var site)
-                        && site is { Visit: Finished })
+                    if (!top && reader.TokenType is JsonTokenType.StartObject or JsonTokenType.String)
                     {
-                        if (site.Failure is { } failure)
+                        var at = place.Span.Start + (int)reader.TokenStartIndex;
+                        var isObject = reader.TokenType == JsonTokenType.StartObject;
+                        if ((isObject ? refSites.TryGetValue(Key(holder.Layer, at), out var site) : aliasSites.TryGetValue(Key(holder.Layer, at), out site))
+                            && site is { Visit: Finished })
                         {
-                            return failure;
-                        }
-
-                        var start = (int)reader.TokenStartIndex;
-                        reader.Skip();
-                        pieces.Add((holder.Node, new TextSpan(location.Span.Start + from, start - from), null));
-                        from = (int)reader.TokenStartIndex + 1;
-                        var with = site.Location!;
-                        if (with.Kind == RawValueKind.Array && expand)
-                        {
-                            if (Collect(with, expand: false, pieces) is { } inner)
+                            var start = (int)reader.TokenStartIndex;
+                            if (isObject)
                             {
-                                return inner;
+                                reader.Skip();
                             }
-                        }
-                        else
-                        {
-                            pieces.Add(with.Kind switch
-                            {
-                                RawValueKind.Object => (null, default, EmptyObject),
-                                RawValueKind.Array => (null, default, EmptyArray),
-                                _ => (with.Holder.Node, with.Span, null),
-                            });
+
+                            var end = (int)reader.TokenStartIndex + (isObject ? 1 : reader.ValueSpan.Length + 2);
+                            composite.Expected.TryGetValue(at, out var expected);
+                            var element = site.IsAlias && expected is not null && expected == type && type is "shadow" or "gradient";
+                            frame.Replacements.Add((start, end, site, element));
                         }
                     }
 
@@ -1652,8 +1668,240 @@ internal static class TokenResolver
                 // An escaped unpaired surrogate, reported at load; the parse has already found it an invalid string.
             }
 
-            pieces.Add((holder.Node, new TextSpan(location.Span.Start + from, source.Length - from), null));
+            return frame;
+        }
+
+        // Spec 9: an alias standing for a sub-value names a token of that sub-value's type; an alias element of a shadow or
+        // gradient array a token of the composite's own type.
+        private SiteFailure? Mismatch(ExpandFrame frame, ValueSite site, bool element)
+        {
+            if (!site.IsAlias || !Composite(frame.Place.Holder.Node, HolderType(frame.Place.Holder)).Expected.TryGetValue(site.ReferenceAt, out var expected)
+                || expected is null || !resolved.TryGet(site.AliasTarget, out var target) || target.Type is not { } actual
+                || string.Equals(actual, expected, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var what = element ? $"an element of this {expected}" : $"this {expected} sub-value";
+            return SiteFailure.Own(TokenErrorKind.TypeMismatch, site.Layer, site.ReferenceAt, Cached(site.Layer, site.ReferenceAt, TokenErrorKind.TypeMismatch,
+                () => $"The alias for {what} names '{site.AliasTarget.Text}', a {actual} token, not a {expected} token (spec 9)."));
+        }
+
+        // Takes a substituted place's text into the frame that refers to it: whole, or for an alias element its one item.
+        private SiteFailure? Consume(ExpandFrame frame, PlaceText text)
+        {
+            var (_, _, site, element) = frame.Replacements[frame.Next];
+            if (text.Cycle is not null || text.Failure is not null || text.OverLimit)
+            {
+                return text.Cycle is { } cycle ? SiteFailure.DependsOn(cycle.Cause) : text.Failure ?? SiteFailure.Own(TokenErrorKind.TypeMismatch, site.Layer, site.ReferenceAt, SubstitutionLimit);
+            }
+
+            var replacement = text.Text;
+            if (element)
+            {
+                if (OneItem(text) is not { } item)
+                {
+                    return SiteFailure.Own(TokenErrorKind.TypeMismatch, site.Layer, site.ReferenceAt,
+                        $"This element aliases '{site.AliasTarget.Text}', whose value holds several items; an element stands for one item, and arrays are not flattened (spec 9.1, matrix A19).");
+                }
+
+                replacement = item;
+            }
+
+            Splice(frame, replacement);
             return null;
+        }
+
+        // Puts the text a reference stands for in place of the reference, after the text before it.
+        private static void Splice(ExpandFrame frame, ReadOnlyMemory<byte> replacement)
+        {
+            var (start, end, _, _) = frame.Replacements[frame.Next];
+            frame.Pieces.Add(frame.Source.Slice(frame.From, start - frame.From));
+            frame.Pieces.Add(replacement);
+            frame.From = end;
+            frame.Next++;
+        }
+
+        // Matrix A19: a value standing for one array element is a single object, or an array of exactly one item; worked out
+        // once per place.
+        private static ReadOnlyMemory<byte>? OneItem(PlaceText text)
+        {
+            if (text.ItemRead)
+            {
+                return text.Item;
+            }
+
+            text.ItemRead = true;
+            var reader = new Utf8JsonReader(text.Text.Span, ValueReading);
+            reader.Read();
+            if (reader.TokenType != JsonTokenType.StartArray)
+            {
+                text.Item = text.Text;
+                return text.Item;
+            }
+
+            int? start = null;
+            var end = 0;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                if (start is not null)
+                {
+                    return null;
+                }
+
+                start = (int)reader.TokenStartIndex;
+                reader.Skip();
+                end = (int)reader.BytesConsumed;
+            }
+
+            text.Item = start is { } first ? text.Text.Slice(first, end - first) : null;
+            return text.Item;
+        }
+
+        private PlaceText Build(ExpandFrame frame)
+        {
+            if (frame.Replacements.Count == 0)
+            {
+                return new PlaceText { Text = frame.Source };
+            }
+
+            frame.Pieces.Add(frame.Source.Slice(frame.From));
+            long length = 0;
+            foreach (var piece in frame.Pieces)
+            {
+                length += piece.Length;
+            }
+
+            if (length > substitutionBytes)
+            {
+                return new PlaceText { OverLimit = true };
+            }
+
+            substitutionBytes -= length;
+            var bytes = new byte[length];
+            var to = 0;
+            foreach (var piece in frame.Pieces)
+            {
+                piece.Span.CopyTo(bytes.AsSpan(to));
+                to += piece.Length;
+            }
+
+            return new PlaceText { Text = bytes };
+        }
+
+        // A failure inside a place fails every place being expanded around it.
+        private PlaceText FailAll(List<ExpandFrame> frames, PlaceText failed)
+        {
+            foreach (var frame in frames)
+            {
+                placeTexts[PlaceKey(frame.Place)] = failed;
+            }
+
+            return failed;
+        }
+
+        // The places from start to the top contain each other: each is circular, and every token whose value holds one of the
+        // references closing the loop is circular; the places around them depend on the loop.
+        private PlaceText CloseCycle(List<ExpandFrame> frames, int start)
+        {
+            var text = new StringBuilder("The value contains itself once its references are substituted: ");
+            var sites = new Dictionary<ObjectNode, ValueSite>();
+            for (var i = start; i < frames.Count; i++)
+            {
+                var site = frames[i].Replacements[frames[i].Next].Site;
+                if (i - start < CycleNamesShown)
+                {
+                    text.Append(i == start ? string.Empty : " -> ").Append(Describe(site));
+                }
+
+                frames[i].Place.Holder.IsInCycle = true;
+                if (!sites.ContainsKey(frames[i].Place.Holder.Node))
+                {
+                    sites[frames[i].Place.Holder.Node] = site;
+                }
+            }
+
+            if (frames.Count - start > CycleNamesShown)
+            {
+                text.Append(" ... (").Append((frames.Count - start - CycleNamesShown).ToString(CultureInfo.InvariantCulture)).Append(" more)");
+            }
+
+            var cycle = new PlaceCycle(sites, text.Append(" (spec 6.7.4).").ToString(), frames[start].Place.Holder);
+            var circular = new PlaceText { Cycle = cycle };
+            for (var i = start; i < frames.Count; i++)
+            {
+                placeTexts[PlaceKey(frames[i].Place)] = circular;
+            }
+
+            var dependent = new PlaceText { Failure = SiteFailure.DependsOn(cycle.Cause) };
+            for (var i = 0; i < start; i++)
+            {
+                placeTexts[PlaceKey(frames[i].Place)] = dependent;
+            }
+
+            return placeTexts[PlaceKey(frames[0].Place)];
+        }
+
+        // A composite type's references in a written token's value, from its parser, once per token and type: the sites to
+        // record, the aliases that stand for sub-values by where they start, and the type each sub-value reference must have.
+        private CompositeInfo Composite(ObjectNode node, string? type)
+        {
+            if (type is not ("strokeStyle" or "border" or "transition" or "shadow" or "gradient" or "typography")
+                || node.ValueMember is not { ValueKind: RawValueKind.Object or RawValueKind.Array })
+            {
+                return NoComposite;
+            }
+
+            if (composites.TryGetValue((node, type), out var known))
+            {
+                return known;
+            }
+
+            known = new CompositeInfo();
+            if (node.ValueMember is { ValueKind: RawValueKind.Object or RawValueKind.Array } value)
+            {
+                var raw = node.RawValue!.Value;
+                IReadOnlyList<ValueReference> found;
+                var parsed = type switch
+                {
+                    "strokeStyle" => TokenValueParsers.TryParseStrokeStyle(raw, out _, out _, out found),
+                    "border" => TokenValueParsers.TryParseBorder(raw, out _, out _, out found),
+                    "transition" => TokenValueParsers.TryParseTransition(raw, out _, out _, out found),
+                    "shadow" => TokenValueParsers.TryParseShadow(raw, out _, out _, out found),
+                    "gradient" => TokenValueParsers.TryParseGradient(raw, out _, out _, out found),
+                    "typography" => TokenValueParsers.TryParseTypography(raw, out _, out _, out found),
+                    _ => Nothing(out found),
+                };
+
+                if (!parsed)
+                {
+                    foreach (var reference in found)
+                    {
+                        var span = new TextSpan(value.ValueSpan.Start + reference.Start, reference.Length);
+                        if (reference.IsReference)
+                        {
+                            known.Expected[span.Start] = reference.Type;
+                        }
+
+                        if (reference.Syntax == ValueReferenceSyntax.Curly)
+                        {
+                            if (TryReadString(node.Bytes(span), out var text) && AliasSyntax.Parse(text, out var path, out _) == CurlyReferenceKind.Reference)
+                            {
+                                var site = new ReferenceSite(span, path, reference.Pointer, ValueReferenceSyntax.Curly);
+                                known.Sites.Add(site);
+                                known.Curly[span.Start] = site;
+                            }
+                        }
+                        else if (TryReadRefObject(node.Bytes(span), span.Start, out var inner, out var innerSpan) && PointerSite(inner, innerSpan, reference.Pointer) is { } site)
+                        {
+                            known.Sites.Add(site);
+                        }
+                    }
+                }
+            }
+
+            composites[(node, type)] = known;
+            return known;
         }
 
         /// <summary>What parsing one place as one typed kind gave, shared by every token whose value is that place.</summary>
@@ -1669,10 +1917,76 @@ internal static class TokenResolver
 
             public SiteFailure? Failure { get; set; }
 
+            public PlaceCycle? Cycle { get; set; }
+
             public bool OverLimit { get; set; }
 
             // The finding's message, built once for every token that reports it.
             public string? Message { get; set; }
+        }
+
+        /// <summary>A place's text with its references substituted, or why it has none.</summary>
+        private sealed class PlaceText
+        {
+            public ReadOnlyMemory<byte> Text { get; set; }
+
+            public SiteFailure? Failure { get; set; }
+
+            public PlaceCycle? Cycle { get; set; }
+
+            public bool OverLimit { get; set; }
+
+            // Matrix A19: the one item the text stands for as an array element, once worked out; null for several.
+            public bool ItemRead { get; set; }
+
+            public ReadOnlyMemory<byte>? Item { get; set; }
+        }
+
+        /// <summary>A loop of places that contain each other, and the reference in each holder's value that closes it.</summary>
+        private sealed class PlaceCycle
+        {
+            public PlaceCycle(Dictionary<ObjectNode, ValueSite> sites, string message, ResolvedToken cause)
+            {
+                Sites = sites;
+                Message = message;
+                Cause = cause;
+            }
+
+            public Dictionary<ObjectNode, ValueSite> Sites { get; }
+
+            public string Message { get; }
+
+            public ResolvedToken Cause { get; }
+        }
+
+        private sealed class ExpandFrame
+        {
+            public ExpandFrame(ValueLocation place, ReadOnlyMemory<byte> source)
+            {
+                Place = place;
+                Source = source;
+            }
+
+            public ValueLocation Place { get; }
+
+            public ReadOnlyMemory<byte> Source { get; }
+
+            public List<(int Start, int End, ValueSite Site, bool Element)> Replacements { get; } = [];
+
+            public List<ReadOnlyMemory<byte>> Pieces { get; } = [];
+
+            public int Next { get; set; }
+
+            public int From { get; set; }
+        }
+
+        private sealed class CompositeInfo
+        {
+            public List<ReferenceSite> Sites { get; } = [];
+
+            public Dictionary<int, ReferenceSite> Curly { get; } = [];
+
+            public Dictionary<int, string?> Expected { get; } = [];
         }
 
         private void Depend(ResolvedToken token, ResolvedToken cause)
@@ -1780,7 +2094,7 @@ internal static class TokenResolver
         // T02.4.3, T02.5.3: every reference written in the value, recorded with its span for renames and "used by". A
         // composite's sub-value references come from its type's parser, which applies matrix A18's positions; it lists them
         // only when nothing else is wrong with the value.
-        private static void RecordReferences(ResolvedToken token)
+        private void RecordReferences(ResolvedToken token)
         {
             var node = token.Node;
             if (node.Kind == NodeKind.Reference)
@@ -1818,54 +2132,7 @@ internal static class TokenResolver
                 return;
             }
 
-            token.References = CompositeReferences(node, token.Type);
-        }
-
-        // The references a composite value's parser lists for its sub-values (matrix A18 positions), with their spans; empty
-        // for any other type, or when something else is wrong with the value.
-        private static List<ReferenceSite> CompositeReferences(ObjectNode node, string? type)
-        {
-            if (node.ValueMember is not { ValueKind: RawValueKind.Object or RawValueKind.Array } value)
-            {
-                return [];
-            }
-
-            var raw = node.RawValue!.Value;
-            IReadOnlyList<ValueReference> found;
-            var parsed = type switch
-            {
-                "strokeStyle" => TokenValueParsers.TryParseStrokeStyle(raw, out _, out _, out found),
-                "border" => TokenValueParsers.TryParseBorder(raw, out _, out _, out found),
-                "transition" => TokenValueParsers.TryParseTransition(raw, out _, out _, out found),
-                "shadow" => TokenValueParsers.TryParseShadow(raw, out _, out _, out found),
-                "gradient" => TokenValueParsers.TryParseGradient(raw, out _, out _, out found),
-                "typography" => TokenValueParsers.TryParseTypography(raw, out _, out _, out found),
-                _ => Nothing(out found),
-            };
-
-            if (parsed || found.Count == 0)
-            {
-                return [];
-            }
-
-            var sites = new List<ReferenceSite>(found.Count);
-            foreach (var reference in found)
-            {
-                var span = new TextSpan(value.ValueSpan.Start + reference.Start, reference.Length);
-                if (reference.Syntax == ValueReferenceSyntax.Curly)
-                {
-                    if (TryReadString(node.Bytes(span), out var text) && AliasSyntax.Parse(text, out var path, out _) == CurlyReferenceKind.Reference)
-                    {
-                        sites.Add(new ReferenceSite(span, path, reference.Pointer, ValueReferenceSyntax.Curly));
-                    }
-                }
-                else if (TryReadRefObject(node.Bytes(span), span.Start, out var inner, out var innerSpan) && PointerSite(inner, innerSpan, reference.Pointer) is { } site)
-                {
-                    sites.Add(site);
-                }
-            }
-
-            return sites;
+            token.References = Composite(node, token.Type).Sites;
         }
 
         // A pointer that names a token, or a place in its value, is recorded under that token's path.

@@ -288,6 +288,12 @@ public sealed class ResolverMutationTests
                 "number" => value.ValueKind == RawValueKind.Number && AmberIndex.Internal.Numbers.JsonNumber.TryParseDouble(raw.Utf8.Span, out _),
                 "color" => TokenValueParsers.TryParseColor(raw, out _, out error) || error == ValueParseError.UnknownColorSpace
                     || Skip(error == ValueParseError.UnresolvedReference),
+                "strokeStyle" => Composite(TokenValueParsers.TryParseStrokeStyle(raw, out _, out error, out _), error),
+                "border" => Composite(TokenValueParsers.TryParseBorder(raw, out _, out error, out _), error),
+                "transition" => Composite(TokenValueParsers.TryParseTransition(raw, out _, out error, out _), error),
+                "shadow" => Composite(TokenValueParsers.TryParseShadow(raw, out _, out error, out _), error),
+                "gradient" => Composite(TokenValueParsers.TryParseGradient(raw, out _, out error, out _), error),
+                "typography" => Composite(TokenValueParsers.TryParseTypography(raw, out _, out error, out _), error),
                 "cubicBezier" => TokenValueParsers.TryParseCubicBezier(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
                 "dimension" => TokenValueParsers.TryParseDimension(raw, out _, out error) || error == ValueParseError.UnknownUnit
                     || Skip(error == ValueParseError.UnresolvedReference),
@@ -300,6 +306,11 @@ public sealed class ResolverMutationTests
 
             return parsed;
         }
+
+        // A composite with a value: parsed (warnings keep it raw or typed, never broken), or kept raw for a later spec's
+        // unit or color space; one whose references need substituting is left to the unit tests.
+        private bool Composite(bool parsed, ValueParseError error) =>
+            parsed || error is ValueParseError.UnknownUnit or ValueParseError.UnknownColorSpace || Skip(error == ValueParseError.UnresolvedReference);
 
         private bool Skip(bool skip)
         {
