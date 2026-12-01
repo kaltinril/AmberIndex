@@ -236,6 +236,7 @@ AmberIndex.TokenInfo.Extensions.get -> AmberIndex.RawTokenValue?
 AmberIndex.TokenInfo.IsDeprecated.get -> bool
 AmberIndex.TokenInfo.IsGroup.get -> bool
 AmberIndex.TokenInfo.IsInError.get -> bool
+AmberIndex.TokenInfo.WrittenValue.get -> AmberIndex.RawTokenValue?
 AmberIndex.TokenInfo.IsInherited.get -> bool
 AmberIndex.TokenInfo.Kind.get -> AmberIndex.TokenValueKind
 AmberIndex.TokenInfo.LayerIndex.get -> int

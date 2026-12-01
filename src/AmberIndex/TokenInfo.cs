@@ -86,4 +86,14 @@ public sealed class TokenInfo
     /// through the last good value a previous state of the set gave it.
     /// </summary>
     public bool IsInError { get; }
+
+    /// <summary>
+    /// Gets the token's <c>$value</c> exactly as the file writes it, as opposed to the value it resolves to: for an alias,
+    /// the alias text (<c>"{Enemy.Speed}"</c>), so an editor can show and change the reference itself. The text of the layer
+    /// that defines the token; for a token inherited through <c>$extends</c>, the text of the token it copies. Null for a
+    /// group and for a token whose value is a <c>$ref</c> pointer.
+    /// </summary>
+    /// <remarks>Read from the source text when asked for, so a listing that never reads it costs nothing for it.</remarks>
+    public RawTokenValue? WrittenValue =>
+        source is ResolvedToken token && token.Node.ValueMember is { } value ? token.Node.Raw(value) : null;
 }

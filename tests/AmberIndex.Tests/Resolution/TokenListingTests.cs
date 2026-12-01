@@ -80,6 +80,24 @@ public sealed class TokenListingTests
         set.GetTokens().Select(t => (t.Path, t.LayerIndex)).ShouldBe([("g", 1), ("g.a", 0), ("g.b", 1), ("g.c", 1)]);
     }
 
+    // Phase 04 Open questions (accepted by default, 2026-11-30): the listing gives each token's $value as written, so an
+    // editor can show and edit an alias's text, not only the value it resolves to; the written layer's text for an
+    // override, the defining token's for an inherited copy, and nothing for a group or a $ref token.
+    [Fact]
+    public void Each_token_gives_its_value_as_written()
+    {
+        var set = Set(
+            """{"$type": "number", "Enemy": {"Speed": {"$value": 1.50}, "Eye": {"$value": "{Enemy.Speed}"}, "Ref": {"$ref": "#/Enemy/Speed"}}, "base": {"t": {"$value": 2}}, "ext": {"$extends": "{base}"}}""",
+            """{"Enemy": {"Speed": {"$value": 3e0}}}""");
+
+        Info(set, "Enemy.Eye").WrittenValue!.Value.GetRawText().ShouldBe("\"{Enemy.Speed}\"");
+        Info(set, "Enemy.Speed").WrittenValue!.Value.GetRawText().ShouldBe("3e0");
+        Info(set, "ext.t").WrittenValue!.Value.GetRawText().ShouldBe("2");
+        Info(set, "Enemy.Ref").WrittenValue.ShouldBeNull();
+        Info(set, "Enemy").WrittenValue.ShouldBeNull();
+        set.GetDouble("Enemy.Eye").ShouldBe(3);
+    }
+
     // T02.8.2 (QA on PR #37): an error with no path, such as ExtendsTooLarge, blocks no token and not the whole set.
     [Fact]
     public void An_error_with_no_path_blocks_nothing()
