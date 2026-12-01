@@ -42,9 +42,14 @@ public sealed class ResolverMutationTests
     public void Mutants_resolve_like_a_naive_chain_follower_without_throwing(ulong seed)
     {
         var aliases = 0;
-        var compared = 0;
         var broken = 0;
-        var resolvedTokens = 0;
+
+        // Cases, not tokens: one large corpus file holds more tokens than every other case together, so token counts
+        // swing with whichever files the fixed seeds draw, and adding a fixture shifts that.
+        var withTokens = 0;
+        var readable = 0;
+        var compared = 0;
+        var resolved = 0;
         var result = MutationHarness.Run(seed, MutationHarness.CasesPerSeed(CasesPerSeed), Draw, input =>
         {
             var lenient = TokenDocument.Load(input);
@@ -66,18 +71,20 @@ public sealed class ResolverMutationTests
             var errorPaths = new HashSet<string?>(first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             var pathLimit = first.Errors.Any(e => e.Kind == TokenErrorKind.ExtendsTooLarge);
             var loadErrorPaths = new HashSet<string?>(lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
+            var comparedHere = false;
+            var resolvedHere = false;
             foreach (var token in first.Tokens)
             {
                 var (skip, end, type) = oracle?.Resolve(token.Path) ?? (true, null, null);
                 if (!skip)
                 {
                     (token.ValueToken?.Path, token.Type).ShouldBe((end, type), token.Path);
-                    compared++;
+                    comparedHere = true;
                 }
 
                 aliases += token.Target is null ? 0 : 1;
                 broken += token.IsBroken ? 1 : 0;
-                resolvedTokens += token.IsBroken ? 0 : 1;
+                resolvedHere |= !token.IsBroken;
                 // A broken token reports a resolution error at its path, except one with a problem of its own the load reports
                 // there (its own $type not a string, $ref beside $value, children beside $value, an escaped unpaired
                 // surrogate; the resolver breaks those without a second report) and an inherited copy past the path limit
@@ -98,15 +105,27 @@ public sealed class ResolverMutationTests
                 }
             }
 
+            if (first.Tokens.Count > 0)
+            {
+                withTokens++;
+                readable += oracle is null ? 0 : 1;
+                compared += comparedHere ? 1 : 0;
+                resolved += resolvedHere ? 1 : 0;
+            }
+
             return true;
         });
 
+        // The seeds measured (cases with tokens): about 97% of loaded mutants hold a token, the naive route reads about 96%
+        // of those and compares a token in every one it reads, and about 80% resolve a token.
         result.ShouldSatisfyAllConditions(
             () => result.Accepted.ShouldBeGreaterThan(result.Cases / 10, "mutants that load"),
             () => aliases.ShouldBeGreaterThan(result.Cases / 10, "aliases that name a token"),
             () => broken.ShouldBeGreaterThan(result.Cases / 10, "broken tokens"),
-            () => resolvedTokens.ShouldBeGreaterThan(result.Cases / 2, "resolved tokens"),
-            () => compared.ShouldBeGreaterThan(result.Cases, "tokens compared with the naive route"));
+            () => withTokens.ShouldBeGreaterThan(result.Accepted / 2, "loaded mutants that hold a token"),
+            () => readable.ShouldBeGreaterThan(withTokens / 2, "cases the naive route reads"),
+            () => compared.ShouldBeGreaterThanOrEqualTo(readable - (readable / 10), "cases it reads where it compares a token"),
+            () => resolved.ShouldBeGreaterThan(withTokens / 2, "cases with a resolved token"));
     }
 
     private static bool UsesExtends(ObjectNode root)
