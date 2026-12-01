@@ -275,6 +275,14 @@ public sealed partial class TokenSet
             return TokenDocument.Unplaced(cause.Kind, path, $"The edit to '{Excerpt.Of(path)}' would stop '{Excerpt.Of(other.Path)}' from resolving: {cause.Message}");
         }
 
+        // Accepted by default (2026-11-30): a move never retypes a token, even when everything still resolves.
+        var retyped = (after.Root is not null && before.Root is not null ? TokenDocument.FirstRetyped(before.Root, after.Root) : null)
+            ?? (TokenResolver.Navigate(after.Root, relocation.To) is { } landed ? TokenDocument.FirstRetyped(item, landed) : null);
+        if (retyped is { } pair)
+        {
+            return TokenDocument.Unplaced(TokenErrorKind.TypeMismatch, path, $"The edit to '{Excerpt.Of(path)}' would change the type of '{Excerpt.Of(pair.After.Path)}' from '{Excerpt.Of(pair.Before.Type)}' to '{Excerpt.Of(pair.After.Type)}'; move it to a group of its type, or give it its own $type first.");
+        }
+
         var from = relocation.From.Text;
         var under = from + ".";
         var to = relocation.To.Text;

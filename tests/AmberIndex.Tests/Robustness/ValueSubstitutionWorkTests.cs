@@ -15,7 +15,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class ValueSubstitutionWorkTests
 {
-    private const int GuardSeconds = 20;
+    private const int GuardSeconds = Guard.HangSeconds;
 
     [Fact]
     public void Many_tokens_pointing_into_one_large_value_are_limited()

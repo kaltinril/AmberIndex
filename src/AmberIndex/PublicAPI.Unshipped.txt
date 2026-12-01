@@ -180,7 +180,9 @@ AmberIndex.TokenDocument.Options.get -> AmberIndex.TokenLoadOptions!
 AmberIndex.TokenDocument.Save(System.IO.Stream! destination) -> void
 AmberIndex.TokenDocument.SetAlias(string! path, AmberIndex.TokenPath target) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetAlias(string! path, string! targetPath) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetDeprecated(string! path, bool deprecated, string? reason) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetDescription(string! path, string? description) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetType(string! path, string? type) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetRawValue(string! path, string! valueJson) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenBorder value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenColor value) -> AmberIndex.TokenEditResult!
@@ -346,6 +348,7 @@ AmberIndex.TokenInfo.Extensions.get -> AmberIndex.RawTokenValue?
 AmberIndex.TokenInfo.IsDeprecated.get -> bool
 AmberIndex.TokenInfo.IsGroup.get -> bool
 AmberIndex.TokenInfo.IsInError.get -> bool
+AmberIndex.TokenInfo.WrittenValue.get -> AmberIndex.RawTokenValue?
 AmberIndex.TokenInfo.IsInherited.get -> bool
 AmberIndex.TokenInfo.Kind.get -> AmberIndex.TokenValueKind
 AmberIndex.TokenInfo.LayerIndex.get -> int
