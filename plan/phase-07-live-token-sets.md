@@ -1,6 +1,6 @@
 # Phase 07: Live token sets: handles, change events and hot reload
 
-> **Status**: In Progress (F07.1 to F07.6 done)
+> **Status**: In Progress (F07.1 to F07.6 done; F07.7 waits for the platform-compat review)
 
 **Goal:** A game or tool reads token values every frame through cached handles, reloads files (from a watcher on desktop or a stream on web and mobile), switches the override stack, and gets change events for exactly the values that changed, while a broken reload never throws and handles keep their last good value.
 
@@ -65,7 +65,7 @@
 
 ### F07.7 Thread safety
 
-- [ ] T07.7.1 Write the failing tests (change events): concurrent readers on several threads during repeated reloads always see a complete old or new snapshot, never a mix (stress test with a fixed iteration count and a timeout). **Accept:** red until snapshot publication is correct.
+- [x] T07.7.1 Write the failing tests (change events): concurrent readers on several threads during repeated reloads always see a complete old or new snapshot, never a mix (stress test with a fixed iteration count and a timeout). **Accept:** red until snapshot publication is correct.
 - [ ] T07.7.2 Implement and document the threading contract from T01.3.4 in XML docs. **Accept:** tests green; `platform-compat` review done.
 
 ### F07.8 Platform coverage
@@ -105,6 +105,7 @@
   - A read that throws `IOException` or `UnauthorizedAccessException` (a locked file, a file missing between an editor's write and rename) is `ReadFailed` and stays flagged; content that is not yet valid JSON (a half-written file) becomes the document's content and also stays flagged; the next apply retries (T07.6.3).
   - `TokenFileWatcher(tokens, directory)` maps layers by `TokenDocument.SourcePath` (new, from the new `TokenDocument.LoadFile` or `TokenLoadOptions.SourcePath`, never opened by a load), normalized with `Path.GetFullPath` and compared ordinal-ignore-case on Windows and macOS, ordinal elsewhere; it watches subdirectories, flags on change, create, delete and rename (an editor's write-then-rename save), and picks up layers added later. It rebuilds each event's path from the watched directory and the event's relative name, because a watcher may report the full path in another form (macOS reports `/private/var` for `/var`). A missing directory throws `DirectoryNotFoundException`, no mapped layer `InvalidOperationException` (it would never fire), and on a runtime that cannot watch files `FileSystemWatcher`'s `PlatformNotSupportedException` comes through: the constructor throws clearly, never silently idles (T07.6.4). It carries `[UnsupportedOSPlatform]` for `browser`, `ios` and `tvos`; the netstandard2.0 build suppresses CA1418 for those names, which only the net10.0 build can check.
   - Nothing outside `TokenFileWatcher` references `FileSystemWatcher`, and `Reload(layerIndex, stream)` drives the full reload-and-events path alone (`ReloadTests`). The Unity smoke check that reloads through `Reload` is Phase 16's (F16.5).
+- F07.7: `ThreadSafetyTests` runs 400 reloads alternating two contents against four reader threads: a handle's value always matches its own state's generation, a listing never mixes the contents, and the error list is always one content's. Publication was atomic from F07.1 (one reference write of an immutable state), so the test pins the contract rather than going red first. The threading contract (public API draft 4) is in `TokenSet`'s XML docs; T07.7.2 stays open until the `platform-compat` review its acceptance names is done.
 - Handle identity and event order follow the public API draft (F01.3): a handle is a cached reference to one path, and within one write the set-wide event fires before the per-handle events, each carrying the snapshot `Generation`.
 
 ## Open questions

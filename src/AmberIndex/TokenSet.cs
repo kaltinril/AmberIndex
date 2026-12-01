@@ -14,9 +14,22 @@ namespace AmberIndex;
 /// <c>$ref</c> pointers and <c>$extends</c> resolve only after the merge. Tokens are read by dot path.
 /// </summary>
 /// <remarks>
-/// Every read sees one whole state of the set and is safe from any thread, also while another thread adds a layer.
+/// <para>
 /// A token that a new state leaves in error keeps the value it had before (its last good value) for every read, while
 /// <see cref="Errors"/> lists the error.
+/// </para>
+/// <para>
+/// Threading. Reads (<c>Get*</c>, <c>TryGet*</c>, <see cref="TryGetInfo(string, out TokenInfo?)"/>, <see cref="GetTokens()"/>,
+/// <see cref="Errors"/>, <see cref="Layers"/>, a handle's <c>Value</c> and <c>State</c>) take no lock and are safe from any
+/// thread, also while another thread changes the set: each reads one whole, immutable state. Two separate reads may
+/// straddle a change; a handle's <c>State</c> gives its value and error from one state. Changes (<c>AddLayer</c>,
+/// <c>RemoveLayer</c>, <c>SetLayers</c>, <c>MoveLayer</c>, <c>Reload</c>, <see cref="ApplyPendingChanges"/>, creating a
+/// handle, and an edit to a document in the set) are serialized by one lock per set, build the next state off to the side
+/// and publish it with one write. Their events fire on the thread that made the change, after the state is published and
+/// the lock released, so a handler may read or change the set; changes from two threads may deliver their events out of
+/// order, and each event's <c>Generation</c> tells which is newer. The set starts no thread, timer or task; a
+/// <see cref="TokenFileWatcher"/>'s thread only flags layers for the next <see cref="ApplyPendingChanges"/>.
+/// </para>
 /// </remarks>
 public sealed partial class TokenSet
 {
