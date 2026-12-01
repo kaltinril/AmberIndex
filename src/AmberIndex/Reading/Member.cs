@@ -54,19 +54,4 @@ internal sealed class Member
 
     /// <summary>Gets the next member of the same object with the same name, or null when this occurrence is the last.</summary>
     public Member? SupersededBy { get; internal set; }
-
-    /// <summary>Gets the occurrence of this name that reads use: the last one in the object (D-07).</summary>
-    public Member Effective
-    {
-        get
-        {
-            var member = this;
-            while (member.SupersededBy is { } next)
-            {
-                member = next;
-            }
-
-            return member;
-        }
-    }
 }

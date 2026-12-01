@@ -12,8 +12,6 @@ namespace AmberIndex;
 
 public sealed partial class TokenDocument
 {
-    private const string NumberType = "number";
-
     /// <summary>Sets a <c>number</c> token's value, replacing only the text of its <c>$value</c>.</summary>
     /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Case-sensitive.</param>
     /// <param name="value">The new value, written as the shortest text that reads back as the same <see cref="double"/>.</param>
@@ -146,7 +144,7 @@ public sealed partial class TokenDocument
         {
             var current = state;
             var refusal = FindValue(current, path, out var token, out var value)
-                ?? CheckValueType(current, path, token!, value!, NumberType);
+                ?? CheckValueType(current, path, token!, value!, TypedValues.NumberType);
             if (refusal is not null)
             {
                 return TokenEditResult.Refused(refusal);
@@ -231,17 +229,7 @@ public sealed partial class TokenDocument
         // than the edit (a large $extends merge). Through an $extends the merge decides (spec 6.4.2, 6.7.3).
         if (value.Text is null && value.ValueKind != RawValueKind.Object && WrittenGroupType(current, token, out var written))
         {
-            if (written is null)
-            {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so {Noun(type)} set on it would have no type.", offset);
-            }
-
-            if (written.Text is null)
-            {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset);
-            }
-
-            return written.Text != type ? NotOfType(current, path, offset, type) : null;
+            return GroupTypeRefusal(current, path, offset, type, written);
         }
 
         // In a token set the merged layers type the token: a group's $type may come from another layer (D-05).
@@ -251,20 +239,9 @@ public sealed partial class TokenDocument
             return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{Excerpt.Of(path)}'.", line: 0, column: 0);
         }
 
-        var literalType = now.NearestGroupType()?.Member;
-        if (literalType is null)
+        if (GroupTypeRefusal(current, path, offset, type, now.NearestGroupType()?.Member) is { } refused)
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so {Noun(type)} set on it would have no type.", offset);
-        }
-
-        if (literalType.Text is null)
-        {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset);
-        }
-
-        if (literalType.Text != type)
-        {
-            return NotOfType(current, path, offset, type);
+            return refused;
         }
 
         if (value.Text is null && value.ValueKind != RawValueKind.Object)
@@ -340,7 +317,7 @@ public sealed partial class TokenDocument
     private static TokenError NotOfType(DocumentState current, string path, int offset, string type) =>
         Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{Excerpt.Of(path)}' is not a {type} token, so {Noun(type)} cannot be set.", offset);
 
-    private static string Noun(string type) => type == NumberType ? "a number" : $"a {type} value";
+    private static string Noun(string type) => type == TypedValues.NumberType ? "a number" : $"a {type} value";
 
     // Whether the current number text already says what the new text says. Integer text against integer text compares
     // digits, since neighbouring integers beyond 2^53 read as one double; otherwise both must read as the same double, bit
@@ -415,8 +392,9 @@ public sealed partial class TokenDocument
     {
         var edited = TextSplice.Replace(current.Source, splices);
 
-        // Re-reading the whole edited text costs what the copy-on-write copy already costs, gives every later span its new
-        // offset and every finding its new line and column, and is the post-edit validation: text that no longer reads as a
+        // Re-reading the whole edited text costs far more than the copy (measured about 14 times: 7.6 ms per edit on a
+        // 5,000-token file, against copying its 381 KB), and is kept for what it gives: every later span its new offset,
+        // every finding its new line and column, and the post-edit validation, by which text that no longer reads as a
         // document is refused.
         var (errors, root) = DocumentReader.Read(edited, strict, maxFileSize);
         if (root is null)
@@ -532,37 +510,12 @@ public sealed partial class TokenDocument
         return before.Token is { IsBroken: false } && after.Token is { IsBroken: true } broken ? broken : null;
     }
 
-    private static ResolvedToken? FirstNewlyBroken(EffectiveGroup beforeRoot, EffectiveGroup afterRoot)
-    {
-        var open = new Stack<(EffectiveGroup Before, EffectiveGroup After)>();
-        open.Push((beforeRoot, afterRoot));
-        while (open.Count > 0)
-        {
-            var (old, now) = open.Pop();
-            foreach (var entry in old.Children)
-            {
-                if (now.Find(entry.Name) is not { } match)
-                {
-                    continue;
-                }
-
-                if (entry.Group is { } oldGroup && match.Group is { } newGroup)
-                {
-                    open.Push((oldGroup, newGroup));
-                }
-                else if (entry.Token is { IsBroken: false } && match.Token is { IsBroken: true } broken)
-                {
-                    return broken;
-                }
-            }
-        }
-
-        return null;
-    }
+    private static ResolvedToken? FirstNewlyBroken(EffectiveGroup beforeRoot, EffectiveGroup afterRoot) =>
+        FirstPaired(beforeRoot, afterRoot, static (old, now) => !old.IsBroken && now.IsBroken)?.After;
 
     // The first token, paired name by name as FirstNewlyBroken pairs them, whose type the edit changed from one type to
-    // another (a move into a group with another $type; accepted by default, 2026-11-30: a move never retypes a token). A
-    // token that gains a type it lacked, or loses one (then it is broken), is not retyped.
+    // another (a move into a group with another $type: a move never retypes a token). A token that gains a type it
+    // lacked, or loses one (then it is broken), is not retyped.
     internal static (ResolvedToken Before, ResolvedToken After)? FirstRetyped(EffectiveEntry before, EffectiveEntry after)
     {
         if (before.Group is { } oldGroup && after.Group is { } newGroup)
@@ -573,7 +526,13 @@ public sealed partial class TokenDocument
         return before.Token is { } old && after.Token is { } now && Retyped(old, now) ? (old, now) : null;
     }
 
-    internal static (ResolvedToken Before, ResolvedToken After)? FirstRetyped(EffectiveGroup beforeRoot, EffectiveGroup afterRoot)
+    internal static (ResolvedToken Before, ResolvedToken After)? FirstRetyped(EffectiveGroup beforeRoot, EffectiveGroup afterRoot) =>
+        FirstPaired(beforeRoot, afterRoot, Retyped);
+
+    // Walks two merged views together, pairing each group's children name by name from the roots, and returns the first
+    // pair of tokens that match accepts.
+    private static (ResolvedToken Before, ResolvedToken After)? FirstPaired(
+        EffectiveGroup beforeRoot, EffectiveGroup afterRoot, Func<ResolvedToken, ResolvedToken, bool> match)
     {
         var open = new Stack<(EffectiveGroup Before, EffectiveGroup After)>();
         open.Push((beforeRoot, afterRoot));
@@ -582,18 +541,18 @@ public sealed partial class TokenDocument
             var (old, now) = open.Pop();
             foreach (var entry in old.Children)
             {
-                if (now.Find(entry.Name) is not { } match)
+                if (now.Find(entry.Name) is not { } paired)
                 {
                     continue;
                 }
 
-                if (entry.Group is { } oldGroup && match.Group is { } newGroup)
+                if (entry.Group is { } oldGroup && paired.Group is { } newGroup)
                 {
                     open.Push((oldGroup, newGroup));
                 }
-                else if (entry.Token is { } token && match.Token is { } moved && Retyped(token, moved))
+                else if (entry.Token is { } token && paired.Token is { } other && match(token, other))
                 {
-                    return (token, moved);
+                    return (token, other);
                 }
             }
         }
@@ -640,6 +599,22 @@ public sealed partial class TokenDocument
     // result, and whichever is published first is kept.
     private ResolvedTokens ResolvedOf(DocumentState version) =>
         LazyInitializer.EnsureInitialized(ref version.Resolved, () => TokenResolver.Resolve(version.Source, version.Root, strict, maxAliasChainLength))!;
+
+    // Why the nearest group $type, the written tree's or the merge's, does not type the token as type; null when it does.
+    private static TokenError? GroupTypeRefusal(DocumentState current, string path, int offset, string type, Member? groupType)
+    {
+        if (groupType is null)
+        {
+            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so {Noun(type)} set on it would have no type.", offset);
+        }
+
+        if (groupType.Text is null)
+        {
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset);
+        }
+
+        return groupType.Text != type ? NotOfType(current, path, offset, type) : null;
+    }
 
     private static TokenEditResult Refuse(DocumentState current, TokenErrorKind kind, string path, string message, int offset) =>
         TokenEditResult.Refused(Refusal(current, kind, path, message, offset));
@@ -697,7 +672,7 @@ public sealed partial class TokenDocument
         }
     }
 
-    // The locks EnterEdit took, released in the reverse order. Then, if an edit applied, the owner set is told (F07.5), so
+    // The locks EnterEdit took, released in the reverse order. Then, if an edit applied, the owner set is told, so
     // the set commits and raises its events with no lock of this scope held: a handler may edit again, and the set's
     // layer lock is never taken while a document's edit lock is held.
     private readonly struct EditScope : IDisposable

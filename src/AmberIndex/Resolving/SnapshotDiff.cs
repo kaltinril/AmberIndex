@@ -71,10 +71,11 @@ internal static class SnapshotDiff
     }
 
     /// <summary>
-    /// Compares resolved values: kind, type, and the number, the typed value (by its <c>Equals</c>, so an alias inside a
-    /// composite counts by what it resolves to and members in another order are the same value), or, for a raw value, the
-    /// JSON. Each distinct pair of values is compared in full once: every token resolving to one place shares that place's
-    /// typed value and source bytes, so many aliases of one large value cost one comparison of it, not one each.
+    /// Compares resolved values: kind, type, and the number (as a double and as the float its text rounds to), the typed
+    /// value (by its <c>Equals</c>, so an alias inside a composite counts by what it resolves to and members in another
+    /// order are the same value), or, for a raw value, the JSON. Each distinct pair of values is compared in full once:
+    /// every token resolving to one place shares that place's typed value and source bytes, so many aliases of one large
+    /// value cost one comparison of it, not one each.
     /// </summary>
     internal sealed class SameValues
     {
@@ -93,7 +94,7 @@ internal static class SnapshotDiff
 
             if (a.Kind == TokenValueKind.Number)
             {
-                return a.Number == b.Number;
+                return a.Number == b.Number && a.Single == b.Single;
             }
 
             if (a.Typed is { } x && b.Typed is { } y)

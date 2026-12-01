@@ -31,8 +31,8 @@ internal sealed class ErrorCollector
 
     /// <summary>
     /// Records a finding of the Violation class whatever its kind's own class: a warning, an error under
-    /// <see cref="TokenLoadOptions.Strict"/>. For <see cref="TokenErrorKind.TypeMismatch"/> from the cheap checks on
-    /// official types kept raw (T02.7.3; project_decisions.md, Diagnostics and Strict).
+    /// <see cref="TokenLoadOptions.Strict"/>, such as a <see cref="TokenErrorKind.TypeMismatch"/> that keeps an official
+    /// type's token raw.
     /// </summary>
     public void AddViolation(TokenErrorKind kind, int offset, object? path, string message) =>
         findings.Add(new Finding(kind, offset, path, message, relatedOffset: -1, messageAfter: null, violation: true));

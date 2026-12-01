@@ -50,7 +50,7 @@ Every T14.1.1 scenario has a benchmark. Each class checks in its `[GlobalSetup]`
 
 ## Regression check
 
-`eng/Test-BenchmarkRegression.ps1` compares a run with `regression-baseline.json` (T14.4.1). Absolute times depend on the machine, so it checks what does not: allocated bytes per operation (exact), which may grow at most 10% plus 64 bytes and must stay zero where the baseline is zero (the per-frame reads), and, for `ReadBenchmarks`, each read's time as a ratio to `DictionaryHit` in the same run, which may grow at most 1.5 times (a path faster than the dictionary hit may not become slower than it). The **Benchmarks** workflow (`.github/workflows/benchmarks.yml`, run by hand) and the `/release` skill run it; locally:
+`eng/Test-BenchmarkRegression.ps1` compares a run with `regression-baseline.json` (T14.4.1). It checks allocated bytes per operation only, which are deterministic: they may grow at most 10% plus 64 bytes and must stay zero where the baseline is zero (the per-frame reads). Times are not checked: `--job short` timings on a shared runner are too noisy for a gate, so the earlier time-ratio check (each `ReadBenchmarks` read against `DictionaryHit`, 1.5 times) was removed. `regression-baseline.json` still carries that check's `ratio` fields; the script ignores them, and the next `-Update` drops them. It is a `/release` step, and runs on demand after a change to a hot path, through the **Benchmarks** workflow (`.github/workflows/benchmarks.yml`, run by hand) or locally:
 
 ```bash
 dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- --filter '*.ReadBenchmarks.*' '*.ResolveBenchmarks.*' '*.EditBenchmarks.*' '*.ReloadBenchmarks.*' '*.LoadBenchmarks.*' --job short --exporters json --artifacts artifacts/benchmarks
@@ -77,6 +77,8 @@ Job=ShortRun  IterationCount=3  LaunchCount=1  WarmupCount=3
 
 Before is `main` at 4a2f7ea (every non-integer lexeme parsed on the `BigInteger` path; every format on `BigInteger` with a `byte[]` and a `StringBuilder`); after is the exact 128-bit fast paths (`Fixed128`: short decimals in the parser, the same Burger and Dybvig steps in the formatter, the `BigInteger` path kept as fallback and as the test oracle). Both runs on the same machine and day, `--job short`. Mean (Error) per number; allocation per number.
 
+The parser rows describe the current code. The formatter's 128-bit path was removed later (formatting runs only on edits, where its gain was invisible; parsing runs on every reload), so a number written by an edit is formatted by the exact `BigInteger` algorithm alone: the `Format*` After columns are history and the formatter's current cost has not been measured again.
+
 | Method         | Mix    | Before             | After             | Before alloc | After alloc |
 |--------------- |------- |-------------------:|------------------:|-------------:|------------:|
 | TryParseDouble | Short  |   59.81 (79.09) ns |  26.23 (36.13) ns |         36 B |           - |
@@ -92,7 +94,7 @@ Before is `main` at 4a2f7ea (every non-integer lexeme parsed on the `BigInteger`
 | FormatDouble   | Primer | 1,209.8 (1,063.8) ns |  177.64 (158.6) ns |       1716 B |        48 B |
 | FormatSingle   | Primer |    211.8 (107.1) ns |   96.46 (25.64) ns |        206 B |        37 B |
 
-The remaining allocation is the result string (a 28 B string is the `Short` mix's average) and, in the `Long` mix, the `BigInteger` fallback: lexemes of more than 19 significant digits or decimal exponents outside -27 to 19 in the parser, and in the formatter doubles below about 2^-70 or above about 2^115 (the `Long` mix's `1.7976931348623157e308`, `4.9e-324`, `2.2250738585072014e-308`, `-1.2345678901234567e-89`) and floats below about 2^-99, where the 128-bit integers would overflow.
+The parser's remaining allocation, in the `Long` mix, is the `BigInteger` fallback for lexemes of more than 19 significant digits or decimal exponents outside -27 to 19, where the 128-bit integers would overflow.
 
 `TokenPath` (net10.0, same header). The lookup Mean is per lookup (`OperationsPerInvoke` = 5,000); lookup keys are separate string instances, so equality compares characters.
 
@@ -114,7 +116,7 @@ The remaining allocation is the result string (a 28 B string is the `Short` mix'
 | StringDictionaryLookup    | 11.47 ns | 13.98 ns | 0.766 ns |  1.00 |    0.08 |         - |          NA |
 | TokenPathDictionaryLookup | 16.38 ns | 15.28 ns | 0.838 ns |  1.43 |    0.10 |         - |          NA |
 
-The number benchmarks on the `netstandard2.0` asset (same machine and date, same before and after):
+The number benchmarks on the `netstandard2.0` asset (same machine and date, same before and after; as above, the `Format*` After columns are history):
 
 ```
   [Host]   : .NET Framework 4.8 (4.8.10008.0), X64 RyuJIT VectorSize=256

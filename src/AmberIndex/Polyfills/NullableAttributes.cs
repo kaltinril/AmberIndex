@@ -1,4 +1,4 @@
-// T01.4.4 polyfill: the nullable-analysis attributes (.NET Core 3.0 / .NET 5) for the netstandard2.0
+// Polyfill: the nullable-analysis attributes (.NET Core 3.0 / .NET 5) for the netstandard2.0
 // build, internal and in the BCL namespace so annotated code reads the same on every target. The
 // compiler matches these by name; they carry no runtime behavior. Shapes follow dotnet/runtime (MIT).
 #if !NET

@@ -8,7 +8,7 @@ using AmberIndex.Reading;
 namespace AmberIndex.Writing;
 
 /// <summary>
-/// The JSON a typed value is written as (F10.5), and the comparison that turns a typed edit into the few splices that
+/// The JSON a typed value is written as, and the comparison that turns a typed edit into the few splices that
 /// change only the parts of a <c>$value</c> that differ. The tree's depth is fixed by the type (a composite holds
 /// single-value types), so walking it never recurses deeper than a few levels whatever the file holds.
 /// </summary>
@@ -387,16 +387,7 @@ internal static class TypedJson
                 }
 
                 var start = (int)reader.TokenStartIndex;
-                var kind = reader.TokenType switch
-                {
-                    JsonTokenType.StartObject => RawValueKind.Object,
-                    JsonTokenType.StartArray => RawValueKind.Array,
-                    JsonTokenType.String => RawValueKind.String,
-                    JsonTokenType.Number => RawValueKind.Number,
-                    JsonTokenType.True => RawValueKind.True,
-                    JsonTokenType.False => RawValueKind.False,
-                    _ => RawValueKind.Null,
-                };
+                var kind = DocumentReader.ValueKindOf(reader.TokenType);
                 int end;
                 if (kind is RawValueKind.Object or RawValueKind.Array)
                 {

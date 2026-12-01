@@ -4,16 +4,14 @@
 
 .DESCRIPTION
     Reads the BenchmarkDotNet full JSON reports of a run (--exporters json) and compares each benchmark with
-    benchmarks/regression-baseline.json. Absolute times depend on the machine, so the check compares what does not:
-      - Allocated bytes per operation, which are exact. A benchmark fails when it allocates more than the baseline
-        times AllocationTolerance plus 64 bytes; one whose baseline is zero (the per-frame reads) fails on any byte.
-      - Times as a ratio to the class's own baseline method in the same run (ReadBenchmarks: DictionaryHit), for the
-        classes listed in $timeBases. A benchmark fails when its ratio exceeds the baseline ratio times 1.5, or, for one
-        faster than the time base (a handle read, an idle apply), when it becomes slower than the time base itself.
+    benchmarks/regression-baseline.json. It compares allocated bytes per operation only, which are deterministic: a
+    benchmark fails when it allocates more than the baseline times AllocationTolerance plus 64 bytes, and one whose
+    baseline is zero (the per-frame reads) fails on any byte. Times are not compared: short-job timings on a shared
+    runner are too noisy for a gate (a time ratio check with a 1.5x tolerance was removed for that reason).
     A benchmark in the baseline that the run lacks fails the check; a new one is reported and passes.
 
-    Runs on PowerShell 7 (pwsh) on Windows, Linux and macOS. The run and the check (also in the /release skill and the
-    Benchmarks workflow, .github/workflows/benchmarks.yml):
+    Runs on PowerShell 7 (pwsh) on Windows, Linux and macOS, as a /release step and on demand (also the manual
+    Benchmarks workflow, .github/workflows/benchmarks.yml). The run and the check:
       dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- --filter '*.ReadBenchmarks.*' '*.ResolveBenchmarks.*' '*.EditBenchmarks.*' '*.ReloadBenchmarks.*' '*.LoadBenchmarks.*' --job short --exporters json --artifacts artifacts/benchmarks
       pwsh eng/Test-BenchmarkRegression.ps1 artifacts/benchmarks/results
 
@@ -42,11 +40,6 @@ $ErrorActionPreference = 'Stop'
 
 $allocationTolerance = 1.10
 $allocationSlackBytes = 64
-$timeTolerance = 1.5
-
-# The classes whose times are checked, as a ratio to the named method of the same class and parameters. The others
-# are checked on allocation only: their short-job times on a shared runner are too noisy for a ratio.
-$timeBases = @{ 'ReadBenchmarks' = 'DictionaryHit' }
 
 $files = @(Get-ChildItem -Path $Results -Filter '*-report-full*.json' -File)
 if ($files.Count -eq 0) {
@@ -68,32 +61,16 @@ foreach ($file in $files) {
             Type       = $benchmark.Type
             Method     = $benchmark.Method
             Parameters = $parameters
-            Mean       = [double] $benchmark.Statistics.Mean
             Allocated  = [long] $benchmark.Memory.BytesAllocatedPerOperation
         }
     }
 }
 
-function Get-Ratio($entry) {
-    if (-not $timeBases.ContainsKey($entry.Type)) {
-        return $null
-    }
-
-    $baseKey = "$($entry.Type).$($timeBases[$entry.Type])$($entry.Parameters)"
-    if (-not $run.Contains($baseKey)) {
-        throw "The run has no $baseKey, the time base of $($entry.Type)."
-    }
-
-    return $entry.Mean / $run[$baseKey].Mean
-}
-
 if ($Update) {
     $entries = [ordered]@{}
     foreach ($key in $run.Keys) {
-        $ratio = Get-Ratio $run[$key]
         $entries[$key] = [ordered]@{
             allocatedBytes = $run[$key].Allocated
-            ratio          = if ($null -eq $ratio) { $null } else { [math]::Round($ratio, 3) }
         }
     }
 
@@ -121,16 +98,6 @@ foreach ($property in $recorded.PSObject.Properties) {
     if ($actual.Allocated -gt $allowed) {
         $failures.Add("$key allocates $($actual.Allocated) B per operation; the baseline is $($expected.allocatedBytes) B (allowed $allowed B).")
     }
-
-    if ($null -ne $expected.ratio) {
-        $ratio = Get-Ratio $actual
-        # A path faster than the time base (a handle read, an idle apply) is a few nanoseconds, below what a short job
-        # resolves; it may not become slower than the base itself.
-        $limit = [math]::Max($expected.ratio * $timeTolerance, 1.0)
-        if ($ratio -gt $limit) {
-            $failures.Add(("{0} takes {1:N2} times its class's time base; the baseline is {2:N2} (allowed {3:N2})." -f $key, $ratio, $expected.ratio, $limit))
-        }
-    }
 }
 
 foreach ($key in $run.Keys) {
@@ -141,7 +108,7 @@ foreach ($key in $run.Keys) {
 
 if ($failures.Count -gt 0) {
     $failures | ForEach-Object { Write-Host "REGRESSION: $_" }
-    throw "$($failures.Count) benchmark regression(s) beyond the tolerance (allocation x$allocationTolerance + $allocationSlackBytes B, time ratio x$timeTolerance)."
+    throw "$($failures.Count) benchmark regression(s) beyond the tolerance (allocation x$allocationTolerance + $allocationSlackBytes B)."
 }
 
-Write-Host "No regression: $($recorded.PSObject.Properties.Name.Count) benchmarks within allocation x$allocationTolerance + $allocationSlackBytes B and time ratio x$timeTolerance."
+Write-Host "No regression: $($recorded.PSObject.Properties.Name.Count) benchmarks within allocation x$allocationTolerance + $allocationSlackBytes B."

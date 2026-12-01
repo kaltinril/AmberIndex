@@ -49,18 +49,8 @@ internal static partial class TokenValueParsers
     ];
 
     /// <summary>Parses a <c>dimension</c> (spec 8.2), or its legacy string form (<c>"16px"</c>) with a warning.</summary>
-    public static bool TryParseDimension(RawTokenValue raw, out TokenDimension value, out ValueParseError error)
-    {
-        try
-        {
-            return ParseDimension(raw.Utf8.Span, out value, out error);
-        }
-        catch (InvalidOperationException)
-        {
-            value = default;
-            return Fail(ValueParseError.InvalidString, out error);
-        }
-    }
+    public static bool TryParseDimension(RawTokenValue raw, out TokenDimension value, out ValueParseError error) =>
+        Guarded(raw, ParseDimension, out value, out error);
 
     private static bool ParseDimension(ReadOnlySpan<byte> utf8, out TokenDimension value, out ValueParseError error)
     {
@@ -75,18 +65,8 @@ internal static partial class TokenValueParsers
     }
 
     /// <summary>Parses a <c>duration</c> (spec 8.5), or its legacy string form (<c>"200ms"</c>) with a warning.</summary>
-    public static bool TryParseDuration(RawTokenValue raw, out TokenDuration value, out ValueParseError error)
-    {
-        try
-        {
-            return ParseDuration(raw.Utf8.Span, out value, out error);
-        }
-        catch (InvalidOperationException)
-        {
-            value = default;
-            return Fail(ValueParseError.InvalidString, out error);
-        }
-    }
+    public static bool TryParseDuration(RawTokenValue raw, out TokenDuration value, out ValueParseError error) =>
+        Guarded(raw, ParseDuration, out value, out error);
 
     private static bool ParseDuration(ReadOnlySpan<byte> utf8, out TokenDuration value, out ValueParseError error)
     {
@@ -105,18 +85,8 @@ internal static partial class TokenValueParsers
     /// A bad <c>hex</c> fallback does not stop the color: it parses with <see cref="TokenColor.Hex"/> null and the
     /// <see cref="ValueParseError.InvalidHex"/> warning.
     /// </summary>
-    public static bool TryParseColor(RawTokenValue raw, out TokenColor value, out ValueParseError error)
-    {
-        try
-        {
-            return ParseColor(raw.Utf8.Span, out value, out error);
-        }
-        catch (InvalidOperationException)
-        {
-            value = default;
-            return Fail(ValueParseError.InvalidString, out error);
-        }
-    }
+    public static bool TryParseColor(RawTokenValue raw, out TokenColor value, out ValueParseError error) =>
+        Guarded(raw, ParseColor, out value, out error);
 
     private static bool ParseColor(ReadOnlySpan<byte> utf8, out TokenColor value, out ValueParseError error)
     {
@@ -210,18 +180,8 @@ internal static partial class TokenValueParsers
     }
 
     /// <summary>Parses a <c>fontWeight</c> (spec 8.4): a number in [1, 1000] or a name from the spec's table, case-sensitive.</summary>
-    public static bool TryParseFontWeight(RawTokenValue raw, out TokenFontWeight value, out ValueParseError error)
-    {
-        try
-        {
-            return ParseFontWeight(raw.Utf8.Span, out value, out error);
-        }
-        catch (InvalidOperationException)
-        {
-            value = default;
-            return Fail(ValueParseError.InvalidString, out error);
-        }
-    }
+    public static bool TryParseFontWeight(RawTokenValue raw, out TokenFontWeight value, out ValueParseError error) =>
+        Guarded(raw, ParseFontWeight, out value, out error);
 
     private static bool ParseFontWeight(ReadOnlySpan<byte> utf8, out TokenFontWeight value, out ValueParseError error)
     {
@@ -265,18 +225,8 @@ internal static partial class TokenValueParsers
     }
 
     /// <summary>Parses a <c>fontFamily</c> (spec 8.3): one name, or a non-empty array of names.</summary>
-    public static bool TryParseFontFamily(RawTokenValue raw, out TokenFontFamily value, out ValueParseError error)
-    {
-        try
-        {
-            return ParseFontFamily(raw.Utf8.Span, out value, out error);
-        }
-        catch (InvalidOperationException)
-        {
-            value = default;
-            return Fail(ValueParseError.InvalidString, out error);
-        }
-    }
+    public static bool TryParseFontFamily(RawTokenValue raw, out TokenFontFamily value, out ValueParseError error) =>
+        Guarded(raw, ParseFontFamily, out value, out error);
 
     private static bool ParseFontFamily(ReadOnlySpan<byte> utf8, out TokenFontFamily value, out ValueParseError error)
     {
@@ -336,18 +286,8 @@ internal static partial class TokenValueParsers
     }
 
     /// <summary>Parses a <c>cubicBezier</c> (spec 8.6): four numbers, the x coordinates (first and third) in [0, 1].</summary>
-    public static bool TryParseCubicBezier(RawTokenValue raw, out TokenCubicBezier value, out ValueParseError error)
-    {
-        try
-        {
-            return ParseCubicBezier(raw.Utf8.Span, out value, out error);
-        }
-        catch (InvalidOperationException)
-        {
-            value = default;
-            return Fail(ValueParseError.InvalidString, out error);
-        }
-    }
+    public static bool TryParseCubicBezier(RawTokenValue raw, out TokenCubicBezier value, out ValueParseError error) =>
+        Guarded(raw, ParseCubicBezier, out value, out error);
 
     private static bool ParseCubicBezier(ReadOnlySpan<byte> utf8, out TokenCubicBezier value, out ValueParseError error)
     {
@@ -852,5 +792,20 @@ internal static partial class TokenValueParsers
     {
         error = reason;
         return false;
+    }
+
+    // A string the reader cannot decode throws InvalidOperationException; a parser reports it instead of throwing.
+    private static bool Guarded<T>(RawTokenValue raw, SingleValueParser<T> parse, out T value, out ValueParseError error)
+        where T : struct
+    {
+        try
+        {
+            return parse(raw.Utf8.Span, out value, out error);
+        }
+        catch (InvalidOperationException)
+        {
+            value = default;
+            return Fail(ValueParseError.InvalidString, out error);
+        }
     }
 }

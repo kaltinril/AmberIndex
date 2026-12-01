@@ -148,8 +148,8 @@ public sealed class TokenConverterAttribute : Attribute
 /// <summary>
 /// Converts between a member's type and a value AmberIndex reads and writes as a token: <see cref="double"/>
 /// (<c>number</c>) or a value type such as <see cref="TokenColor"/> or <see cref="TokenDuration"/>, whose type gives the
-/// token's <c>$type</c>. Writing an object (Phase 05) calls <see cref="ToToken"/>; mapping tokens into one (Phase 06)
-/// calls <see cref="FromToken"/>.
+/// token's <c>$type</c>. Writing an object calls <see cref="ToToken"/>; mapping tokens into one calls
+/// <see cref="FromToken"/>.
 /// </summary>
 /// <typeparam name="TModel">The member's type, such as a consumer's color struct.</typeparam>
 /// <typeparam name="TValue">The value written: <see cref="double"/> or one of the DTCG value types.</typeparam>

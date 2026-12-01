@@ -46,6 +46,14 @@ internal static class JsonNumber
     }
 
     /// <summary>
+    /// The <see cref="float"/> a lexeme already parsed to a finite <see cref="double"/> reads as: the nearest float, parsed
+    /// from the lexeme itself (<see cref="TryParseSingle"/>, so it is rounded once), or, beyond the finite float range, the
+    /// infinity the double converts to.
+    /// </summary>
+    public static float SingleOf(ReadOnlySpan<byte> utf8Lexeme, double value) =>
+        TryParseSingle(utf8Lexeme, out var single) ? single : (float)value;
+
+    /// <summary>
     /// Writes the shortest decimal that parses back to <paramref name="value"/>, laid out like ECMAScript
     /// <c>Number::toString</c> (<c>0.1</c>, <c>100</c>, <c>1e+21</c>, <c>1.5e-7</c>). Negative zero is written <c>0</c>.
     /// </summary>

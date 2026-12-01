@@ -180,33 +180,18 @@ internal static class JsonPointer
 /// <summary>What a pointer addresses, by syntax (see <see cref="JsonPointer.ToTarget"/>).</summary>
 internal enum JsonPointerTargetKind
 {
-    /// <summary>
-    /// A whole object by path (<c>#/colors/blue</c>). The caller decides by context: for a value
-    /// reference a token is read as its value (spec 7.4.6, Example 21; A07 (3)), and a group or non-token
-    /// data is PointerTargetNotToken; for <c>$extends</c> (A10) a group is the target and a token is
-    /// ExtendsTargetNotGroup. A missing path is MissingPointerTarget.
-    /// </summary>
+    /// <summary>A whole object by path (<c>#/colors/blue</c>); a value reference reads a token as its value (spec 7.4.6).</summary>
     Node,
 
-    /// <summary>
-    /// A token's <c>$value</c> (<c>#/colors/blue/$value</c>, the same edge as <c>{colors.blue}</c>, spec
-    /// 7.1.2), or a location inside it when <see cref="JsonPointerTarget.Tail"/> is non-empty (spec 7.3).
-    /// </summary>
+    /// <summary>A token's <c>$value</c> (<c>#/colors/blue/$value</c>), or a place inside it given by <see cref="JsonPointerTarget.Tail"/> (spec 7.3).</summary>
     Value,
 
-    /// <summary>
-    /// A metadata member such as <c>$type</c> or <c>$description</c>, or anything under one: always
-    /// PointerTargetNotToken (A07 (3); DTCG suite <c>json-pointer-to-metadata</c>).
-    /// </summary>
+    /// <summary>A metadata member such as <c>$type</c>, or anything under one: never a token.</summary>
     Metadata,
 
     /// <summary>
-    /// Reference tokens no token path can spell: an empty token, one containing <c>.</c>, <c>{</c> or
-    /// <c>}</c>, or <c>$root</c> before a child. Legal pointer syntax (A06 (3));
-    /// <see cref="JsonPointerTarget.Error"/> says which rule failed. The resolver walks
-    /// <see cref="JsonPointerTarget.Prefix"/> as far as it exists (object model section 3: the walk stops
-    /// at the first token node): reaching a token is PointerTargetNotToken (non-token data inside it,
-    /// A07 (3)); otherwise MissingPointerTarget.
+    /// Legal pointer syntax no token path can spell (an empty token, <c>.</c>, <c>{</c>, <c>}</c>, or <c>$root</c> before a
+    /// child); the resolver walks <see cref="JsonPointerTarget.Prefix"/> as far as it exists.
     /// </summary>
     Unaddressable,
 }

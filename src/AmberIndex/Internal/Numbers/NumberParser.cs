@@ -16,6 +16,11 @@ internal static class NumberParser
     // Digits after the 800th can only move the value off such a tie, so they are folded into one sticky digit.
     private const int MaxKeptDigits = 800;
 
+    // The digits a lexeme may have and take the small buffer: the fast path's limit, which almost every lexeme is within.
+    // The buffer for all 800 is zeroed on every parse it is allocated in (locals are initialized), so it is taken only
+    // when a lexeme needs it.
+    private const int ShortKeptDigits = 19;
+
     // Every lexeme whose value is 10^400 or more overflows, and every one below 10^-400 underflows to zero, in both
     // formats; the limit keeps the big-integer work bounded for any input.
     private const int MaxDecimalMagnitude = 400;
@@ -131,42 +136,13 @@ internal static class NumberParser
             return false;
         }
 
-        // Significant digits of the integer and fraction parts as one sequence: value = 0.d1d2d3... * 10^position.
-        Span<byte> digits = stackalloc byte[MaxKeptDigits + 1];
-        var digitCount = 0;
-        var sticky = false;
-        long firstSignificant = -1;
-        long sequenceIndex = 0;
-        for (var j = integerStart; j < fractionEnd; j++)
+        // Significant digits of the integer and fraction parts as one sequence: value = 0.d1d2d3... * 10^position. Each
+        // buffer has one slot past the digits it keeps, for the sticky digit.
+        Span<byte> digits = stackalloc byte[ShortKeptDigits + 1];
+        if (!Collect(lexeme, integerStart, integerEnd, fractionStart, fractionEnd, digits, foldBeyond: false, out var digitCount, out var sticky, out var firstSignificant))
         {
-            if (j == integerEnd)
-            {
-                j = fractionStart - 1;
-                continue;
-            }
-
-            var digit = (byte)(lexeme[j] - (byte)'0');
-            if (firstSignificant < 0)
-            {
-                if (digit == 0)
-                {
-                    sequenceIndex++;
-                    continue;
-                }
-
-                firstSignificant = sequenceIndex;
-            }
-
-            if (digitCount < MaxKeptDigits)
-            {
-                digits[digitCount++] = digit;
-            }
-            else if (digit != 0)
-            {
-                sticky = true;
-            }
-
-            sequenceIndex++;
+            digits = stackalloc byte[MaxKeptDigits + 1];
+            Collect(lexeme, integerStart, integerEnd, fractionStart, fractionEnd, digits, foldBeyond: true, out digitCount, out sticky, out firstSignificant);
         }
 
         if (firstSignificant < 0)
@@ -220,6 +196,60 @@ internal static class NumberParser
         }
 
         return TryRoundRatio(negative, numerator, denominator, format, out bits);
+    }
+
+    /// <summary>
+    /// Collects the significant digits of the integer and fraction parts into all but the last slot of
+    /// <paramref name="digits"/>, with the index of the first in the whole digit sequence, or -1 when every digit is zero.
+    /// Returns false when a digit does not fit, unless <paramref name="foldBeyond"/>, which folds every non-zero digit
+    /// past the slots into <paramref name="sticky"/> instead (see <see cref="MaxKeptDigits"/>).
+    /// </summary>
+    private static bool Collect(
+        ReadOnlySpan<byte> lexeme, int integerStart, int integerEnd, int fractionStart, int fractionEnd, Span<byte> digits, bool foldBeyond,
+        out int digitCount, out bool sticky, out long firstSignificant)
+    {
+        var kept = digits.Length - 1;
+        digitCount = 0;
+        sticky = false;
+        firstSignificant = -1;
+        long sequenceIndex = 0;
+        for (var j = integerStart; j < fractionEnd; j++)
+        {
+            if (j == integerEnd)
+            {
+                j = fractionStart - 1;
+                continue;
+            }
+
+            var digit = (byte)(lexeme[j] - (byte)'0');
+            if (firstSignificant < 0)
+            {
+                if (digit == 0)
+                {
+                    sequenceIndex++;
+                    continue;
+                }
+
+                firstSignificant = sequenceIndex;
+            }
+
+            if (digitCount < kept)
+            {
+                digits[digitCount++] = digit;
+            }
+            else if (!foldBeyond)
+            {
+                return false;
+            }
+            else if (digit != 0)
+            {
+                sticky = true;
+            }
+
+            sequenceIndex++;
+        }
+
+        return true;
     }
 
     /// <summary>

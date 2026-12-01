@@ -1,12 +1,12 @@
 namespace AmberIndex.Writing;
 
 /// <summary>
-/// The text style of a whole document, which new text copies where no neighbour decides it (F03.4). Every string is
+/// The text style of a whole document, which new text copies where no neighbour decides it. Every string is
 /// ASCII whitespace or punctuation copied from the file.
 /// </summary>
 internal sealed class FormattingProfile
 {
-    public FormattingProfile(string indentUnit, string newline, string nameSeparator, string inlineGap, bool compact, bool trailingCommas, bool finalNewline)
+    public FormattingProfile(string indentUnit, string newline, string nameSeparator, string inlineGap, bool compact, bool trailingCommas)
     {
         IndentUnit = indentUnit;
         Newline = newline;
@@ -14,11 +14,10 @@ internal sealed class FormattingProfile
         InlineGap = inlineGap;
         Compact = compact;
         TrailingCommas = trailingCommas;
-        FinalNewline = finalNewline;
     }
 
-    /// <summary>Gets the style of a new document (T03.9.1): 2-space indent, LF, <c>": "</c>, a trailing newline.</summary>
-    public static FormattingProfile Default { get; } = new("  ", "\n", ": ", " ", compact: false, trailingCommas: false, finalNewline: true);
+    /// <summary>Gets the style of a new document: 2-space indent, LF, <c>": "</c>.</summary>
+    public static FormattingProfile Default { get; } = new("  ", "\n", ": ", " ", compact: false, trailingCommas: false);
 
     /// <summary>Gets the indentation one nesting level adds, for example two spaces or a tab.</summary>
     public string IndentUnit { get; }
@@ -37,7 +36,4 @@ internal sealed class FormattingProfile
 
     /// <summary>Gets a value indicating whether most non-empty objects and arrays end with a trailing comma.</summary>
     public bool TrailingCommas { get; }
-
-    /// <summary>Gets a value indicating whether the document ends with a line break.</summary>
-    public bool FinalNewline { get; }
 }

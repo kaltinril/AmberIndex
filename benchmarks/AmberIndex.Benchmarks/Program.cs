@@ -23,7 +23,7 @@ internal static class Program
         // T14.1.2: the same benchmarks compiled with Native AOT. BenchmarkDotNet generates and publishes its own runner
         // project inside this repository, so it inherits warnings as errors from Directory.Build.props, and its own
         // trim and single-file warnings (in BenchmarkDotNet and CommandLineParser, not AmberIndex) would stop the
-        // build. AmberIndex's trim and AOT warnings are gated by the AOT smoke publish (CLAUDE.md, Build & Test).
+        // build. AmberIndex's trim and AOT warnings are gated by the AOT smoke publish (.claude/skills/local-test/SKILL.md).
         var job = Job.ShortRun
             .WithRuntime(NativeAotRuntime.Net10_0)
             .WithArguments([new MsBuildArgument("/p:TreatWarningsAsErrors=false"), new MsBuildArgument("/p:MSBuildTreatWarningsAsErrors=false")]);

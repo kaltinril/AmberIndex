@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using AmberIndex.Tests.Errors;
 using AmberIndex.Tests.Support;
@@ -13,7 +14,9 @@ namespace AmberIndex.Tests.RoundTrip;
 /// no BOM added or stripped by the build) on every test target. The round-trip tests compare saved output
 /// against these bytes, so a pipeline that altered them would make every round-trip result meaningless.
 /// The exact bytes of every fixture are pinned by <see cref="CorpusDriftTests"/> (its SHA-256 manifest) and
-/// <see cref="VendoredFixtureTests"/> (upstream blob ids); these tests pin the shapes the names promise.
+/// <see cref="VendoredFixtureTests"/> (upstream blob ids); these tests pin the shapes the names promise, and
+/// that every fixture loaded from a stream keeps and saves its exact bytes (the byte-array and string loads
+/// are in <see cref="SaveRoundTripTests"/>).
 /// </summary>
 public sealed class FixturePipelineTests
 {
@@ -81,7 +84,7 @@ public sealed class FixturePipelineTests
 
     [Theory]
     [MemberData(nameof(AllFixtures))]
-    public void Every_fixture_loads_without_a_document_error_and_keeps_its_exact_bytes(string name)
+    public void Every_fixture_loaded_from_a_stream_has_no_document_error_and_keeps_and_saves_its_exact_bytes(string name)
     {
         var expected = Fixture.ReadBytes(name);
 
@@ -96,6 +99,7 @@ public sealed class FixturePipelineTests
         document.Errors.ShouldNotContain(e => e.Path == null);
         document.Root.ShouldNotBeNull();
         document.Source.ToArray().ShouldBe(expected);
+        Saved(document).ShouldBe(expected, "Save");
         TreeErrorKindTests.PathsShouldBeAddressable(document);
         if (name == DtcgManifest)
         {
@@ -136,4 +140,11 @@ public sealed class FixturePipelineTests
 
     private static bool StartsWithUtf8Bom(byte[] bytes) =>
         bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+
+    private static byte[] Saved(TokenDocument document)
+    {
+        using var destination = new MemoryStream();
+        document.Save(destination);
+        return destination.ToArray();
+    }
 }

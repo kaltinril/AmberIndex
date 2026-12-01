@@ -6,7 +6,7 @@ namespace AmberIndex;
 
 /// <summary>
 /// One group of a <see cref="TokenSet"/> as one state of the set holds it, read by name: the reads of
-/// <see cref="TokenSet"/> without building each token's dot path, which the generated token-to-class mappers (Phase 06)
+/// <see cref="TokenSet"/> without building each token's dot path, which the generated token-to-class mappers
 /// use so that populating an object allocates nothing. Every read of one scope sees the same state.
 /// </summary>
 /// <remarks>Get one from <see cref="TokenSet.Scope(string)"/>; <c>default</c> is a scope that does not exist.</remarks>
@@ -79,6 +79,27 @@ public readonly struct TokenScope
         if (Token(name) is { } token && TokenSet.TryRead(token, out var kind, out var number, out _, out _) && kind == TokenValueKind.Number)
         {
             value = number;
+            return true;
+        }
+
+        value = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Tries to read a <c>number</c> token of the group as a <see cref="float"/>, rounded once from its written number;
+    /// see <see cref="TokenSet.TryGetSingle(string, out float)"/>.
+    /// </summary>
+    /// <param name="name">The token's name.</param>
+    /// <param name="value">The value, or 0 when the method returns false.</param>
+    /// <returns>False when there is no such token, it is not a <c>number</c>, it is in error and never had a good value, or it is beyond <see cref="float"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    public bool TryGetSingle(string name, out float value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (Token(name) is { } token && TokenSet.TryReadSingle(token, out var single))
+        {
+            value = single;
             return true;
         }
 
@@ -189,5 +210,6 @@ public readonly struct TokenScope
 
     private ResolvedToken? Token(string name) => group?.Find(name)?.Token;
 
-    private string Join(string name) => Path.Length == 0 ? name : Path + "." + name;
+    // The dot path of a member of this group.
+    internal string Join(string name) => Path.Length == 0 ? name : Path + "." + name;
 }

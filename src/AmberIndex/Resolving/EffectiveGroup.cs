@@ -16,18 +16,14 @@ internal sealed class EffectiveGroup
     private readonly NameTable<EffectiveEntry> byName = new();
     private string? path;
 
-    internal EffectiveGroup(WrittenGroup? local, List<EffectiveGroup> bases, EffectiveGroup? parent, string name, bool listed)
+    internal EffectiveGroup(WrittenGroup? local, List<EffectiveGroup> bases, EffectiveGroup? parent, string name)
     {
         Local = local;
         Bases = bases;
         Parent = parent;
         Name = name;
-        Listed = listed;
         PathLength = parent is null ? 0 : parent.PathLength + (parent.PathLength == 0 ? 0 : 1) + name.Length;
     }
-
-    /// <summary>Gets whether the group is in the document's merged view, not a standalone <c>$extends</c> target.</summary>
-    public bool Listed { get; }
 
     /// <summary>Gets the length of <see cref="Path"/>, known without building it.</summary>
     public int PathLength { get; }
@@ -56,11 +52,6 @@ internal sealed class EffectiveGroup
 
     /// <summary>Gets the group's own <c>$extensions</c>, else the first one inherited.</summary>
     public LayerMember? Extensions { get; internal set; }
-
-    public Member? TypeMember => Type?.Member;
-
-    /// <summary>Gets the written group whose <c>$type</c> <see cref="TypeMember"/> is.</summary>
-    public ObjectNode? TypeDeclarer => Type?.Node;
 
     /// <summary>Gets the layer that defines the group: its own latest, else that of the group it first inherits from.</summary>
     public int Layer => Local?.Layer ?? (Bases.Count > 0 ? Bases[0].Layer : 0);
@@ -95,10 +86,10 @@ internal sealed class EffectiveGroup
 
     internal bool Contains(string name) => byName.Find(name) is not null;
 
-    // A copy of this materialized group with one child replaced, for a patched state (T14.3.2); this group is unchanged.
+    // A copy of this materialized group with one child replaced, for a patched state; this group is unchanged.
     internal EffectiveGroup With(string name, EffectiveEntry replacement)
     {
-        var copy = new EffectiveGroup(Local, Bases, Parent, Name, Listed)
+        var copy = new EffectiveGroup(Local, Bases, Parent, Name)
         {
             IsMaterialized = IsMaterialized,
             Type = Type,

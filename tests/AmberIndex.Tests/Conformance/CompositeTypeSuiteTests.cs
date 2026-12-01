@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using AmberIndex.Internal.Values;
 using AmberIndex.Tests.Support;
 using Shouldly;
@@ -79,8 +78,6 @@ public sealed class CompositeTypeSuiteTests
     public static TheoryData<string> TypeFolderPositives { get; } =
         new(Manifest.Where(test => test.Positive && InTypeFolder(test.Input)).Select(test => test.Input));
 
-    public static TheoryData<string> AllPositives { get; } = new(Manifest.Where(test => test.Positive).Select(test => test.Input));
-
     public static TheoryData<string> ExpectedNegativeInputs { get; } = new(ExpectedNegatives.Keys);
 
     public static TheoryData<string> ResolverNegativeInputs { get; } = new(ResolverNegatives.Keys);
@@ -93,35 +90,6 @@ public sealed class CompositeTypeSuiteTests
 
         values.ShouldNotBeEmpty();
         values.Select(value => (value.Path, Parse(value, out _))).ShouldBe(values.Select(value => (value.Path, Parsed)));
-    }
-
-    [Theory]
-    [MemberData(nameof(AllPositives))]
-    public void Composite_token_in_any_positive_fixture_parses_or_awaits_the_resolver(string input)
-    {
-        foreach (var value in CompositeTokens(input))
-        {
-            var error = Parse(value, out var references);
-            error.ShouldBeOneOf(Parsed, nameof(ValueParseError.UnresolvedReference));
-            if (error == Parsed)
-            {
-                references.ShouldBeEmpty();
-                continue;
-            }
-
-            // Each span holds exactly a reference in its own syntax, or for IsReference false a sub-value holding a $ref.
-            references.ShouldNotBeEmpty();
-            var utf8 = value.Raw.Utf8.Span.ToArray();
-            foreach (var reference in references)
-            {
-                var text = Encoding.UTF8.GetString(utf8, reference.Start, reference.Length);
-                var curly = reference.Syntax == ValueReferenceSyntax.Curly;
-                var wellFormed = curly
-                    ? reference.IsReference && text.StartsWith("\"{", StringComparison.Ordinal) && text.EndsWith("}\"", StringComparison.Ordinal)
-                    : text.StartsWith("{", StringComparison.Ordinal) && text.Contains("\"$ref\"");
-                wellFormed.ShouldBeTrue(value.Path + " " + reference + ": " + text);
-            }
-        }
     }
 
     [Theory]

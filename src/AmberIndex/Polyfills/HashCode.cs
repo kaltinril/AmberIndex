@@ -1,11 +1,10 @@
-// T01.4.4 polyfill: System.HashCode (.NET Core 2.1 / netstandard2.1) for the netstandard2.0 build,
+// Polyfill: System.HashCode (.NET Core 2.1 / netstandard2.1) for the netstandard2.0 build,
 // internal and in the BCL namespace so GetHashCode overrides read the same on every target. It is
 // xxHash32 with a per-process random seed, the algorithm the BCL uses (dotnet/runtime, MIT). Like
 // the BCL, values change from process to process: nothing may depend on hash values or hash order.
 #if !NET
 
 using System.Collections.Generic;
-using System.ComponentModel;
 
 namespace System;
 
@@ -159,18 +158,6 @@ internal struct HashCode
             return (int)hash;
         }
     }
-
-#pragma warning disable CS0809 // Obsolete member overrides non-obsolete member: matches the BCL type.
-    /// <summary>Not supported; use <see cref="ToHashCode"/>.</summary>
-    [Obsolete("HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.", error: true)]
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public override readonly int GetHashCode() => throw new NotSupportedException("HashCode.GetHashCode is not supported; use ToHashCode.");
-
-    /// <summary>Not supported; HashCode values are not comparable.</summary>
-    [Obsolete("HashCode is a mutable struct and should not be compared with other HashCodes.", error: true)]
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public override readonly bool Equals(object? obj) => throw new NotSupportedException("HashCode.Equals is not supported.");
-#pragma warning restore CS0809
 
     private void AddHash(int value)
     {

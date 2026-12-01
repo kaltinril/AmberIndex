@@ -27,7 +27,7 @@ public sealed class TextSpliceTests
     {
         var source = Bytes.Utf8("abcdef");
 
-        var result = TextSplice.Replace(source, new TextSpan(start, length), Bytes.Utf8(replacement));
+        var result = TextSplice.Replace(source, [new Splice(new TextSpan(start, length), Bytes.Utf8(replacement))]);
 
         result.ShouldBe(Bytes.Utf8(expected));
         source.ShouldBe(Bytes.Utf8("abcdef"), "the source buffer is never written");

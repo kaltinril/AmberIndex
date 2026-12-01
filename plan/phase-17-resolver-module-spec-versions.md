@@ -45,7 +45,7 @@
 
 ## Decisions
 
-- Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): Phase 17 stays deferred; the design doc's v1 non-goal (reading Resolver Module documents) stands (the coordinator's recommendation; none was recorded).
+- Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): Phase 17 stays deferred; the design doc's v1 non-goal (reading Resolver Module documents) stands (the session's recommendation; none was recorded).
 - None yet.
 
 ## Open questions

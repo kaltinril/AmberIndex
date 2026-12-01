@@ -45,7 +45,7 @@
 
 ### F14.4 Regression check
 
-- [x] T14.4.1 Register a benchmark run in CI (scheduled or manual) or the `/release` skill, comparing against the baseline with a stated tolerance. **Accept:** registered with its exact command (a check nobody remembers to run does not exist). Done: `.github/workflows/benchmarks.yml` (manual dispatch) and a `/release` step run the commands in `benchmarks/README.md`, Regression check; `eng/Test-BenchmarkRegression.ps1` compares with `benchmarks/regression-baseline.json`: allocations at most 10% plus 64 bytes over (zero stays zero), `ReadBenchmarks` time ratios to `DictionaryHit` at most 1.5 times (a path faster than the dictionary hit no slower than it). Seen red on a copy of a run with an injected allocation, a 20% larger allocation and a doubled read time; green on the run itself.
+- [x] T14.4.1 Register a benchmark run in CI (scheduled or manual) or the `/release` skill, comparing against the baseline with a stated tolerance. **Accept:** registered with its exact command (a check nobody remembers to run does not exist). Done: `.github/workflows/benchmarks.yml` (manual dispatch, on demand after a change to a hot path, and a `/release` step) runs the commands in `benchmarks/README.md`, Regression check; `eng/Test-BenchmarkRegression.ps1` compares allocations with `benchmarks/regression-baseline.json`: at most 10% plus 64 bytes over, zero stays zero. Seen red on a copy of a run with an injected allocation and a 20% larger allocation; green on the run itself.
 
 ### F14.5 Stream-load allocation
 
@@ -60,8 +60,9 @@ The `LoadBenchmarks` baseline (`benchmarks/README.md`) shows `TokenDocument.Load
 
 ## Decisions
 
-- Decided (coordinator, under the owner's directive, 2026-11-30): the per-read baseline is the measured one, about 49 ns for `GetSingle` by path (4.7 times a dictionary lookup); a handle is the per-frame path. `PendingScenarios.cs` is deleted, since no scenario waits for library code.
+- Decided by recommendation under the owner's 2026-11-30 delegation (stands until the owner reverses it): the per-read baseline is the measured one, about 49 ns for `GetSingle` by path (4.7 times a dictionary lookup); a handle is the per-frame path. `PendingScenarios.cs` is deleted, since no scenario waits for library code.
+- The regression check compares allocations only, not time ratios: `--job short` timings on a shared runner are too noisy for a 1.5x tolerance, the Benchmarks workflow had never run, and allocations are deterministic. It runs on demand, not before each release.
 
 ## Open questions
 
-- [x] What per-read cost is acceptable for FRB2 on mobile and web? Recommendation: within 2x of a dictionary lookup for `GetSingle`, a field read plus a volatile load for `handle.Value`. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): `GetSingle` within 2x of a dictionary lookup; `handle.Value` a field read plus a volatile load. Then, against the measurement (`benchmarks/README.md`), the coordinator accepted under the owner's directive (2026-11-30) about 49 ns per path read, 4.7 times a dictionary lookup, as the baseline; `handle.Value` meets its budget.
+- [x] What per-read cost is acceptable for FRB2 on mobile and web? Recommendation: within 2x of a dictionary lookup for `GetSingle`, a field read plus a volatile load for `handle.Value`. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): `GetSingle` within 2x of a dictionary lookup; `handle.Value` a field read plus a volatile load. Then, against the measurement (`benchmarks/README.md`), about 49 ns per path read, 4.7 times a dictionary lookup, was accepted as the baseline under the same delegation; `handle.Value` meets its budget.

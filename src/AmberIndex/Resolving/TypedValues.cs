@@ -3,12 +3,14 @@ using AmberIndex.Internal.Values;
 namespace AmberIndex.Resolving;
 
 /// <summary>
-/// The official types Phase 10 resolves to typed values, their parsers, and what a parse failure is reported as
-/// (plan/done/phase-10-more-value-types.md, Decisions, the <c>ValueParseError</c> mapping; project_decisions.md, Phase 10 typed
-/// values). The full check replaced Phase 02's cheap checks, so each problem is reported once. Messages never quote the value (<see cref="TokenError.Message"/>).
+/// The official types resolved to typed values, their parsers, and what a parse failure is reported as, each problem
+/// once. Messages never quote the value (<see cref="TokenError.Message"/>).
 /// </summary>
 internal static class TypedValues
 {
+    /// <summary>The <c>number</c> type, which resolves to a double on its own path, not to a typed value.</summary>
+    public const string NumberType = "number";
+
     /// <summary>Returns the value kind a type resolves to, or null when the type is kept raw or has its own path (number).</summary>
     public static TokenValueKind? KindOf(string? type) => type switch
     {
@@ -30,106 +32,34 @@ internal static class TypedValues
     /// <summary>Parses a value of a type <see cref="KindOf"/> resolves; the boxed typed value, or null on failure.</summary>
     public static bool TryParse(TokenValueKind kind, RawTokenValue raw, out object? value, out ValueParseError error)
     {
-        value = null;
         switch (kind)
         {
             case TokenValueKind.Dimension:
-                if (TokenValueParsers.TryParseDimension(raw, out var dimension, out error))
-                {
-                    value = dimension;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseDimension(raw, out var dimension, out error), dimension, out value);
             case TokenValueKind.Duration:
-                if (TokenValueParsers.TryParseDuration(raw, out var duration, out error))
-                {
-                    value = duration;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseDuration(raw, out var duration, out error), duration, out value);
             case TokenValueKind.FontWeight:
-                if (TokenValueParsers.TryParseFontWeight(raw, out var fontWeight, out error))
-                {
-                    value = fontWeight;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseFontWeight(raw, out var fontWeight, out error), fontWeight, out value);
             case TokenValueKind.FontFamily:
-                if (TokenValueParsers.TryParseFontFamily(raw, out var fontFamily, out error))
-                {
-                    value = fontFamily;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseFontFamily(raw, out var fontFamily, out error), fontFamily, out value);
             case TokenValueKind.Color:
-                if (TokenValueParsers.TryParseColor(raw, out var color, out error))
-                {
-                    value = color;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseColor(raw, out var color, out error), color, out value);
             case TokenValueKind.CubicBezier:
-                if (TokenValueParsers.TryParseCubicBezier(raw, out var cubicBezier, out error))
-                {
-                    value = cubicBezier;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseCubicBezier(raw, out var cubicBezier, out error), cubicBezier, out value);
             case TokenValueKind.StrokeStyle:
-                if (TokenValueParsers.TryParseStrokeStyle(raw, out var strokeStyle, out error, out _))
-                {
-                    value = strokeStyle;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseStrokeStyle(raw, out var strokeStyle, out error, out _), strokeStyle, out value);
             case TokenValueKind.Border:
-                if (TokenValueParsers.TryParseBorder(raw, out var border, out error, out _))
-                {
-                    value = border;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseBorder(raw, out var border, out error, out _), border, out value);
             case TokenValueKind.Transition:
-                if (TokenValueParsers.TryParseTransition(raw, out var transition, out error, out _))
-                {
-                    value = transition;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseTransition(raw, out var transition, out error, out _), transition, out value);
             case TokenValueKind.Shadow:
-                if (TokenValueParsers.TryParseShadow(raw, out var shadow, out error, out _))
-                {
-                    value = shadow;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseShadow(raw, out var shadow, out error, out _), shadow, out value);
             case TokenValueKind.Gradient:
-                if (TokenValueParsers.TryParseGradient(raw, out var gradient, out error, out _))
-                {
-                    value = gradient;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseGradient(raw, out var gradient, out error, out _), gradient, out value);
             case TokenValueKind.Typography:
-                if (TokenValueParsers.TryParseTypography(raw, out var typography, out error, out _))
-                {
-                    value = typography;
-                    return true;
-                }
-
-                return false;
+                return Boxed(TokenValueParsers.TryParseTypography(raw, out var typography, out error, out _), typography, out value);
             default:
+                value = null;
                 error = ValueParseError.MalformedJson;
                 return false;
         }
@@ -149,6 +79,13 @@ internal static class TypedValues
         ValueParseError.UnknownMember => TokenErrorKind.InvalidMember,
         _ => TokenErrorKind.TypeMismatch,
     };
+
+    /// <summary>
+    /// Returns the message for a <c>color</c>, <c>dimension</c> or <c>duration</c> written as a string that is not the
+    /// pre-2025.10 string form either (spec 6.8), which keeps the token raw with a warning; it never quotes the value.
+    /// </summary>
+    public static string UnreadableString(string type) =>
+        $"A {type} value must be an object (spec {UnreadableStringSection(type)}); this one is a string, and not one of the forms used before the 2025.10 format (spec 6.8) either, so it is not read and the token is kept as written.";
 
     /// <summary>Returns the message for a failure of a value of <paramref name="type"/>.</summary>
     public static string Message(string type, ValueParseError error, RawValueKind kind)
@@ -184,8 +121,15 @@ internal static class TypedValues
         };
     }
 
+    private static string UnreadableStringSection(string type) => type switch
+    {
+        "color" => "8.1",
+        "dimension" => "8.2",
+        _ => "8.5",
+    };
+
     // The JSON kinds a type's value may be at the top (spec 8.1 to 8.6); a string for a color, dimension or duration that
-    // the pre-2025.10 form does not read is reported by ValueShape instead.
+    // the pre-2025.10 form does not read is reported by UnreadableString instead.
     private static bool Takes(string type, RawValueKind kind) => type switch
     {
         "fontWeight" => kind is RawValueKind.Number or RawValueKind.String,
@@ -217,4 +161,11 @@ internal static class TypedValues
         ValueParseError.InvalidString => "holds a string that cannot be decoded",
         _ => "cannot be read",
     };
+
+    // Boxes a parsed value once, only on success.
+    private static bool Boxed<T>(bool parsed, T result, out object? value)
+    {
+        value = parsed ? result : null;
+        return parsed;
+    }
 }

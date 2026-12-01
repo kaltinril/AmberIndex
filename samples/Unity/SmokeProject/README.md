@@ -1,7 +1,9 @@
 # Unity smoke project (not yet run in Unity)
 
 A ready-made Unity 2022.3 project for the manual Unity smoke check ([../README.md](../README.md), F16.5), including the
-generated accessors. **It has not been run in Unity yet** (T16.5.2 is deferred, see `plan/done/phase-16-ci-release-nuget.md`).
+generated accessors. **It has not been run in Unity yet** (T16.5.2, `plan/phase-16-ci-release-nuget.md`): Unity 2022.3.5f1 is
+installed at `C:\Program Files\Unity\Hub\Editor\2022.3.5f1`, but the Unity Hub is not logged in, so the Editor cannot
+run in batch mode.
 It was checked only outside Unity: the smoke script compiles at C# 9 and passes on .NET 10 against stand-in UnityEngine
 types, and the .NET SDK's compiler hands the token file and its `Default.globalconfig` metadata to the generator's
 Unity build. The first real run is itself part of the check.
@@ -53,8 +55,9 @@ whether it reads `Default.globalconfig`. Unity's 2022.3 manual documents neither
 
 ## Run it
 
-With Unity 2022.3 (and the Windows Build Support (IL2CPP) module for the IL2CPP player) installed and a licence
-activated, from this folder in PowerShell:
+Unity 2022.3.5f1 is installed at the path below. Log in to the Unity Hub first (the Editor refuses batch mode until the
+licence check passes), and install the Windows Build Support (IL2CPP) module for the IL2CPP player; then, from this
+folder in PowerShell:
 
 ```powershell
 $unity = 'C:\Program Files\Unity\Hub\Editor\2022.3.5f1\Editor\Unity.exe'
@@ -75,4 +78,5 @@ Get-Content "$project\Builds\IL2CPP\amberindex-smoke.txt"
 ```
 
 Each step must exit with code 0, and `editor.log` and each `amberindex-smoke.txt` must show `AmberIndex Unity smoke OK`. The
-IL2CPP build needs Visual Studio's C++ tools. Record the results as `../README.md` section 6 describes.
+IL2CPP build needs Visual Studio's C++ tools. Record the results as `../README.md` section 6 describes, then put the
+Unity step back into the `/release` skill (it is left out until this smoke has run once).

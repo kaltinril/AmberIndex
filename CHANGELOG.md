@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A number written by an edit is always formatted by the exact shortest-digits algorithm; the 128-bit fast path is removed. The output is byte-identical, and formatting a number on an edit allocates a little more.
+- `Create` of a struct uses its parameterless constructor (its default value when none is declared), never a parameterized one, in the generator and in `AmberIndex.Reflection`; this is now documented and tested.
+- The reference docs for `TokenErrorKind`, `PathSyntaxError` and `JsonPointerTargetKind` give one line per member with one shared severity note.
+
+Performance:
+
+- Resolving skips `$extends` cycle detection when no group has `$extends`, and scalar values share one empty reference list.
+- Reading a number of up to 19 significant digits zeroes a 20-byte digit buffer instead of 801 bytes.
+- UTF-8 validation on `net10.0` asks the runtime's vectorized `Utf8.IsValid` first.
+
+### Fixed
+
+- A number edit to a document in a set left tokens that read that number through a `{"$ref"}` inside a `color`, `dimension`, `duration`, `cubicBezier`, `fontWeight`, `fontFamily` or raw value stale, with no change event; those tokens now take the new value and raise their change events.
+- After a number edit to a document in a set, `TokenInfo.WrittenValue` and the `GetTokens()` entry for the edited token showed the text from before the edit until the next full resolve.
+- `TokenSet.Reload(int, Stream)` and `Reload(int, string)` applied the content to whichever document sat at the index once the stream was read; it now goes to the document the call began with, wherever a concurrent `MoveLayer` put it, and is dropped if that document left the set meanwhile.
+- `GetSingle`, `TryGetSingle` and `SingleTokenHandle` rounded twice (text to `double` to `float`); the `float` is now parsed once from the written text, so `1.00000005960464477550` reads as `1.0000001f`.
+- A `float` member mapped by the token-to-class generator or `AmberIndex.Reflection` rounded the token's `double` again; it now reads the `float` that `GetSingle` reads (through the new `TokenScope.TryGetSingle` and `TokenMappingCollector.ReadSingle`), so `1.00000005960464477550` maps as `1.0000001f`.
+- The token-to-class generator's `Create` compiles for a type with C# `required` members: a required member is a required token (`MissingRequired`, and its default when the token is missing), `Populate` sets one that has a `set` accessor, and a required member that is not mapped leaves the type without `Create`, with the new warning `AMB0614`, unless the constructor carries `[SetsRequiredMembers]`. `AmberIndex.Reflection` behaves the same.
+- `AMB0608` (two members read one token name) also catches a member whose naming-policy name another member reads, in the generator and in `AmberIndex.Reflection`.
+- A `[TokenMappable(File = ...)]` file that matches more than one `AdditionalFiles` item is the new warning `AMB0615`, naming every path, instead of silently using the first; only the additional files a context names reach the file check, so other additional-file changes no longer re-run it.
+
 ## [0.1.0-preview.1] - 2026-11-30
 
 ### Added

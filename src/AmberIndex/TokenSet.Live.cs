@@ -6,7 +6,7 @@ using AmberIndex.Resolving;
 namespace AmberIndex;
 
 /// <content>
-/// Live sets (Phase 07): reloads, change events and errors events. Every change to the set builds a whole new state off to
+/// Live sets: reloads, change events and errors events. Every change to the set builds a whole new state off to
 /// the side and publishes it with one write under the writer lock; its events fire after the lock is released, on the
 /// thread that made the change (design, Threading; object model section 6).
 /// </content>
@@ -35,11 +35,20 @@ public sealed partial class TokenSet
     /// <exception cref="ArgumentException"><paramref name="utf8Json"/> cannot be read.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="layerIndex"/> is not a layer's index.</exception>
     /// <remarks>
+    /// <para>
     /// <see cref="Layers"/> keeps the same <see cref="TokenDocument"/>: its content becomes its next version
     /// (<see cref="TokenDocument.Version"/> grows by one) and its load options are kept. A stream that throws an
     /// exception while it is read (an <see cref="IOException"/>, an <see cref="UnauthorizedAccessException"/>, bad data, a
     /// disposed stream) is reported as <see cref="TokenErrorKind.ReadFailed"/> and the document keeps its content. Content that is not valid JSON becomes the document's content all the same (its bytes are kept
     /// for saving), so its tokens leave the set until a reload fixes it.
+    /// </para>
+    /// <para>
+    /// The content goes to the document that is the layer when the call begins, wherever another thread's
+    /// <see cref="MoveLayer(int, int)"/> puts it while the stream is read. A document that <see cref="RemoveLayer(int)"/>
+    /// or <see cref="SetLayers(IEnumerable{TokenDocument})"/> takes out of the set meanwhile is not reloaded: the
+    /// content is dropped and the set and the document are unchanged, as <see cref="ApplyPendingChanges"/> leaves a
+    /// flagged document that left the set.
+    /// </para>
     /// </remarks>
     public void Reload(int layerIndex, Stream utf8Json)
     {
@@ -57,11 +66,11 @@ public sealed partial class TokenSet
         }
         catch (Exception exception) when (IsReadFailure(exception))
         {
-            Apply(layerIndex, null, exception);
+            Apply(document, null, exception);
             return;
         }
 
-        Apply(layerIndex, TokenDocument.Load(source, document.Options), null);
+        Apply(document, TokenDocument.Load(source, document.Options), null);
     }
 
     /// <summary>Replaces one layer's content from a string and resolves the set again; as <see cref="Reload(int, Stream)"/>.</summary>
@@ -72,7 +81,8 @@ public sealed partial class TokenSet
     public void Reload(int layerIndex, string json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        Apply(layerIndex, TokenDocument.Load(json, LayerAt(layerIndex).Options), null);
+        var document = LayerAt(layerIndex);
+        Apply(document, TokenDocument.Load(json, document.Options), null);
     }
 
     /// <summary>Removes one layer and resolves the set again, raising events for what changed; the document is free to join another set.</summary>
@@ -202,9 +212,9 @@ public sealed partial class TokenSet
         events.Raise();
     }
 
-    // F07.5: an applied edit to one of the set's documents; the set resolves again and raises what a reload with the edited
+    // An applied edit to one of the set's documents; the set resolves again and raises what a reload with the edited
     // bytes would. Called with no document lock held.
-    // Whether a simple number edit may patch the state instead of resolving in full (T14.3.2); tests switch it off for the oracle.
+    // Whether a simple number edit may patch the state instead of resolving in full; tests switch it off for the oracle.
     internal bool PatchEdits { get; set; } = true;
 
     // How many edits were applied by patching, for tests.
@@ -222,7 +232,7 @@ public sealed partial class TokenSet
                 return;
             }
 
-            // T14.3.2: a number set over a number on a token nothing depends on patches the state; anything else resolves.
+            // A number set over a number on a token nothing depends on patches the state; anything else resolves.
             if (numberPath is not null && PatchEdits && current.TryPatch(layer, document, numberPath) is { } patched)
             {
                 var (table, errors) = Refresh(patched, current.Handles);
@@ -248,13 +258,21 @@ public sealed partial class TokenSet
             : throw new ArgumentOutOfRangeException(nameof(layerIndex), layerIndex, "There is no layer at this index.");
     }
 
-    private void Apply(int layerIndex, TokenDocument? loaded, Exception? failure)
+    // A reload's content, or its read failure, applied to the document the call began with: the stream was read outside
+    // the lock, so the layer's index is taken again here, where it sits now; a document that left the set meanwhile has
+    // no layer to receive either, and the set stays as it is.
+    private void Apply(TokenDocument document, TokenDocument? loaded, Exception? failure)
     {
         PendingEvents events;
         lock (layerLock)
         {
             var current = snapshot;
-            var document = LayerAt(layerIndex);
+            var layerIndex = Array.IndexOf(current.Documents, document);
+            if (layerIndex < 0)
+            {
+                return;
+            }
+
             if (loaded is not null)
             {
                 document.ReplaceWith(loaded);
@@ -312,7 +330,7 @@ public sealed partial class TokenSet
 
         // Delivers this change's events, or, when a handler of this set is already running on this thread (it made this
         // change), queues them behind that change's, so a re-entrant change's events come after the outer change's, in
-        // order (QA on PR #46, S1). Changes on other threads raise on their own thread, as the threading contract says.
+        // order. Changes on other threads raise on their own thread, as the threading contract says.
         public void Raise()
         {
             var draining = Draining ??= [];
@@ -387,7 +405,7 @@ public sealed partial class TokenSet
                 var path = raws[i].Path;
                 var changed = old.Find(path)?.Token?.Good() is { } was && next.Find(path)?.Token?.Good() is { } now
                     ? !same.Same(was, now)
-                    : !same.Same(new TokenValue(TokenValueKind.Raw, 0, before[i].Value), new TokenValue(TokenValueKind.Raw, 0, after[i].Value));
+                    : !same.Same(new TokenValue(TokenValueKind.Raw, 0, 0, before[i].Value), new TokenValue(TokenValueKind.Raw, 0, 0, after[i].Value));
                 if (changed)
                 {
                     raws[i].OnChanged(before[i].Value, after[i].Value);

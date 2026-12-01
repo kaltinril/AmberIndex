@@ -6,25 +6,25 @@ using AmberIndex.Resolving;
 namespace AmberIndex;
 
 /// <content>
-/// Typed handles for the official types Phase 10 resolves (F10.6): one column of handle states per type, refreshed and
+/// Typed handles for the official types resolved to typed values: one column of handle states per type, refreshed and
 /// diffed like the number and raw handles.
 /// </content>
 public sealed partial class TokenSet
 {
     private readonly TypedColumn[] typedColumns =
     [
-        new TypedColumn<TokenDimension>(0, TokenValueKind.Dimension),
-        new TypedColumn<TokenDuration>(1, TokenValueKind.Duration),
-        new TypedColumn<TokenColor>(2, TokenValueKind.Color),
-        new TypedColumn<TokenFontWeight>(3, TokenValueKind.FontWeight),
-        new TypedColumn<TokenFontFamily>(4, TokenValueKind.FontFamily),
-        new TypedColumn<TokenCubicBezier>(5, TokenValueKind.CubicBezier),
-        new TypedColumn<TokenStrokeStyle>(6, TokenValueKind.StrokeStyle),
-        new TypedColumn<TokenBorder>(7, TokenValueKind.Border),
-        new TypedColumn<TokenTransition>(8, TokenValueKind.Transition),
-        new TypedColumn<TokenShadow>(9, TokenValueKind.Shadow),
-        new TypedColumn<TokenGradient>(10, TokenValueKind.Gradient),
-        new TypedColumn<TokenTypography>(11, TokenValueKind.Typography),
+        new TypedColumn<TokenDimension>(TokenValueKind.Dimension),
+        new TypedColumn<TokenDuration>(TokenValueKind.Duration),
+        new TypedColumn<TokenColor>(TokenValueKind.Color),
+        new TypedColumn<TokenFontWeight>(TokenValueKind.FontWeight),
+        new TypedColumn<TokenFontFamily>(TokenValueKind.FontFamily),
+        new TypedColumn<TokenCubicBezier>(TokenValueKind.CubicBezier),
+        new TypedColumn<TokenStrokeStyle>(TokenValueKind.StrokeStyle),
+        new TypedColumn<TokenBorder>(TokenValueKind.Border),
+        new TypedColumn<TokenTransition>(TokenValueKind.Transition),
+        new TypedColumn<TokenShadow>(TokenValueKind.Shadow),
+        new TypedColumn<TokenGradient>(TokenValueKind.Gradient),
+        new TypedColumn<TokenTypography>(TokenValueKind.Typography),
     ];
 
     /// <summary>Returns the set's handle reading a <c>dimension</c> token, created on first use.</summary>
@@ -228,13 +228,10 @@ public sealed partial class TokenSet
     /// <summary>One typed handle column, through which the set treats every typed column alike.</summary>
     private abstract class TypedColumn
     {
-        protected TypedColumn(int index, TokenValueKind kind)
+        protected TypedColumn(TokenValueKind kind)
         {
-            Index = index;
             Kind = kind;
         }
-
-        public int Index { get; }
 
         public TokenValueKind Kind { get; }
 
@@ -248,8 +245,8 @@ public sealed partial class TokenSet
     private sealed class TypedColumn<T> : TypedColumn
         where T : struct, IEquatable<T>
     {
-        public TypedColumn(int index, TokenValueKind kind)
-            : base(index, kind)
+        public TypedColumn(TokenValueKind kind)
+            : base(kind)
         {
         }
 
@@ -270,7 +267,7 @@ public sealed partial class TokenSet
             {
                 var path = Handles[i].Path;
                 var token = built.Find(path)?.Token;
-                if (token is not null && TryValue(token, out var kind, out _, out var typed, out _) && kind == Kind)
+                if (token is not null && TryValue(token, out var kind, out _, out _, out var typed, out _) && kind == Kind)
                 {
                     states[i] = State(built, path, (T)typed!, token.IsBroken);
                     continue;

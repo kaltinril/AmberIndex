@@ -6,20 +6,11 @@ internal enum MemberRole
     /// <summary><c>$value</c> (spec 5.1).</summary>
     Value,
 
-    /// <summary><c>$type</c> (spec 5.2.2).</summary>
-    Type,
-
-    /// <summary><c>$description</c> (spec 5.2.1).</summary>
-    Description,
-
-    /// <summary><c>$deprecated</c> (spec 5.2.4).</summary>
-    Deprecated,
-
-    /// <summary><c>$extensions</c> (spec 5.2.3).</summary>
-    Extensions,
-
-    /// <summary><c>$extends</c> in a group (spec 6.4).</summary>
-    Extends,
+    /// <summary>
+    /// <c>$type</c>, <c>$description</c>, <c>$deprecated</c>, <c>$extensions</c> (spec 5.2) or, in a group, <c>$extends</c>
+    /// (spec 6.4); read by name through <see cref="ObjectNode"/>, never by role.
+    /// </summary>
+    Property,
 
     /// <summary><c>$ref</c> in a token or reference object (spec 7.1.2; conformance matrix A07).</summary>
     Ref,

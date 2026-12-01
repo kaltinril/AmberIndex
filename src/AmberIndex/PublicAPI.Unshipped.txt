@@ -1,1 +1,3 @@
 #nullable enable
+AmberIndex.Mapping.TokenMappingCollector.ReadSingle(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out float value) -> bool
+AmberIndex.TokenScope.TryGetSingle(string! name, out float value) -> bool

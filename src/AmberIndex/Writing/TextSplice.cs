@@ -8,22 +8,10 @@ namespace AmberIndex.Writing;
 internal static class TextSplice
 {
     /// <summary>
-    /// Returns a new buffer holding <paramref name="source"/> with <paramref name="span"/> replaced by
-    /// <paramref name="replacement"/>. The source is never modified: document versions are copy-on-write (object model
-    /// section 2), so a <see cref="RawTokenValue"/> over the old buffer stays valid.
-    /// </summary>
-    public static byte[] Replace(byte[] source, TextSpan span, ReadOnlySpan<byte> replacement)
-    {
-        var result = new byte[source.Length - span.Length + replacement.Length];
-        source.AsSpan(0, span.Start).CopyTo(result);
-        replacement.CopyTo(result.AsSpan(span.Start));
-        source.AsSpan(span.End).CopyTo(result.AsSpan(span.Start + replacement.Length));
-        return result;
-    }
-
-    /// <summary>
     /// Returns a new buffer holding <paramref name="source"/> with every splice applied in one copy. The splices are in
-    /// source order and do not overlap; every span refers to <paramref name="source"/>.
+    /// source order and do not overlap; every span refers to <paramref name="source"/>. The source is never modified:
+    /// document versions are copy-on-write (object model section 2), so a <see cref="RawTokenValue"/> over the old
+    /// buffer stays valid.
     /// </summary>
     /// <exception cref="ArgumentException">The splices are out of order or overlap.</exception>
     public static byte[] Replace(byte[] source, IReadOnlyList<Splice> splices)

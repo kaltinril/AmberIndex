@@ -60,8 +60,19 @@ public sealed class PortableMathTests
             PortableMath.SinCosDegrees(degrees, out var sin, out var cos);
 
             var radians = degrees * Math.PI / 180;
-            Math.Abs(sin - Math.Sin(radians)).ShouldBeLessThan(1.5e-15, $"sin {degrees}");
-            Math.Abs(cos - Math.Cos(radians)).ShouldBeLessThan(1.5e-15, $"cos {degrees}");
+            var sinError = Math.Abs(sin - Math.Sin(radians));
+            var cosError = Math.Abs(cos - Math.Cos(radians));
+
+            // The messages are built only for a failing step: two interpolations per step would dominate the loop.
+            if (!(sinError < 1.5e-15))
+            {
+                sinError.ShouldBeLessThan(1.5e-15, $"sin {degrees}");
+            }
+
+            if (!(cosError < 1.5e-15))
+            {
+                cosError.ShouldBeLessThan(1.5e-15, $"cos {degrees}");
+            }
         }
     }
 

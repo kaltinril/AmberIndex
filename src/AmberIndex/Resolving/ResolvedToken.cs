@@ -28,17 +28,22 @@ internal sealed class ResolvedToken : Resolvable
     private string? path;
 
     internal ResolvedToken(ObjectNode node, int layer, EffectiveGroup group, string name)
+        : this(node, layer, group, name, group.Local?.Find(name)?.Token != node)
+    {
+    }
+
+    private ResolvedToken(ObjectNode node, int layer, EffectiveGroup group, string name, bool isInherited)
     {
         Node = node;
         Layer = layer;
         Group = group;
         Name = name;
-        IsInherited = group.Local?.Find(name)?.Token != node;
+        IsInherited = isInherited;
     }
 
     /// <summary>
     /// Gets the written token or reference object that defines this token: its own, or for a token inherited through
-    /// <c>$extends</c>, the one it is inherited from, whose text an edit would change (T02.6.2).
+    /// <c>$extends</c>, the one it is inherited from, whose text an edit would change.
     /// </summary>
     public ObjectNode Node { get; }
 
@@ -125,11 +130,17 @@ internal sealed class ResolvedToken : Resolvable
     /// </summary>
     public RawTokenValue? Value { get; internal set; }
 
-    /// <summary>Gets what the value resolves to: <see cref="TokenValueKind.Number"/> for a <c>number</c>, a typed kind for a type Phase 10 resolves, else raw.</summary>
+    /// <summary>Gets what the value resolves to: <see cref="TokenValueKind.Number"/> for a <c>number</c>, a typed kind for another official type, else raw.</summary>
     public TokenValueKind Kind { get; internal set; }
 
     /// <summary>Gets the resolved number when <see cref="Kind"/> is <see cref="TokenValueKind.Number"/>.</summary>
     public double Number { get; internal set; }
+
+    /// <summary>
+    /// Gets the resolved number as a <see cref="float"/>, rounded once from the written text (never from <see cref="Number"/>,
+    /// which could land on the wrong neighbour); an infinity when the number is beyond the finite float range.
+    /// </summary>
+    public float Single { get; internal set; }
 
     /// <summary>
     /// Gets the resolved typed value, boxed once when the set resolves, for a typed <see cref="Kind"/> other than
@@ -211,23 +222,25 @@ internal sealed class ResolvedToken : Resolvable
 
     // The value a read returns: the token's own, or, while it is broken, the last good value; null when it has neither.
     internal TokenValue? Good() =>
-        !IsBroken ? new TokenValue(Kind, Number, Value!.Value, Typed)
-        : LastGood is { } good ? new TokenValue(good.Kind, good.Number, good.Raw, good.Typed)
+        !IsBroken ? new TokenValue(Kind, Number, Single, Value!.Value, Typed)
+        : LastGood is { } good ? new TokenValue(good.Kind, good.Number, good.Single, good.Raw, good.Typed)
         : null;
 
     internal override string Describe => Path;
 
-    // A copy of this literal number token with another number (T14.3.2), for a patched state: the same written token, type
-    // and group, a new value read from the edited text. The original stays as it was, so the previous state is unchanged.
-    internal ResolvedToken WithNumber(double number, RawTokenValue value)
+    // A copy of this literal number token with another number, for a patched state: the same type and group, the
+    // token as the edited text writes it (its spans index that text, and the listing reads its written value from it), a
+    // new value read from that text. The original stays as it was, so the previous state is unchanged.
+    internal ResolvedToken WithNumber(ObjectNode node, double number, float single, RawTokenValue value)
     {
-        var copy = new ResolvedToken(Node, Layer, Group, Name)
+        var copy = new ResolvedToken(node, Layer, Group, Name, IsInherited)
         {
             Type = Type,
             TypeSource = TypeSource,
             TypeMember = TypeMember,
             Kind = TokenValueKind.Number,
             Number = number,
+            Single = single,
             Value = value,
             References = References,
             Visit = Visit,
@@ -240,10 +253,11 @@ internal sealed class ResolvedToken : Resolvable
 /// <summary>A resolved value a token set keeps for a token that a later state breaks: its last good value.</summary>
 internal sealed class GoodValue
 {
-    public GoodValue(TokenValueKind kind, double number, object? typed, RawTokenValue raw)
+    public GoodValue(TokenValueKind kind, double number, float single, object? typed, RawTokenValue raw)
     {
         Kind = kind;
         Number = number;
+        Single = single;
         Typed = typed;
         Raw = raw;
     }
@@ -251,6 +265,8 @@ internal sealed class GoodValue
     public TokenValueKind Kind { get; }
 
     public double Number { get; }
+
+    public float Single { get; }
 
     public object? Typed { get; }
 
@@ -274,15 +290,41 @@ internal sealed class ValueLocation
     public RawValueKind Kind { get; }
 }
 
+/// <summary>Where the reference walk is with a token or a value site.</summary>
+/// <remarks>
+/// A token is resolved in two stages: located, its value's place known (all a pointer into the value needs), and finished,
+/// its errors known: its whole-value target's, and any loop among the {"$ref"} references written in its own value. A
+/// reference written in a value has one stage: it goes from <see cref="Locating"/> to <see cref="Finished"/>. A node met
+/// again while it is <see cref="Locating"/> or <see cref="Finishing"/> is on the stack, so it closes a cycle.
+/// </remarks>
+internal enum VisitState
+{
+    /// <summary>Not reached yet.</summary>
+    NotVisited,
+
+    /// <summary>On the walk's stack, its value's place not known yet.</summary>
+    Locating,
+
+    /// <summary>A token whose value's place is known, off the stack until a walk needs its errors.</summary>
+    Located,
+
+    /// <summary>A located token on the stack, waiting for its whole-value target and the sites in its value to finish.</summary>
+    Finishing,
+
+    /// <summary>Done: every finding about the node is known, and it never changes again.</summary>
+    Finished,
+}
+
 /// <summary>
 /// What the reference walk keeps for a token or a value site while it resolves (object model section 3: tokens and the
 /// references written inside values are the nodes of one reference graph).
 /// </summary>
 internal abstract class Resolvable
 {
-    // 0 not visited, 1 on the walk's stack, 2 finished; and the position on that stack.
-    internal int Visit { get; set; }
+    // Where the reference walk is with this node; see VisitState.
+    internal VisitState Visit { get; set; }
 
+    // The node's position on the walk's stack while it is Locating or Finishing.
     internal int WalkIndex { get; set; }
 
     // Where the reference text starts, for the findings about it.

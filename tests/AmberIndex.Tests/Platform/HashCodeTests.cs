@@ -1,3 +1,4 @@
+#if !NET
 using System;
 using System.Collections.Generic;
 using Shouldly;
@@ -6,9 +7,9 @@ using Xunit;
 namespace AmberIndex.Tests.Platform;
 
 /// <summary>
-/// HashCode is the BCL type on net10.0 and the core's internal T01.4.4 polyfill on the netstandard2.0
-/// core (seen here through InternalsVisibleTo on net48). Hash values are randomized per process on both,
-/// so these tests assert only the properties code may rely on, never a value.
+/// HashCode on the netstandard2.0 core is its internal T01.4.4 polyfill, seen here through InternalsVisibleTo on the
+/// net48 host; on net10.0 it is the BCL type, which needs no test, so this file compiles for the net48 host only. Hash
+/// values are randomized per process, so these tests assert only the properties code may rely on, never a value.
 /// </summary>
 public sealed class HashCodeTests
 {
@@ -135,3 +136,4 @@ public sealed class HashCodeTests
         _ => HashCode.Combine(0, 7919, 15838, 23757, 31676, 39595, 47514, 55433),
     };
 }
+#endif

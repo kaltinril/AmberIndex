@@ -40,7 +40,7 @@ internal static class AliasSyntax
         ArgumentNullException.ThrowIfNull(value);
         path = default;
         error = PathSyntaxError.None;
-        if (value.Length < 2 || value[0] != '{' || value[value.Length - 1] != '}')
+        if (!IsBraced(value.AsSpan()))
         {
             return CurlyReferenceKind.NotAReference;
         }
@@ -50,4 +50,11 @@ internal static class AliasSyntax
             ? CurlyReferenceKind.Reference
             : CurlyReferenceKind.Invalid;
     }
+
+    /// <summary>Whether a string is wholly in braces, <c>{}</c> included: the form a whole-value reference takes.</summary>
+    internal static bool IsBraced(ReadOnlySpan<char> text) => text.Length >= 2 && text[0] == '{' && text[text.Length - 1] == '}';
+
+    /// <summary>Whether a string's UTF-8 text, as written, is wholly in braces, <c>{}</c> included.</summary>
+    internal static bool IsBraced(ReadOnlySpan<byte> text) =>
+        text.Length >= 2 && text[0] == (byte)'{' && text[text.Length - 1] == (byte)'}';
 }

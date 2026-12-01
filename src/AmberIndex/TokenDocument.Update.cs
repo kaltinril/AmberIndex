@@ -6,7 +6,7 @@ using AmberIndex.Writing;
 
 namespace AmberIndex;
 
-/// <content>Updating a document from another (Phase 05, F05.6): what the generated <c>Update</c> methods apply.</content>
+/// <content>Updating a document from another: what the generated <c>Update</c> methods apply.</content>
 public sealed partial class TokenDocument
 {
     /// <summary>
@@ -194,7 +194,7 @@ public sealed partial class TokenDocument
     }
 
     // A source token's value as written: its $value text, or for a $ref token the same reference as a {"$ref"} value (spec
-    // 7.3), since references are kept (Phase 05) and AddToken writes a $value.
+    // 7.3), since references are kept and AddToken writes a $value.
     private static string Written(ObjectNode node) =>
         node.RawValue is { } raw ? raw.GetRawText()
         : node.RefMember is { } pointer ? "{\"$ref\": " + node.Raw(pointer).GetRawText() + "}"

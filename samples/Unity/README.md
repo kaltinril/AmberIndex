@@ -1,8 +1,8 @@
 # Unity smoke check (manual)
 
-The procedure that checks AmberIndex's `netstandard2.0` build in Unity, on the Mono and IL2CPP scripting backends (F16.5). CI cannot run it: IL2CPP needs a Unity Editor install and an activated licence. The owner runs it by hand.
+The procedure that checks AmberIndex's `netstandard2.0` build in Unity, on the Mono and IL2CPP scripting backends (F16.5). CI cannot run it: IL2CPP needs a Unity Editor install and an activated licence. **It has never run.** Unity 2022.3.5f1 is installed on the owner's machine (`C:\Program Files\Unity\Hub\Editor\2022.3.5f1`), but the Unity Hub is not logged in, so the Editor cannot run in batch mode; once the Hub is logged in and the smoke has run once, it becomes a step in the `/release` skill.
 
-**When to run it:** before a release whenever the `netstandard2.0` build may have changed since the last run: code under `src/AmberIndex/` (including the `#if NET` branches and the internal polyfills), the `System.Text.Json` version in `Directory.Packages.props`, or the generator's Unity build (`src/AmberIndex.Generators`). The `/release` skill lists it as a step. Record each run's results in `project_facts.md` (Unity): the Unity versions, the backends, any stripping or duplicate-DLL problem and its fix (T16.5.2).
+**When to run it:** before a release whenever the `netstandard2.0` build may have changed since the last run: code under `src/AmberIndex/` (including the `#if NET` branches and the internal polyfills), the `System.Text.Json` version in `Directory.Packages.props`, or the generator's Unity build (`src/AmberIndex.Generators`). Record each run's results in `project_facts.md` (Unity): the Unity versions, the backends, any stripping or duplicate-DLL problem and its fix (T16.5.2).
 
 **Unity versions:** one of Unity 2021.3 LTS or 2022.3 LTS, plus Unity 6. **Managed Stripping Level:** High.
 

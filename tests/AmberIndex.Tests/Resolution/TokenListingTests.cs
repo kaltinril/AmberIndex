@@ -45,6 +45,28 @@ public sealed class TokenListingTests
     }
 
     [Fact]
+    public void Spec_6_3_1_GroupDeprecationCascadesUnlessOverridden()
+    {
+        var set = Set("""
+            {"old": {"$deprecated": "Use new", "$type": "number", "a": {"$value": 1}, "b": {"$value": 2, "$deprecated": false},
+                     "inner": {"c": {"$value": 3}}},
+             "new": {"$type": "number", "d": {"$value": 4}}}
+            """);
+
+        set.Errors.ShouldBeEmpty();
+        set.GetTokens().Select(t => (t.Path, t.IsDeprecated, t.DeprecationReason)).ShouldBe(
+        [
+            ("old", true, (string?)"Use new"),
+            ("old.a", true, "Use new"),
+            ("old.b", false, null),
+            ("old.inner", true, "Use new"),
+            ("old.inner.c", true, "Use new"),
+            ("new", false, null),
+            ("new.d", false, null),
+        ]);
+    }
+
+    [Fact]
     public void The_listing_filters_tokens_by_type()
     {
         var set = Set("""{"a": {"$type": "number", "$value": 1}, "g": {"$type": "color", "c": {"$value": {}}}, "b": {"$value": "{a}"}}""");

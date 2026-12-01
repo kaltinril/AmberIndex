@@ -1,6 +1,6 @@
 ---
 name: local-test
-description: "Set up and verify a local AmberIndex build: prerequisites, restore, build every target, the full test suite on net10.0 and the net48 netstandard2.0 host, and the Native AOT publish smoke test. Trigger on setting up the repo, 'get me running', a first clone, verifying an environment, 'how do I test this', or a contributor reporting that something will not build or run."
+description: "Set up and verify a local AmberIndex build: prerequisites, restore, build every target, the test suite on net10.0 and the net48 netstandard2.0 host, and every on-demand check (Native AOT and browser-wasm smokes, the package checks, the long mutation run, the fixture manifest, the docs site, the benchmarks). Trigger on setting up the repo, 'get me running', a first clone, verifying an environment, 'how do I test this', 'which command runs X', or a contributor reporting that something will not build or run."
 ---
 
 # Local testing setup
@@ -19,11 +19,15 @@ dotnet --list-sdks                                  # .NET 10 present
 dotnet restore AmberIndex.slnx
 dotnet build AmberIndex.slnx                        # Debug build
 dotnet build AmberIndex.slnx -c Release             # every target, warnings are errors
-dotnet test --solution AmberIndex.slnx -c Release   # full suite: net10.0, plus the net48 netstandard2.0 host on Windows only
+dotnet test --solution AmberIndex.slnx -c Release   # the suite: net10.0, plus the net48 netstandard2.0 host on Windows only
 git status                                          # must be clean: tests never rewrite tracked files
 ```
 
-Narrower runs and packing (same commands as `CLAUDE.md` → Build & Test):
+## The one thing to tell people first
+
+**Run `dotnet test --solution AmberIndex.slnx` (about 30 s) before every commit.** For a change to the reader, writer, resolver, layers, handles or events it is that full run, never a filtered subset: the byte-identical round-trip corpus and the change-event tests are the product promise, and a filtered run can stay green while a whole class of token file stops round-tripping. CI's full matrix (every OS, the `net48` host, the smokes, the package checks) runs on the PR into `main`. If someone says "tests pass", ask which command they ran.
+
+## Narrower runs and packing
 
 ```bash
 # Run one test project
@@ -36,7 +40,9 @@ dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release 
 dotnet pack src/AmberIndex/AmberIndex.csproj -c Release
 ```
 
-Then the Native AOT publish smoke test. It proves the library is trim- and AOT-safe in a real published binary, which `dotnet test` cannot show. Windows needs the MSVC linker (Visual Studio "Desktop development with C++"); Linux needs clang and zlib1g-dev, and `-r linux-x64` instead of `-r win-x64` (the binary has no `.exe`).
+## Native AOT and browser-wasm smokes
+
+For any change that touches trimming or platform reach. The Native AOT smoke proves the library is trim- and AOT-safe in a real published binary, which `dotnet test` cannot show. Windows needs the MSVC linker (Visual Studio "Desktop development with C++"); Linux needs clang and zlib1g-dev, and `-r linux-x64` instead of `-r win-x64` (the binary has no `.exe`).
 
 ```bash
 # Native AOT smoke (Windows needs MSVC; Linux needs clang + zlib1g-dev and -r linux-x64)
@@ -44,19 +50,17 @@ dotnet publish tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj -c Release -
 artifacts/aot-smoke/AmberIndex.AotSmoke.exe   # must print "AOT smoke OK"
 ```
 
+On this machine the native link step fails with `'vswhere.exe' is not recognized` (MSB3073) unless `C:\Program Files (x86)\Microsoft Visual Studio\Installer\` is on PATH: prepend it for the publish command (Git Bash: `PATH="/c/Program Files (x86)/Microsoft Visual Studio/Installer:$PATH" dotnet publish ...`).
+
 The publish must finish with zero IL2xxx/IL3xxx warnings (they are errors). Do not pass `-p:PublishAot=true` on the command line: `PublishAot` is set in the smoke project, and a command-line value reaches the core's `netstandard2.0` restore and fails with NETSDK1207.
 
-For the same changes, the browser-wasm publish smoke (CI's `browser-wasm publish smoke` job). It needs no workload and publishes trimmed with the whole core rooted, so any trim warning anywhere in the core fails it; publish success is the bar (the output is not run). The project is not in `AmberIndex.slnx`, so solution builds skip it.
+The browser-wasm publish smoke (CI's `browser-wasm publish smoke` job) needs no workload and publishes trimmed with the whole core rooted, so any trim warning anywhere in the core fails it; publish success with zero IL2xxx/IL3xxx warnings is the bar (the output is not run). The project is not in `AmberIndex.slnx`, so solution builds skip it.
 
 ```bash
 dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release -o artifacts/wasm-smoke
 ```
 
-Optionally, on demand, the long mutation run, which the normal suite only samples. Its only use is after a change to the in-place writer or the incremental patch path (`TokenSet` TryPatch, `TokenDocument` edits); it is not a release step. The value is the cases per property test (20000 takes a few minutes), and `AMBERINDEX_MUTATION_SEED=<number>` draws cases no earlier run drew. A failure names the seed, case and input.
-
-```bash
-AMBERINDEX_MUTATION_ITERATIONS=20000 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --filter-namespace AmberIndex.Tests.Robustness
-```
+## Package checks
 
 After a change to the core's package references, the package dependency check (CI runs it after pack on Linux). It fails unless the dependency groups are exactly `net10.0` (empty) and `.NETStandard2.0` (`System.Text.Json` only). It runs on `pwsh` on any OS, or Windows PowerShell 5.1; start from an empty folder, since it wants exactly one package.
 
@@ -65,9 +69,47 @@ dotnet pack src/AmberIndex/AmberIndex.csproj -c Release -o artifacts/pack-check
 pwsh eng/Test-PackageDependencies.ps1 artifacts/pack-check
 ```
 
-## The one thing to tell people first
+After a change to the generator package or its build files, the generator package check: it packs AmberIndex and AmberIndex.Generators into a temporary feed (no folder argument), checks the generator package's layout and runs a consumer restored from it; it must print `Generator package smoke OK`. `-Configuration Debug` is optional.
 
-**`dotnet test` green on one target is not the bar.** The bar is the full suite on `net10.0` and the `net48` `netstandard2.0` host, plus the AOT smoke test for any change that touches trimming or platform reach. CI's full run on the PR meets that bar; a local run checks work in progress. If someone says "tests pass", ask which of those they ran.
+```bash
+pwsh eng/Test-GeneratorPackage.ps1
+```
+
+The package spike packs the core into a temporary feed and runs `samples/PackageSpike` against it; it must print `Package spike OK`.
+
+```bash
+pwsh eng/Test-PackageSpike.ps1
+```
+
+## Fixtures
+
+A new fixture fails the corpus-drift guard, naming the fixture, until its SHA-256 is recorded in `tests/AmberIndex.Tests/Fixtures/fixtures.sha256`; commit the manifest with the fixture. The script refuses to record a CHANGED or removed fixture unless you add `-AcceptChanges`; check `git diff` first, since that is the drift the guard exists to catch.
+
+```bash
+pwsh eng/Update-FixtureManifest.ps1
+```
+
+## Docs site
+
+docfx is a local tool; output goes to `docs/_site`. Any warning, including a broken link, fails it (CI runs the same in `.github/workflows/docs.yml`).
+
+```bash
+dotnet tool restore && dotnet docfx docs/docfx.json --warningsAsErrors
+```
+
+## On demand
+
+The long mutation run, which the normal suite only samples. Its only use is after a change to the in-place writer or the incremental patch path (`TokenSet` TryPatch, `TokenDocument` edits); it is not a release step. The value is the cases per property test, spread over the fixed seeds (20000 takes a few minutes), and `AMBERINDEX_MUTATION_SEED=<number>` draws cases no earlier run drew. A failure names the seed, case and input. It covers two namespaces: `Robustness` (the mutation tests) and `Numbers` (`NumberParserEquivalenceTests`); a repeated `--filter-namespace` runs both. Below a few hundred cases the coverage guards (each route judged at least once per seed) fail by design. PowerShell: set `$env:AMBERINDEX_MUTATION_ITERATIONS` first.
+
+```bash
+AMBERINDEX_MUTATION_ITERATIONS=20000 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --filter-namespace AmberIndex.Tests.Robustness --filter-namespace AmberIndex.Tests.Numbers
+```
+
+The benchmarks (Release; `-f net48` measures the `netstandard2.0` asset) and the allocation regression check, run after a change to a hot path; commands, scenarios and recorded results are in `benchmarks/README.md`. The allocation check is also a `/release` step; the other benchmarks are not.
+
+```bash
+dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- --filter '*'
+```
 
 ## When someone reports a failure
 

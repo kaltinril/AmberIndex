@@ -1,5 +1,8 @@
 name: CI
 
+# The full matrix (every OS, the net48 netstandard2.0 host, the Native AOT and browser-wasm smokes, the package checks)
+# runs only on pull requests into main and pushes to main. A pull request into develop runs develop.yml alone (one
+# restore, build and dotnet test job), and nothing runs on a plain push to develop.
 on:
   pull_request:
     branches: [main]
@@ -49,10 +52,17 @@ jobs:
       - name: Test
         run: dotnet test --solution AmberIndex.slnx -c Release --no-build
 
-      # Fails if the net48 target ever disappears from the Windows build instead of silently not running.
-      - name: Test the netstandard2.0 host (net48)
+      # The Test step above already ran the net48 target. This fails if that target ever disappears from the Windows
+      # build, instead of the suite silently running on net10.0 alone.
+      - name: Check the netstandard2.0 host (net48) was built
         if: runner.os == 'Windows'
-        run: dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --no-build -f net48
+        shell: pwsh
+        run: |
+          $assembly = 'tests/AmberIndex.Tests/bin/Release/net48/AmberIndex.Tests.exe'
+          if (-not (Test-Path -LiteralPath $assembly)) {
+            throw "The net48 test assembly is missing ($assembly): the netstandard2.0 host was not built, so its tests did not run."
+          }
+          Write-Host "The netstandard2.0 host was built and ran: $assembly"
 
       # T15.3.1: the console sample (built with the solution) runs and prints exactly its expected output; a change to
       # the library that changes what the sample shows is seen here, and the expected output is updated with it.

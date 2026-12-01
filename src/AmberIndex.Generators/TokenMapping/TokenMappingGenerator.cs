@@ -50,6 +50,9 @@ public sealed class TokenMappingGenerator : ISourceGenerator
 [Generator]
 public sealed class TokenMappingGenerator : IIncrementalGenerator
 {
+    /// <summary>The tracking name of the file-check step, for tests of what a change re-runs.</summary>
+    public const string FileCheckStep = "AmberIndex.TokenMapping.FileCheck";
+
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -58,10 +61,18 @@ public sealed class TokenMappingGenerator : IIncrementalGenerator
             static (node, _) => node is ClassDeclarationSyntax,
             static (attributed, _) => TokenMappingAnalyzer.Analyze((INamedTypeSymbol)attributed.TargetSymbol, attributed.SemanticModel.Compilation));
         // Every stage compares by value (TokenMappingModel, MappingOutput), so an edit that leaves a context's mapping and its
-        // token file as they were emits nothing again; a token file is read only for a context that names it.
+        // token file as they were emits nothing again. Only the additional files some context names reach the file check,
+        // so a change to any other additional file re-runs nothing here; a token file is read only for a context that names it.
+        var named = contexts.SelectMany(static (model, _) => model.Checks.Select(check => check.File)).Collect();
+        var files = context.AdditionalTextsProvider
+            .Combine(named)
+            .Where(static pair => pair.Right.Any(file => MappingFileCheck.Names(pair.Left.Path, file)))
+            .Select(static (pair, _) => pair.Left)
+            .Collect();
         var outputs = contexts
-            .Combine(context.AdditionalTextsProvider.Collect())
-            .Select(static (pair, cancellationToken) => MappingFileCheck.Finish(pair.Left, pair.Right, cancellationToken));
+            .Combine(files)
+            .Select(static (pair, cancellationToken) => MappingFileCheck.Finish(pair.Left, pair.Right, cancellationToken))
+            .WithTrackingName(FileCheckStep);
         context.RegisterSourceOutput(outputs, static (output, result) => result.Report(output.AddSource, output.ReportDiagnostic));
     }
 #endif
