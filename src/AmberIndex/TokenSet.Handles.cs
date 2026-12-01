@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AmberIndex.Internal;
 using AmberIndex.Resolving;
 
 namespace AmberIndex;
@@ -151,12 +152,12 @@ public sealed partial class TokenSet
             }
 
             // The handle keeps its last good value; the error says why it cannot read a new one.
-            var error = token is null ? Listed(errors, TokenErrorKind.PathNotFound, path, $"No token has the path '{path}' any more; its handle keeps its last good value until the path returns.")
+            var error = token is null ? Listed(errors, TokenErrorKind.PathNotFound, path, $"No token has the path '{Excerpt.Of(path)}' any more; its handle keeps its last good value until the path returns.")
                 : token.Good() is not { } good ? built.ErrorAt(path) ?? previous[i].Error
-                : good.Kind != TokenValueKind.Number ? Listed(errors, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is now of type '{good.Type}', which its {target} handle cannot read; the handle keeps its last good value.")
+                : good.Kind != TokenValueKind.Number ? Listed(errors, TokenErrorKind.TypeMismatch, path, $"The token '{Excerpt.Of(path)}' is now of type '{Excerpt.Of(good.Type)}', which its {target} handle cannot read; the handle keeps its last good value.")
                 : Listed(errors, TokenErrorKind.ConversionFailed, path, target == "int"
-                    ? $"The number at '{path}' is not a whole number within the range of an int; its handle keeps its last good value."
-                    : $"The number at '{path}' is beyond the range of a float; its handle keeps its last good value.");
+                    ? $"The number at '{Excerpt.Of(path)}' is not a whole number within the range of an int; its handle keeps its last good value."
+                    : $"The number at '{Excerpt.Of(path)}' is beyond the range of a float; its handle keeps its last good value.");
             states[i] = new TokenHandleState<T>(previous[i].Value, error, built.Generation);
         }
 

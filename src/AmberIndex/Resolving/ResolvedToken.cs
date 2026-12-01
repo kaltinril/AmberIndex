@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 
@@ -188,20 +189,16 @@ internal sealed class ResolvedToken : Resolvable
 
     internal int OwnSiteIndex { get; set; }
 
-    // For a typed token whose value is a place in another token's value: the {"$ref"} sites written inside that place,
-    // substituted into the typed value once resolved, and the next.
-    internal List<ValueSite>? LocationSites { get; set; }
+    // For a typed token: the references its value will substitute, found transitively through the places they stand for,
+    // the next to wait on, and the places already listed; dropped once the token is through them.
+    internal List<ValueSite>? SiteQueue { get; set; }
 
-    internal int LocationSiteIndex { get; set; }
+    internal int SiteIndex { get; set; }
 
-    // Whether the sites inside the arrays the value's sites stand for have been added to LocationSites.
-    internal bool SitesExpanded { get; set; }
+    internal HashSet<long>? SeenPlaces { get; set; }
 
     // The TypeMismatch message every token whose reference names this one reports, built once.
     internal string? MismatchMessage { get; set; }
-
-    // The composite sub-value aliases of this token's value by where they start, for a pointer walk landing on one.
-    internal Dictionary<int, ReferenceSite>? CurlySites { get; set; }
 
     // The message every token depending on this one reports, built once.
     internal string? DependentMessage { get; set; }
@@ -216,6 +213,25 @@ internal sealed class ResolvedToken : Resolvable
         : null;
 
     internal override string Describe => Path;
+
+    // A copy of this literal number token with another number (T14.3.2), for a patched state: the same written token, type
+    // and group, a new value read from the edited text. The original stays as it was, so the previous state is unchanged.
+    internal ResolvedToken WithNumber(double number, RawTokenValue value)
+    {
+        var copy = new ResolvedToken(Node, Layer, Group, Name)
+        {
+            Type = Type,
+            TypeSource = TypeSource,
+            TypeMember = TypeMember,
+            Kind = TokenValueKind.Number,
+            Number = number,
+            Value = value,
+            References = References,
+            Visit = Visit,
+        };
+        copy.ValueToken = copy;
+        return copy;
+    }
 }
 
 /// <summary>A resolved value a token set keeps for a token that a later state breaks: its last good value.</summary>
@@ -324,7 +340,7 @@ internal sealed class ValueSite : Resolvable
 
     internal string? LoopMessage { get; set; }
 
-    internal override string Describe => "'" + Text + "'";
+    internal override string Describe => "'" + Excerpt.Of(Text) + "'";
 }
 
 /// <summary>Why a value site resolves to nothing; each token whose walk meets it reports this at its own path.</summary>

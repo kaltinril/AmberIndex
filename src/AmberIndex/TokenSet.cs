@@ -348,6 +348,144 @@ public sealed partial class TokenSet
     /// <inheritdoc cref="TryGetCubicBezier(string, out TokenCubicBezier)"/>
     public bool TryGetCubicBezier(TokenPath path, out TokenCubicBezier value) => TryGetCubicBezier(path.Text, out value);
 
+    /// <summary>Reads a <c>strokeStyle</c> token's value (spec 9.3): a keyword, or a dash pattern of dimensions with a line cap.</summary>
+    /// <param name="path">The dot path, such as <c>border.style</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>strokeStyle</c>, its value is kept raw (a sub-value in the string form used before the 2025.10 format), or it is in error and never had a good value.
+    /// </exception>
+    public TokenStrokeStyle GetStrokeStyle(string path) => Typed<TokenStrokeStyle>(path, TokenValueKind.StrokeStyle);
+
+    /// <inheritdoc cref="GetStrokeStyle(string)"/>
+    public TokenStrokeStyle GetStrokeStyle(TokenPath path) => GetStrokeStyle(path.Text);
+
+    /// <summary>Tries to read a <c>strokeStyle</c> token's value (spec 9.3).</summary>
+    /// <param name="path">The dot path, such as <c>border.style</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>strokeStyle</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetStrokeStyle(string path, out TokenStrokeStyle value) => TryTyped(path, TokenValueKind.StrokeStyle, out value);
+
+    /// <inheritdoc cref="TryGetStrokeStyle(string, out TokenStrokeStyle)"/>
+    public bool TryGetStrokeStyle(TokenPath path, out TokenStrokeStyle value) => TryGetStrokeStyle(path.Text, out value);
+
+    /// <summary>Reads a <c>border</c> token's value (spec 9.4): its color, width and stroke style, with aliases and references inside it substituted.</summary>
+    /// <param name="path">The dot path, such as <c>card.outline</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>border</c>, its value is kept raw (a sub-value in the string form used before the 2025.10 format), or it is in error and never had a good value.
+    /// </exception>
+    public TokenBorder GetBorder(string path) => Typed<TokenBorder>(path, TokenValueKind.Border);
+
+    /// <inheritdoc cref="GetBorder(string)"/>
+    public TokenBorder GetBorder(TokenPath path) => GetBorder(path.Text);
+
+    /// <summary>Tries to read a <c>border</c> token's value (spec 9.4).</summary>
+    /// <param name="path">The dot path, such as <c>card.outline</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>border</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetBorder(string path, out TokenBorder value) => TryTyped(path, TokenValueKind.Border, out value);
+
+    /// <inheritdoc cref="TryGetBorder(string, out TokenBorder)"/>
+    public bool TryGetBorder(TokenPath path, out TokenBorder value) => TryGetBorder(path.Text, out value);
+
+    /// <summary>Reads a <c>transition</c> token's value (spec 9.5): its duration, delay and timing function, with aliases and references inside it substituted.</summary>
+    /// <param name="path">The dot path, such as <c>motion.enter</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>transition</c>, its value is kept raw (a sub-value in the string form used before the 2025.10 format), or it is in error and never had a good value.
+    /// </exception>
+    public TokenTransition GetTransition(string path) => Typed<TokenTransition>(path, TokenValueKind.Transition);
+
+    /// <inheritdoc cref="GetTransition(string)"/>
+    public TokenTransition GetTransition(TokenPath path) => GetTransition(path.Text);
+
+    /// <summary>Tries to read a <c>transition</c> token's value (spec 9.5).</summary>
+    /// <param name="path">The dot path, such as <c>motion.enter</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>transition</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetTransition(string path, out TokenTransition value) => TryTyped(path, TokenValueKind.Transition, out value);
+
+    /// <inheritdoc cref="TryGetTransition(string, out TokenTransition)"/>
+    public bool TryGetTransition(TokenPath path, out TokenTransition value) => TryGetTransition(path.Text, out value);
+
+    /// <summary>Reads a <c>shadow</c> token's value (spec 9.6): one or more shadows, a single shadow object being a one-item shadow, with aliases and references inside it substituted.</summary>
+    /// <param name="path">The dot path, such as <c>elevation.raised</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>shadow</c>, its value is kept raw (a sub-value in the string form used before the 2025.10 format), or it is in error and never had a good value.
+    /// </exception>
+    public TokenShadow GetShadow(string path) => Typed<TokenShadow>(path, TokenValueKind.Shadow);
+
+    /// <inheritdoc cref="GetShadow(string)"/>
+    public TokenShadow GetShadow(TokenPath path) => GetShadow(path.Text);
+
+    /// <summary>Tries to read a <c>shadow</c> token's value (spec 9.6).</summary>
+    /// <param name="path">The dot path, such as <c>elevation.raised</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>shadow</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetShadow(string path, out TokenShadow value) => TryTyped(path, TokenValueKind.Shadow, out value);
+
+    /// <inheritdoc cref="TryGetShadow(string, out TokenShadow)"/>
+    public bool TryGetShadow(TokenPath path, out TokenShadow value) => TryGetShadow(path.Text, out value);
+
+    /// <summary>Reads a <c>gradient</c> token's value (spec 9.7): its color stops in file order, positions clamped to [0, 1], with aliases and references inside it substituted.</summary>
+    /// <param name="path">The dot path, such as <c>brand.fade</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>gradient</c>, its value is kept raw (a sub-value in the string form used before the 2025.10 format), or it is in error and never had a good value.
+    /// </exception>
+    public TokenGradient GetGradient(string path) => Typed<TokenGradient>(path, TokenValueKind.Gradient);
+
+    /// <inheritdoc cref="GetGradient(string)"/>
+    public TokenGradient GetGradient(TokenPath path) => GetGradient(path.Text);
+
+    /// <summary>Tries to read a <c>gradient</c> token's value (spec 9.7).</summary>
+    /// <param name="path">The dot path, such as <c>brand.fade</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>gradient</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetGradient(string path, out TokenGradient value) => TryTyped(path, TokenValueKind.Gradient, out value);
+
+    /// <inheritdoc cref="TryGetGradient(string, out TokenGradient)"/>
+    public bool TryGetGradient(TokenPath path, out TokenGradient value) => TryGetGradient(path.Text, out value);
+
+    /// <summary>Reads a <c>typography</c> token's value (spec 9.8): its font family, size, weight, letter spacing and line height, with aliases and references inside it substituted.</summary>
+    /// <param name="path">The dot path, such as <c>text.body</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>typography</c>, its value is kept raw (a sub-value in the string form used before the 2025.10 format), or it is in error and never had a good value.
+    /// </exception>
+    public TokenTypography GetTypography(string path) => Typed<TokenTypography>(path, TokenValueKind.Typography);
+
+    /// <inheritdoc cref="GetTypography(string)"/>
+    public TokenTypography GetTypography(TokenPath path) => GetTypography(path.Text);
+
+    /// <summary>Tries to read a <c>typography</c> token's value (spec 9.8).</summary>
+    /// <param name="path">The dot path, such as <c>text.body</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>typography</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetTypography(string path, out TokenTypography value) => TryTyped(path, TokenValueKind.Typography, out value);
+
+    /// <inheritdoc cref="TryGetTypography(string, out TokenTypography)"/>
+    public bool TryGetTypography(TokenPath path, out TokenTypography value) => TryGetTypography(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
@@ -508,6 +646,12 @@ public sealed partial class TokenSet
         TokenValueKind.FontFamily => "fontFamily",
         TokenValueKind.Color => "color",
         TokenValueKind.CubicBezier => "cubicBezier",
+        TokenValueKind.StrokeStyle => "strokeStyle",
+        TokenValueKind.Border => "border",
+        TokenValueKind.Transition => "transition",
+        TokenValueKind.Shadow => "shadow",
+        TokenValueKind.Gradient => "gradient",
+        TokenValueKind.Typography => "typography",
         _ => NumberType,
     };
 
@@ -721,9 +865,221 @@ public sealed partial class TokenSet
             }
         }
 
+        // T14.3.2: this state as patched from another, and the token it replaced and its replacement.
+        private Snapshot? patchedFrom;
+        private ResolvedToken? replaced;
+        private ResolvedToken? replacement;
+
+        // Tokens something depends on (an alias or pointer names them, a composite's sub-value refers to them) and written
+        // tokens with copies inherited through $extends: never patched. Built once per resolution, shared by its patches.
+        private Pins? pins;
+
+        public (ResolvedToken Before, ResolvedToken After)? PatchedFrom(Snapshot previous) =>
+            ReferenceEquals(patchedFrom, previous) && replaced is not null ? (replaced, replacement!) : null;
+
+        // A number set over a number on a token of this layer, applied by patching this state (T14.3.2), or null when the edit
+        // must resolve every layer: the token must be a literal number written in this layer and winning the merge, nothing
+        // may depend on it, the layer must be read from its current content, and no resolution finding of the layer may sit
+        // after the value on its line (a number edit adds no line break, so only those would move). The patched state shares
+        // everything else with this one, which stays unchanged.
+        public Snapshot? TryPatch(int layer, TokenDocument document, string path)
+        {
+            if (staleErrors[layer] is not null || lastParsed[layer] is not { } before)
+            {
+                return null;
+            }
+
+            var entry = Find(path);
+            if (entry?.Token is not { } token
+                || token.Layer != layer || token.IsInherited || token.IsBroken || token.KeptRaw || token.IsWholeReference
+                || token.Target is not null || token.References.Count != 0 || token.Kind != TokenValueKind.Number
+                || !string.Equals(token.Type, "number", StringComparison.Ordinal) || token.Node.Kind != NodeKind.Token)
+            {
+                return null;
+            }
+
+            var pinned = pins ??= Pins.Of(this);
+            if (pinned.Holds(token) || token.Node.ValueMember is not { } written)
+            {
+                return null;
+            }
+
+            var (line, column) = DocumentReader.PositionOf(before.Source, written.ValueSpan.Start);
+            foreach (var finding in resolved.LayerErrors[layer])
+            {
+                if (finding.Line == line && finding.Column > column)
+                {
+                    return null;
+                }
+            }
+
+            var current = document.ToLayer(out var loadErrors);
+            if (current.Root is null || TokenDocument.FindNode(current.Root, path) is not { } node
+                || node.ValueMember is not { ValueKind: RawValueKind.Number } value
+                || !Internal.Numbers.JsonNumber.TryParseDouble(node.Bytes(value.ValueSpan), out var number))
+            {
+                return null;
+            }
+
+            var copy = token.WithNumber(number, node.Raw(value.ValueSpan, RawValueKind.Number, token.Type));
+            if (CopyPath(path, entry, copy) is not { } root)
+            {
+                return null;
+            }
+
+            var tokens = new List<ResolvedToken>(resolved.Tokens);
+            var index = tokens.IndexOf(token);
+            if (index >= 0)
+            {
+                tokens[index] = copy;
+            }
+
+            var parsed = (ResolveLayer?[])lastParsed.Clone();
+            parsed[layer] = current;
+            var patched = new Snapshot(
+                Documents, ReadFailures, parsed, staleErrors, new ResolvedTokens(root, tokens, resolved.LayerErrors),
+                LayerErrorsReplaced(layer, document, loadErrors), Handles, handleErrors, Generation + 1)
+            {
+                patchedFrom = this,
+                replaced = token,
+                replacement = copy,
+                pins = pinned,
+            };
+            return patched;
+        }
+
+        // The merged view with the token at the path replaced: each group from the root down to it copied, the rest shared.
+        private EffectiveGroup? CopyPath(string path, EffectiveEntry entry, ResolvedToken copy)
+        {
+            var groups = new List<(EffectiveGroup Group, string Name)>();
+            var group = resolved.Root;
+            var start = 0;
+            while (group is not null)
+            {
+                var end = path.IndexOf('.', start);
+                var name = end < 0 ? path.Substring(start) : path.Substring(start, end - start);
+                groups.Add((group, name));
+                if (end < 0)
+                {
+                    break;
+                }
+
+                group = group.Find(name)?.Group;
+                start = end + 1;
+            }
+
+            if (group is null)
+            {
+                return null;
+            }
+
+            var replacement = new EffectiveEntry(entry.Name, entry.TokenNode, entry.TokenLayer, null) { Token = copy };
+            for (var i = groups.Count - 1; i >= 0; i--)
+            {
+                var (holder, name) = groups[i];
+                var copied = holder.With(name, replacement);
+                replacement = new EffectiveEntry(holder.Name, null, 0, copied);
+            }
+
+            return replacement.Group;
+        }
+
+        // This state's errors with one layer's listed again, as Build lists them: its load errors taken from its document's
+        // current version (an edit moved their columns), then its resolution findings, which TryPatch made sure did not move.
+        private IReadOnlyList<TokenError> LayerErrorsReplaced(int layer, TokenDocument document, IReadOnlyList<TokenError> loadErrors)
+        {
+            var layerErrors = new List<TokenError>();
+            if (ReadFailures[layer] is { } failure)
+            {
+                layerErrors.Add(failure.InLayer(document, layer));
+            }
+
+            foreach (var error in loadErrors)
+            {
+                layerErrors.Add(error.InLayer(document, layer));
+            }
+
+            foreach (var error in resolved.LayerErrors[layer])
+            {
+                layerErrors.Add(error.InLayer(document, layer));
+            }
+
+            var errors = new List<TokenError>(baseErrors.Count);
+            var placed = false;
+            foreach (var error in baseErrors)
+            {
+                if (error.LayerIndex == layer)
+                {
+                    continue;
+                }
+
+                if (!placed && error.LayerIndex > layer)
+                {
+                    errors.AddRange(StableByPosition(layerErrors));
+                    placed = true;
+                }
+
+                errors.Add(error);
+            }
+
+            if (!placed)
+            {
+                errors.AddRange(StableByPosition(layerErrors));
+            }
+
+            return errors.AsReadOnly();
+        }
+
+        /// <summary>The tokens of one resolution that something depends on, so a patch would change more than one token.</summary>
+        private sealed class Pins
+        {
+            private readonly HashSet<ResolvedToken> referenced = [];
+            private readonly HashSet<ObjectNode> inherited = [];
+
+            public static Pins Of(Snapshot snapshot)
+            {
+                var pins = new Pins();
+                foreach (var token in snapshot.resolved.Tokens)
+                {
+                    if (token.Target is { } target)
+                    {
+                        pins.referenced.Add(target);
+                    }
+
+                    if (token.ValueToken is { } holder && !ReferenceEquals(holder, token))
+                    {
+                        pins.referenced.Add(holder);
+                    }
+
+                    foreach (var reference in token.References)
+                    {
+                        if (snapshot.Find(reference.Target.Text)?.Token is { } named)
+                        {
+                            pins.referenced.Add(named);
+                        }
+                    }
+
+                    if (token.IsInherited)
+                    {
+                        pins.inherited.Add(token.Node);
+                    }
+                }
+
+                return pins;
+            }
+
+            public bool Holds(ResolvedToken token) => referenced.Contains(token) || inherited.Contains(token.Node);
+        }
+
         // The same state with another handle-state table: a new handle joined it, or a rebuild refreshed every handle.
         public Snapshot WithHandles(HandleTable handles, TokenError[]? errors = null) =>
-            new(Documents, ReadFailures, lastParsed, staleErrors, resolved, baseErrors, handles, errors ?? handleErrors, Generation);
+            new(Documents, ReadFailures, lastParsed, staleErrors, resolved, baseErrors, handles, errors ?? handleErrors, Generation)
+            {
+                patchedFrom = patchedFrom,
+                replaced = replaced,
+                replacement = replacement,
+                pins = pins,
+            };
 
         // The last content of a document that read as JSON, if it is a layer here.
         private ResolveLayer? LastParsedOf(TokenDocument document)

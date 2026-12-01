@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
+using AmberIndex.Internal;
 
 namespace AmberIndex.Writing;
 
@@ -226,17 +227,8 @@ internal static class JsonText
     }
 
     // An escaped unpaired surrogate (\ud800) is valid JSON with no string form.
-    private static string? DecodeOrNull(ref Utf8JsonReader reader)
-    {
-        try
-        {
-            return reader.GetString();
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
+    private static string? DecodeOrNull(ref Utf8JsonReader reader) =>
+        JsonStrings.TryGetString(ref reader, out var text) ? text : null;
 
     private static RawValueKind KindOf(JsonTokenType type) => type switch
     {

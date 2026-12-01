@@ -5,11 +5,10 @@ using Xunit;
 namespace AmberIndex.Tests.Resolution;
 
 /// <summary>
-/// T02.7.3 (owner question 26; project_decisions.md, Diagnostics and Strict, ruled over the plan text on PR #39): before
-/// Phase 10 resolves them, official types kept raw get the checks that are cheap to make, their JSON kind, the members
-/// a measure needs and the enumerated keywords, each a <see cref="TokenErrorKind.TypeMismatch"/> reported as a Violation:
-/// a warning by default, an error under Strict. Strict changes the severity only, so the token keeps its raw value in
-/// both modes.
+/// What is left of Phase 02's cheap checks (T02.7.3) once Phase 10 types every official type: a string where a
+/// <c>color</c>, <c>dimension</c> or <c>duration</c> has an object, the pre-2025.10 form, keeps the
+/// <see cref="TokenErrorKind.TypeMismatch"/> Violation (a warning by default, an error under Strict) and the token keeps its
+/// raw value in both modes (QA ruling S1). Values of each type's shape report nothing.
 /// </summary>
 public sealed class CheapValueCheckTests
 {
@@ -17,13 +16,6 @@ public sealed class CheapValueCheckTests
     [InlineData("color", "\"#ff0000\"")]
     [InlineData("dimension", "\"16px\"")]
     [InlineData("duration", "\"200ms\"")]
-    [InlineData("strokeStyle", "\"wavy\"")]
-    [InlineData("strokeStyle", "1")]
-    [InlineData("border", "\"1px solid\"")]
-    [InlineData("transition", "[]")]
-    [InlineData("shadow", "\"none\"")]
-    [InlineData("gradient", "{}")]
-    [InlineData("typography", "\"Inter\"")]
     public void A_value_outside_its_official_type_is_a_Violation(string type, string value)
     {
         var json = "{\"t\": {\"$type\": \"" + type + "\", \"$value\": " + value + "}}";
@@ -50,14 +42,6 @@ public sealed class CheapValueCheckTests
     [InlineData("fontWeight", "\"semi-bold\"")]
     [InlineData("duration", "{\"value\": 0.5, \"unit\": \"s\"}")]
     [InlineData("cubicBezier", "[0, 0, 1, 1]")]
-    [InlineData("strokeStyle", "\"dashed\"")]
-    [InlineData("strokeStyle", "{\"dashArray\": [], \"lineCap\": \"round\"}")]
-    [InlineData("border", "{}")]
-    [InlineData("transition", "{}")]
-    [InlineData("shadow", "{}")]
-    [InlineData("shadow", "[]")]
-    [InlineData("gradient", "[]")]
-    [InlineData("typography", "{}")]
     public void A_value_of_its_official_type_s_shape_reports_nothing(string type, string value)
     {
         var set = new TokenSet();

@@ -1,6 +1,6 @@
 # Value types
 
-AmberIndex reads the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/)'s official types. Each single-value type has a typed read on `TokenSet` that returns a small value type, exactly as the file holds it. Every token can also be read as the JSON it was written as, with `GetRaw`.
+AmberIndex reads the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/)'s official types. Each official type has a typed read on `TokenSet` that returns a small value type, exactly as the file holds it. Every token can also be read as the JSON it was written as, with `GetRaw`.
 
 | `$type` | Read with | Returns |
 |---|---|---|
@@ -11,7 +11,12 @@ AmberIndex reads the [DTCG Format Module 2025.10](https://www.w3.org/community/r
 | `fontFamily` | `GetFontFamily` | <xref:AmberIndex.TokenFontFamily> |
 | `fontWeight` | `GetFontWeight` | <xref:AmberIndex.TokenFontWeight> |
 | `cubicBezier` | `GetCubicBezier` | <xref:AmberIndex.TokenCubicBezier> |
-| `strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography` | `GetRaw` | <xref:AmberIndex.RawTokenValue> |
+| `strokeStyle` | `GetStrokeStyle` | <xref:AmberIndex.TokenStrokeStyle> |
+| `border` | `GetBorder` | <xref:AmberIndex.TokenBorder> |
+| `transition` | `GetTransition` | <xref:AmberIndex.TokenTransition> |
+| `shadow` | `GetShadow` | <xref:AmberIndex.TokenShadow> |
+| `gradient` | `GetGradient` | <xref:AmberIndex.TokenGradient> |
+| `typography` | `GetTypography` | <xref:AmberIndex.TokenTypography> |
 | `boolean`, `string` and other types outside the DTCG format | `GetRaw` | <xref:AmberIndex.RawTokenValue> |
 
 Every typed read has a `TryGet` form that returns `false` instead of throwing. A `Get` throws `KeyNotFoundException` when no token has the path and `InvalidOperationException` when the token has another type or no value. Aliases and `$ref` pointers, also inside a value, resolve first, so a read returns the value at the end of the chain.
@@ -44,15 +49,21 @@ A font family is one name or a list of fallbacks, read as a list either way. A f
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ValueTypesSnippets.cs#font)]
 
-## Composite and non-standard types
+## Composite types
 
-The composite types are read with `GetRaw`, which returns the value as written. Types outside the DTCG format, such as `boolean` and `string` (which some tools add), are kept as raw JSON too, with an `UnknownType` warning, and are saved back unchanged:
+A composite value is read with every sub-value typed: aliases and `$ref` pointers inside it are resolved first, an alias element of a `shadow` or `gradient` array stands for its target's one item, and a single shadow object is a one-item shadow. Gradient stop positions are clamped to [0, 1]:
+
+[!code-csharp[](../../tests/AmberIndex.Tests/Docs/ValueTypesSnippets.cs#composite)]
+
+## Non-standard types
+
+`GetRaw` reads any token as the JSON it was written as. Types outside the DTCG format, such as `boolean` and `string` (which some tools add), are kept as raw JSON too, with an `UnknownType` warning, and are saved back unchanged:
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ValueTypesSnippets.cs#raw)]
 
 ## Reading by kind
 
-`TokenInfo.Kind` (from `GetTokens` or `TryGetInfo`) says which read a token takes: `Raw` for a group, a composite or a type outside the format, or the typed read's kind:
+`TokenInfo.Kind` (from `GetTokens` or `TryGetInfo`) says which read a token takes: `Raw` for a group or a type outside the format, or the typed read's kind:
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ValueTypesSnippets.cs#kind)]
 

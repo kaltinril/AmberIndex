@@ -60,7 +60,7 @@ tokens.Reload(layerIndex: 0, newStream);
 
 ### DTCG coverage
 
-AmberIndex follows the official DTCG types only. It parses the whole file structure and resolves `number` and the single-value types (`dimension`, `duration`, `fontWeight`, `fontFamily`, `color`, `cubicBezier`); the composite types follow. Every type not yet resolved is kept as raw JSON, so nothing is lost and nothing is rewritten.
+AmberIndex follows the official DTCG types only. It parses the whole file structure and resolves every official type: `number`, the single-value types (`dimension`, `duration`, `fontWeight`, `fontFamily`, `color`, `cubicBezier`) and the composite types. Every type not yet resolved is kept as raw JSON, so nothing is lost and nothing is rewritten.
 
 | Feature | v1 |
 | --- | --- |
@@ -72,7 +72,7 @@ AmberIndex follows the official DTCG types only. It parses the whole file struct
 | `$deprecated`, `$extensions` | Read and exposed, never interpreted |
 | `number`, `dimension`, `duration`, `fontWeight`, `fontFamily`, `cubicBezier` | Resolved |
 | `color` | Resolved in every Color Module space; converted to 8-bit sRGB from `srgb` so far |
-| Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Raw JSON at first; resolved after the types above |
+| Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Resolved, with aliases and `$ref` inside them |
 | `boolean`, `string` (not DTCG types; extensions some tools such as [Terrazzo](https://terrazzo.app/docs/reference/tokens/) add) | Raw JSON; planned later as a separate, clearly marked non-standard extension |
 | Math expressions (Tokens Studio extension) | No, not in the spec |
 

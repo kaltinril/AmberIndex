@@ -1,6 +1,6 @@
 # Phase 09: Typed token accessor source generator
 
-> **Status**: Planning
+> **Status**: In Progress (design decided; F09.1 next)
 
 **Goal:** A game references a token file as an `AdditionalFiles` item and gets generated, strongly typed properties (`GameTokens.Enemy.Speed`) that wrap handles, so a renamed or deleted token becomes a compile error instead of a runtime throw.
 
@@ -60,10 +60,15 @@
 
 ## Decisions
 
+- Owner-approved (Phase 09 questions): the `Microsoft.CodeAnalysis.CSharp` package in `Directory.Packages.props`, the projects `src/AmberIndex.Generators` and `tests/AmberIndex.Generators.Tests` in `AmberIndex.slnx`, and both generator builds in the one `AmberIndex.Generators` package: an `IIncrementalGenerator` against Microsoft.CodeAnalysis 4.x in `analyzers/dotnet/roslyn4.x/cs` and an `ISourceGenerator` against 3.8 in `analyzers/dotnet/roslyn3.8/cs` for Unity 2021.3 and 2022.3. A second, hand-written reader was rejected: the generator reads token files with the core's own code, never a copy (T09.1.2).
+- T09.1.2, how the generator reads DTCG with no duplicated code, chosen per build, both evidenced on 2026-11-30:
+  - The Roslyn 4.x build references the core `AmberIndex` (`netstandard2.0`) and calls the real `TokenDocument` and `TokenSet` (reader, merge, type determination) at compile time, shipping `AmberIndex.dll`, `System.Text.Json.dll` 11.0.0 and its `netstandard2.0` dependencies (`System.Text.Encodings.Web`, `System.IO.Pipelines`, `Microsoft.Bcl.AsyncInterfaces`, `System.Buffers`, `System.Memory`, `System.Numerics.Vectors`, `System.Runtime.CompilerServices.Unsafe`, `System.Threading.Tasks.Extensions`) beside the generator, the layout Roslyn's source-generator cookbook gives for generation-time dependencies ("Use functionality from NuGet packages"). Evidence: a spike generator built that way, loaded by a `net10.0` app through `Analyzer` items from one folder, read an `AdditionalFiles` token file through `TokenSet` under .NET SDK 10.0.404 (compiler server) and emitted the right token count and an alias's resolved value; the app's output folder held only its own files, so analyzer assemblies never reach a consumer's runtime, trimming or Native AOT.
+  - The Roslyn 3.8 build for Unity cannot carry the core assembly: Unity's manual for 2021.3 and 2022.3 says "Unity only supports version 6.0.0-preview of the 'System.Text.Json' namespace" in analyzers and source generators, and the core is built against 11.0.0. So it compiles the core's own source files (`src/AmberIndex/**/*.cs`, linked, one source of truth) into the generator against System.Text.Json 6.0.0-preview, which Unity's compiler provides, plus one seam file compiled into that build alone: `Utf8JsonReader.ValueIsEscaped` and `CopyString`, the two members the core uses that arrived in System.Text.Json 7 (C# 14 extension members over the reader). Evidence: the core's sources compiled against System.Text.Json 6.0.0-preview.7 failed only on those two members (18 sites), and with the seam file built with no error.
+  - Still to check by hand, as T09.1.2's acceptance asks: the 4.x build in Visual Studio and Rider (the spike ran under the .NET SDK), and the 3.8 build in a Unity Editor (F16.5).
+
 - Chose lazy handle creation in generated code, because a large token file would otherwise create every handle at startup even if the game reads a few.
 
 ## Open questions
 
-- [ ] Which Roslyn version does the generator target: 3.8 (Unity 2021.3 and 2022.3) or 4.3 (Unity 6, incremental generators)? Generated code must compile at C# 9 without `init`, records, covariant returns or module initializers (Unity), and the generator must not reference System.Text.Json. See `plan/research/netstandard2-unity.md`.
 - [ ] Should generated members be handles (`GameTokens.Enemy.Speed.Value`) or plain values (`GameTokens.Enemy.Speed`) backed by handles? Recommendation: handles, matching the design doc's "typed properties ... wrapping handles" and giving per-token change events.
 - [ ] One class per file, or one class merging several layer files (base plus overrides)? Recommendation: generate from the base file only; overrides are runtime layers.

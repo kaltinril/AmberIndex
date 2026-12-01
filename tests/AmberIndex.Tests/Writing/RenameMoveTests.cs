@@ -87,6 +87,17 @@ public sealed class RenameMoveTests
     }
 
     [Fact]
+    public void Rename_reads_past_a_value_member_name_with_an_escaped_unpaired_surrogate()
+    {
+        // The reference walk looks for {"$ref"} objects inside every value; such a name has no text and is no "$ref".
+        var (set, document) = Single("{\"$type\": \"number\", \"a\": {\"$value\": 1}, \"o\": {\"$value\": {\"x\": {\"\\ud800\": 1}}}, \"b\": {\"$value\": \"{a}\"}}");
+
+        set.Rename("a", "z").Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("{\"$type\": \"number\", \"z\": {\"$value\": 1}, \"o\": {\"$value\": {\"x\": {\"\\ud800\": 1}}}, \"b\": {\"$value\": \"{z}\"}}");
+    }
+
+    [Fact]
     public void Rename_reaches_every_layer_that_writes_the_item_or_names_it()
     {
         var set = new TokenSet();
@@ -200,8 +211,8 @@ public sealed class RenameMoveTests
         document.Version.ShouldBe(0);
     }
 
-    // The move retypes the token (swatches has no color type here, borders is a border group), so the pointer whose own
-    // $type is color would stop resolving.
+    // The move retypes the token (borders is a border group, and a color is no border, so it breaks), so the alias that
+    // names it would stop resolving.
     [Fact]
     public void Move_that_breaks_a_reference_is_refused()
     {
@@ -209,7 +220,7 @@ public sealed class RenameMoveTests
             "{\"colors\": {\"$type\": \"color\", \"red\": {\"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}, \"borders\": {\"$type\": \"border\"}, "
             + "\"pointed\": {\"$type\": \"color\", \"$value\": \"{colors.red}\"}}");
 
-        var error = Refused(set, s => s.Move("colors.red", "borders"), TokenErrorKind.TypeMismatch, document);
+        var error = Refused(set, s => s.Move("colors.red", "borders"), TokenErrorKind.DependsOnBrokenToken, document);
 
         error.Message.ShouldContain("'pointed'", Case.Sensitive);
     }

@@ -270,7 +270,7 @@ public sealed class AddEditTests
     [InlineData("custom", "\"\\ud800\"", TokenErrorKind.InvalidUtf8)]
     [InlineData("custom", "{\"\\udc00x\": 1}", TokenErrorKind.InvalidUtf8)]
     [InlineData("custom", "{\"x\": \"{nope}\"}", TokenErrorKind.MissingAliasTarget)]
-    [InlineData("border", "{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("border", "{ \"color\": \"{nope}\", \"width\": {\"value\": 7, \"unit\": \"px\"}, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
     [InlineData("custom", "{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
     public void Value_that_would_add_an_error_or_a_dangling_alias_is_refused(string type, string value, TokenErrorKind kind)
     {

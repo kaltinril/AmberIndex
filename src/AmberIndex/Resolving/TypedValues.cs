@@ -5,8 +5,7 @@ namespace AmberIndex.Resolving;
 /// <summary>
 /// The official types Phase 10 resolves to typed values, their parsers, and what a parse failure is reported as
 /// (plan/phase-10-more-value-types.md, Decisions, the <c>ValueParseError</c> mapping; project_decisions.md, Phase 10 typed
-/// values). A resolved type's full check replaces its cheap check (<see cref="ValueShape"/>), so each problem is reported
-/// once. Messages never quote the value (<see cref="TokenError.Message"/>).
+/// values). The full check replaced Phase 02's cheap checks, so each problem is reported once. Messages never quote the value (<see cref="TokenError.Message"/>).
 /// </summary>
 internal static class TypedValues
 {
@@ -19,6 +18,12 @@ internal static class TypedValues
         "fontFamily" => TokenValueKind.FontFamily,
         "color" => TokenValueKind.Color,
         "cubicBezier" => TokenValueKind.CubicBezier,
+        "strokeStyle" => TokenValueKind.StrokeStyle,
+        "border" => TokenValueKind.Border,
+        "transition" => TokenValueKind.Transition,
+        "shadow" => TokenValueKind.Shadow,
+        "gradient" => TokenValueKind.Gradient,
+        "typography" => TokenValueKind.Typography,
         _ => null,
     };
 
@@ -76,6 +81,54 @@ internal static class TypedValues
                 }
 
                 return false;
+            case TokenValueKind.StrokeStyle:
+                if (TokenValueParsers.TryParseStrokeStyle(raw, out var strokeStyle, out error, out _))
+                {
+                    value = strokeStyle;
+                    return true;
+                }
+
+                return false;
+            case TokenValueKind.Border:
+                if (TokenValueParsers.TryParseBorder(raw, out var border, out error, out _))
+                {
+                    value = border;
+                    return true;
+                }
+
+                return false;
+            case TokenValueKind.Transition:
+                if (TokenValueParsers.TryParseTransition(raw, out var transition, out error, out _))
+                {
+                    value = transition;
+                    return true;
+                }
+
+                return false;
+            case TokenValueKind.Shadow:
+                if (TokenValueParsers.TryParseShadow(raw, out var shadow, out error, out _))
+                {
+                    value = shadow;
+                    return true;
+                }
+
+                return false;
+            case TokenValueKind.Gradient:
+                if (TokenValueParsers.TryParseGradient(raw, out var gradient, out error, out _))
+                {
+                    value = gradient;
+                    return true;
+                }
+
+                return false;
+            case TokenValueKind.Typography:
+                if (TokenValueParsers.TryParseTypography(raw, out var typography, out error, out _))
+                {
+                    value = typography;
+                    return true;
+                }
+
+                return false;
             default:
                 error = ValueParseError.MalformedJson;
                 return false;
@@ -92,6 +145,7 @@ internal static class TypedValues
         ValueParseError.UnknownUnit => TokenErrorKind.UnknownUnit,
         ValueParseError.UnknownColorSpace => TokenErrorKind.UnknownColorSpace,
         ValueParseError.InvalidHex => TokenErrorKind.InvalidColorHex,
+        ValueParseError.UnknownMember => TokenErrorKind.InvalidMember,
         _ => TokenErrorKind.TypeMismatch,
     };
 
@@ -102,6 +156,12 @@ internal static class TypedValues
         {
             "color" => ("an object with a colorSpace and three components, each a number in its space's range or \"none\", and an optional alpha from 0 to 1 (Color Module 4)", "8.1", string.Empty),
             "cubicBezier" => ("an array of four numbers, the first and third from 0 to 1", "8.6", string.Empty),
+            "strokeStyle" => ("one of the keywords spec 9.3 lists (compared case-sensitively), or an object with a non-empty dashArray of dimensions and a lineCap", "9.3", string.Empty),
+            "border" => ("an object with a color, a width dimension and a style", "9.4", string.Empty),
+            "transition" => ("an object with a duration, a delay and a timingFunction", "9.5", string.Empty),
+            "shadow" => ("a shadow object (color, offsetX, offsetY, blur, spread and an optional boolean inset), or a non-empty array of them", "9.6", string.Empty),
+            "gradient" => ("a non-empty array of stops, each with a color and a number position", "9.7", string.Empty),
+            "typography" => ("an object with a fontFamily, fontSize, fontWeight, letterSpacing and a number lineHeight", "9.8", string.Empty),
             "dimension" => ("an object with a number value and a unit, px or rem", "8.2", "px or rem"),
             "duration" => ("an object with a number value and a unit, ms or s", "8.5", "ms or s"),
             "fontFamily" => ("a string or a non-empty array of strings", "8.3", string.Empty),
@@ -114,6 +174,7 @@ internal static class TypedValues
             ValueParseError.NumberOutOfRange => $"This {type} value holds a number with no finite double value; its text is kept as written (spec {section}).",
             ValueParseError.UnknownColorSpace => $"A {type} value's colorSpace must be one the Color Module lists (spec {section}, Color Module 4.2, compared case-sensitively); this one is another, so the token is kept as written.",
             ValueParseError.InvalidHex => $"A {type} value's hex fallback must be # and six hex digits (Color Module 4.1); this one is not, so it is not used and the color is read from its components.",
+            ValueParseError.UnknownMember => $"A {type} value has a member its type does not define (spec {section}, 9.2); it is kept as written, and the value is read without it.",
             ValueParseError.UnknownUnit => $"A {type} value's unit must be {units} (spec {section}, compared case-sensitively); this one is another unit, so the token is kept as written.",
             ValueParseError.WrongJsonKind when !Takes(type, kind) => $"A {type} value must be {shape} (spec {section}); this one is {KindName(kind)}, which this type does not take, so the token has no value.",
             _ => $"A {type} value must be {shape} (spec {section}); this one {Reason(error)}, so the token has no value.",
@@ -126,7 +187,9 @@ internal static class TypedValues
     {
         "fontWeight" => kind is RawValueKind.Number or RawValueKind.String,
         "fontFamily" => kind is RawValueKind.String or RawValueKind.Array,
-        "cubicBezier" => kind == RawValueKind.Array,
+        "cubicBezier" or "gradient" => kind == RawValueKind.Array,
+        "strokeStyle" => kind is RawValueKind.String or RawValueKind.Object,
+        "shadow" => kind is RawValueKind.Object or RawValueKind.Array,
         _ => kind == RawValueKind.Object,
     };
 

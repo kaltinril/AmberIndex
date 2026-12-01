@@ -91,7 +91,6 @@ public sealed class ValueResolutionTests
 
     // D-04: every type not resolved yet stays raw, its text exactly the source bytes, escapes and all.
     [Theory]
-    [InlineData("shadow", "[{\"color\": \"{c}\", \"offsetX\": {\"value\": 0, \"unit\": \"px\"}}]")]
     [InlineData("boolean", "true")]
     [InlineData("string", "\"caf\\u00e9 \\u2603\"")]
     [InlineData("vendor.thing", "[1, {\"a\": null}]")]

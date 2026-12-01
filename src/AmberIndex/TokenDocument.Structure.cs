@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AmberIndex.Internal;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
 using AmberIndex.Writing;
@@ -207,7 +208,7 @@ public sealed partial class TokenDocument
             {
                 if (Relocation.IsUnder(deleted, alias) && !after.TryGet(alias, out _))
                 {
-                    return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{path}' would leave the alias in '{written.Path}' naming '{alias.Text}', which would no longer exist.", at);
+                    return Refusal(current, TokenErrorKind.MissingAliasTarget, path, $"Deleting '{Excerpt.Of(path)}' would leave the alias in '{Excerpt.Of(written.Path)}' naming '{Excerpt.Of(alias.Text)}', which would no longer exist.", at);
                 }
             }
 
@@ -215,7 +216,7 @@ public sealed partial class TokenDocument
             {
                 if (Relocation.IsUnder(deleted, pointer) && !StillThere(pointer, after))
                 {
-                    return Refusal(current, TokenErrorKind.MissingPointerTarget, path, $"Deleting '{path}' would leave the $ref '{pointer}' in '{written.Path}' pointing at nothing.", at);
+                    return Refusal(current, TokenErrorKind.MissingPointerTarget, path, $"Deleting '{Excerpt.Of(path)}' would leave the $ref '{Excerpt.Of(pointer)}' in '{Excerpt.Of(written.Path)}' pointing at nothing.", at);
                 }
             }
         }
@@ -247,7 +248,7 @@ public sealed partial class TokenDocument
                     ? Relocation.IsUnder(deleted, aliased) && after.FindGroup(aliased) is null
                     : Relocation.IsUnder(deleted, target) && !GroupStillThere(target, after)))
             {
-                return Refusal(current, TokenErrorKind.MissingExtendsTarget, path, $"Deleting '{path}' would leave the $extends of '{group.Path}' naming '{target}', which would no longer exist.", member.ValueSpan.Start);
+                return Refusal(current, TokenErrorKind.MissingExtendsTarget, path, $"Deleting '{Excerpt.Of(path)}' would leave the $extends of '{Excerpt.Of(group.Path)}' naming '{Excerpt.Of(target)}', which would no longer exist.", member.ValueSpan.Start);
             }
 
             foreach (var child in group.Members)
@@ -294,13 +295,13 @@ public sealed partial class TokenDocument
             var what = token is null ? "group" : "token";
             if (!TokenPath.TryParse(path, out var parsed))
             {
-                return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidName, path, $"'{path}' is not a valid path for a new {what}: names are not empty, hold no brace or period, and do not start with $, except a final $root (spec 5.1.1, 6.2)."));
+                return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidName, path, $"'{Excerpt.Of(path)}' is not a valid path for a new {what}: names are not empty, hold no brace or period, and do not start with $, except a final $root (spec 5.1.1, 6.2)."));
             }
 
             var names = parsed.GetSegments();
             if (token is null && names[names.Count - 1] == RootName)
             {
-                return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidRootToken, path, $"'{path}' cannot be a group: $root names a group's root token (spec 6.2)."));
+                return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidRootToken, path, $"'{Excerpt.Of(path)}' cannot be a group: $root names a group's root token (spec 6.2)."));
             }
 
             // Checked before the walk: only a member whose name is written with an escaped unpaired surrogate keeps one, and
@@ -361,13 +362,13 @@ public sealed partial class TokenDocument
 
             if (depth == names.Count - 1)
             {
-                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"'{path}' already exists: its group already has a member with that name.", member.KeySpan.Start);
+                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"'{Excerpt.Of(path)}' already exists: its group already has a member with that name.", member.KeySpan.Start);
             }
 
             var prefix = Prefix(names, depth + 1);
             if (member.Supersedes is not null)
             {
-                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{prefix}' is written more than once in its group, so the edit to '{path}' cannot tell which to change.", member.KeySpan.Start);
+                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{Excerpt.Of(prefix)}' is written more than once in its group, so the edit to '{Excerpt.Of(path)}' cannot tell which to change.", member.KeySpan.Start);
             }
 
             if (member is { Role: MemberRole.ChildGroup, Node: { } child })
@@ -377,8 +378,8 @@ public sealed partial class TokenDocument
             }
 
             return member.Role is MemberRole.ChildToken or MemberRole.ChildRefObject or MemberRole.RootToken
-                ? Refusal(current, TokenErrorKind.ValueAndChildren, path, $"'{prefix}' is a token, and a token cannot hold tokens or groups (spec 6.1).", member.KeySpan.Start)
-                : Refusal(current, TokenErrorKind.DuplicateKey, path, $"'{prefix}' already exists and is not a group, so '{path}' cannot be added under it.", member.KeySpan.Start);
+                ? Refusal(current, TokenErrorKind.ValueAndChildren, path, $"'{Excerpt.Of(prefix)}' is a token, and a token cannot hold tokens or groups (spec 6.1).", member.KeySpan.Start)
+                : Refusal(current, TokenErrorKind.DuplicateKey, path, $"'{Excerpt.Of(prefix)}' already exists and is not a group, so '{Excerpt.Of(path)}' cannot be added under it.", member.KeySpan.Start);
         }
 
         return null;
@@ -429,7 +430,7 @@ public sealed partial class TokenDocument
         var after = views.After;
         if (!after.TryGet(path, out var token))
         {
-            return Unplaced(TokenErrorKind.PathNotFound, path, $"The new token '{path}' is not reachable by its path.");
+            return Unplaced(TokenErrorKind.PathNotFound, path, $"The new token '{Excerpt.Of(path)}' is not reachable by its path.");
         }
 
         // A later layer that defines the same path replaces the new token in the merged view (D-05); the pairing checks it.
@@ -441,7 +442,7 @@ public sealed partial class TokenDocument
         if (token.IsBroken)
         {
             var cause = BreakingError(after, token);
-            return Unplaced(cause.Kind, path, $"The new token '{path}' would not resolve: {cause.Message}");
+            return Unplaced(cause.Kind, path, $"The new token '{Excerpt.Of(path)}' would not resolve: {cause.Message}");
         }
 
         var problem = LiteralProblem(path, token) ?? DanglingValueAlias(after, token, path);
@@ -473,12 +474,12 @@ public sealed partial class TokenDocument
             {
                 if (string.IsNullOrWhiteSpace(type))
                 {
-                    return Unplaced(TokenErrorKind.InvalidPropertyValue, path, $"The $type of the new token '{path}' is empty; pass null to write no $type.");
+                    return Unplaced(TokenErrorKind.InvalidPropertyValue, path, $"The $type of the new token '{Excerpt.Of(path)}' is empty; pass null to write no $type.");
                 }
 
                 if (JsonText.QuoteOrNull(type) is not { } quotedType)
                 {
-                    return Unplaced(TokenErrorKind.InvalidUtf8, path, $"The $type of the new token '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.");
+                    return Unplaced(TokenErrorKind.InvalidUtf8, path, $"The $type of the new token '{Excerpt.Of(path)}' holds an unpaired surrogate, which UTF-8 cannot encode.");
                 }
 
                 members.Add(("\"$type\"", quotedType));
@@ -495,7 +496,7 @@ public sealed partial class TokenDocument
             {
                 if (JsonText.QuoteOrNull(description) is not { } quotedDescription)
                 {
-                    return Unplaced(TokenErrorKind.InvalidUtf8, path, $"The description of the new token '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.");
+                    return Unplaced(TokenErrorKind.InvalidUtf8, path, $"The description of the new token '{Excerpt.Of(path)}' holds an unpaired surrogate, which UTF-8 cannot encode.");
                 }
 
                 members.Add(("\"$description\"", quotedDescription));

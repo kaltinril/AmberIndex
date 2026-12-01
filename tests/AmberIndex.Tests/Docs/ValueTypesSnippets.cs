@@ -86,12 +86,30 @@ public sealed class ValueTypesSnippets
     }
 
     [Fact]
+    public void Composite_types()
+    {
+        var tokens = Values();
+
+        #region composite
+        TokenShadow card = tokens.GetShadow("card.shadow");   // one shadow object is a one-item shadow
+        TokenShadowItem shadow = card.Shadows[0];
+        TokenColor color = shadow.Color;                       // {color.accent}, resolved
+        TokenDimension offsetX = shadow.OffsetX;               // {size.gap}: 8px
+        #endregion
+
+        color.ShouldBe(tokens.GetColor("color.accent"));
+        offsetX.ShouldBe(new TokenDimension(8, TokenDimensionUnit.Px));
+        shadow.Blur.ShouldBe(new TokenDimension(6, TokenDimensionUnit.Px));
+        shadow.Inset.ShouldBeFalse();
+    }
+
+    [Fact]
     public void Raw_types()
     {
         var tokens = Values();
 
         #region raw
-        string shadow = tokens.GetRaw("card.shadow").GetRawText();   // the shadow object as written, aliases and all
+        string shadow = tokens.GetRaw("card.shadow").GetRawText();   // any token as written: the shadow, aliases and all
         string godMode = tokens.GetRaw("flags.godMode").GetRawText(); // false: boolean is not a DTCG type
         #endregion
 
@@ -120,7 +138,7 @@ public sealed class ValueTypesSnippets
         #endregion
 
         tokens.TryGetInfo("card.shadow", out var shadow).ShouldBeTrue();
-        shadow!.Kind.ShouldBe(TokenValueKind.Raw);
+        shadow!.Kind.ShouldBe(TokenValueKind.Shadow);
         tokens.TryGetInfo("size.panel", out var panel).ShouldBeTrue();
         panel!.Kind.ShouldBe(TokenValueKind.Dimension);
         Should.Throw<InvalidOperationException>(() => tokens.GetColor("size.gap"));

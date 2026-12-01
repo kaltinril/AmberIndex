@@ -36,7 +36,7 @@ Each `Get` method has a `TryGet` form that returns `false` instead of throwing:
 
 ## Other types
 
-The official single-value types have typed reads too: `GetDimension`, `GetDuration`, `GetColor`, `GetFontWeight`, `GetFontFamily` and `GetCubicBezier`, each with a `TryGet` form; see [Value types](value-types.md). `GetRaw` reads any token as the JSON it was written as, with its type. It is how you read the composite types and types outside the DTCG format, such as `boolean`:
+Every official type has a typed read too: `GetDimension`, `GetDuration`, `GetColor`, `GetFontWeight`, `GetFontFamily`, `GetCubicBezier` and the composite types' `GetStrokeStyle`, `GetBorder`, `GetTransition`, `GetShadow`, `GetGradient` and `GetTypography`, each with a `TryGet` form; see [Value types](value-types.md). `GetRaw` reads any token as the JSON it was written as, with its type. It is how you read types outside the DTCG format, such as `boolean`:
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/GettingStartedSnippets.cs#raw)]
 

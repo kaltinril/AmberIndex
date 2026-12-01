@@ -24,8 +24,6 @@ internal static partial class TokenValueParsers
     // Spec 9.3.1 and 9.3.2, in the order of TokenStrokeStyleKeyword and TokenLineCap.
     private static readonly string[] StrokeStyleKeywords = ["solid", "dashed", "dotted", "double", "groove", "ridge", "outset", "inset"];
 
-    // Whether a string is one of spec 9.3's strokeStyle keywords, compared case-sensitively.
-    internal static bool IsStrokeStyleKeyword(string name) => Array.IndexOf(StrokeStyleKeywords, name) >= 0;
     private static readonly string[] LineCaps = ["round", "butt", "square"];
 
     // Each composite's members, in the order its spec section lists them, which is the order they are checked in.

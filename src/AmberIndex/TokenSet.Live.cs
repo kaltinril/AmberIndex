@@ -204,18 +204,37 @@ public sealed partial class TokenSet
 
     // F07.5: an applied edit to one of the set's documents; the set resolves again and raises what a reload with the edited
     // bytes would. Called with no document lock held.
-    internal void DocumentEdited(TokenDocument document)
+    // Whether a simple number edit may patch the state instead of resolving in full (T14.3.2); tests switch it off for the oracle.
+    internal bool PatchEdits { get; set; } = true;
+
+    // How many edits were applied by patching, for tests.
+    internal int PatchedEdits { get; private set; }
+
+    internal void DocumentEdited(TokenDocument document, string? numberPath)
     {
         PendingEvents events;
         lock (layerLock)
         {
             var current = snapshot;
-            if (Array.IndexOf(current.Documents, document) < 0)
+            var layer = Array.IndexOf(current.Documents, document);
+            if (layer < 0)
             {
                 return;
             }
 
-            events = Commit(current.Documents, current.ReadFailures);
+            // T14.3.2: a number set over a number on a token nothing depends on patches the state; anything else resolves.
+            if (numberPath is not null && PatchEdits && current.TryPatch(layer, document, numberPath) is { } patched)
+            {
+                var (table, errors) = Refresh(patched, current.Handles);
+                var next = patched.WithHandles(table, errors);
+                snapshot = next;
+                PatchedEdits++;
+                events = new PendingEvents(this, current, next, singles.Snapshot(), doubles.Snapshot(), int32s.Snapshot(), raws.Snapshot());
+            }
+            else
+            {
+                events = Commit(current.Documents, current.ReadFailures);
+            }
         }
 
         events.Raise();
@@ -331,7 +350,10 @@ public sealed partial class TokenSet
         {
             if (set.Changed is { } changed)
             {
-                var changes = SnapshotDiff.Compute(old.Root, next.Root);
+                // A patch changed one token, so only it is compared; a rebuild is diffed in full.
+                var changes = next.PatchedFrom(old) is var (before, after)
+                    ? SnapshotDiff.Single(before, after)
+                    : SnapshotDiff.Compute(old.Root, next.Root);
                 if (changes.Count > 0)
                 {
                     changed(new TokenSetChangedEventArgs(changes.AsReadOnly(), next.Generation));
