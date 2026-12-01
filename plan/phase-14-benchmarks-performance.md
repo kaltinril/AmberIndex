@@ -1,6 +1,6 @@
 # Phase 14: Benchmarks and per-frame performance
 
-> **Status**: In Progress
+> **Status**: In Progress (everything done but the browser-wasm per-frame measurement, T14.1.2)
 
 **Goal:** The per-frame paths (handle reads, path reads, `ApplyPendingChanges()` with nothing pending) are measured, allocation-free and guarded against regression, and load, resolve, reload and edit costs are known for realistic file sizes.
 

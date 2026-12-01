@@ -1,6 +1,6 @@
 # Phase 15: Documentation site and samples
 
-> **Status**: In Progress
+> **Status**: In Progress (README, articles, the console and KNI desktop samples done; open: a mapping article for Phases 05, 06 and 20 and an editor page (T15.2.2); owner items: enabling GitHub Pages, the Unity guide's F16.5 check; blocked upstream: the KNI web sample)
 
 **Goal:** A new user installs the package, follows a getting-started page, and has layered tokens with hot reload running in a console app, a MonoGame/KNI game and a browser build, with an API reference generated from the XML docs.
 

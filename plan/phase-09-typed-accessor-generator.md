@@ -1,6 +1,6 @@
 # Phase 09: Typed token accessor source generator
 
-> **Status**: In Progress (F09.1 to F09.5 done; owner manual checks open)
+> **Status**: Done except owner items: the Visual Studio and Rider build check and the Unity generator check
 
 **Goal:** A game references a token file as an `AdditionalFiles` item and gets generated, strongly typed properties (`GameTokens.Enemy.Speed`) that wrap handles, so a renamed or deleted token becomes a compile error instead of a runtime throw.
 

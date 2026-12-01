@@ -1,6 +1,6 @@
 # Phase 08: First prerelease and consumer adoption
 
-> **Status**: In Progress (T08.6.1, F08.7, T08.5.1 done; publishing, delivery to Victor and consumer-repository spikes wait for the owner)
+> **Status**: Done except owner items: publishing `0.1.0-preview` (T08.6.2), handing Victor the adoption note and the Gum list (T08.6.3, T08.3.2), and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2)
 
 **Goal:** The first AmberIndex prerelease is on nuget.org and a sample or consumer spike uses it as a package; one token value is shown driving several consumers at once; and the Gum tool, the FRB2 runtimes, the FlatRedBall editor, ShadowDusk and KernSmith each have a proven path to adopt it. Victor owns the AnimationEditor's adoption.
 

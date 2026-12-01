@@ -1,6 +1,6 @@
 # Phase 06: Token to user class mapping
 
-> **Status**: In Progress
+> **Status**: Complete
 
 **Goal:** A consumer hands AmberIndex their own type (for example `BossEnemyAnimation`) and a group path, and AmberIndex fills every matching property and field from the resolved token values, reports what did not match, and can keep the object updated on hot reload, all through generated code that is Native AOT and trimming safe.
 
