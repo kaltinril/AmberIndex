@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using AmberIndex.Internal;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
 using AmberIndex.Writing;
@@ -42,7 +43,7 @@ public sealed partial class TokenDocument
             {
                 if (holder.Supersedes is not null)
                 {
-                    return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{at.Path}' is written more than once in its group, so the edit to '{path}' cannot tell which to change.", holder.KeySpan.Start);
+                    return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{Excerpt.Of(at.Path)}' is written more than once in its group, so the edit to '{Excerpt.Of(path)}' cannot tell which to change.", holder.KeySpan.Start);
                 }
             }
         }
@@ -50,7 +51,7 @@ public sealed partial class TokenDocument
         var rewrites = Rewrites(current, relocation, before, layer);
         if (rewrites is null)
         {
-            return Unplaced(TokenErrorKind.InvalidUtf8, path, $"A reference to '{path}' cannot be rewritten: a name holds an unpaired surrogate.");
+            return Unplaced(TokenErrorKind.InvalidUtf8, path, $"A reference to '{Excerpt.Of(path)}' cannot be rewritten: a name holds an unpaired surrogate.");
         }
 
         var source = current.Source;
@@ -65,7 +66,7 @@ public sealed partial class TokenDocument
         {
             if (node.Parent!.Find(relocation.NewName) is not null)
             {
-                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"'{relocation.To.Text}' already exists: its group already has a member with that name.", holderMember.KeySpan.Start);
+                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"'{Excerpt.Of(relocation.To.Text)}' already exists: its group already has a member with that name.", holderMember.KeySpan.Start);
             }
 
             if (JsonText.QuoteOrNull(relocation.NewName) is not { } key)

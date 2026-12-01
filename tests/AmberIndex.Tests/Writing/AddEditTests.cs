@@ -185,7 +185,7 @@ public sealed class AddEditTests
     public void Token_that_would_not_resolve_is_refused(string? type, string value, TokenErrorKind kind)
     {
         var document = TokenDocument.Load(
-            "{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"g\": {\"x\": {\"$type\": \"number\", \"$value\": 1}}, "
+            "{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"g\": {\"x\": {\"$type\": \"number\", \"$value\": 1}}, "
             + "\"broken\": {\"$type\": \"number\", \"$value\": \"{nowhere}\"}}");
 
         EditAssert.Refused(document, d => d.AddToken("n", type, value, null), kind).Path.ShouldBe("n");
@@ -270,7 +270,7 @@ public sealed class AddEditTests
     [InlineData("custom", "\"\\ud800\"", TokenErrorKind.InvalidUtf8)]
     [InlineData("custom", "{\"\\udc00x\": 1}", TokenErrorKind.InvalidUtf8)]
     [InlineData("custom", "{\"x\": \"{nope}\"}", TokenErrorKind.MissingAliasTarget)]
-    [InlineData("border", "{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("border", "{ \"color\": \"{nope}\", \"width\": {\"value\": 7, \"unit\": \"px\"}, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
     [InlineData("custom", "{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
     public void Value_that_would_add_an_error_or_a_dangling_alias_is_refused(string type, string value, TokenErrorKind kind)
     {

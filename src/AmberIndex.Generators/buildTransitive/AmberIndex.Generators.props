@@ -1,0 +1,13 @@
+<Project>
+
+  <!--
+    AmberIndex.Generators: the item metadata the typed-accessor generator reads from a token file's AdditionalFiles item.
+    AmberIndexClassName opts the file in and names the generated class; AmberIndexNamespace names its namespace (else the
+    project's root namespace).
+  -->
+  <ItemGroup>
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AmberIndexClassName" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AmberIndexNamespace" />
+  </ItemGroup>
+
+</Project>

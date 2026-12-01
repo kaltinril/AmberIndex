@@ -26,17 +26,17 @@
 
 ### F20.1 Reflection-based object-to-token conversion
 
-- [ ] T20.1.1 Write the failing tests (mapping, equivalence): for every Phase 05 generator test type, reflection output equals generator output byte for byte. **Accept:** red.
-- [ ] T20.1.2 Create `src/AmberIndex.Reflection` with members annotated `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`; the core does not reference it. **Accept:** tests green; using it from the AOT smoke produces the expected warnings (documented), and the core's AOT smoke stays clean.
+- [x] T20.1.1 Write the failing tests (mapping, equivalence): for every Phase 05 generator test type, reflection output equals generator output byte for byte. **Accept:** red.
+- [x] T20.1.2 Create `src/AmberIndex.Reflection` with members annotated `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`; the core does not reference it. **Accept:** tests green; using it from the AOT smoke produces the expected warnings (documented), and the core's AOT smoke stays clean.
 
 ### F20.2 Reflection-based token-to-class mapping
 
-- [ ] T20.2.1 Write the failing tests (mapping, equivalence): reflection mapping gives the same results as generated mapping for every Phase 06 generator test type. **Accept:** red.
-- [ ] T20.2.2 Implement in `AmberIndex.Reflection` with `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]`. **Accept:** tests green; core AOT smoke unaffected.
+- [x] T20.2.1 Write the failing tests (mapping, equivalence): reflection mapping gives the same results as generated mapping for every Phase 06 generator test type. **Accept:** red.
+- [x] T20.2.2 Implement in `AmberIndex.Reflection` with `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]`. **Accept:** tests green; core AOT smoke unaffected.
 
 ### F20.3 Packaging and documentation
 
-- [ ] T20.3.1 Pack `AmberIndex.Reflection` with a package README and XML docs that say it is opt-in, not for Native AOT or Unity IL2CPP, and that the Phase 05 and 06 generators are the recommended path; its only package dependency is the core. **Accept:** the README and API docs say so; the package dependency check covers it.
+- [x] T20.3.1 Pack `AmberIndex.Reflection` with a package README and XML docs that say it is opt-in, not for Native AOT or Unity IL2CPP, and that the Phase 05 and 06 generators are the recommended path; its only package dependency is the core. **Accept:** the README and API docs say so; the package dependency check covers it.
 
 ## Done when
 
@@ -47,7 +47,12 @@
 ## Decisions
 
 - Chose a separate package (never the core) for any reflection path, so the core's AOT, trimming and IL2CPP promise is untouched.
+- The API is one `TokenReflectionContext` whose generic methods mirror a generated context's, with settings from its constructor or a context class's attributes (`FromAttributes`); it writes through `TokenDocumentBuilder` and `UpdateFrom` and reads through `TokenScope` and `TokenMappingCollector` (`project_decisions.md`, Plan governance).
+- Equivalence is tested in `tests/AmberIndex.Reflection.Tests` on `net10.0` and `net48`, against the generated code for mirrors of every Phase 05 and 06 generator test type that compiles (the compile-time-only file checks, F06.6 `File`/`BasePath`, have no run-time counterpart), plus a seeded hostile-input test with the generated mapper as the oracle.
+- Member order comes from metadata; a property with no backing field cannot be placed against a public field declared after it, which is documented with its fix rather than guessed (`project_decisions.md`, Plan governance).
+- T20.1.2's warnings were checked with a scratch `IsAotCompatible` consumer on both assets (IL2026 and IL3050 at the constructor and at `ToDocument`); `PackageTests` keeps every public entry point annotated, and the AOT smoke does not reference the package, so the core's smoke is unchanged.
 
 ## Open questions
 
-- [ ] Target frameworks of `AmberIndex.Reflection`? Recommendation: the core's (`netstandard2.0;net10.0`), so editor tooling on either can use it.
+- [x] Should the shared mapping attributes gain an explicit member order (for example `[TokenOrder(n)]`), so the reflection route can match the generator for a public field declared after a computed property? Recommendation: no until a consumer hits it; the documented fix (declare the field first, or use auto properties) covers it. Accepted by default 2026-11-30 (coordinator, revisitable): no `[TokenOrder]` until a consumer hits it.
+- [x] Target frameworks of `AmberIndex.Reflection`? Recommendation: the core's (`netstandard2.0;net10.0`), so editor tooling on either can use it. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): the core's (`netstandard2.0;net10.0`).

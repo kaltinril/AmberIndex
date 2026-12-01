@@ -1,0 +1,372 @@
+using System;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using AmberIndex.Generators.ObjectTokens;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
+using Xunit;
+
+namespace AmberIndex.Generators.Tests;
+
+/// <summary>
+/// Phase 05, F05.2, F05.4, F05.5 (T05.2.1, T05.4.1, T05.4.3, T05.5.1): a <c>[TokenSerializable]</c> context gets a
+/// generated writer that maps a type by the shared rules (plan/phase-05-appendix/mapping-rules.md), honors the mapping
+/// attributes and converters, compiles at C# 9 with nullable warnings as errors, and writes the bytes a hand-built
+/// document would; a type it cannot map raises one diagnostic per problem.
+/// </summary>
+public sealed class ObjectTokensTests
+{
+    private const string Models = """
+        using System;
+        using System.Collections.Generic;
+        using AmberIndex;
+        using AmberIndex.Mapping;
+
+        namespace Game
+        {
+            public enum Mood { Calm = 1, Angry = 5 }
+
+            public struct Rgb
+            {
+                public byte R;
+                public byte G;
+                public byte B;
+            }
+
+            public sealed class RgbConverter : ITokenConverter<Rgb, TokenColor>
+            {
+                public TokenColor ToToken(Rgb value) => new TokenColor(TokenColorSpace.Srgb, value.R / 255.0, value.G / 255.0, value.B / 255.0);
+
+                public Rgb FromToken(TokenColor value) => throw new NotSupportedException();
+            }
+
+            public sealed class Eye
+            {
+                [TokenName("Spread")]
+                public float SpreadRight { get; set; } = 1.5f;
+
+                [TokenIgnore]
+                public int Cache { get; set; } = 99;
+            }
+
+            public class BossEnemyAnimation
+            {
+                [TokenDescription("Units per second")]
+                public double Speed { get; set; } = 120;
+
+                public int Health = 300;
+
+                public Mood Mood { get; set; } = Mood.Angry;
+
+                public TimeSpan Blink { get; set; } = TimeSpan.FromMilliseconds(250);
+
+                [TokenConverter(typeof(RgbConverter))]
+                public Rgb Tint { get; set; } = new Rgb { R = 255, G = 0, B = 0 };
+
+                [TokenType("fontFamily")]
+                public string Font { get; set; } = "Inter";
+
+                [TokenDeprecated("Use Speed")]
+                public float? OldSpeed { get; set; } = 100;
+
+                public float? Unset { get; set; }
+
+                public Eye Eye { get; set; } = new Eye();
+
+                public Eye? NoEye { get; set; }
+
+                public Dictionary<string, double> Phases { get; set; } = new Dictionary<string, double> { ["Intro"] = 1, ["Rage"] = 2 };
+
+                public TokenDimension Size { get; set; } = new TokenDimension(16, TokenDimensionUnit.Px);
+            }
+
+            [TokenSerializable(typeof(BossEnemyAnimation))]
+            public static partial class GameTokenContext
+            {
+            }
+        }
+        """;
+
+    private const string Expected = """
+        {
+          "Speed": {
+            "$type": "number",
+            "$value": 120,
+            "$description": "Units per second"
+          },
+          "Health": {
+            "$type": "number",
+            "$value": 300
+          },
+          "Mood": {
+            "$type": "number",
+            "$value": 5
+          },
+          "Blink": {
+            "$type": "duration",
+            "$value": {"value": 250, "unit": "ms"}
+          },
+          "Tint": {
+            "$type": "color",
+            "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}
+          },
+          "Font": {
+            "$type": "fontFamily",
+            "$value": "Inter"
+          },
+          "OldSpeed": {
+            "$type": "number",
+            "$value": 100,
+            "$deprecated": "Use Speed"
+          },
+          "Eye": {
+            "Spread": {
+              "$type": "number",
+              "$value": 1.5
+            }
+          },
+          "Phases": {
+            "Intro": {
+              "$type": "number",
+              "$value": 1
+            },
+            "Rage": {
+              "$type": "number",
+              "$value": 2
+            }
+          },
+          "Size": {
+            "$type": "dimension",
+            "$value": {"value": 16, "unit": "px"}
+          }
+        }
+
+        """;
+
+    private const string SmallModel = "namespace Game { public class Eye { public float Spread { get; set; } } public class Model { [AmberIndex.Mapping.TokenDescription(\"Units\")] public double Speed { get; set; } public float? Old { get; set; } public Eye? Eye { get; set; } } [AmberIndex.Mapping.TokenSerializable(typeof(Model))] public static partial class Context { } }";
+
+    private const string SmallModelSource = """
+        // <auto-generated/>
+        // Generated by AmberIndex.Generators (object to token). Do not edit.
+        #nullable enable
+
+        namespace Game
+        {
+            static partial class Context
+            {
+                /// <summary>Writes <paramref name="value"/> as a new token document.</summary>
+                /// <param name="value">The object to write.</param>
+                /// <returns>A new document holding the object's members as tokens and groups.</returns>
+                public static global::AmberIndex.TokenDocument ToDocument(global::Game.Model value)
+                {
+                    if (value is null)
+                    {
+                        throw new global::System.ArgumentNullException(nameof(value));
+                    }
+
+                    var builder = new global::AmberIndex.TokenDocumentBuilder();
+                    __Write0(builder, "", value);
+                    return builder.Build();
+                }
+
+                /// <summary>Updates <paramref name="document"/> from <paramref name="value"/>, changing only what differs.</summary>
+                /// <param name="document">The document to update.</param>
+                /// <param name="value">The object to write.</param>
+                /// <param name="options">What to do with tokens the object has no member for and with references; null for the defaults.</param>
+                /// <returns>The result: the paths changed, added and removed, or why nothing was applied.</returns>
+                public static global::AmberIndex.TokenUpdateResult Update(global::AmberIndex.TokenDocument document, global::Game.Model value, global::AmberIndex.TokenUpdateOptions? options = null)
+                {
+                    if (document is null)
+                    {
+                        throw new global::System.ArgumentNullException(nameof(document));
+                    }
+
+                    return document.UpdateFrom(ToDocument(value), options);
+                }
+
+                private static void __Write0(global::AmberIndex.TokenDocumentBuilder builder, string prefix, global::Game.Model value)
+                {
+                    builder.Token(prefix + "Speed", value.Speed);
+                    if (builder.Contains(prefix + "Speed")) builder.Describe(prefix + "Speed", "Units");
+                    {
+                        var __v1 = value.Old;
+                        if (__v1.HasValue)
+                        {
+                            builder.Token(prefix + "Old", (double)__v1.Value);
+                        }
+                    }
+                    {
+                        var __m1 = value.Eye;
+                        if (__m1 is not null)
+                        {
+                            builder.Group(prefix + "Eye");
+                            __Write1(builder, prefix + "Eye" + ".", __m1);
+                        }
+                    }
+                }
+
+                private static void __Write1(global::AmberIndex.TokenDocumentBuilder builder, string prefix, global::Game.Eye value)
+                {
+                    builder.Token(prefix + "Spread", (double)value.Spread);
+                }
+            }
+        }
+
+        """;
+
+    // T05.4.1: the generated source is pinned.
+    [Fact]
+    public void The_generated_source_is_pinned()
+    {
+        Run(SmallModel).Sources.Single().Value.ShouldBe(SmallModelSource.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void A_context_generates_a_writer_that_compiles_at_CSharp_9_and_writes_the_golden_document()
+    {
+        var (sources, output, diagnostics) = Run(Models);
+
+        diagnostics.ShouldBeEmpty();
+        sources.Keys.ShouldBe(["Game.GameTokenContext.ObjectTokens.g.cs"]);
+        output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity >= DiagnosticSeverity.Warning).ShouldBeEmpty();
+
+        var document = Invoke(output, "Game.BossEnemyAnimation", "ToDocument");
+        document.ToString().ShouldBe(Expected.Replace("\r\n", "\n"));
+        document.Errors.ShouldBeEmpty();
+    }
+
+    // F05.6 through the generated Update: only the values that differ change; a member with no token is added.
+    [Fact]
+    public void The_generated_update_changes_only_what_differs()
+    {
+        var (_, output, _) = Run(Models);
+        var assembly = Load(output);
+        var context = assembly.GetType("Game.GameTokenContext")!;
+        var model = Activator.CreateInstance(assembly.GetType("Game.BossEnemyAnimation")!)!;
+        var original = (TokenDocument)context.GetMethod("ToDocument")!.Invoke(null, [model])!;
+        var text = original.ToString().Replace("\"$value\": 120,", "\"$value\": 120, // tuned").Replace("  \"Health\": {\n    \"$type\": \"number\",\n    \"$value\": 300\n  },\n", string.Empty);
+        var document = TokenDocument.Load(text);
+        model.GetType().GetProperty("Speed")!.SetValue(model, 140.0);
+
+        var result = (TokenUpdateResult)context.GetMethod("Update")!.Invoke(null, [document, model, null])!;
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Changed.ShouldBe(["Speed"]);
+        result.Added.ShouldBe(["Health"]);
+        document.ToString().ShouldContain("\"$value\": 140, // tuned", Case.Sensitive);
+        document.ToString().ShouldContain("\"Health\": {", Case.Sensitive);
+    }
+
+    [Theory]
+    [InlineData("public object Thing { get; set; } = new object();", "AMB0501")]
+    [InlineData("public System.Collections.Generic.List<double> Items { get; set; } = new System.Collections.Generic.List<double>();", "AMB0501")]
+    [InlineData("public bool Flag { get; set; }", "AMB0502")]
+    [InlineData("public string Name { get; set; } = \"\";", "AMB0502")]
+    [InlineData("[AmberIndex.Mapping.TokenConverter(typeof(string))] public double Bad { get; set; }", "AMB0503")]
+    [InlineData("public Model? Self { get; set; }", "AMB0504")]
+    [InlineData("[AmberIndex.Mapping.TokenName(\"a.b\")] public double Dotted { get; set; }", "AMB0506")]
+    [InlineData("[AmberIndex.Mapping.TokenName(\"$x\")] public double Dollar { get; set; }", "AMB0506")]
+    [InlineData("public double Twin { get; set; } [AmberIndex.Mapping.TokenName(\"Twin\")] public double Other { get; set; }", "AMB0507")]
+    [InlineData("[AmberIndex.Mapping.TokenType(\"color\")] public double Mistyped { get; set; }", "AMB0508")]
+    public void A_member_the_rules_cannot_map_raises_its_diagnostic(string member, string id)
+    {
+        var source = "namespace Game { public class Model { " + member + " } [AmberIndex.Mapping.TokenSerializable(typeof(Model))] public static partial class Context { } }";
+
+        var (_, _, diagnostics) = Run(source);
+
+        diagnostics.Select(d => d.Id).ShouldBe([id]);
+    }
+
+    [Fact]
+    public void A_naming_policy_renames_members_but_not_given_names()
+    {
+        const string Source = """
+            namespace Game
+            {
+                public class Model
+                {
+                    public double JumpHeight { get; set; } = 1;
+                    [AmberIndex.Mapping.TokenName("UIScale")] public double Scale { get; set; } = 2;
+                }
+
+                [AmberIndex.Mapping.TokenSerializable(typeof(Model))]
+                [AmberIndex.Mapping.TokenNaming(AmberIndex.Mapping.TokenNamingPolicy.KebabCase)]
+                public static partial class Context { }
+            }
+            """;
+
+        var (_, output, diagnostics) = Run(Source);
+
+        diagnostics.ShouldBeEmpty();
+        var text = Invoke(output, "Game.Model", "ToDocument").ToString();
+        text.ShouldContain("\"jump-height\"", Case.Sensitive);
+        text.ShouldContain("\"UIScale\"", Case.Sensitive);
+    }
+
+    // The Unity build (Roslyn 3.8) generates what the default build generates.
+    [Fact]
+    public void The_Unity_build_generates_what_the_default_build_generates()
+    {
+        var expected = Run(Models).Sources.Single().Value;
+        var unity = UnityGenerator();
+        var driver = CSharpGeneratorDriver.Create([unity], parseOptions: new CSharpParseOptions(LanguageVersion.CSharp9))
+            .RunGenerators(GeneratorHarness.Compilation(Models), TestContext.Current.CancellationToken);
+
+        driver.GetRunResult().Results.Single().GeneratedSources.Single().SourceText.ToString().ShouldBe(expected);
+    }
+
+    // The Unity build of the generator from its own folder, as UnityBuildTests loads it.
+    private static ISourceGenerator UnityGenerator()
+    {
+        var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ? "Release" : "Debug";
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AmberIndex.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        var path = Path.Combine(directory!.FullName, "src", "AmberIndex.Generators", "bin", configuration, "roslyn3.8", "netstandard2.0", "AmberIndex.Generators.dll");
+        File.Exists(path).ShouldBeTrue(path);
+        var context = new UnityLoadContext(path);
+        var type = context.LoadFromAssemblyPath(path).GetType("AmberIndex.Generators.ObjectTokens.ObjectTokensGenerator", throwOnError: true)!;
+        return (ISourceGenerator)Activator.CreateInstance(type)!;
+    }
+
+    private sealed class UnityLoadContext(string path) : System.Runtime.Loader.AssemblyLoadContext(isCollectible: true)
+    {
+        private readonly string directory = Path.GetDirectoryName(path)!;
+
+        protected override Assembly? Load(AssemblyName name)
+        {
+            var local = Path.Combine(directory, name.Name + ".dll");
+            return name.Name is "AmberIndex.Generators" && File.Exists(local) ? LoadFromAssemblyPath(local) : null;
+        }
+    }
+
+    private static (System.Collections.Generic.Dictionary<string, string> Sources, Compilation Output, ImmutableArray<Diagnostic> Diagnostics) Run(string source)
+    {
+        var driver = CSharpGeneratorDriver.Create([new ObjectTokensGenerator().AsSourceGenerator()], parseOptions: new CSharpParseOptions(LanguageVersion.CSharp9))
+            .RunGeneratorsAndUpdateCompilation(GeneratorHarness.Compilation(source), out var output, out var diagnostics, TestContext.Current.CancellationToken);
+        var sources = driver.GetRunResult().Results.Single().GeneratedSources.ToDictionary(s => s.HintName, s => s.SourceText.ToString());
+        return (sources, output, diagnostics);
+    }
+
+    private static Assembly Load(Compilation output)
+    {
+        using var stream = new MemoryStream();
+        var emitted = output.Emit(stream);
+        emitted.Success.ShouldBeTrue(string.Join("\n", emitted.Diagnostics));
+        return Assembly.Load(stream.ToArray());
+    }
+
+    private static TokenDocument Invoke(Compilation output, string modelType, string method)
+    {
+        var assembly = Load(output);
+        var model = Activator.CreateInstance(assembly.GetType(modelType)!)!;
+        var context = assembly.GetTypes().Single(t => t.GetMethod(method, [model.GetType()]) is not null);
+        return (TokenDocument)context.GetMethod(method, [model.GetType()])!.Invoke(null, [model])!;
+    }
+}

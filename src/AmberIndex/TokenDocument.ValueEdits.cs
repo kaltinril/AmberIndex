@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -37,7 +38,7 @@ public sealed partial class TokenDocument
     /// text, so <see cref="Version"/> stays the same; this holds even when that alias names no token, because an edit
     /// that changes nothing leaves no alias dangling that was not already.
     /// </para>
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetAlias(string path, string targetPath)
     {
@@ -52,7 +53,7 @@ public sealed partial class TokenDocument
     /// <returns>The result, as for <see cref="SetAlias(string, string)"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.
+    /// When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.
     /// </remarks>
     public TokenEditResult SetAlias(string path, TokenPath target)
     {
@@ -91,7 +92,7 @@ public sealed partial class TokenDocument
     /// <c>number</c> are kept as raw JSON. When the new text is exactly the current text, the edit is applied without
     /// changing any text, so <see cref="Version"/> stays the same, even when an alias in it names no token: an edit that
     /// changes nothing leaves no alias dangling that was not already.
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetRawValue(string path, string valueJson)
     {
@@ -147,7 +148,7 @@ public sealed partial class TokenDocument
     /// A new description goes after the token's last member, or, in a group, before its first token or group. When the
     /// description is already this text, or there is none to remove, the edit is applied without changing any text, so
     /// <see cref="Version"/> stays the same.
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetDescription(string path, string? description)
     {
@@ -206,7 +207,7 @@ public sealed partial class TokenDocument
             var offset = value!.ValueSpan.Start;
             if (!TokenPath.TryParse(target, out _))
             {
-                return Refuse(current, TokenErrorKind.InvalidAliasSyntax, path, $"The alias set on '{path}' does not name a valid token path: a dot path of token names, with no empty name, no brace, and no name starting with $ except a final $root (spec 7.1.1).", offset);
+                return Refuse(current, TokenErrorKind.InvalidAliasSyntax, path, $"The alias set on '{Excerpt.Of(path)}' does not name a valid token path: a dot path of token names, with no empty name, no brace, and no name starting with $ except a final $root (spec 7.1.1).", offset);
             }
 
             var alias = "{" + target + "}";
@@ -219,7 +220,7 @@ public sealed partial class TokenDocument
             // lone surrogate cannot be written as UTF-8.
             if (JsonText.QuoteOrNull(alias) is not { } quoted)
             {
-                return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The alias set on '{path}' holds an unpaired surrogate, which UTF-8 cannot encode.", offset);
+                return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The alias set on '{Excerpt.Of(path)}' holds an unpaired surrogate, which UTF-8 cannot encode.", offset);
             }
 
             return Apply(path, current, [new Splice(value.ValueSpan, JsonText.Utf8(quoted))], views => VerifyValueEdit(views, path, offset), resolves: true);
@@ -229,9 +230,9 @@ public sealed partial class TokenDocument
     // Why raw JSON text a caller passed cannot be written, as a refusal's kind and message; null when it can.
     private static (TokenErrorKind Kind, string Message)? RawTextRefusal(RawTextProblem problem, string path) => problem switch
     {
-        RawTextProblem.UnpairedSurrogate => (TokenErrorKind.InvalidUtf8, $"The value for '{path}' holds an unpaired surrogate, written or escaped, which no text can hold."),
-        RawTextProblem.NotOneValue => (TokenErrorKind.MalformedJson, $"The value for '{path}' is not exactly one JSON value without comments or trailing commas."),
-        RawTextProblem.DuplicateName => (TokenErrorKind.DuplicateKey, $"The value for '{path}' uses a member name twice in one object, which Strict reports as an error."),
+        RawTextProblem.UnpairedSurrogate => (TokenErrorKind.InvalidUtf8, $"The value for '{Excerpt.Of(path)}' holds an unpaired surrogate, written or escaped, which no text can hold."),
+        RawTextProblem.NotOneValue => (TokenErrorKind.MalformedJson, $"The value for '{Excerpt.Of(path)}' is not exactly one JSON value without comments or trailing commas."),
+        RawTextProblem.DuplicateName => (TokenErrorKind.DuplicateKey, $"The value for '{Excerpt.Of(path)}' uses a member name twice in one object, which Strict reports as an error."),
         _ => null,
     };
 
@@ -247,12 +248,12 @@ public sealed partial class TokenDocument
 
         if (value.ValueKind != RawValueKind.Number)
         {
-            return (TokenErrorKind.TypeMismatch, $"The token '{path}' is a number token, so its value must be a JSON number.");
+            return (TokenErrorKind.TypeMismatch, $"The token '{Excerpt.Of(path)}' is a number token, so its value must be a JSON number.");
         }
 
         return JsonNumber.TryParseDouble(token.Node.Raw(value).Utf8.Span, out _)
             ? null
-            : (TokenErrorKind.NumberOutOfRange, $"The number set on '{path}' is beyond the range of a double.");
+            : (TokenErrorKind.NumberOutOfRange, $"The number set on '{Excerpt.Of(path)}' is beyond the range of a double.");
     }
 
     private static bool IsWholeReference(ResolvedToken token)
@@ -290,7 +291,7 @@ public sealed partial class TokenDocument
             var cause = BreakingError(after, token);
             if (!old.IsBroken || cause.Kind is not TokenErrorKind.MissingType)
             {
-                return Refusal(current, cause.Kind, path, $"The edit to '{path}' is refused: {cause.Message}", offset);
+                return Refusal(current, cause.Kind, path, $"The edit to '{Excerpt.Of(path)}' is refused: {cause.Message}", offset);
             }
         }
 
@@ -298,7 +299,7 @@ public sealed partial class TokenDocument
         if (FirstNewlyBrokenByPath(before, after) is { } other)
         {
             var cause = BreakingError(after, other);
-            return Refusal(current, cause.Kind, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", offset);
+            return Refusal(current, cause.Kind, path, $"The edit to '{Excerpt.Of(path)}' would stop '{Excerpt.Of(other.Path)}' from resolving: {cause.Message}", offset);
         }
 
         var problem = own ? LiteralProblem(path, token) ?? DanglingValueAlias(after, token, path) : null;
@@ -325,8 +326,8 @@ public sealed partial class TokenDocument
             }
 
             return resolved.FindGroup(target) is not null
-                ? (TokenErrorKind.AliasToGroup, $"An alias inside the value of '{path}' names the group '{target.Text}'; an alias can only name a token (spec 7.1.1).")
-                : (TokenErrorKind.MissingAliasTarget, $"An alias inside the value of '{path}' names '{target.Text}', which is not a token in the document (spec 7.4.5).");
+                ? (TokenErrorKind.AliasToGroup, $"An alias inside the value of '{Excerpt.Of(path)}' names the group '{Excerpt.Of(target.Text)}'; an alias can only name a token (spec 7.1.1).")
+                : (TokenErrorKind.MissingAliasTarget, $"An alias inside the value of '{Excerpt.Of(path)}' names '{Excerpt.Of(target.Text)}', which is not a token in the document (spec 7.4.5).");
         }
 
         return null;
@@ -350,7 +351,7 @@ public sealed partial class TokenDocument
         }
 
         var tokenPath = token.Path;
-        return new TokenError(TokenErrorKind.MissingType, TokenErrorSeverity.Error, tokenPath, $"The token '{tokenPath}' has no type.", line: 0, column: 0);
+        return new TokenError(TokenErrorKind.MissingType, TokenErrorSeverity.Error, tokenPath, $"The token '{Excerpt.Of(tokenPath)}' has no type.", line: 0, column: 0);
     }
 
     private static TokenError? ErrorAt(ResolvedTokens resolved, string path)
@@ -394,5 +395,5 @@ public sealed partial class TokenDocument
         throw new InvalidOperationException("The member is not in this object.");
     }
 
-    private static string Named(string path) => path.Length == 0 ? "the root group" : $"'{path}'";
+    private static string Named(string path) => path.Length == 0 ? "the root group" : $"'{Excerpt.Of(path)}'";
 }

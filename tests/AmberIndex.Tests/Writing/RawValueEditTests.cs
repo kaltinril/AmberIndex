@@ -18,13 +18,13 @@ public sealed class RawValueEditTests
     {
         ["set-raw-color"] = d => d.SetRawValue("brand.primary", "{ \"colorSpace\": \"srgb\", \"components\": [0, 0.5, 1], \"alpha\": 0.5 }"),
         ["set-raw-boolean"] = d => d.SetRawValue("flags.godMode", "true"),
-        ["set-raw-reindent"] = d => d.SetRawValue("brand.sunset", Gradient("\r\n", "    ")),
+        ["set-raw-reindent-gradient"] = d => d.SetRawValue("brand.sunset", Gradient("\r\n", "    ")),
         ["set-raw-multiline-crlf"] = d => d.SetRawValue("brand.primary", "{\n        \"colorSpace\": \"srgb\",\n        \"components\": [0, 0, 1]\n      }"),
     };
 
     public static TheoryData<string> PairNames { get; } = new(Pairs.Keys);
 
-    public static TheoryData<string, string> LfPairVariants { get; } = EditPairs.WithVariants(["set-raw-color", "set-raw-boolean", "set-raw-reindent"]);
+    public static TheoryData<string, string> LfPairVariants { get; } = EditPairs.WithVariants(["set-raw-color", "set-raw-boolean", "set-raw-reindent-gradient"]);
 
     [Theory]
     [MemberData(nameof(PairNames))]
@@ -60,7 +60,7 @@ public sealed class RawValueEditTests
     [InlineData("\r", "        ")]
     [InlineData("\r\n", "   ")]
     public void Multi_line_raw_value_is_indented_like_its_neighbours(string newline, string indent) =>
-        EditPairs.Check("set-raw-reindent", d => d.SetRawValue("brand.sunset", Gradient(newline, indent)));
+        EditPairs.Check("set-raw-reindent-gradient", d => d.SetRawValue("brand.sunset", Gradient(newline, indent)));
 
     [Theory]
     [InlineData(" true ", "true")]
@@ -168,7 +168,7 @@ public sealed class RawValueEditTests
     {
         var document = TokenDocument.Load(
             "{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, "
-            + "\"g\": {\"x\": {\"$type\": \"color\", \"$value\": {}}}, "
+            + "\"g\": {\"x\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}}, "
             + "\"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": {\"value\": 1, \"unit\": \"px\"}, \"style\": \"solid\"}}}");
 
         EditAssert.Refused(document, d => d.SetRawValue("b", raw), kind).Path.ShouldBe("b");
@@ -240,7 +240,7 @@ public sealed class RawValueEditTests
     [InlineData("[{\"b\": {\"a\": 1, \"\\u0061\": 2}}]")]
     public void Raw_value_with_a_duplicate_name_is_refused_under_Strict_and_kept_with_a_warning_otherwise(string raw)
     {
-        const string Json = "{\"c\": {\"$type\": \"color\", \"$value\": \"#fff\"}}";
+        const string Json = "{\"c\": {\"$type\": \"x-raw\", \"$value\": []}}";
         var strict = TokenDocument.Load(Json, new TokenLoadOptions { Strict = true });
         var lenient = TokenDocument.Load(Json);
 
@@ -249,18 +249,18 @@ public sealed class RawValueEditTests
         lenient.Errors.ShouldContain(e => e.Kind == TokenErrorKind.DuplicateKey && e.Severity == TokenErrorSeverity.Warning);
     }
 
-    // The resolver lists a composite's aliases only when the rest of the value parses, so every wholly braced string inside
-    // an object or array value is checked, whatever the type and whatever else is wrong with the value.
+    // Every wholly braced string inside an object or array value that names no token is refused: in a composite, the typed
+    // value's substitution reports it (Phase 10); in a type kept raw, the writer's own check, whatever else the value holds.
     [Theory]
-    [InlineData("b", "{ \"color\": \"{nope}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
-    [InlineData("b", "{ \"color\": \"{g}\", \"width\": 7, \"style\": \"solid\" }", TokenErrorKind.AliasToGroup)]
+    [InlineData("b", "{ \"color\": \"{nope}\", \"width\": {\"value\": 7, \"unit\": \"px\"}, \"style\": \"solid\" }", TokenErrorKind.MissingAliasTarget)]
+    [InlineData("b", "{ \"color\": \"{g}\", \"width\": {\"value\": 7, \"unit\": \"px\"}, \"style\": \"solid\" }", TokenErrorKind.AliasToGroup)]
     [InlineData("x", "{\"x\": \"{nope}\"}", TokenErrorKind.MissingAliasTarget)]
     [InlineData("x", "[[{\"deep\": [\"{g.y.z}\"]}]]", TokenErrorKind.MissingAliasTarget)]
     public void Alias_inside_any_object_or_array_value_that_names_no_token_is_refused(string path, string raw, TokenErrorKind kind)
     {
         var document = TokenDocument.Load(
             "{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}, "
-            + "\"g\": {\"y\": {\"$type\": \"color\", \"$value\": {}}}, "
+            + "\"g\": {\"y\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}}, "
             + "\"x\": {\"$type\": \"custom\", \"$value\": {}}, "
             + "\"b\": {\"$type\": \"border\", \"$value\": {\"color\": \"{c}\", \"width\": {\"value\": 1, \"unit\": \"px\"}, \"style\": \"solid\"}}}");
 
@@ -288,17 +288,17 @@ public sealed class RawValueEditTests
         Should.Throw<ArgumentNullException>(() => document.SetRawValue("a", null!)).ParamName.ShouldBe("valueJson");
     }
 
-    // The set-raw-reindent value as a caller might write it: its own line breaks and one indent step per level.
+    // The set-raw-reindent-gradient value as a caller might write it: its own line breaks and one indent step per level.
     private static string Gradient(string newline, string indent) => string.Join(newline,
     [
         "[",
         indent + "{",
-        indent + indent + "\"color\": \"#ff0000\",",
+        indent + indent + "\"color\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]},",
         indent + indent + "\"position\": 0",
         indent + "},",
         indent + "{",
-        indent + indent + "\"color\": \"#0000ff\",",
-        indent + indent + "\"position\": [1, 2]",
+        indent + indent + "\"color\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 1]},",
+        indent + indent + "\"position\": 1",
         indent + "}",
         "]",
     ]);

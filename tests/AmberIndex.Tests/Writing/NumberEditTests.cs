@@ -293,10 +293,10 @@ public sealed class NumberEditTests
     [InlineData("{\"g\": {\"$type\": \"number\", \"t\": {\"$type\": \"duration\", \"$value\": 1}}}", "g.t")]
     [InlineData("{\"g\": {\"$type\": \"Number\", \"t\": {\"$value\": 1}}}", "g.t")]
     [InlineData("{\"c\":{\"$type\":\"color\",\"$value\":{\"colorSpace\":\"srgb\",\"components\":[1,0,0]}},\"g\":{\"$type\":\"number\",\"t\":{\"$value\":\"{c}\"}}}", "g.t")]
-    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"m\": {\"$value\": \"{c}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}", "g.t")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"m\": {\"$value\": \"{c}\"}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{m}\"}}}", "g.t")]
     [InlineData("{\"cs\": {\"$type\": \"color\", \"x\": {\"$value\": {}}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{cs.x}\"}}}", "g.t")]
     [InlineData("{\"a\": {\"$type\": \"color\", \"$root\": {\"$value\": {}}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": \"{a.$root}\"}}}", "g.t")]
-    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": {\"$ref\": \"#/c\"}}}}", "g.t")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": {\"$ref\": \"#/c\"}}}}", "g.t")]
     public void A_number_on_a_token_of_another_type_is_refused(string json, string path)
     {
         var document = TokenDocument.Load(json);

@@ -6,7 +6,7 @@
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
 
-> **Status: planning.** No code has been written yet and nothing is published. The API below is the design sketch from [`design-token-library.md`](design-token-library.md), not a shipped surface. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+> **Status: in development, not published yet.** Reading, typed values for `number` and the other single-value types, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)); the other value types are still planned. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
 
 ## Why AmberIndex
 
@@ -29,12 +29,14 @@ One core package will hold:
 - **A reader** that loads a token file from a `Stream` or a string (never only a path, so web builds and `TitleContainer` work).
 - **A resolver** for `{a.b}` aliases and alias chains, `$ref` JSON Pointers, `$extends`, `$root` and `$type` inherited from the nearest group. Circular and missing targets are errors, and a token with no resolvable type is an error, never a guess.
 - **Override layers**: an ordered stack of files where later files override earlier ones by path (for example a base file, then `Hard.tokens.json`), merged as the DTCG Resolver Module defines, so aliases resolve after the merge.
-- **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, plus `TryGet...` forms and a raw lookup for every type not yet resolved.
+- **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, one per DTCG type (`GetDimension`, `GetDuration`, ...), plus `TryGet...` forms and a raw lookup for every type not yet resolved.
 - **Cached handles** for per-frame reads that update in place on reload and raise their own change events.
 - **Hot reload with change events**: a set-wide `Changed` event listing every changed path with its old and new value. A reload never throws; handles keep their last good value and an `Errors` list says what is wrong.
 - **A writer** that edits only the text it changes. Load then save with no edits returns the exact bytes, and `$extensions`, unknown `$type` values and unknown members survive every edit.
 
 ### Planned API (design sketch)
+
+The design's full shape, handles, change events, hot reload and the file watcher included. For more of the API, see [Usage](#usage).
 
 ```csharp
 var tokens = new TokenSet();
@@ -58,7 +60,7 @@ tokens.Reload(layerIndex: 0, newStream);
 
 ### DTCG coverage
 
-AmberIndex follows the official DTCG types only. The first release parses the whole file structure but resolves values only for `number`; the other official types follow one by one. Every type not yet resolved is kept as raw JSON, so nothing is lost and nothing is rewritten.
+AmberIndex follows the official DTCG types only. It parses the whole file structure and resolves every official type: `number`, the single-value types (`dimension`, `duration`, `fontWeight`, `fontFamily`, `color`, `cubicBezier`) and the composite types. Every type not yet resolved is kept as raw JSON, so nothing is lost and nothing is rewritten.
 
 | Feature | v1 |
 | --- | --- |
@@ -68,9 +70,9 @@ AmberIndex follows the official DTCG types only. The first release parses the wh
 | `$ref` JSON Pointer | Yes |
 | `$extends`, `$root` | Yes |
 | `$deprecated`, `$extensions` | Read and exposed, never interpreted |
-| `number` | Resolved |
-| `dimension`, `duration`, `color`, `fontWeight`, `fontFamily`, `cubicBezier` | Raw JSON at first; resolved next, in that order |
-| Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Raw JSON at first; resolved after the types above |
+| `number`, `dimension`, `duration`, `fontWeight`, `fontFamily`, `cubicBezier` | Resolved |
+| `color` | Resolved in every Color Module space; converted to 8-bit sRGB from `srgb` so far |
+| Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Resolved, with aliases and `$ref` inside them |
 | `boolean`, `string` (not DTCG types; extensions some tools such as [Terrazzo](https://terrazzo.app/docs/reference/tokens/) add) | Raw JSON; planned later as a separate, clearly marked non-standard extension |
 | Math expressions (Tokens Studio extension) | No, not in the spec |
 
@@ -107,26 +109,60 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 
 ## Installation
 
-_Not published yet._ Once the first release ships:
-
-```
+```bash
 dotnet add package AmberIndex
 ```
 
+The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
+
+Tooling that cannot run a source generator can add the optional `AmberIndex.Reflection` package, which writes objects as tokens and maps tokens into objects through reflection, by the same rules and attributes as the generators. It is opt-in and **not for Native AOT, trimmed apps or Unity IL2CPP** (its entry points warn with IL2026 and IL3050); the `AmberIndex.Generators` source generators are the recommended path. See [Native AOT and trimming](docs/articles/aot-and-trimming.md#the-optional-reflection-package).
+
 ## Usage
 
-_Placeholder._ Getting-started examples will be written against the real API once it exists. Until then, the sketch above and [`design-token-library.md`](design-token-library.md) describe the intended shape.
+Load one or more token files into a `TokenSet` and read resolved values by dot path. A file comes from any `Stream`, a `string` or UTF-8 bytes:
+
+```csharp
+var tokens = new TokenSet();
+tokens.AddLayer(TokenDocument.Load(baseFile)); // layer 0: the base values
+tokens.AddLayer(TokenDocument.Load(hardFile)); // layer 1: overrides for hard mode
+
+float speed = tokens.GetSingle("Enemy.Speed");          // the later layer wins
+float bossSpeed = tokens.GetSingle("Enemy.Boss.Speed"); // an alias, resolved after the merge
+if (!tokens.TryGetSingle("Enemy.Jump", out float jump))
+{
+    jump = 300; // no token has the path; GetSingle would throw KeyNotFoundException
+}
+
+TokenColor accent = tokens.GetColor("color.accent");       // dimension, duration, fontWeight and the rest too
+string raw = tokens.GetRaw("color.accent").GetRawText();   // any token as the JSON it was written as
+```
+
+Problems in a file are never thrown: they are `TokenError` entries in `TokenDocument.Errors` (what loading one file finds) and `TokenSet.Errors` (everything, including aliases and types resolved across layers). Exceptions are for mistakes in the calling code, such as a `Get` for a path no token has.
+
+Edit a document and save it; only the edited text changes, and an edit that would leave a dangling alias or invalid JSON is refused with the document unchanged:
+
+```csharp
+var document = TokenDocument.Load(stream);
+TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text 120 becomes 140
+document.Save(output);
+```
+
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md) and [Unity](docs/articles/unity.md); every code snippet in them is compiled and run by the test suite.
 
 ## Building from source
 
-_Placeholder: the solution doesn't exist yet (see [`plan/master-plan.md`](plan/master-plan.md))._ The intended workflow, matching the author's other .NET libraries:
+Prerequisites: the .NET 10 SDK (pinned in `global.json`). The .NET Framework 4.8 tests, which exercise the `netstandard2.0` build, run on Windows, where 4.8 is built in.
 
 ```bash
 dotnet build AmberIndex.slnx
 dotnet test --solution AmberIndex.slnx
+
+# The docs site (docfx is a local tool); output in docs/_site
+dotnet tool restore
+dotnet docfx docs/docfx.json --warningsAsErrors
 ```
 
-Prerequisites: the .NET 10 SDK. The .NET Framework 4.8 tests run on Windows, where 4.8 is built in.
+The standalone token editor has its own solution and instructions in [`apps/README.md`](apps/README.md). The Native AOT, browser-wasm and package-dependency checks are listed in [`CLAUDE.md`](CLAUDE.md) under *Build & Test*.
 
 ## Repository layout
 

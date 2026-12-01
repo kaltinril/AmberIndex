@@ -8,6 +8,12 @@
           "files": [
             "AmberIndex.csproj"
           ]
+        },
+        {
+          "src": "../src/AmberIndex.Reflection",
+          "files": [
+            "AmberIndex.Reflection.csproj"
+          ]
         }
       ],
       "dest": "api",
@@ -21,7 +27,7 @@
       {
         "files": [
           "**/*.md",
-          "toc.yml",
+          "**/toc.yml",
           "api/*.yml"
         ],
         "exclude": [

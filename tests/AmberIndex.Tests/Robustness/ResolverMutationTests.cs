@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
 using AmberIndex.Tests.Support;
@@ -42,9 +43,14 @@ public sealed class ResolverMutationTests
     public void Mutants_resolve_like_a_naive_chain_follower_without_throwing(ulong seed)
     {
         var aliases = 0;
-        var compared = 0;
         var broken = 0;
-        var resolvedTokens = 0;
+
+        // Cases, not tokens: one large corpus file holds more tokens than every other case together, so token counts
+        // swing with whichever files the fixed seeds draw, and adding a fixture shifts that.
+        var withTokens = 0;
+        var readable = 0;
+        var compared = 0;
+        var resolved = 0;
         var result = MutationHarness.Run(seed, MutationHarness.CasesPerSeed(CasesPerSeed), Draw, input =>
         {
             var lenient = TokenDocument.Load(input);
@@ -66,18 +72,20 @@ public sealed class ResolverMutationTests
             var errorPaths = new HashSet<string?>(first.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
             var pathLimit = first.Errors.Any(e => e.Kind == TokenErrorKind.ExtendsTooLarge);
             var loadErrorPaths = new HashSet<string?>(lenient.Errors.Where(e => e.Severity == TokenErrorSeverity.Error).Select(e => e.Path), StringComparer.Ordinal);
+            var comparedHere = false;
+            var resolvedHere = false;
             foreach (var token in first.Tokens)
             {
                 var (skip, end, type) = oracle?.Resolve(token.Path) ?? (true, null, null);
                 if (!skip)
                 {
                     (token.ValueToken?.Path, token.Type).ShouldBe((end, type), token.Path);
-                    compared++;
+                    comparedHere = true;
                 }
 
                 aliases += token.Target is null ? 0 : 1;
                 broken += token.IsBroken ? 1 : 0;
-                resolvedTokens += token.IsBroken ? 0 : 1;
+                resolvedHere |= !token.IsBroken;
                 // A broken token reports a resolution error at its path, except one with a problem of its own the load reports
                 // there (its own $type not a string, $ref beside $value, children beside $value, an escaped unpaired
                 // surrogate; the resolver breaks those without a second report) and an inherited copy past the path limit
@@ -98,15 +106,27 @@ public sealed class ResolverMutationTests
                 }
             }
 
+            if (first.Tokens.Count > 0)
+            {
+                withTokens++;
+                readable += oracle is null ? 0 : 1;
+                compared += comparedHere ? 1 : 0;
+                resolved += resolvedHere ? 1 : 0;
+            }
+
             return true;
         });
 
+        // Measured over the fixed seeds and five more seed sets (the lowest share seen): about 95% of loaded mutants hold a
+        // token, the naive route reads about 95% of those and compares a token in every one it reads, and 62% resolve a token.
         result.ShouldSatisfyAllConditions(
             () => result.Accepted.ShouldBeGreaterThan(result.Cases / 10, "mutants that load"),
             () => aliases.ShouldBeGreaterThan(result.Cases / 10, "aliases that name a token"),
             () => broken.ShouldBeGreaterThan(result.Cases / 10, "broken tokens"),
-            () => resolvedTokens.ShouldBeGreaterThan(result.Cases / 2, "resolved tokens"),
-            () => compared.ShouldBeGreaterThan(result.Cases, "tokens compared with the naive route"));
+            () => withTokens.ShouldBeGreaterThan(result.Accepted / 2, "loaded mutants that hold a token"),
+            () => readable.ShouldBeGreaterThan(withTokens / 2, "cases the naive route reads"),
+            () => compared.ShouldBeGreaterThanOrEqualTo(readable - (readable / 10), "cases it reads where it compares a token"),
+            () => resolved.ShouldBeGreaterThan(withTokens / 4, "cases with a resolved token"));
     }
 
     private static bool UsesExtends(ObjectNode root)
@@ -263,8 +283,10 @@ public sealed class ResolverMutationTests
             return null;
         }
 
-        // Spec 8.7 and matrix A22, A30: no type takes null, and a number is a JSON number with a finite double.
-        private static bool Fits(ObjectNode node, string type)
+        // Spec 8.7 and matrix A22, A30: no type takes null, and a number is a JSON number with a finite double. A Phase 10
+        // typed value parses, or fails only with a Violation that keeps it raw (an unknown unit); one that needs a {"$ref"}
+        // inside it substituted is left to the unit tests, so such a token is skipped.
+        private bool Fits(ObjectNode node, string type)
         {
             var value = node.ValueMember!;
             if (value.ValueKind == RawValueKind.Null)
@@ -272,8 +294,47 @@ public sealed class ResolverMutationTests
                 return false;
             }
 
-            return type != "number"
-                || (value.ValueKind == RawValueKind.Number && AmberIndex.Internal.Numbers.JsonNumber.TryParseDouble(node.Raw(value.ValueSpan, value.ValueKind, null).Utf8.Span, out _));
+            // QA S1: any string for a color, dimension or duration is the older string form, kept raw with a warning.
+            if (value.ValueKind == RawValueKind.String && type is "color" or "dimension" or "duration")
+            {
+                return true;
+            }
+
+            var raw = node.Raw(value.ValueSpan, value.ValueKind, type);
+            ValueParseError error;
+            var parsed = type switch
+            {
+                "number" => value.ValueKind == RawValueKind.Number && AmberIndex.Internal.Numbers.JsonNumber.TryParseDouble(raw.Utf8.Span, out _),
+                "color" => TokenValueParsers.TryParseColor(raw, out _, out error) || error == ValueParseError.UnknownColorSpace
+                    || Skip(error == ValueParseError.UnresolvedReference),
+                "strokeStyle" => Composite(TokenValueParsers.TryParseStrokeStyle(raw, out _, out error, out _), error),
+                "border" => Composite(TokenValueParsers.TryParseBorder(raw, out _, out error, out _), error),
+                "transition" => Composite(TokenValueParsers.TryParseTransition(raw, out _, out error, out _), error),
+                "shadow" => Composite(TokenValueParsers.TryParseShadow(raw, out _, out error, out _), error),
+                "gradient" => Composite(TokenValueParsers.TryParseGradient(raw, out _, out error, out _), error),
+                "typography" => Composite(TokenValueParsers.TryParseTypography(raw, out _, out error, out _), error),
+                "cubicBezier" => TokenValueParsers.TryParseCubicBezier(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
+                "dimension" => TokenValueParsers.TryParseDimension(raw, out _, out error) || error == ValueParseError.UnknownUnit
+                    || Skip(error == ValueParseError.UnresolvedReference),
+                "duration" => TokenValueParsers.TryParseDuration(raw, out _, out error) || error == ValueParseError.UnknownUnit
+                    || Skip(error == ValueParseError.UnresolvedReference),
+                "fontFamily" => TokenValueParsers.TryParseFontFamily(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
+                "fontWeight" => TokenValueParsers.TryParseFontWeight(raw, out _, out error) || Skip(error == ValueParseError.UnresolvedReference),
+                _ => true,
+            };
+
+            return parsed;
+        }
+
+        // A composite with a value: parsed (warnings keep it raw or typed, never broken), or kept raw for a later spec's
+        // unit or color space; one whose references need substituting is left to the unit tests.
+        private bool Composite(bool parsed, ValueParseError error) =>
+            parsed || error is ValueParseError.UnknownUnit or ValueParseError.UnknownColorSpace || Skip(error == ValueParseError.UnresolvedReference);
+
+        private bool Skip(bool skip)
+        {
+            skipped |= skip;
+            return false;
         }
 
         private static bool HoldsChildren(ObjectNode node) =>

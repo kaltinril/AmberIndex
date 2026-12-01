@@ -169,7 +169,7 @@ public sealed class PointerResolutionTests
             json.Append("\"t").Append(index).Append(index % 2 == 0 ? "\": {\"$ref\": \"#/t" : "\": {\"$value\": {\"$ref\": \"#/t").Append(index + 1).Append(index % 2 == 0 ? "\"}, " : "/$value\"}}, ");
         }
 
-        json.Append("\"t").Append(Steps).Append("\": {\"$value\": [5], \"$type\": \"cubicBezier\"}}");
+        json.Append("\"t").Append(Steps).Append("\": {\"$value\": [0, 0, 1, 1], \"$type\": \"cubicBezier\"}}");
 
         var resolved = Resolve(json.ToString());
 

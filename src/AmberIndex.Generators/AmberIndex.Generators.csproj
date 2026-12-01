@@ -1,0 +1,106 @@
+<Project>
+
+  <!--
+    One project, two builds in one package (owner-approved, Phase 09; phase-09 Decisions, T09.1.2):
+      - the default build (AmberIndexRoslyn=4.4): an incremental generator over Roslyn 4.4 that references the core
+        AmberIndex assembly and runs the real reader and resolver at compile time;
+      - the Unity build (AmberIndexRoslyn=3.8): an ISourceGenerator over Roslyn 3.8 that compiles the core's own source
+        files against the System.Text.Json 6.0.0-preview Unity's compiler provides, with one seam file (Unity/).
+    The Unity build has its own obj and bin folders, so the two restore and build side by side; building the default build
+    builds the Unity one after it (AmberIndexBuildUnityGenerator below).
+  -->
+  <PropertyGroup>
+    <AmberIndexRoslyn Condition="'$(AmberIndexRoslyn)' == ''">4.4</AmberIndexRoslyn>
+    <BaseIntermediateOutputPath Condition="'$(AmberIndexRoslyn)' == '3.8'">obj\roslyn3.8\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>AmberIndex.Generators</RootNamespace>
+    <AssemblyName>AmberIndex.Generators</AssemblyName>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <!-- The compiler loads a generator's dependencies from its folder (the core, System.Text.Json and its dependencies). -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- Each build's obj folder holds generated sources the other build must not compile. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(AmberIndexRoslyn)' == '3.8'">
+    <OutputPath>bin\$(Configuration)\roslyn3.8\</OutputPath>
+    <DefineConstants>$(DefineConstants);ROSLYN38</DefineConstants>
+    <!-- The core's sources carry XML docs for the core package's reference; here they are internal build input. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(AmberIndexRoslyn)' != '3.8'">
+    <ProjectReference Include="..\AmberIndex\AmberIndex.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(AmberIndexRoslyn)' == '3.8'">
+    <PackageReference Include="System.Text.Json" PrivateAssets="all" />
+    <Compile Include="..\AmberIndex\**\*.cs" Exclude="..\AmberIndex\obj\**;..\AmberIndex\bin\**" LinkBase="Core" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(AmberIndexRoslyn)' != '3.8'">
+    <Compile Remove="Unity\**" />
+  </ItemGroup>
+
+  <!--
+    T09.5.1: the one AmberIndex.Generators package (D-09) carries both builds as analyzers, never as a library:
+    analyzers/dotnet/roslyn4.4/cs holds the default build with the core and System.Text.Json beside it (the compiler loads
+    a generator's dependencies from its folder), and analyzers/dotnet/roslyn3.8/cs the Unity build alone. The SDK picks the
+    folder for the consumer's compiler. The package depends on AmberIndex, which the generated code calls, and its
+    buildTransitive files make one item enough. eng/Test-GeneratorPackage.ps1 checks the layout and builds a consumer.
+  -->
+  <Import Project="AnalyzerDependencies.props" />
+
+  <PropertyGroup Label="Package" Condition="'$(AmberIndexRoslyn)' != '3.8'">
+    <IsPackable>true</IsPackable>
+    <PackageId>AmberIndex.Generators</PackageId>
+    <Description>Source generators for AmberIndex: turns a DTCG design token file into typed accessors (GameTokens.Enemy.Speed) over AmberIndex handles, so a renamed or deleted token is a compile error.</Description>
+    <PackageTags>dtcg;design-tokens;tokens;source-generator;gamedev;unity</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/kaltinril/AmberIndex</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/kaltinril/AmberIndex</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>AmberIndex-icon.png</PackageIcon>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- NU5128: the AmberIndex dependency is declared for netstandard2.0, and an analyzer package has no lib folder to match it. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AmberIndexAnalyzerPackageFiles</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(AmberIndexRoslyn)' != '3.8'">
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../AmberIndex-icon.png" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="buildTransitive/AmberIndex.Generators.props;buildTransitive/AmberIndex.Generators.targets" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <Target Name="AmberIndexAnalyzerPackageFiles">
+    <PropertyGroup>
+      <_AmberIndexUnityGenerator>$(MSBuildProjectDirectory)/bin/$(Configuration)/roslyn3.8/netstandard2.0/AmberIndex.Generators.dll</_AmberIndexUnityGenerator>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_AmberIndexUnityGenerator)')" Text="The Unity build of the generator is missing ($(_AmberIndexUnityGenerator)); build the project before packing." />
+    <ItemGroup>
+      <_AmberIndexAnalyzerFile Include="$(TargetDir)*.dll" />
+      <TfmSpecificPackageFile Include="@(_AmberIndexAnalyzerFile)" PackagePath="analyzers/dotnet/roslyn4.4/cs/" Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '$(AmberIndexCompilerAssemblies)'))" />
+      <TfmSpecificPackageFile Include="$(_AmberIndexUnityGenerator)" PackagePath="analyzers/dotnet/roslyn3.8/cs/" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="AmberIndexBuildUnityGenerator" AfterTargets="Build" Condition="'$(AmberIndexRoslyn)' != '3.8' and '$(AmberIndexSkipUnityGenerator)' != 'true'">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Restore" Properties="AmberIndexRoslyn=3.8;Configuration=$(Configuration);AmberIndexRestorePass=true" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Build" Properties="AmberIndexRoslyn=3.8;Configuration=$(Configuration)" />
+  </Target>
+
+</Project>

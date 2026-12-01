@@ -48,20 +48,6 @@ internal static partial class TokenValueParsers
         ("extra-black", 950), ("ultra-black", 950),
     ];
 
-    // Whether a string is one of spec 8.4's fontWeight names, compared case-sensitively.
-    internal static bool IsFontWeightName(string name)
-    {
-        foreach (var (known, _) in FontWeightNames)
-        {
-            if (string.Equals(known, name, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Parses a <c>dimension</c> (spec 8.2), or its legacy string form (<c>"16px"</c>) with a warning.</summary>
     public static bool TryParseDimension(RawTokenValue raw, out TokenDimension value, out ValueParseError error)
     {
@@ -467,6 +453,11 @@ internal static partial class TokenValueParsers
 
     private static bool CanDecode(ref Utf8JsonReader reader)
     {
+        if (reader.ValueIsEscaped && !reader.HasValueSequence && JsonStrings.HasUnpairedSurrogate(reader.ValueSpan))
+        {
+            return false;
+        }
+
         // A decoded string never has more UTF-16 code units than its source has bytes.
         var length = reader.HasValueSequence ? checked((int)reader.ValueSequence.Length) : reader.ValueSpan.Length;
         char[]? rented = null;

@@ -1,0 +1,13 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120, "$description": "Walk speed in pixels per second" },
+    "Spread": { "$value": 0.35 },
+    "Boss": {
+      "Speed": { "$value": "{Enemy.Speed}" }
+    }
+  },
+  "color": {
+    "accent": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 0.5, 0] } }
+  }
+}

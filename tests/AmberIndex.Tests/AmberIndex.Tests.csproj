@@ -82,6 +82,15 @@
     <EmbeddedResource Include="Fixtures/**" Exclude="Fixtures/**/README.md;Fixtures/**/.gitkeep;Fixtures/fixtures.sha256" LogicalName="Fixtures/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!--
+    The docs site's example token files, embedded under their own "DocExamples/" prefix: the article tests (Docs/) load
+    them, so an article shows exactly the JSON its code reads, and they stay out of the fixture corpus (its manifest and
+    the seeded robustness draws).
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../docs/articles/examples/*.json" LogicalName="DocExamples/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
   </ItemGroup>

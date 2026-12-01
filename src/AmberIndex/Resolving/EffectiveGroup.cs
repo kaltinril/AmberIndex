@@ -95,6 +95,25 @@ internal sealed class EffectiveGroup
 
     internal bool Contains(string name) => byName.Find(name) is not null;
 
+    // A copy of this materialized group with one child replaced, for a patched state (T14.3.2); this group is unchanged.
+    internal EffectiveGroup With(string name, EffectiveEntry replacement)
+    {
+        var copy = new EffectiveGroup(Local, Bases, Parent, Name, Listed)
+        {
+            IsMaterialized = IsMaterialized,
+            Type = Type,
+            Description = Description,
+            Deprecated = Deprecated,
+            Extensions = Extensions,
+        };
+        foreach (var child in children)
+        {
+            copy.Add(string.Equals(child.Name, name, StringComparison.Ordinal) ? replacement : child);
+        }
+
+        return copy;
+    }
+
     internal void Add(EffectiveEntry entry)
     {
         children.Add(entry);

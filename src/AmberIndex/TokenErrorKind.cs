@@ -86,8 +86,9 @@ public enum TokenErrorKind
 
     /// <summary>
     /// A member without a <c>$</c> whose value is not an object, such as a <c>"comment"</c>, in a group or a token. It
-    /// is kept as written; notes belong in <c>$description</c> and tool data in <c>$extensions</c>. A warning, or an
-    /// error under <see cref="TokenLoadOptions.Strict"/>.
+    /// is kept as written; notes belong in <c>$description</c> and tool data in <c>$extensions</c>. Also a member a
+    /// composite value, shadow object or gradient stop does not define (spec 9.2): it is kept as written and the value is
+    /// read without it. A warning, or an error under <see cref="TokenLoadOptions.Strict"/>.
     /// </summary>
     InvalidMember,
 
@@ -128,11 +129,15 @@ public enum TokenErrorKind
     /// A value does not fit its token's resolved type: a <c>number</c> token whose value is not a number (spec 8.7), a
     /// <c>$value</c> of <c>null</c> for any type, or an alias or pointer whose token has its own <c>$type</c> and whose
     /// target has another type (spec 7.4.5; types are compared by name, for every type). The token has no value, and the
-    /// finding is always an error. Also the cheap checks on official types kept raw until their values are resolved (their
-    /// JSON kind, the value and unit of a <c>dimension</c> or <c>duration</c>, and enumerated keywords such as the
-    /// <c>fontWeight</c> names): those are a warning, or an error under <see cref="TokenLoadOptions.Strict"/>, and the
-    /// token keeps its raw value. An edit is refused with this kind when the value does not fit the token's type, and
-    /// when it sets a value on a token whose value comes from a <c>$ref</c> pointer.
+    /// finding is always an error. Also a value of a type resolved to a typed value (every official type) that does not fit it, such as a missing <c>unit</c> (spec 8.2,
+    /// 8.5), a <c>fontWeight</c> name the spec does not list (8.4) or a color component out of its space's range (Color
+    /// Module 4.2), a composite missing a sub-value (spec 9) or an alias in a composite naming a token of another type than
+    /// its sub-value's: always an error, and the token has no value. Also any JSON string for a <c>color</c>,
+    /// <c>dimension</c> or <c>duration</c>, or a composite sub-value written so, the pre-2025.10 form (<c>"16px"</c>,
+    /// <c>"#ff0000"</c>) or not: those are a warning, or an error under <see cref="TokenLoadOptions.Strict"/>, and the
+    /// token keeps its raw value, while typed reads keep its last good typed value. An edit is refused with this kind when the
+    /// value does not fit the token's type, and when it sets a value on a token whose value comes from a <c>$ref</c>
+    /// pointer.
     /// </summary>
     TypeMismatch,
 
@@ -161,7 +166,8 @@ public enum TokenErrorKind
 
     /// <summary>
     /// An alias names a group; an alias can only name a token (spec 7.1.1). For a group with a <c>$root</c> token, the
-    /// message suggests <c>{group.$root}</c> (spec 6.2). The token has no value. Always an error.
+    /// message suggests <c>{group.$root}</c> (spec 6.2). Also an alias a composite value holds for a sub-value. The token
+    /// has no value. Always an error.
     /// </summary>
     AliasToGroup,
 
@@ -171,7 +177,9 @@ public enum TokenErrorKind
     /// and how many more; none of them has a value. A <c>{"$ref"}</c> written inside a token's value that is part of a
     /// cycle makes that token circular too, with no value, at the first such reference in its value, whether or not
     /// anything walks into it; tokens that reference such a token, or walk into the loop, are
-    /// <see cref="DependsOnBrokenToken"/>. Always an error.
+    /// <see cref="DependsOnBrokenToken"/>. Also a typed value that contains itself once the references inside it are
+    /// substituted (a <c>{"$ref"}</c> naming the token that holds it, or values naming each other's tokens; spec 6.7.4):
+    /// reported at every token whose value holds part of the loop. Always an error.
     /// </summary>
     CircularAlias,
 
@@ -249,7 +257,47 @@ public enum TokenErrorKind
 
     /// <summary>
     /// An edit was refused because no token has its path: the path is unknown, empty or malformed, or names a group.
-    /// Paths are case-sensitive dot paths, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Always an error.
+    /// Paths are case-sensitive dot paths, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Also listed in
+    /// <see cref="TokenSet.Errors"/> while a token a handle reads no longer exists; the handle keeps its last good value
+    /// until the path returns. Always an error.
     /// </summary>
     PathNotFound,
+
+    /// <summary>
+    /// A <c>dimension</c> unit other than <c>px</c> and <c>rem</c> (spec 8.2), or a <c>duration</c> unit other than
+    /// <c>ms</c> and <c>s</c> (spec 8.5), compared case-sensitively. A later version
+    /// of the format may add units, so the token is kept and read as raw JSON, and its typed read fails. A warning, or an
+    /// error under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    UnknownUnit,
+
+    /// <summary>
+    /// A <c>color</c> whose <c>colorSpace</c> the Color Module does not list (Color Module 4.2), compared case-sensitively.
+    /// A later version may add color spaces (4.3), so the token is kept and read as raw JSON, and its typed read fails. A
+    /// warning, or an error under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    UnknownColorSpace,
+
+    /// <summary>
+    /// A <c>color</c>'s <c>hex</c> fallback is not a string of <c>#</c> and six hex digits (Color Module 4.1, "6 digit CSS
+    /// hex color notation"). AmberIndex never uses the fallback, so the color is read from its components with
+    /// <see cref="TokenColor.Hex"/> null, and the text is kept. A warning, or an error under
+    /// <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
+    InvalidColorHex,
+
+    /// <summary>
+    /// A layer's new content could not be read: the stream given to <see cref="TokenSet.Reload(int, System.IO.Stream)"/>, or
+    /// the source a <see cref="TokenFileWatcher"/> opens, threw while it was read (the file is locked or missing, access is
+    /// denied, the stream is disposed). The document keeps its previous content, and the error stays listed until the layer
+    /// is read again. Always an error.
+    /// </summary>
+    ReadFailed,
+
+    /// <summary>
+    /// A token a handle reads has a value the handle cannot convert: a <c>number</c> that is not a whole <see cref="int"/>
+    /// for an <see cref="Int32TokenHandle"/>, or one beyond <see cref="float"/> for a <see cref="SingleTokenHandle"/>. The
+    /// handle keeps its last good value while this is listed. Always an error.
+    /// </summary>
+    ConversionFailed,
 }

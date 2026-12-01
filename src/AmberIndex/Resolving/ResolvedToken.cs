@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 
@@ -124,11 +125,24 @@ internal sealed class ResolvedToken : Resolvable
     /// </summary>
     public RawTokenValue? Value { get; internal set; }
 
-    /// <summary>Gets what the value resolves to: <see cref="TokenValueKind.Number"/> for a <c>number</c>, else raw.</summary>
+    /// <summary>Gets what the value resolves to: <see cref="TokenValueKind.Number"/> for a <c>number</c>, a typed kind for a type Phase 10 resolves, else raw.</summary>
     public TokenValueKind Kind { get; internal set; }
 
     /// <summary>Gets the resolved number when <see cref="Kind"/> is <see cref="TokenValueKind.Number"/>.</summary>
     public double Number { get; internal set; }
+
+    /// <summary>
+    /// Gets the resolved typed value, boxed once when the set resolves, for a typed <see cref="Kind"/> other than
+    /// <see cref="TokenValueKind.Number"/> (a <see cref="TokenDimension"/> for <see cref="TokenValueKind.Dimension"/>);
+    /// null otherwise.
+    /// </summary>
+    public object? Typed { get; internal set; }
+
+    /// <summary>
+    /// Gets whether the token's type has typed values but a Violation left this value raw (an unknown unit or color space,
+    /// a pre-2025.10 string), so typed reads carry its last good value while the raw read returns this one.
+    /// </summary>
+    public bool KeptRaw { get; internal set; }
 
     /// <summary>
     /// Gets the token whose own error this token's error comes from: itself when the error is its own, the first token
@@ -175,11 +189,16 @@ internal sealed class ResolvedToken : Resolvable
 
     internal int OwnSiteIndex { get; set; }
 
+    // For a typed token: the references its value will substitute, found transitively through the places they stand for,
+    // the next to wait on, and the places already listed; dropped once the token is through them.
+    internal List<ValueSite>? SiteQueue { get; set; }
+
+    internal int SiteIndex { get; set; }
+
+    internal HashSet<long>? SeenPlaces { get; set; }
+
     // The TypeMismatch message every token whose reference names this one reports, built once.
     internal string? MismatchMessage { get; set; }
-
-    // The composite sub-value aliases of this token's value by where they start, for a pointer walk landing on one.
-    internal Dictionary<int, ReferenceSite>? CurlySites { get; set; }
 
     // The message every token depending on this one reports, built once.
     internal string? DependentMessage { get; set; }
@@ -187,22 +206,50 @@ internal sealed class ResolvedToken : Resolvable
     // A token set's value from the previous state, carried forward while this token is broken (object model section 6).
     internal GoodValue? LastGood { get; set; }
 
+    // The value a read returns: the token's own, or, while it is broken, the last good value; null when it has neither.
+    internal TokenValue? Good() =>
+        !IsBroken ? new TokenValue(Kind, Number, Value!.Value)
+        : LastGood is { } good ? new TokenValue(good.Kind, good.Number, good.Raw)
+        : null;
+
     internal override string Describe => Path;
+
+    // A copy of this literal number token with another number (T14.3.2), for a patched state: the same written token, type
+    // and group, a new value read from the edited text. The original stays as it was, so the previous state is unchanged.
+    internal ResolvedToken WithNumber(double number, RawTokenValue value)
+    {
+        var copy = new ResolvedToken(Node, Layer, Group, Name)
+        {
+            Type = Type,
+            TypeSource = TypeSource,
+            TypeMember = TypeMember,
+            Kind = TokenValueKind.Number,
+            Number = number,
+            Value = value,
+            References = References,
+            Visit = Visit,
+        };
+        copy.ValueToken = copy;
+        return copy;
+    }
 }
 
 /// <summary>A resolved value a token set keeps for a token that a later state breaks: its last good value.</summary>
 internal sealed class GoodValue
 {
-    public GoodValue(TokenValueKind kind, double number, RawTokenValue raw)
+    public GoodValue(TokenValueKind kind, double number, object? typed, RawTokenValue raw)
     {
         Kind = kind;
         Number = number;
+        Typed = typed;
         Raw = raw;
     }
 
     public TokenValueKind Kind { get; }
 
     public double Number { get; }
+
+    public object? Typed { get; }
 
     public RawTokenValue Raw { get; }
 }
@@ -293,7 +340,7 @@ internal sealed class ValueSite : Resolvable
 
     internal string? LoopMessage { get; set; }
 
-    internal override string Describe => "'" + Text + "'";
+    internal override string Describe => "'" + Excerpt.Of(Text) + "'";
 }
 
 /// <summary>Why a value site resolves to nothing; each token whose walk meets it reports this at its own path.</summary>

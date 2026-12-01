@@ -13,10 +13,11 @@ namespace AmberIndex.Editor.Core;
 /// the file's problems and value edits.
 /// </summary>
 /// <remarks>
-/// The tree, details and problems come from a <see cref="TokenSet"/> holding a copy of <see cref="Document"/>, so they
-/// show types, aliases and <c>$extends</c> resolved. A set does not see later edits to its documents, so every applied
-/// edit reads the edited document into a new set and replaces the tree, keeping the selection and the expanded groups
-/// by path.
+/// The tree, details and problems come from one live <see cref="TokenSet"/> holding <see cref="Document"/>, so they
+/// show types, aliases and <c>$extends</c> resolved. The set raises its events for every change to the document,
+/// whether made through this view model or not, and the view model then replaces the tree from the set's listing,
+/// keeping the selection and the expanded groups by path. The set raises its events on the thread that changes the
+/// document, so change it on the thread that owns the view (the UI thread), as the view model's own edits do.
 /// </remarks>
 public sealed class EditorViewModel : INotifyPropertyChanged
 {
@@ -27,12 +28,16 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private const NumberStyles IntegerStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign;
 
     private readonly IFileAccess fileAccess;
+    private readonly IUserPrompt? prompt;
     private TokenSet tokens = new();
     private Dictionary<string, TokenNodeViewModel> nodes = new(StringComparer.Ordinal);
     private List<TokenNodeViewModel> roots = [];
     private List<TokenNodeViewModel> visibleNodes = [];
     private TokenNodeViewModel? selectedNode;
     private int savedVersion;
+    private bool reportedDirty;
+    private bool editing;
+    private bool refreshPending;
     private bool deferVisibleNodes;
     private bool visibleNodesStale;
 
@@ -43,6 +48,44 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     {
         ArgumentNullException.ThrowIfNull(fileAccess);
         this.fileAccess = fileAccess;
+    }
+
+    /// <summary>Creates the view model with a way to ask the user before unsaved changes are discarded.</summary>
+    /// <param name="fileAccess">How the head lets the user pick files.</param>
+    /// <param name="prompt">How the head asks whether to discard unsaved changes.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="fileAccess"/> or <paramref name="prompt"/> is <see langword="null"/>.</exception>
+    /// <remarks>Without a prompt (the other constructor), opening another file or closing discards unsaved changes.</remarks>
+    public EditorViewModel(IFileAccess fileAccess, IUserPrompt prompt)
+        : this(fileAccess)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        this.prompt = prompt;
+    }
+
+    /// <summary>Closes the open file, asking first when it has unsaved changes.</summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns><see langword="false"/> when the user keeps editing; the file stays open.</returns>
+    public async Task<bool> CloseAsync(CancellationToken cancellationToken = default)
+    {
+        if (Document is null)
+        {
+            return true;
+        }
+
+        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        Attach(null);
+        Document = null;
+        FileName = null;
+        savedVersion = 0;
+        OnPropertyChanged(nameof(FileName));
+        OnPropertyChanged(nameof(Document));
+        Rebuild(selectedPath: null, expandedPaths: null);
+        RaiseIfDirtyChanged();
+        return true;
     }
 
     /// <inheritdoc/>
@@ -59,8 +102,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     /// types, aliases, pointers and <c>$extends</c> found, ordered by line and column; empty when none is open.
     /// </summary>
     /// <remarks>
-    /// Each entry's <see cref="TokenError.Document"/> is the read-only copy the editor resolved, not <see cref="Document"/>;
-    /// its line and column count in the same text, since the copy is taken after every applied edit.
+    /// Each entry's <see cref="TokenError.Document"/> is <see cref="Document"/>, and its line and column count in the
+    /// document's current text.
     /// </remarks>
     public IReadOnlyList<TokenError> Errors => tokens.Errors;
 
@@ -188,7 +231,6 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         // value with other line breaks) leaves an alias, and the file's own spelling, alone.
         var path = selectedNode!.Path;
         var shown = Details;
-        var wasDirty = IsDirty;
         TokenEditResult result;
         if (kind == ValueEditKind.Number)
         {
@@ -200,7 +242,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
                     return Unchanged();
                 }
 
-                result = document.SetValue(path, integer);
+                result = Edit(() => document.SetValue(path, integer));
             }
             else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
             {
@@ -209,7 +251,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
                     return Unchanged();
                 }
 
-                result = document.SetValue(path, number);
+                result = Edit(() => document.SetValue(path, number));
             }
             else
             {
@@ -224,7 +266,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
                 return Unchanged();
             }
 
-            result = document.SetRawValue(path, text);
+            result = Edit(() => document.SetRawValue(path, text));
         }
 
         if (result.Error is { } error)
@@ -233,8 +275,14 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             return false;
         }
 
-        Show(document, path, ExpandedPaths());
-        RaiseIfDirtyChanged(wasDirty);
+        // The set raised its events during the edit; the tree is replaced once, here, whichever events they were.
+        if (refreshPending)
+        {
+            refreshPending = false;
+            Rebuild(path, ExpandedPaths());
+        }
+
+        RaiseIfDirtyChanged();
         return true;
     }
 
@@ -292,50 +340,105 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             return saved;
         }
 
-        var wasDirty = IsDirty;
         savedVersion = version;
-        RaiseIfDirtyChanged(wasDirty);
+        RaiseIfDirtyChanged();
         return true;
     }
 
     /// <summary>Asks the user for a token file and opens it.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns><see langword="false"/> when the user cancels, leaving the current file open.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the user keeps unsaved changes or cancels the pick, leaving the current file open.
+    /// </returns>
     /// <remarks>
-    /// A file whose content has problems (malformed JSON, invalid names, unknown members) still opens; its
+    /// When the open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first. A file whose content has problems (malformed JSON, invalid names, unknown members) still opens; its
     /// problems are listed in <see cref="Errors"/>.
     /// </remarks>
     public async Task<bool> OpenAsync(CancellationToken cancellationToken = default)
     {
-        // Resume on the caller's context: PropertyChanged must reach UI bindings on the UI thread.
+        // Asked before the head's file picker opens. Resume on the caller's context: PropertyChanged must reach UI
+        // bindings on the UI thread.
+        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true))
+        {
+            return false;
+        }
+
         var file = await fileAccess.OpenAsync(cancellationToken).ConfigureAwait(true);
         if (file is null)
         {
             return false;
         }
 
-        var wasDirty = IsDirty;
         var document = TokenDocument.Load(file.Content.Span);
         savedVersion = document.Version;
         Document = document;
         FileName = file.Name;
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(Document));
-        Show(document, selectedPath: null, expandedPaths: null);
-        RaiseIfDirtyChanged(wasDirty);
+        Attach(document);
+        Rebuild(selectedPath: null, expandedPaths: null);
+        RaiseIfDirtyChanged();
         return true;
     }
 
-    // Reads the document into a new set and replaces the tree, so the old listing (and the state of the set it keeps
-    // alive) is dropped. A document belongs to one set and a set does not see later edits, so the set gets a copy.
-    private void Show(TokenDocument document, string? selectedPath, HashSet<string>? expandedPaths)
-    {
-        var next = new TokenSet();
-        next.AddLayer(TokenDocument.Load(document.ToUtf8Bytes()));
+    private async Task<bool> MayDiscardChangesAsync(CancellationToken cancellationToken) =>
+        !IsDirty || prompt is null || FileName is null
+        || await prompt.ConfirmDiscardChangesAsync(FileName, cancellationToken).ConfigureAwait(true);
 
+    // The opened document joins a new live set (none when the file is closed); the previous file's set, and the
+    // document it holds, are dropped.
+    private void Attach(TokenDocument? document)
+    {
+        tokens.Changed -= OnTokensChanged;
+        tokens.ErrorsChanged -= OnTokensErrorsChanged;
+        var next = new TokenSet();
+        if (document is not null)
+        {
+            next.AddLayer(document);
+        }
+
+        next.Changed += OnTokensChanged;
+        next.ErrorsChanged += OnTokensErrorsChanged;
+        tokens = next;
+    }
+
+    private void OnTokensChanged(TokenSetChangedEventArgs e) => OnSetChanged();
+
+    private void OnTokensErrorsChanged(TokenErrorsChangedEventArgs e) => OnSetChanged();
+
+    // An edit made through EditValue refreshes once when it returns; any other change to the document refreshes here.
+    private void OnSetChanged()
+    {
+        if (editing)
+        {
+            refreshPending = true;
+            return;
+        }
+
+        Rebuild(selectedNode?.Path, ExpandedPaths());
+        RaiseIfDirtyChanged();
+    }
+
+    private TokenEditResult Edit(Func<TokenEditResult> edit)
+    {
+        editing = true;
+        try
+        {
+            return edit();
+        }
+        finally
+        {
+            editing = false;
+        }
+    }
+
+    // Replaces the tree from the set's current listing, so the old listing (and the state of the set it keeps alive) is
+    // dropped.
+    private void Rebuild(string? selectedPath, HashSet<string>? expandedPaths)
+    {
         var nextNodes = new Dictionary<string, TokenNodeViewModel>(StringComparer.Ordinal);
         var nextRoots = new List<TokenNodeViewModel>();
-        foreach (var info in next.GetTokens())
+        foreach (var info in tokens.GetTokens())
         {
             // The listing names each group before what it holds, and a name never holds a dot.
             var path = info.Path;
@@ -349,7 +452,6 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             }
         }
 
-        tokens = next;
         nodes = nextNodes;
         roots = nextRoots;
         visibleNodes = ListVisibleNodes();
@@ -517,10 +619,11 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsSaving));
     }
 
-    private void RaiseIfDirtyChanged(bool wasDirty)
+    private void RaiseIfDirtyChanged()
     {
-        if (wasDirty != IsDirty)
+        if (reportedDirty != IsDirty)
         {
+            reportedDirty = IsDirty;
             OnPropertyChanged(nameof(IsDirty));
         }
     }

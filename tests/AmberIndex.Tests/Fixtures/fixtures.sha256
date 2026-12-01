@@ -110,8 +110,8 @@ ef26f7899f20f916fe2044d48c33f238f04a0fa50a910853d264c38e886f6233  Edits/set-raw-
 d97d1cab8a38b7056fbf3e823b460639b8ff0cff773a2af8989255d1a83d918a  Edits/set-raw-color.before.tokens.json
 18bade54f41906430f64f188d286422a8550ffdfcca8191f35c48f3f1903f0ea  Edits/set-raw-multiline-crlf.after.tokens.json
 9f463255df1b16902362da09eff97d9f31a716b0bd9549a4e31b4894c4610444  Edits/set-raw-multiline-crlf.before.tokens.json
-16c9d40c723971b64d6d03565c82cc3ed09766c5999387946d9fa00d425a4ec2  Edits/set-raw-reindent.after.tokens.json
-8b11b2d4e4a91f336d7131cf4218b8e2e23c45cf60d0bd3c5153e0b8ad8d11db  Edits/set-raw-reindent.before.tokens.json
+09194b2494bbb541c2ae92a8f0e0b712313641238af54ae421759e230348957a  Edits/set-raw-reindent-gradient.after.tokens.json
+8b11b2d4e4a91f336d7131cf4218b8e2e23c45cf60d0bd3c5153e0b8ad8d11db  Edits/set-raw-reindent-gradient.before.tokens.json
 961387ac6292c58ed7a070fc5d057e273b67471aa633df57b44e4456c65de0cc  Edits/set-root-token.after.tokens.json
 6616d3a31bb888488bf75fbb4da57b7058f85e219fc356d29a5d552238847fe9  Edits/set-root-token.before.tokens.json
 dbc39d4107cefc41093c233ad2b55e1bfc1b3adbbcca1d95d03b9bb55ca60711  Edits/set-value-extends.after.tokens.json

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -45,7 +46,7 @@ public sealed partial class TokenDocument
     /// <c>1.5</c>, but not <c>-0</c> and <c>0</c>), the edit is applied without changing any text, so
     /// <see cref="Version"/> stays the same.
     /// </para>
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetValue(string path, double value)
     {
@@ -66,7 +67,7 @@ public sealed partial class TokenDocument
     /// <remarks>
     /// Layout, typing and the unchanged-value rule are those of <see cref="SetValue(string, double)"/>, applied to the text
     /// this overload writes: <c>0.1</c> stays as it is, and <c>0.10000000149011612</c> becomes <c>0.1</c>.
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetValue(string path, float value)
     {
@@ -80,7 +81,7 @@ public sealed partial class TokenDocument
     /// <param name="value">The new value.</param>
     /// <returns>The result, as for <see cref="SetValue(string, double)"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <remarks>Typing and the unchanged-value rule are those of <see cref="SetValue(string, long)"/>.<para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para></remarks>
+    /// <remarks>Typing and the unchanged-value rule are those of <see cref="SetValue(string, long)"/>.<para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para></remarks>
     public TokenEditResult SetValue(string path, int value) => SetValue(path, (long)value);
 
     /// <summary>Sets a <c>number</c> token's value to an integer, written as plain decimal digits, every digit kept.</summary>
@@ -93,7 +94,7 @@ public sealed partial class TokenDocument
     /// unchanged only when its digits are the new digits, so <c>9007199254740992</c> becomes <c>9007199254740993</c> even
     /// though both read as the same <see cref="double"/>; other number text (<c>1e3</c>, <c>-0</c> aside) follows the
     /// <see cref="SetValue(string, double)"/> rule.
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetValue(string path, long value)
     {
@@ -129,7 +130,7 @@ public sealed partial class TokenDocument
         {
             var current = state;
             var refusal = FindValue(current, path, out var token, out var value)
-                ?? CheckNumberType(current, path, token!, value!);
+                ?? CheckValueType(current, path, token!, value!, NumberType);
             if (refusal is not null)
             {
                 return TokenEditResult.Refused(refusal);
@@ -138,7 +139,7 @@ public sealed partial class TokenDocument
             var span = value!.ValueSpan;
             if (text is null)
             {
-                return Refuse(current, TokenErrorKind.NumberOutOfRange, path, $"A number set on '{path}' cannot be NaN or infinite, which JSON cannot represent.", span.Start);
+                return Refuse(current, TokenErrorKind.NumberOutOfRange, path, $"A number set on '{Excerpt.Of(path)}' cannot be NaN or infinite, which JSON cannot represent.", span.Start);
             }
 
             if (value.ValueKind == RawValueKind.Number && IsUnchanged(current.Source.AsSpan(span.Start, span.Length), text, integer))
@@ -156,7 +157,13 @@ public sealed partial class TokenDocument
                 return Apply(path, current, [new Splice(span, text)], views => VerifyValueEdit(views, path, span.Start), resolves: true);
             }
 
-            return Apply(path, current, [new Splice(span, text)], verify: null);
+            var applied = Apply(path, current, [new Splice(span, text)], verify: null);
+            if (applied.Applied && editApplied)
+            {
+                editNumberPath = path;
+            }
+
+            return applied;
         }
     }
 
@@ -171,18 +178,18 @@ public sealed partial class TokenDocument
 
         if (token!.Kind == NodeKind.Group)
         {
-            return PathNotFound(path, $"The path '{path}' names a group; only a token has a value.");
+            return PathNotFound(path, $"The path '{Excerpt.Of(path)}' names a group; only a token has a value.");
         }
 
         if (token.Kind == NodeKind.Reference)
         {
-            return Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' takes its value from a $ref pointer; only a $value can be set.", token.Span.Start);
+            return Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{Excerpt.Of(path)}' takes its value from a $ref pointer; only a $value can be set.", token.Span.Start);
         }
 
         value = token.ValueMember!;
         if (value.Supersedes is not null)
         {
-            return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The token '{path}' has more than one $value, so the edit cannot tell which to change.", value.KeySpan.Start);
+            return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The token '{Excerpt.Of(path)}' has more than one $value, so the edit cannot tell which to change.", value.KeySpan.Start);
         }
 
         return null;
@@ -191,7 +198,7 @@ public sealed partial class TokenDocument
     // The token must be a number token before the edit and after it, typed as type determination types it in the merged
     // view. Before: its own $type, else its reference target's, else the nearest group's (spec 5.2.2, matrix A05). After:
     // its value is a literal, so its own $type, else the nearest group's after $extends (spec 6.7.3, matrix A12).
-    private TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value)
+    private TokenError? CheckValueType(DocumentState current, string path, ObjectNode token, Member value, string type)
     {
         var offset = value.ValueSpan.Start;
 
@@ -199,8 +206,8 @@ public sealed partial class TokenDocument
         if (token.TypeMember is { } own)
         {
             return own.Text is null
-                ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{path}' is not a string, so the token has no type for a number.", offset)
-                : own.Text != NumberType ? NotANumber(current, path, offset) : null;
+                ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset)
+                : own.Text != type ? NotOfType(current, path, offset, type) : null;
         }
 
         // A literal value (no alias, no $ref object) with no $extends above it is typed by the written tree alone, so the common
@@ -210,38 +217,38 @@ public sealed partial class TokenDocument
         {
             if (written is null)
             {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so {Noun(type)} set on it would have no type.", offset);
             }
 
             if (written.Text is null)
             {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
+                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset);
             }
 
-            return written.Text != NumberType ? NotANumber(current, path, offset) : null;
+            return written.Text != type ? NotOfType(current, path, offset, type) : null;
         }
 
         // In a token set the merged layers type the token: a group's $type may come from another layer (D-05).
         var resolved = new CheckViews(this, current, current).Before;
         if (!resolved.TryGet(path, out var now))
         {
-            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
+            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{Excerpt.Of(path)}'.", line: 0, column: 0);
         }
 
         var literalType = now.NearestGroupType()?.Member;
         if (literalType is null)
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so {Noun(type)} set on it would have no type.", offset);
         }
 
         if (literalType.Text is null)
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset);
         }
 
-        if (literalType.Text != NumberType)
+        if (literalType.Text != type)
         {
-            return NotANumber(current, path, offset);
+            return NotOfType(current, path, offset, type);
         }
 
         if (value.Text is null && value.ValueKind != RawValueKind.Object)
@@ -257,14 +264,14 @@ public sealed partial class TokenDocument
             {
                 if (error.Path == cause.Path && error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.DependsOnBrokenToken)
                 {
-                    return Refusal(current, error.Kind, path, $"The token '{path}' takes its type from its reference, which gives none: {error.Message}", offset);
+                    return Refusal(current, error.Kind, path, $"The token '{Excerpt.Of(path)}' takes its type from its reference, which gives none: {error.Message}", offset);
                 }
             }
 
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{path}' takes its type from its reference, and '{cause.Path}' has no type.", offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{Excerpt.Of(path)}' takes its type from its reference, and '{Excerpt.Of(cause.Path)}' has no type.", offset);
         }
 
-        return now.Type != NumberType ? NotANumber(current, path, offset) : null;
+        return now.Type != type ? NotOfType(current, path, offset, type) : null;
     }
 
     // The $type of the nearest group above token, read from the written groups of the document, or of every layer of its
@@ -314,8 +321,10 @@ public sealed partial class TokenDocument
         return true;
     }
 
-    private static TokenError NotANumber(DocumentState current, string path, int offset) =>
-        Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", offset);
+    private static TokenError NotOfType(DocumentState current, string path, int offset, string type) =>
+        Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{Excerpt.Of(path)}' is not a {type} token, so {Noun(type)} cannot be set.", offset);
+
+    private static string Noun(string type) => type == NumberType ? "a number" : $"a {type} value";
 
     // Whether the current number text already says what the new text says. Integer text against integer text compares
     // digits, since neighbouring integers beyond 2^53 read as one double; otherwise both must read as the same double, bit
@@ -364,7 +373,7 @@ public sealed partial class TokenDocument
         node = FindNode(current.Root, path);
         if (node is null)
         {
-            return PathNotFound(path, $"No token or group has the path '{path}'.");
+            return PathNotFound(path, $"No token or group has the path '{Excerpt.Of(path)}'.");
         }
 
         // An edit to a duplicated path is refused rather than guessing which occurrence's text to change (D-07).
@@ -372,7 +381,7 @@ public sealed partial class TokenDocument
         {
             if (holder.Supersedes is not null)
             {
-                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{at.Path}' is written more than once in its group, so the edit to '{path}' cannot tell which to change.", holder.KeySpan.Start);
+                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{Excerpt.Of(at.Path)}' is written more than once in its group, so the edit to '{Excerpt.Of(path)}' cannot tell which to change.", holder.KeySpan.Start);
             }
         }
 
@@ -423,7 +432,7 @@ public sealed partial class TokenDocument
             if (structural && FirstNewlyBrokenByPath(before, after) is { } other)
             {
                 var cause = BreakingError(after, other);
-                return TokenEditResult.Refused(new TokenError(cause.Kind, TokenErrorSeverity.Error, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", line: 0, column: 0));
+                return TokenEditResult.Refused(new TokenError(cause.Kind, TokenErrorSeverity.Error, path, $"The edit to '{Excerpt.Of(path)}' would stop '{Excerpt.Of(other.Path)}' from resolving: {cause.Message}", line: 0, column: 0));
             }
 
             // Past the $extends path budget, which inherited copies are listed depends on how much budget other paths use,
@@ -438,6 +447,7 @@ public sealed partial class TokenDocument
         }
 
         state = next;
+        editApplied = true;
         return TokenEditResult.Success;
     }
 
@@ -547,7 +557,7 @@ public sealed partial class TokenDocument
         }
 
         Monitor.Enter(editLock);
-        return new EditScope(layers, editLock);
+        return new EditScope(this, layers);
     }
 
     // This document's token set's layers and its index among them, when it is one of two or more layers; otherwise no
@@ -627,24 +637,35 @@ public sealed partial class TokenDocument
         }
     }
 
-    // The locks EnterEdit took, released in the reverse order.
+    // The locks EnterEdit took, released in the reverse order. Then, if an edit applied, the owner set is told (F07.5), so
+    // the set commits and raises its events with no lock of this scope held: a handler may edit again, and the set's
+    // layer lock is never taken while a document's edit lock is held.
     private readonly struct EditScope : IDisposable
     {
+        private readonly TokenDocument document;
         private readonly object? layers;
-        private readonly object document;
 
-        public EditScope(object? layers, object document)
+        public EditScope(TokenDocument document, object? layers)
         {
-            this.layers = layers;
             this.document = document;
+            this.layers = layers;
         }
 
         public void Dispose()
         {
-            Monitor.Exit(document);
+            var applied = document.editApplied;
+            var numberPath = document.editNumberPath;
+            document.editApplied = false;
+            document.editNumberPath = null;
+            Monitor.Exit(document.editLock);
             if (layers is not null)
             {
                 Monitor.Exit(layers);
+            }
+
+            if (applied)
+            {
+                document.Owner?.DocumentEdited(document, numberPath);
             }
         }
     }

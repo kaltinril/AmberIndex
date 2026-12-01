@@ -1,0 +1,13 @@
+{
+  // Edit and save this file while the sample runs: the box changes at once.
+  "Box": {
+    "$type": "number",
+    "Size": { "$value": 64, "$description": "Edge length in pixels" },
+    "Speed": { "$value": 160, "$description": "Pixels per second" }
+  },
+  "Colors": {
+    "$type": "color",
+    "Box": { "$value": { "colorSpace": "srgb", "components": [1, 0.4, 0] } },
+    "Background": { "$value": { "colorSpace": "srgb", "components": [0.1, 0.12, 0.16] } }
+  }
+}

@@ -5,6 +5,7 @@ name: Editor
 # It compiles the core and the editor core through project references, so their changes run it too.
 on:
   pull_request:
+    branches: [main]
     paths:
       - 'apps/**'
       - 'src/AmberIndex/**'

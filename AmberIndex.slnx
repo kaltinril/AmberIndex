@@ -2,13 +2,20 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/AmberIndex.Benchmarks/AmberIndex.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Console/AmberIndex.Samples.Console.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/AmberIndex.Editor.Core/AmberIndex.Editor.Core.csproj" />
+    <Project Path="src/AmberIndex.Generators/AmberIndex.Generators.csproj" />
+    <Project Path="src/AmberIndex.Reflection/AmberIndex.Reflection.csproj" />
     <Project Path="src/AmberIndex/AmberIndex.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AmberIndex.AotSmoke/AmberIndex.AotSmoke.csproj" />
     <Project Path="tests/AmberIndex.Editor.Core.Tests/AmberIndex.Editor.Core.Tests.csproj" />
+    <Project Path="tests/AmberIndex.Generators.Tests/AmberIndex.Generators.Tests.csproj" />
+    <Project Path="tests/AmberIndex.Reflection.Tests/AmberIndex.Reflection.Tests.csproj" />
     <Project Path="tests/AmberIndex.Tests/AmberIndex.Tests.csproj" />
   </Folder>
 </Solution>

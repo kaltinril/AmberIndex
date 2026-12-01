@@ -179,6 +179,18 @@ public sealed class ErrorReportingTests
             case TokenErrorKind.PathNotFound:
                 var refused = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}}""").SetValue("nope", 1).Error;
                 return (refused is null ? [] : [refused], "nope");
+            case TokenErrorKind.UnknownUnit: return (Errors("""{"t": {"$type": "dimension", "$value": {"value": 1, "unit": "em"}}}"""), "t");
+            case TokenErrorKind.UnknownColorSpace: return (Errors("""{"t": {"$type": "color", "$value": {"colorSpace": "cmyk", "components": [0, 0, 0, 1]}}}"""), "t");
+            case TokenErrorKind.InvalidColorHex: return (Errors("""{"t": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0], "hex": "#f00"}}}"""), "t");
+            case TokenErrorKind.ReadFailed:
+                var unreadable = Set("""{"t": {"$type": "number", "$value": 1}}""");
+                unreadable.Reload(0, new ThrowingStream());
+                return (unreadable.Errors, null);
+            case TokenErrorKind.ConversionFailed:
+                var converted = Set("""{"t": {"$type": "number", "$value": 1}}""");
+                converted.Int32("t");
+                converted.Reload(0, """{"t": {"$type": "number", "$value": 1.5}}""");
+                return (converted.Errors, "t");
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Add an input for this kind.");
         }
@@ -207,5 +219,30 @@ public sealed class ErrorReportingTests
         var set = new TokenSet();
         set.AddLayer(document);
         return set;
+    }
+
+    private sealed class ThrowingStream : System.IO.Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new System.IO.IOException("Locked.");
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, System.IO.SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

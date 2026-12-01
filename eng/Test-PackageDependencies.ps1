@@ -1,19 +1,25 @@
 <#
 .SYNOPSIS
-    Fails unless the AmberIndex core package's dependency groups are exactly the allowed ones (T16.2.1).
+    Fails unless a package's dependency groups are exactly the allowed ones (T16.2.1, T20.3.1).
 
 .DESCRIPTION
     The core may depend on nothing beyond the .NET base library, plus the System.Text.Json package on
-    netstandard2.0 (project_decisions.md, Platforms and targets). This script reads the nuspec inside a
-    packed .nupkg and fails unless:
-      - the dependency groups are exactly net10.0 (empty) and .NETStandard2.0 (System.Text.Json only);
+    netstandard2.0 (project_decisions.md, Platforms and targets); AmberIndex.Reflection may depend on the
+    core alone (Phase 20). This script reads the nuspec inside a packed .nupkg, picks the allowed groups by
+    its package ID, and fails unless:
+      - the dependency groups are exactly the allowed ones: for AmberIndex, net10.0 (empty) and
+        .NETStandard2.0 (System.Text.Json only); for AmberIndex.Reflection, net10.0 and .NETStandard2.0
+        (AmberIndex only);
       - there are no ungrouped dependencies, framework assemblies or framework references.
-    A new PackageReference without PrivateAssets="all", a new target framework or a dropped one all fail it.
+    A new PackageReference without PrivateAssets="all", a new target framework or a dropped one all fail it,
+    and so does a package ID the check does not know.
 
     Runs on PowerShell 7 (pwsh) on Windows, Linux and macOS, and on Windows PowerShell 5.1; it needs no
-    tool beyond the .NET class library. Locally:
+    tool beyond the .NET class library. Locally, one package per folder:
       dotnet pack src/AmberIndex/AmberIndex.csproj -c Release -o artifacts/pack-check
       pwsh eng/Test-PackageDependencies.ps1 artifacts/pack-check
+      dotnet pack src/AmberIndex.Reflection/AmberIndex.Reflection.csproj -c Release -o artifacts/pack-check-reflection
+      pwsh eng/Test-PackageDependencies.ps1 artifacts/pack-check-reflection
 
 .PARAMETER Path
     A .nupkg file, a directory holding exactly one AmberIndex .nupkg (the .snupkg is ignored), or a bare
@@ -28,12 +34,18 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# The allowed dependency groups: target framework -> package IDs. Change this only with the owner
-# (project_decisions.md, Platforms and targets). Framework names and package IDs compare case-insensitively,
-# as NuGet treats them.
-$allowed = [ordered]@{
-    'net10.0'         = @()
-    '.NETStandard2.0' = @('System.Text.Json')
+# The allowed dependency groups per package ID: target framework -> package IDs. Change this only with the
+# owner (project_decisions.md, Platforms and targets). Framework names and package IDs compare
+# case-insensitively, as NuGet treats them.
+$allowedByPackage = @{
+    'AmberIndex'            = [ordered]@{
+        'net10.0'         = @()
+        '.NETStandard2.0' = @('System.Text.Json')
+    }
+    'AmberIndex.Reflection' = [ordered]@{
+        'net10.0'         = @('AmberIndex')
+        '.NETStandard2.0' = @('AmberIndex')
+    }
 }
 
 function Read-NuspecText([string] $packagePath) {
@@ -92,9 +104,18 @@ if ($metadata.Count -ne 1) {
 }
 $metadata = $metadata[0]
 
+$idNodes = @($metadata.SelectNodes("*[local-name()='id']"))
+$packageId = if ($idNodes.Count -eq 1) { $idNodes[0].InnerText.Trim() } else { '' }
+$knownIds = @($allowedByPackage.Keys | Where-Object { [string]::Equals($_, $packageId, [System.StringComparison]::OrdinalIgnoreCase) })
+if ($knownIds.Count -ne 1) {
+    throw "The nuspec in '$resolved' is for package '$packageId', which this check does not know; known: $(@($allowedByPackage.Keys) -join ', ')."
+}
+$allowed = $allowedByPackage[$knownIds[0]]
+Write-Host "Package '$packageId'"
+
 foreach ($forbidden in @('frameworkAssemblies', 'frameworkReferences')) {
     if (@($metadata.SelectNodes("*[local-name()='$forbidden']")).Count -gt 0) {
-        $problems.Add("The package declares <$forbidden>; the core must not add framework dependencies.")
+        $problems.Add("The package declares <$forbidden>; no AmberIndex package adds framework dependencies.")
     }
 }
 

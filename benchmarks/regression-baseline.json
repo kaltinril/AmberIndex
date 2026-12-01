@@ -1,0 +1,277 @@
+{
+  "note": "Written by eng/Test-BenchmarkRegression.ps1 -Update from a net10.0 --job short run; see benchmarks/README.md, Regression check.",
+  "benchmarks": {
+    "EditBenchmarks.SetValue(Input=Tokens5000)": {
+      "allocatedBytes": 5630118,
+      "ratio": null
+    },
+    "EditBenchmarks.SetRawValue(Input=Tokens5000)": {
+      "allocatedBytes": 12081590,
+      "ratio": null
+    },
+    "EditBenchmarks.Save(Input=Tokens5000)": {
+      "allocatedBytes": 0,
+      "ratio": null
+    },
+    "EditBenchmarks.ToUtf8Bytes(Input=Tokens5000)": {
+      "allocatedBytes": 380865,
+      "ratio": null
+    },
+    "EditBenchmarks.SetValue(Input=Tokens50000)": {
+      "allocatedBytes": 56316722,
+      "ratio": null
+    },
+    "EditBenchmarks.SetRawValue(Input=Tokens50000)": {
+      "allocatedBytes": 119400328,
+      "ratio": null
+    },
+    "EditBenchmarks.Save(Input=Tokens50000)": {
+      "allocatedBytes": 0,
+      "ratio": null
+    },
+    "EditBenchmarks.ToUtf8Bytes(Input=Tokens50000)": {
+      "allocatedBytes": 3834484,
+      "ratio": null
+    },
+    "LoadBenchmarks.JsonDocumentParse(Input=Tokens100)": {
+      "allocatedBytes": 72,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpan(Input=Tokens100)": {
+      "allocatedBytes": 116976,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpanStrict(Input=Tokens100)": {
+      "allocatedBytes": 116976,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStream(Input=Tokens100)": {
+      "allocatedBytes": 117008,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStreamStrict(Input=Tokens100)": {
+      "allocatedBytes": 117008,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadString(Input=Tokens100)": {
+      "allocatedBytes": 116976,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStringStrict(Input=Tokens100)": {
+      "allocatedBytes": 116976,
+      "ratio": null
+    },
+    "LoadBenchmarks.JsonDocumentParse(Input=Tokens5000)": {
+      "allocatedBytes": 72,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpan(Input=Tokens5000)": {
+      "allocatedBytes": 5629768,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpanStrict(Input=Tokens5000)": {
+      "allocatedBytes": 5629722,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStream(Input=Tokens5000)": {
+      "allocatedBytes": 5629825,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStreamStrict(Input=Tokens5000)": {
+      "allocatedBytes": 5630035,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadString(Input=Tokens5000)": {
+      "allocatedBytes": 5629766,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStringStrict(Input=Tokens5000)": {
+      "allocatedBytes": 5629758,
+      "ratio": null
+    },
+    "LoadBenchmarks.JsonDocumentParse(Input=Tokens50000)": {
+      "allocatedBytes": 72,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpan(Input=Tokens50000)": {
+      "allocatedBytes": 56319889,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpanStrict(Input=Tokens50000)": {
+      "allocatedBytes": 56317191,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStream(Input=Tokens50000)": {
+      "allocatedBytes": 56317162,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStreamStrict(Input=Tokens50000)": {
+      "allocatedBytes": 56317176,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadString(Input=Tokens50000)": {
+      "allocatedBytes": 56317136,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStringStrict(Input=Tokens50000)": {
+      "allocatedBytes": 56317342,
+      "ratio": null
+    },
+    "LoadBenchmarks.JsonDocumentParse(Input=Trivia5000)": {
+      "allocatedBytes": 72,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpan(Input=Trivia5000)": {
+      "allocatedBytes": 5637190,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpanStrict(Input=Trivia5000)": {
+      "allocatedBytes": 5875111,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStream(Input=Trivia5000)": {
+      "allocatedBytes": 5637327,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStreamStrict(Input=Trivia5000)": {
+      "allocatedBytes": 5875236,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadString(Input=Trivia5000)": {
+      "allocatedBytes": 5637220,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStringStrict(Input=Trivia5000)": {
+      "allocatedBytes": 5875021,
+      "ratio": null
+    },
+    "LoadBenchmarks.JsonDocumentParse(Input=Primer)": {
+      "allocatedBytes": 72,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpan(Input=Primer)": {
+      "allocatedBytes": 962298,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadSpanStrict(Input=Primer)": {
+      "allocatedBytes": 962298,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStream(Input=Primer)": {
+      "allocatedBytes": 962330,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStreamStrict(Input=Primer)": {
+      "allocatedBytes": 962329,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadString(Input=Primer)": {
+      "allocatedBytes": 962297,
+      "ratio": null
+    },
+    "LoadBenchmarks.LoadStringStrict(Input=Primer)": {
+      "allocatedBytes": 962298,
+      "ratio": null
+    },
+    "ReadBenchmarks.DictionaryHit": {
+      "allocatedBytes": 0,
+      "ratio": 1.0
+    },
+    "ReadBenchmarks.HandleValue": {
+      "allocatedBytes": 0,
+      "ratio": 0.09
+    },
+    "ReadBenchmarks.ApplyPendingChangesIdle": {
+      "allocatedBytes": 0,
+      "ratio": 0.319
+    },
+    "ReadBenchmarks.GetSingleHit": {
+      "allocatedBytes": 0,
+      "ratio": 4.234
+    },
+    "ReadBenchmarks.GetSingleAliasHit": {
+      "allocatedBytes": 0,
+      "ratio": 4.211
+    },
+    "ReadBenchmarks.GetSingleTokenPathHit": {
+      "allocatedBytes": 0,
+      "ratio": 4.355
+    },
+    "ReadBenchmarks.TryGetSingleMiss": {
+      "allocatedBytes": 0,
+      "ratio": 4.308
+    },
+    "ReadBenchmarks.GetDimensionHit": {
+      "allocatedBytes": 0,
+      "ratio": 4.351
+    },
+    "ReadBenchmarks.GetColorHit": {
+      "allocatedBytes": 0,
+      "ratio": 4.426
+    },
+    "ReloadBenchmarks.ReloadOneChange(Input=Tokens5000)": {
+      "allocatedBytes": 12463476,
+      "ratio": null
+    },
+    "ReloadBenchmarks.ReloadUnchanged(Input=Tokens5000)": {
+      "allocatedBytes": 12462736,
+      "ratio": null
+    },
+    "ReloadBenchmarks.ReloadOneChange(Input=Tokens50000)": {
+      "allocatedBytes": 123236008,
+      "ratio": null
+    },
+    "ReloadBenchmarks.ReloadUnchanged(Input=Tokens50000)": {
+      "allocatedBytes": 123238512,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadOnly(Input=Tokens100)": {
+      "allocatedBytes": 116976,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadAndResolve(Input=Tokens100)": {
+      "allocatedBytes": 254144,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadResolveAndList(Input=Tokens100)": {
+      "allocatedBytes": 268088,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadOnly(Input=Tokens5000)": {
+      "allocatedBytes": 5629706,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadAndResolve(Input=Tokens5000)": {
+      "allocatedBytes": 12057790,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadResolveAndList(Input=Tokens5000)": {
+      "allocatedBytes": 12766802,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadOnly(Input=Tokens50000)": {
+      "allocatedBytes": 56316824,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadAndResolve(Input=Tokens50000)": {
+      "allocatedBytes": 119164408,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadResolveAndList(Input=Tokens50000)": {
+      "allocatedBytes": 125986216,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadOnly(Input=Primer)": {
+      "allocatedBytes": 962298,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadAndResolve(Input=Primer)": {
+      "allocatedBytes": 1842263,
+      "ratio": null
+    },
+    "ResolveBenchmarks.LoadResolveAndList(Input=Primer)": {
+      "allocatedBytes": 1931031,
+      "ratio": null
+    }
+  }
+}
