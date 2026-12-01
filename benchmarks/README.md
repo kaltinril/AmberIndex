@@ -39,6 +39,7 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 | `RawTokenValueBenchmarks` | `RawTokenValue` construction (classifying and known-kind), `Kind`, `GetRawText`, for a number, an alias and a color object |
 | `TokenPathBenchmarks` | `TokenPath.TryParse` and `TryParseAlias` (2 and 8 segments), segment enumeration, `OrdinalComparer` equality and hash code |
 | `TokenPathLookupBenchmarks` | A hit lookup in a 5,000-entry `Dictionary<TokenPath, int>` (`OrdinalComparer`, the synthetic generator's paths), against a `Dictionary<string, int>` baseline |
+| `TokenSetReadBenchmarks` | `handle.Value` (a `Single` handle), `TokenSet.GetSingle` on a hit and `TryGetSingle` on a miss, over a three-level path |
 | `LoadBenchmarks` | `TokenDocument.Load` from a span, a `MemoryStream` and a string, lenient and `Strict`, over synthetic files of 100, 5,000 and 50,000 tokens (`Support/SyntheticTokenFile.cs`, seeded SplitMix64), the 5,000-token file with a comment and a trailing comma per ten tokens (`Trivia5000`, the trivia path), and the GitHub Primer fixture (165 KB); load only until resolution is on main |
 
 Scenarios that wait for library code are listed in `AmberIndex.Benchmarks/PendingScenarios.cs` (TODO T14.1.1). `LoadBenchmarks` checks the synthetic generator in its `[GlobalSetup]` (a golden 12-token file, determinism, valid JSON, exact token count, aliases only to earlier tokens) and that every entry point loads its input with no errors (lenient), the expected `StrictJsonViolation` count (`Strict`) and the exact input bytes, and fails the run otherwise.
@@ -222,3 +223,13 @@ The same on the `netstandard2.0` asset (.NET Framework 4.8 host):
 | LoadStreamStrict | Primer | 1,778.7 us (5,835.96 us) | 1,394.90 us (1,549.70 us) | 674.63 KB | 161.45 KB |
 
 A seekable stream now allocates within 1 KB of what the span route allocates (32 bytes more for most inputs on `net10.0`, the one-byte read that confirms the length was right): 3.83 MB instead of 12.2 MB for the 3.8 MB file and 165 KB instead of 690 KB for Primer, on both targets. The time difference is inside the short job's error. A non-seekable stream still grows a buffer, doubling from 16 KB, which allocates up to about four times the content plus the final exact copy; so does a stream whose `Length` is too short, refused, or above the 64 MB up-front cap.
+
+### Token set reads (T07.1.2)
+
+`TokenSetReadBenchmarks`, `net10.0`, 2026-11-30, `--job short`, the same machine and headers as above. A handle reads its value from the set's current state with one volatile read and one array read; a lookup by path walks the path one name at a time.
+
+| Method | Mean | Error | Allocated |
+|---|---:|---:|---:|
+| HandleValue | 0.8328 ns | 2.4616 ns | - |
+| GetSingleHit | 72.4380 ns | 32.0777 ns | - |
+| TryGetSingleMiss | 36.1441 ns | 110.2475 ns | - |

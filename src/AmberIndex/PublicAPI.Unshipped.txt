@@ -1,4 +1,7 @@
 #nullable enable
+AmberIndex.DoubleTokenHandle
+AmberIndex.Int32TokenHandle
+AmberIndex.RawTokenHandle
 AmberIndex.RawTokenValue
 AmberIndex.RawTokenValue.Equals(AmberIndex.RawTokenValue other) -> bool
 AmberIndex.RawTokenValue.GetRawText() -> string!
@@ -14,6 +17,7 @@ AmberIndex.RawValueKind.Number = 3 -> AmberIndex.RawValueKind
 AmberIndex.RawValueKind.Object = 0 -> AmberIndex.RawValueKind
 AmberIndex.RawValueKind.String = 2 -> AmberIndex.RawValueKind
 AmberIndex.RawValueKind.True = 4 -> AmberIndex.RawValueKind
+AmberIndex.SingleTokenHandle
 AmberIndex.TokenBorder
 AmberIndex.TokenBorder.Color.get -> AmberIndex.TokenColor
 AmberIndex.TokenBorder.Equals(AmberIndex.TokenBorder other) -> bool
@@ -21,6 +25,16 @@ AmberIndex.TokenBorder.Style.get -> AmberIndex.TokenStrokeStyle
 AmberIndex.TokenBorder.TokenBorder() -> void
 AmberIndex.TokenBorder.TokenBorder(AmberIndex.TokenColor color, AmberIndex.TokenDimension width, AmberIndex.TokenStrokeStyle style) -> void
 AmberIndex.TokenBorder.Width.get -> AmberIndex.TokenDimension
+AmberIndex.TokenChange
+AmberIndex.TokenChange.Kind.get -> AmberIndex.TokenChangeKind
+AmberIndex.TokenChange.NewValue.get -> AmberIndex.TokenValue?
+AmberIndex.TokenChange.OldValue.get -> AmberIndex.TokenValue?
+AmberIndex.TokenChange.Path.get -> string!
+AmberIndex.TokenChange.TokenChange() -> void
+AmberIndex.TokenChangeKind
+AmberIndex.TokenChangeKind.Added = 0 -> AmberIndex.TokenChangeKind
+AmberIndex.TokenChangeKind.Removed = 1 -> AmberIndex.TokenChangeKind
+AmberIndex.TokenChangeKind.Updated = 2 -> AmberIndex.TokenChangeKind
 AmberIndex.TokenColor
 AmberIndex.TokenColor.Alpha.get -> double
 AmberIndex.TokenColor.ColorSpace.get -> AmberIndex.TokenColorSpace
@@ -84,6 +98,7 @@ AmberIndex.TokenDocument.SetValue(string! path, double value) -> AmberIndex.Toke
 AmberIndex.TokenDocument.SetValue(string! path, float value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, int value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, long value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SourcePath.get -> string?
 AmberIndex.TokenDocument.ToUtf8Bytes() -> byte[]!
 AmberIndex.TokenDocument.Version.get -> int
 AmberIndex.TokenDuration
@@ -114,6 +129,7 @@ AmberIndex.TokenErrorKind.AliasToGroup = 22 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.CaseOnlyNameCollision = 8 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.CircularAlias = 23 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.CircularExtends = 31 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.ConversionFailed = 39 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.DependsOnBrokenToken = 33 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.DuplicateKey = 6 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.EmptyName = 9 -> AmberIndex.TokenErrorKind
@@ -139,6 +155,7 @@ AmberIndex.TokenErrorKind.NestingTooDeep = 5 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.NumberOutOfRange = 19 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.PathNotFound = 34 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.PointerTargetNotToken = 25 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.ReadFailed = 38 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.RefAndValue = 26 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.StrictJsonViolation = 4 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.TypeMismatch = 18 -> AmberIndex.TokenErrorKind
@@ -151,6 +168,12 @@ AmberIndex.TokenErrorKind.ValueAndChildren = 10 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorSeverity
 AmberIndex.TokenErrorSeverity.Error = 0 -> AmberIndex.TokenErrorSeverity
 AmberIndex.TokenErrorSeverity.Warning = 1 -> AmberIndex.TokenErrorSeverity
+AmberIndex.TokenErrorsChangedEventArgs
+AmberIndex.TokenErrorsChangedEventArgs.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
+AmberIndex.TokenErrorsChangedEventArgs.Generation.get -> int
+AmberIndex.TokenFileWatcher
+AmberIndex.TokenFileWatcher.Dispose() -> void
+AmberIndex.TokenFileWatcher.TokenFileWatcher(AmberIndex.TokenSet! tokens, string! directory) -> void
 AmberIndex.TokenFontFamily
 AmberIndex.TokenFontFamily.Equals(AmberIndex.TokenFontFamily other) -> bool
 AmberIndex.TokenFontFamily.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -180,6 +203,16 @@ AmberIndex.TokenGradientStop.Equals(AmberIndex.TokenGradientStop other) -> bool
 AmberIndex.TokenGradientStop.Position.get -> double
 AmberIndex.TokenGradientStop.TokenGradientStop() -> void
 AmberIndex.TokenGradientStop.TokenGradientStop(AmberIndex.TokenColor color, double position) -> void
+AmberIndex.TokenHandle<T>
+AmberIndex.TokenHandle<T>.Changed -> System.Action<T, T>?
+AmberIndex.TokenHandle<T>.Path.get -> string!
+AmberIndex.TokenHandle<T>.Value.get -> T
+AmberIndex.TokenHandleState<T>
+AmberIndex.TokenHandleState<T>.Error.get -> AmberIndex.TokenError?
+AmberIndex.TokenHandleState<T>.Generation.get -> int
+AmberIndex.TokenHandleState<T>.IsInError.get -> bool
+AmberIndex.TokenHandleState<T>.TokenHandleState() -> void
+AmberIndex.TokenHandleState<T>.Value.get -> T
 AmberIndex.TokenInfo
 AmberIndex.TokenInfo.DeprecationReason.get -> string?
 AmberIndex.TokenInfo.Description.get -> string?
@@ -197,6 +230,8 @@ AmberIndex.TokenLineCap.Butt = 1 -> AmberIndex.TokenLineCap
 AmberIndex.TokenLineCap.Round = 0 -> AmberIndex.TokenLineCap
 AmberIndex.TokenLineCap.Square = 2 -> AmberIndex.TokenLineCap
 AmberIndex.TokenLoadOptions
+AmberIndex.TokenLoadOptions.SourcePath.get -> string?
+AmberIndex.TokenLoadOptions.SourcePath.set -> void
 AmberIndex.TokenLoadOptions.Strict.get -> bool
 AmberIndex.TokenLoadOptions.Strict.set -> void
 AmberIndex.TokenLoadOptions.TokenLoadOptions() -> void
@@ -222,7 +257,12 @@ AmberIndex.TokenPath.Text.get -> string!
 AmberIndex.TokenPath.TokenPath() -> void
 AmberIndex.TokenSet
 AmberIndex.TokenSet.AddLayer(AmberIndex.TokenDocument! document) -> void
+AmberIndex.TokenSet.ApplyPendingChanges() -> void
+AmberIndex.TokenSet.Changed -> System.Action<AmberIndex.TokenSetChangedEventArgs!>?
+AmberIndex.TokenSet.Double(AmberIndex.TokenPath path) -> AmberIndex.DoubleTokenHandle!
+AmberIndex.TokenSet.Double(string! path) -> AmberIndex.DoubleTokenHandle!
 AmberIndex.TokenSet.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
+AmberIndex.TokenSet.ErrorsChanged -> System.Action<AmberIndex.TokenErrorsChangedEventArgs!>?
 AmberIndex.TokenSet.GetColor(AmberIndex.TokenPath path) -> AmberIndex.TokenColor
 AmberIndex.TokenSet.GetColor(string! path) -> AmberIndex.TokenColor
 AmberIndex.TokenSet.GetCubicBezier(AmberIndex.TokenPath path) -> AmberIndex.TokenCubicBezier
@@ -245,9 +285,20 @@ AmberIndex.TokenSet.GetSingle(AmberIndex.TokenPath path) -> float
 AmberIndex.TokenSet.GetSingle(string! path) -> float
 AmberIndex.TokenSet.GetTokens() -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenInfo!>!
 AmberIndex.TokenSet.GetTokens(string! type) -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenInfo!>!
+AmberIndex.TokenSet.Int32(AmberIndex.TokenPath path) -> AmberIndex.Int32TokenHandle!
+AmberIndex.TokenSet.Int32(string! path) -> AmberIndex.Int32TokenHandle!
 AmberIndex.TokenSet.Layers.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenDocument!>!
 AmberIndex.TokenSet.Move(string! path, string! newParentPath) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenSet.MoveLayer(int fromIndex, int toIndex) -> void
+AmberIndex.TokenSet.Raw(AmberIndex.TokenPath path) -> AmberIndex.RawTokenHandle!
+AmberIndex.TokenSet.Raw(string! path) -> AmberIndex.RawTokenHandle!
+AmberIndex.TokenSet.Reload(int layerIndex, System.IO.Stream! utf8Json) -> void
+AmberIndex.TokenSet.Reload(int layerIndex, string! json) -> void
+AmberIndex.TokenSet.RemoveLayer(int layerIndex) -> void
 AmberIndex.TokenSet.Rename(string! path, string! newName) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenSet.SetLayers(System.Collections.Generic.IEnumerable<AmberIndex.TokenDocument!>! documents) -> void
+AmberIndex.TokenSet.Single(AmberIndex.TokenPath path) -> AmberIndex.SingleTokenHandle!
+AmberIndex.TokenSet.Single(string! path) -> AmberIndex.SingleTokenHandle!
 AmberIndex.TokenSet.TokenSet() -> void
 AmberIndex.TokenSet.TryGetColor(AmberIndex.TokenPath path, out AmberIndex.TokenColor value) -> bool
 AmberIndex.TokenSet.TryGetColor(string! path, out AmberIndex.TokenColor value) -> bool
@@ -271,6 +322,9 @@ AmberIndex.TokenSet.TryGetRaw(AmberIndex.TokenPath path, out AmberIndex.RawToken
 AmberIndex.TokenSet.TryGetRaw(string! path, out AmberIndex.RawTokenValue value) -> bool
 AmberIndex.TokenSet.TryGetSingle(AmberIndex.TokenPath path, out float value) -> bool
 AmberIndex.TokenSet.TryGetSingle(string! path, out float value) -> bool
+AmberIndex.TokenSetChangedEventArgs
+AmberIndex.TokenSetChangedEventArgs.Changes.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenChange>!
+AmberIndex.TokenSetChangedEventArgs.Generation.get -> int
 AmberIndex.TokenShadow
 AmberIndex.TokenShadow.Equals(AmberIndex.TokenShadow other) -> bool
 AmberIndex.TokenShadow.Shadows.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenShadowItem>!
@@ -321,6 +375,12 @@ AmberIndex.TokenTypography.LetterSpacing.get -> AmberIndex.TokenDimension
 AmberIndex.TokenTypography.LineHeight.get -> double
 AmberIndex.TokenTypography.TokenTypography() -> void
 AmberIndex.TokenTypography.TokenTypography(AmberIndex.TokenFontFamily fontFamily, AmberIndex.TokenDimension fontSize, AmberIndex.TokenFontWeight fontWeight, AmberIndex.TokenDimension letterSpacing, double lineHeight) -> void
+AmberIndex.TokenValue
+AmberIndex.TokenValue.Kind.get -> AmberIndex.TokenValueKind
+AmberIndex.TokenValue.Number.get -> double
+AmberIndex.TokenValue.Raw.get -> AmberIndex.RawTokenValue
+AmberIndex.TokenValue.TokenValue() -> void
+AmberIndex.TokenValue.Type.get -> string?
 AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Color = 6 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.CubicBezier = 7 -> AmberIndex.TokenValueKind
@@ -330,9 +390,14 @@ AmberIndex.TokenValueKind.FontFamily = 5 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.FontWeight = 4 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Number = 1 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Raw = 0 -> AmberIndex.TokenValueKind
+abstract AmberIndex.TokenHandle<T>.State.get -> AmberIndex.TokenHandleState<T>
+override AmberIndex.DoubleTokenHandle.State.get -> AmberIndex.TokenHandleState<double>
+override AmberIndex.Int32TokenHandle.State.get -> AmberIndex.TokenHandleState<int>
+override AmberIndex.RawTokenHandle.State.get -> AmberIndex.TokenHandleState<AmberIndex.RawTokenValue>
 override AmberIndex.RawTokenValue.Equals(object? obj) -> bool
 override AmberIndex.RawTokenValue.GetHashCode() -> int
 override AmberIndex.RawTokenValue.ToString() -> string!
+override AmberIndex.SingleTokenHandle.State.get -> AmberIndex.TokenHandleState<float>
 override AmberIndex.TokenBorder.Equals(object? obj) -> bool
 override AmberIndex.TokenBorder.GetHashCode() -> int
 override AmberIndex.TokenBorder.ToString() -> string!
@@ -402,6 +467,8 @@ static AmberIndex.TokenDocument.Load(System.ReadOnlySpan<byte> utf8Json) -> Ambe
 static AmberIndex.TokenDocument.Load(System.ReadOnlySpan<byte> utf8Json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDocument.Load(string! json) -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDocument.Load(string! json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.LoadFile(string! path) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.LoadFile(string! path, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDuration.operator !=(AmberIndex.TokenDuration left, AmberIndex.TokenDuration right) -> bool
 static AmberIndex.TokenDuration.operator ==(AmberIndex.TokenDuration left, AmberIndex.TokenDuration right) -> bool
 static AmberIndex.TokenFontFamily.operator !=(AmberIndex.TokenFontFamily left, AmberIndex.TokenFontFamily right) -> bool

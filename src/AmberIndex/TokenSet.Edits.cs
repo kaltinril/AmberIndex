@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using AmberIndex.Internal;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
 using AmberIndex.Writing;
@@ -90,6 +91,8 @@ public sealed partial class TokenSet
     // together or not at all (T03.7.3).
     private TokenEditResult Relocate(string path, string? newName, string? newParent)
     {
+        PendingEvents? events = null;
+        TokenEditResult result;
         lock (layerLock)
         {
             var documents = snapshot.Documents;
@@ -101,7 +104,7 @@ public sealed partial class TokenSet
                     Monitor.Enter(documents[taken].EditLock);
                 }
 
-                return RelocateLocked(documents, path, newName, newParent);
+                result = RelocateLocked(documents, path, newName, newParent, ref events);
             }
             finally
             {
@@ -111,9 +114,13 @@ public sealed partial class TokenSet
                 }
             }
         }
+
+        // One commit for every layer the edit changed, its events raised once every lock is released.
+        events?.Raise();
+        return result;
     }
 
-    private TokenEditResult RelocateLocked(TokenDocument[] documents, string path, string? newName, string? newParent)
+    private TokenEditResult RelocateLocked(TokenDocument[] documents, string path, string? newName, string? newParent, ref PendingEvents? events)
     {
         var states = new TokenDocument.DocumentState[documents.Length];
         for (var i = 0; i < documents.Length; i++)
@@ -127,7 +134,7 @@ public sealed partial class TokenSet
 
         if (!TokenPath.TryParse(path, out var from))
         {
-            return Refused(TokenErrorKind.PathNotFound, path, $"No token or group has the path '{path}'.");
+            return Refused(TokenErrorKind.PathNotFound, path, $"No token or group has the path '{Excerpt.Of(path)}'.");
         }
 
         var name = from.Text.Substring(from.Text.LastIndexOf('.') + 1);
@@ -137,12 +144,12 @@ public sealed partial class TokenSet
         {
             if (name == "$root")
             {
-                return Refused(TokenErrorKind.InvalidRootToken, path, $"'{path}' is its group's root token, whose name is $root (spec 6.2).");
+                return Refused(TokenErrorKind.InvalidRootToken, path, $"'{Excerpt.Of(path)}' is its group's root token, whose name is $root (spec 6.2).");
             }
 
             if (!TokenPath.IsValidName(newName.AsSpan(), out _))
             {
-                return Refused(TokenErrorKind.InvalidName, path, $"'{newName}' is not a valid name: names are not empty, hold no brace or period, and do not start with $ (spec 5.1.1).");
+                return Refused(TokenErrorKind.InvalidName, path, $"'{Excerpt.Of(newName)}' is not a valid name: names are not empty, hold no brace or period, and do not start with $ (spec 5.1.1).");
             }
 
             toText = parentText.Length == 0 ? newName : parentText + "." + newName;
@@ -151,12 +158,12 @@ public sealed partial class TokenSet
         {
             if (newParent!.Length != 0 && !TokenPath.TryParse(newParent, out _))
             {
-                return Refused(TokenErrorKind.PathNotFound, path, $"No group has the path '{newParent}'.");
+                return Refused(TokenErrorKind.PathNotFound, path, $"No group has the path '{Excerpt.Of(newParent)}'.");
             }
 
             if (newParent == from.Text || newParent.StartsWith(from.Text + ".", StringComparison.Ordinal))
             {
-                return Refused(TokenErrorKind.PathNotFound, path, $"'{path}' cannot move into itself.");
+                return Refused(TokenErrorKind.PathNotFound, path, $"'{Excerpt.Of(path)}' cannot move into itself.");
             }
 
             toText = newParent.Length == 0 ? name : newParent + "." + name;
@@ -165,12 +172,12 @@ public sealed partial class TokenSet
         var before = ResolveStates(documents, states);
         if (TokenResolver.Navigate(before.Root, from) is not { } item)
         {
-            return Refused(TokenErrorKind.PathNotFound, path, $"No token or group has the path '{path}'.");
+            return Refused(TokenErrorKind.PathNotFound, path, $"No token or group has the path '{Excerpt.Of(path)}'.");
         }
 
         if (newParent is { Length: > 0 } && (!TokenPath.TryParse(newParent, out var parentPath) || before.FindGroup(parentPath) is null))
         {
-            return Refused(TokenErrorKind.PathNotFound, path, $"'{newParent}' is not a group, so '{path}' cannot move into it.");
+            return Refused(TokenErrorKind.PathNotFound, path, $"'{Excerpt.Of(newParent)}' is not a group, so '{Excerpt.Of(path)}' cannot move into it.");
         }
 
         if (toText == from.Text)
@@ -181,7 +188,7 @@ public sealed partial class TokenSet
         TokenPath.TryParse(toText, out var to);
         if (TokenResolver.Navigate(before.Root, to) is not null)
         {
-            return Refused(TokenErrorKind.DuplicateKey, path, $"'{toText}' already exists.");
+            return Refused(TokenErrorKind.DuplicateKey, path, $"'{Excerpt.Of(toText)}' already exists.");
         }
 
         var written = false;
@@ -192,7 +199,7 @@ public sealed partial class TokenSet
 
         if (!written)
         {
-            return Refused(TokenErrorKind.PathNotFound, path, $"No layer writes '{path}'; it exists only by inheritance through $extends, so rename or move it where it is defined.");
+            return Refused(TokenErrorKind.PathNotFound, path, $"No layer writes '{Excerpt.Of(path)}'; it exists only by inheritance through $extends, so rename or move it where it is defined.");
         }
 
         var relocation = new Relocation(from, to, isMove: newParent is not null);
@@ -247,7 +254,7 @@ public sealed partial class TokenSet
             }
         }
 
-        snapshot = Snapshot.Build(documents, snapshot);
+        events = Commit(documents, snapshot.ReadFailures);
         return TokenEditResult.Success;
     }
 
@@ -265,7 +272,7 @@ public sealed partial class TokenSet
         if (other is not null)
         {
             var cause = TokenDocument.BreakingError(after, other);
-            return TokenDocument.Unplaced(cause.Kind, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}");
+            return TokenDocument.Unplaced(cause.Kind, path, $"The edit to '{Excerpt.Of(path)}' would stop '{Excerpt.Of(other.Path)}' from resolving: {cause.Message}");
         }
 
         var from = relocation.From.Text;

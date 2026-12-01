@@ -257,7 +257,9 @@ public enum TokenErrorKind
 
     /// <summary>
     /// An edit was refused because no token has its path: the path is unknown, empty or malformed, or names a group.
-    /// Paths are case-sensitive dot paths, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Always an error.
+    /// Paths are case-sensitive dot paths, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Also listed in
+    /// <see cref="TokenSet.Errors"/> while a token a handle reads no longer exists; the handle keeps its last good value
+    /// until the path returns. Always an error.
     /// </summary>
     PathNotFound,
 
@@ -283,4 +285,19 @@ public enum TokenErrorKind
     /// <see cref="TokenLoadOptions.Strict"/>.
     /// </summary>
     InvalidColorHex,
+
+    /// <summary>
+    /// A layer's new content could not be read: the stream given to <see cref="TokenSet.Reload(int, System.IO.Stream)"/>, or
+    /// the source a <see cref="TokenFileWatcher"/> opens, threw while it was read (the file is locked or missing, access is
+    /// denied, the stream is disposed). The document keeps its previous content, and the error stays listed until the layer
+    /// is read again. Always an error.
+    /// </summary>
+    ReadFailed,
+
+    /// <summary>
+    /// A token a handle reads has a value the handle cannot convert: a <c>number</c> that is not a whole <see cref="int"/>
+    /// for an <see cref="Int32TokenHandle"/>, or one beyond <see cref="float"/> for a <see cref="SingleTokenHandle"/>. The
+    /// handle keeps its last good value while this is listed. Always an error.
+    /// </summary>
+    ConversionFailed,
 }

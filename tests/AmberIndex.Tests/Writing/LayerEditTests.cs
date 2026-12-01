@@ -103,6 +103,8 @@ public sealed class LayerEditTests
         top.SetValue("g.inner.t", 6).Applied.ShouldBeTrue();
 
 #if NET
+        // A number over a number on a token nothing depends on patches the live set (T14.3.2) instead of resolving every
+        // layer again (F07.5), so the edit stays cheap however large the merge behind it.
         var before = GC.GetAllocatedBytesForCurrentThread();
         top.SetValue("g.inner.t", 7).Applied.ShouldBeTrue();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;

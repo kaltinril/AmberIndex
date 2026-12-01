@@ -1,8 +1,0 @@
-{
-  "brand": {
-    "$type": "gradient",
-    "sunset": {
-      "$value": []
-    }
-  }
-}

@@ -1,0 +1,189 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using AmberIndex.Resolving;
+using AmberIndex.Tests.Support;
+using Shouldly;
+using Xunit;
+
+namespace AmberIndex.Tests.Robustness;
+
+/// <summary>
+/// T13.2.1: resolution work grows linearly with the file for every shape of reference graph: alias and pointer chains,
+/// many aliases into one chain, a long cycle, a diamond of pointers whose naive walk doubles at every level, and
+/// <c>$extends</c> fan-out and chains, whose inherited tokens are the output. Each shape is resolved at two sizes and the
+/// larger may cost at most a little over twice the smaller, counted in bytes allocated on net10.0 (a count, not wall
+/// time); on every target a guard stops a hang. No recursion is proportional to the input: the chains are long enough
+/// to overflow a recursive walk (the stack tests in <c>Resolution</c> go further).
+/// </summary>
+public sealed class ResolutionWorkTests
+{
+    private const int GuardSeconds = 60;
+
+    public static TheoryData<string> Shapes { get; } = new(
+        "alias chain", "pointer chain", "aliases into one chain", "cycle", "pointer diamond", "extends fan-out", "extends chain",
+        "extends chain past the limit");
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void Resolution_work_grows_linearly(string shape)
+    {
+        var (small, large) = (Build(shape, 1), Build(shape, 2));
+
+        var (smallCost, smallResolved) = Cost(small);
+        var (largeCost, largeResolved) = Cost(large);
+
+        Expect(shape, smallResolved, 1);
+        Expect(shape, largeResolved, 2);
+#if NET
+        // The work may grow with the output, the tokens resolved, where inheriting makes it outgrow the input; the $extends
+        // limit keeps the output linear in the file.
+        var growth = Math.Max((double)large.Length / small.Length, (double)largeResolved.Tokens.Count / smallResolved.Tokens.Count);
+        largeCost.ShouldBeLessThanOrEqualTo((long)(smallCost * growth * 1.25) + (1L << 20), $"{shape}: {smallCost} bytes, then {largeCost} with the input or output {growth:0.0} times larger");
+        largeCost.ShouldBeLessThan((512L * large.Length) + (1024L * largeResolved.Tokens.Count) + (8L << 20), $"{shape}: {largeCost} bytes for {large.Length} characters and {largeResolved.Tokens.Count} tokens");
+#endif
+    }
+
+    private static (long Bytes, ResolvedTokens Resolved) Cost(string text) =>
+        Guard.Within(GuardSeconds, () =>
+        {
+            var document = TokenDocument.Load(text);
+            var resolved = TokenResolver.Resolve(document);
+#if NET
+            return (Allocation.Least(() => TokenResolver.Resolve(document)), resolved);
+#else
+            return (0L, resolved);
+#endif
+        });
+
+    // Each shape at scale 1 or 2: the number of tokens, groups or levels doubles with the scale.
+    private static string Build(string shape, int scale)
+    {
+        var json = new StringBuilder("{\"$type\": \"number\"");
+        switch (shape)
+        {
+            case "alias chain":
+                Chain(json, 20_000 * scale, i => $"\"{{t{i - 1}}}\"");
+                break;
+            case "pointer chain":
+                json.Append(", \"t0\": {\"$value\": 1}");
+                for (var i = 1; i < 20_000 * scale; i++)
+                {
+                    json.Append(", \"t").Append(N(i)).Append("\": {\"$ref\": \"#/t").Append(N(i - 1)).Append("\"}");
+                }
+
+                break;
+            case "aliases into one chain":
+                var length = 5_000 * scale;
+                Chain(json, length, i => $"\"{{t{i - 1}}}\"");
+                for (var i = 0; i < length; i++)
+                {
+                    json.Append(", \"a").Append(N(i)).Append("\": {\"$value\": \"{t").Append(N(length - 1)).Append("}\"}");
+                }
+
+                break;
+            case "cycle":
+                var size = 20_000 * scale;
+                for (var i = 0; i < size; i++)
+                {
+                    json.Append(", \"t").Append(N(i)).Append("\": {\"$value\": \"{t").Append(N((i + 1) % size)).Append("}\"}");
+                }
+
+                break;
+            case "pointer diamond":
+                // Every level's value points twice at the level below it, so a walk without memory takes 2^levels steps.
+                json.Append(", \"d\": {\"$type\": \"x-raw\", \"t0\": {\"$value\": [1]}");
+                for (var i = 1; i < 5_000 * scale; i++)
+                {
+                    json.Append(", \"t").Append(N(i)).Append("\": {\"$value\": {\"a\": {\"$ref\": \"#/d/t").Append(N(i - 1))
+                        .Append("/$value\"}, \"b\": {\"$ref\": \"#/d/t").Append(N(i - 1)).Append("/$value\"}}}");
+                }
+
+                json.Append('}');
+                break;
+            case "extends fan-out":
+                json.Append(", \"base\": {");
+                for (var i = 0; i < 50; i++)
+                {
+                    json.Append(i == 0 ? string.Empty : ", ").Append("\"m").Append(N(i)).Append("\": {\"$value\": ").Append(N(i)).Append('}');
+                }
+
+                json.Append('}');
+                for (var i = 0; i < 100 * scale; i++)
+                {
+                    json.Append(", \"g").Append(N(i)).Append("\": {\"$extends\": \"{base}\"}");
+                }
+
+                break;
+            case "extends chain":
+            case "extends chain past the limit":
+                // Level i inherits every token above it, so the inherited tokens, the output, grow with the square of the
+                // levels; the work may grow with them, but no faster. Past the limit the output stops growing that way.
+                json.Append(", \"g0\": {\"m0\": {\"$value\": 0}}");
+                for (var i = 1; i < (shape == "extends chain" ? 100 : 2_000) * scale; i++)
+                {
+                    json.Append(", \"g").Append(N(i)).Append("\": {\"$extends\": \"{g").Append(N(i - 1)).Append("}\", \"m").Append(N(i))
+                        .Append("\": {\"$value\": ").Append(N(i)).Append("}}");
+                }
+
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(shape), shape, null);
+        }
+
+        return json.Append('}').ToString();
+    }
+
+    private static void Chain(StringBuilder json, int length, Func<int, string> value)
+    {
+        json.Append(", \"t0\": {\"$value\": 1}");
+        for (var i = 1; i < length; i++)
+        {
+            json.Append(", \"t").Append(N(i)).Append("\": {\"$value\": ").Append(value(i)).Append('}');
+        }
+    }
+
+    // What each shape resolves to, so a shape that stopped resolving cannot pass as cheap.
+    private static void Expect(string shape, ResolvedTokens resolved, int scale)
+    {
+        switch (shape)
+        {
+            case "alias chain":
+            case "pointer chain":
+                resolved.Errors.ShouldBeEmpty(shape);
+                resolved.TryGet("t" + N((20_000 * scale) - 1), out var end).ShouldBeTrue();
+                end.Value!.Value.GetRawText().ShouldBe("1");
+                break;
+            case "aliases into one chain":
+                resolved.Errors.ShouldBeEmpty(shape);
+                resolved.TryGet("a0", out var first).ShouldBeTrue();
+                first.Value!.Value.GetRawText().ShouldBe("1");
+                break;
+            case "cycle":
+                resolved.Errors.Count.ShouldBe(20_000 * scale, shape);
+                resolved.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.CircularAlias, shape);
+                break;
+            case "pointer diamond":
+                resolved.Errors.Where(e => e.Kind != TokenErrorKind.UnknownType).ShouldBeEmpty(shape);
+                resolved.TryGet("d.t" + N((5_000 * scale) - 1), out var top).ShouldBeTrue();
+                top.IsBroken.ShouldBeFalse(shape);
+                break;
+            case "extends fan-out":
+                resolved.Errors.ShouldBeEmpty(shape);
+                resolved.TryGet("g" + N((100 * scale) - 1) + ".m49", out var inherited).ShouldBeTrue();
+                inherited.Value!.Value.GetRawText().ShouldBe("49");
+                break;
+            case "extends chain":
+                resolved.Errors.ShouldBeEmpty(shape);
+                resolved.TryGet("g" + N((100 * scale) - 1) + ".m0", out var deepest).ShouldBeTrue();
+                deepest.Value!.Value.GetRawText().ShouldBe("0");
+                break;
+            case "extends chain past the limit":
+                resolved.Errors.Select(e => e.Kind).ShouldBe([TokenErrorKind.ExtendsTooLarge], shape);
+                break;
+        }
+    }
+
+    private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
+}

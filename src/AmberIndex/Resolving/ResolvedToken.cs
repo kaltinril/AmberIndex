@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 
@@ -205,7 +206,32 @@ internal sealed class ResolvedToken : Resolvable
     // A token set's value from the previous state, carried forward while this token is broken (object model section 6).
     internal GoodValue? LastGood { get; set; }
 
+    // The value a read returns: the token's own, or, while it is broken, the last good value; null when it has neither.
+    internal TokenValue? Good() =>
+        !IsBroken ? new TokenValue(Kind, Number, Value!.Value)
+        : LastGood is { } good ? new TokenValue(good.Kind, good.Number, good.Raw)
+        : null;
+
     internal override string Describe => Path;
+
+    // A copy of this literal number token with another number (T14.3.2), for a patched state: the same written token, type
+    // and group, a new value read from the edited text. The original stays as it was, so the previous state is unchanged.
+    internal ResolvedToken WithNumber(double number, RawTokenValue value)
+    {
+        var copy = new ResolvedToken(Node, Layer, Group, Name)
+        {
+            Type = Type,
+            TypeSource = TypeSource,
+            TypeMember = TypeMember,
+            Kind = TokenValueKind.Number,
+            Number = number,
+            Value = value,
+            References = References,
+            Visit = Visit,
+        };
+        copy.ValueToken = copy;
+        return copy;
+    }
 }
 
 /// <summary>A resolved value a token set keeps for a token that a later state breaks: its last good value.</summary>
@@ -314,7 +340,7 @@ internal sealed class ValueSite : Resolvable
 
     internal string? LoopMessage { get; set; }
 
-    internal override string Describe => "'" + Text + "'";
+    internal override string Describe => "'" + Excerpt.Of(Text) + "'";
 }
 
 /// <summary>Why a value site resolves to nothing; each token whose walk meets it reports this at its own path.</summary>

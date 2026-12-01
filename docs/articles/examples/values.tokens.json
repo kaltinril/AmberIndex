@@ -1,0 +1,33 @@
+{
+  "size": {
+    "$type": "dimension",
+    "gap": { "$value": { "value": 8, "unit": "px" } },
+    "body": { "$value": { "value": 1.25, "unit": "rem" } },
+    "panel": { "$value": "{size.gap}" }
+  },
+  "motion": {
+    "fast": { "$type": "duration", "$value": { "value": 150, "unit": "ms" } },
+    "slow": { "$type": "duration", "$value": { "value": 0.5, "unit": "s" } },
+    "ease": { "$type": "cubicBezier", "$value": [0.42, 0, 0.58, 1] }
+  },
+  "color": {
+    "$type": "color",
+    "accent": { "$value": { "colorSpace": "srgb", "components": [1, 0.4, 0], "alpha": 0.8, "hex": "#ff6600" } },
+    "glow": { "$value": { "colorSpace": "oklch", "components": [0.7, 0.15, "none"] } }
+  },
+  "font": {
+    "heading": { "$type": "fontFamily", "$value": ["Inter", "Helvetica", "sans-serif"] },
+    "mono": { "$type": "fontFamily", "$value": "Fira Code" },
+    "bold": { "$type": "fontWeight", "$value": "semi-bold" },
+    "body": { "$type": "fontWeight", "$value": 400 }
+  },
+  "card": {
+    "shadow": {
+      "$type": "shadow",
+      "$value": { "color": "{color.accent}", "offsetX": "{size.gap}", "offsetY": { "value": 2, "unit": "px" }, "blur": { "value": 6, "unit": "px" }, "spread": { "value": 0, "unit": "px" } }
+    }
+  },
+  "flags": {
+    "godMode": { "$type": "boolean", "$value": false }
+  }
+}

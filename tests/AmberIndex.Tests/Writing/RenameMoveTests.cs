@@ -87,6 +87,17 @@ public sealed class RenameMoveTests
     }
 
     [Fact]
+    public void Rename_reads_past_a_value_member_name_with_an_escaped_unpaired_surrogate()
+    {
+        // The reference walk looks for {"$ref"} objects inside every value; such a name has no text and is no "$ref".
+        var (set, document) = Single("{\"$type\": \"number\", \"a\": {\"$value\": 1}, \"o\": {\"$value\": {\"x\": {\"\\ud800\": 1}}}, \"b\": {\"$value\": \"{a}\"}}");
+
+        set.Rename("a", "z").Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("{\"$type\": \"number\", \"z\": {\"$value\": 1}, \"o\": {\"$value\": {\"x\": {\"\\ud800\": 1}}}, \"b\": {\"$value\": \"{z}\"}}");
+    }
+
+    [Fact]
     public void Rename_reaches_every_layer_that_writes_the_item_or_names_it()
     {
         var set = new TokenSet();

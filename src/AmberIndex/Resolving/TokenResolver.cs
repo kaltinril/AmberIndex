@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
@@ -81,8 +82,6 @@ internal static class TokenResolver
     private const int Located = 2;
     private const int Finishing = 3;
     private const int Finished = 4;
-
-    private const string RefMember = "$ref";
 
     // A cycle's message names this many of its tokens, then how many more: every token of the cycle reports the shared
     // message at its own path, so naming all of them adds nothing and grows with the cycle.
@@ -188,24 +187,23 @@ internal static class TokenResolver
         pointer = string.Empty;
         pointerSpan = default;
         var reader = new Utf8JsonReader(utf8, ValueReading);
-        try
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject
+            || !reader.Read() || reader.TokenType != JsonTokenType.PropertyName || !JsonStrings.TextEquals(ref reader, "$ref"u8)
+            || !reader.Read() || reader.TokenType != JsonTokenType.String)
         {
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject
-                || !reader.Read() || reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals(RefMember)
-                || !reader.Read() || reader.TokenType != JsonTokenType.String)
-            {
-                return false;
-            }
-
-            pointerSpan = new TextSpan(offset + (int)reader.TokenStartIndex, reader.ValueSpan.Length + 2);
-            pointer = reader.GetString()!;
-            return reader.Read() && reader.TokenType == JsonTokenType.EndObject;
-        }
-        catch (InvalidOperationException)
-        {
-            // An escaped unpaired surrogate: the loader reported it; such text names nothing.
             return false;
         }
+
+        pointerSpan = new TextSpan(offset + (int)reader.TokenStartIndex, reader.ValueSpan.Length + 2);
+
+        // An escaped unpaired surrogate: the loader reported it; such text names nothing.
+        if (!JsonStrings.TryGetString(ref reader, out var text))
+        {
+            return false;
+        }
+
+        pointer = text;
+        return reader.Read() && reader.TokenType == JsonTokenType.EndObject;
     }
 
     private static void Locate(ref Utf8JsonReader reader, int offset, out TextSpan span, out RawValueKind kind)
@@ -262,17 +260,15 @@ internal static class TokenResolver
     private static bool TryReadString(ReadOnlySpan<byte> utf8, out string text)
     {
         var reader = new Utf8JsonReader(utf8);
-        try
+        reader.Read();
+        if (JsonStrings.TryGetString(ref reader, out var decoded))
         {
-            reader.Read();
-            text = reader.GetString()!;
+            text = decoded;
             return true;
         }
-        catch (InvalidOperationException)
-        {
-            text = string.Empty;
-            return false;
-        }
+
+        text = string.Empty;
+        return false;
     }
 
     private static bool Nothing(out IReadOnlyList<ValueReference> found)
@@ -392,7 +388,7 @@ internal static class TokenResolver
             }
         }
 
-        private string Name(ResolvedToken token) => MayName(token) ? token.Path : "an inherited copy of '" + token.Node.Path + "'";
+        private string Name(ResolvedToken token) => MayName(token) ? Excerpt.Of(token.Path) : "an inherited copy of '" + Excerpt.Of(token.Node.Path) + "'";
 
         public void Walk(ResolvedToken start)
         {
@@ -691,40 +687,35 @@ internal static class TokenResolver
             }
 
             var reader = new Utf8JsonReader(node.Bytes(value.ValueSpan), ValueReading);
-            try
+            var top = true;
+            while (reader.Read())
             {
-                var top = true;
-                while (reader.Read())
+                if (reader.TokenType == JsonTokenType.StartObject && !top)
                 {
-                    if (reader.TokenType == JsonTokenType.StartObject && !top)
-                    {
-                        var start = value.ValueSpan.Start + (int)reader.TokenStartIndex;
-                        var probe = reader;
-                        if (probe.Read() && probe.TokenType == JsonTokenType.PropertyName && probe.ValueTextEquals(RefMember)
-                            && probe.Read() && probe.TokenType == JsonTokenType.String)
-                        {
-                            var at = value.ValueSpan.Start + (int)probe.TokenStartIndex;
-                            var pointer = probe.GetString()!;
-                            if (probe.Read() && probe.TokenType == JsonTokenType.EndObject)
-                            {
-                                var key = Key(token.Layer, start);
-                                if (!refSites.TryGetValue(key, out var site) || site is null)
-                                {
-                                    site = new ValueSite(pointer, isAlias: false, default, at, node, token.Layer);
-                                    refSites[key] = site;
-                                }
+                    var start = value.ValueSpan.Start + (int)reader.TokenStartIndex;
+                    var probe = reader;
 
-                                sites.Add(site);
+                    // A pointer with an escaped unpaired surrogate, reported at load, names nothing and is no site.
+                    if (probe.Read() && probe.TokenType == JsonTokenType.PropertyName && JsonStrings.TextEquals(ref probe, "$ref"u8)
+                        && probe.Read() && probe.TokenType == JsonTokenType.String
+                        && JsonStrings.TryGetString(ref probe, out var pointer))
+                    {
+                        var at = value.ValueSpan.Start + (int)probe.TokenStartIndex;
+                        if (probe.Read() && probe.TokenType == JsonTokenType.EndObject)
+                        {
+                            var key = Key(token.Layer, start);
+                            if (!refSites.TryGetValue(key, out var site) || site is null)
+                            {
+                                site = new ValueSite(pointer, isAlias: false, default, at, node, token.Layer);
+                                refSites[key] = site;
                             }
+
+                            sites.Add(site);
                         }
                     }
-
-                    top = false;
                 }
-            }
-            catch (InvalidOperationException)
-            {
-                // An escaped unpaired surrogate, reported at load; the sites before it are kept.
+
+                top = false;
             }
 
             return sites;
@@ -784,12 +775,12 @@ internal static class TokenResolver
                 else if (resolved.FindGroup(site.AliasTarget) is not null)
                 {
                     site.Failure = SiteFailure.Own(TokenErrorKind.AliasToGroup, site.Layer, site.ReferenceAt,
-                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.AliasToGroup, () => $"An alias in this value, or one a $ref leads to, names the group '{site.AliasTarget.Text}'; an alias can only name a token (spec 7.1.1)."));
+                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.AliasToGroup, () => $"An alias in this value, or one a $ref leads to, names the group '{Excerpt.Of(site.AliasTarget.Text)}'; an alias can only name a token (spec 7.1.1)."));
                 }
                 else
                 {
                     site.Failure = SiteFailure.Own(TokenErrorKind.MissingAliasTarget, site.Layer, site.ReferenceAt,
-                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"An alias in this value, or one a $ref leads to, names '{site.AliasTarget.Text}', which is not a token in the document (spec 7.4.5)."));
+                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"An alias in this value, or one a $ref leads to, names '{Excerpt.Of(site.AliasTarget.Text)}', which is not a token in the document (spec 7.4.5)."));
                 }
 
                 return;
@@ -846,14 +837,14 @@ internal static class TokenResolver
             {
                 BrokenReference(token, TokenErrorKind.AliasToGroup, token.Layer, at, Cached(token.Layer, at, TokenErrorKind.AliasToGroup, () =>
                 {
-                    var root = group.Find("$root")?.Token is not null ? $" To alias its root token, write {{{path.Text}.$root}} (spec 6.2)." : string.Empty;
-                    return $"This alias names the group '{path.Text}'; an alias can only name a token (spec 7.1.1).{root}";
+                    var root = group.Find("$root")?.Token is not null ? $" To alias its root token, write {{{Excerpt.Of(path.Text)}.$root}} (spec 6.2)." : string.Empty;
+                    return $"This alias names the group '{Excerpt.Of(path.Text)}'; an alias can only name a token (spec 7.1.1).{root}";
                 }));
             }
             else
             {
                 BrokenReference(token, TokenErrorKind.MissingAliasTarget, token.Layer, at, Cached(token.Layer, at, TokenErrorKind.MissingAliasTarget,
-                    () => $"This alias names '{path.Text}', which is not a token in the document (spec 7.4.5)."));
+                    () => $"This alias names '{Excerpt.Of(path.Text)}', which is not a token in the document (spec 7.4.5)."));
             }
         }
 
@@ -1123,17 +1114,8 @@ internal static class TokenResolver
                 var members = index.Members = new Dictionary<string, (TextSpan, RawValueKind)>(StringComparer.Ordinal);
                 while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
                 {
-                    string? name;
-                    try
-                    {
-                        name = reader.GetString();
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        // An escaped unpaired surrogate names nothing a pointer can spell.
-                        name = null;
-                    }
-
+                    // An escaped unpaired surrogate names nothing a pointer can spell.
+                    JsonStrings.TryGetString(ref reader, out var name);
                     reader.Read();
                     if (name is not null)
                     {
@@ -1684,7 +1666,7 @@ internal static class TokenResolver
 
             var what = element ? $"an element of this {expected}" : $"this {expected} sub-value";
             return SiteFailure.Own(TokenErrorKind.TypeMismatch, site.Layer, site.ReferenceAt, Cached(site.Layer, site.ReferenceAt, TokenErrorKind.TypeMismatch,
-                () => $"The alias for {what} names '{site.AliasTarget.Text}', a {actual} token, not a {expected} token (spec 9)."));
+                () => $"The alias for {what} names '{Excerpt.Of(site.AliasTarget.Text)}', a {Excerpt.Of(actual)} token, not a {expected} token (spec 9)."));
         }
 
         // Takes a substituted place's text into the frame that refers to it: whole, or for an alias element its one item.
@@ -1702,7 +1684,7 @@ internal static class TokenResolver
                 if (OneItem(text) is not { } item)
                 {
                     return SiteFailure.Own(TokenErrorKind.TypeMismatch, site.Layer, site.ReferenceAt,
-                        $"This element aliases '{site.AliasTarget.Text}', whose value holds several items; an element stands for one item, and arrays are not flattened (spec 9.1, matrix A19).");
+                        $"This element aliases '{Excerpt.Of(site.AliasTarget.Text)}', whose value holds several items; an element stands for one item, and arrays are not flattened (spec 9.1, matrix A19).");
                 }
 
                 replacement = item;
@@ -2156,6 +2138,6 @@ internal static class TokenResolver
         }
 
         private static string GroupName(ObjectNode group) =>
-            group.Path.Length == 0 ? "the document's root group" : $"the group '{group.Path}'";
+            group.Path.Length == 0 ? "the document's root group" : $"the group '{Excerpt.Of(group.Path)}'";
     }
 }

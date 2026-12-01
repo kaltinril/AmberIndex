@@ -10,7 +10,7 @@ namespace AmberIndex.Tests.Resolution;
 /// <summary>
 /// The set's contract from the public API draft (sections 1.3, 2, 3) and object model section 6 (QA on PR #39): layer
 /// membership, the read-only layer list, last good values carried across rebuilds, the TokenPath overloads and
-/// TryGetInfo, the one rule for IsInError, and edits reaching the set only through Phase 07.
+/// TryGetInfo, the one rule for IsInError, and edits reaching the set (F07.5).
 /// </summary>
 public sealed class TokenSetContractTests
 {
@@ -42,11 +42,9 @@ public sealed class TokenSetContractTests
         first.GetDouble("a").ShouldBe(1);
     }
 
-    // S4, object model section 6: a set resolves on AddLayer (and Phase 07's Reload and ApplyPendingChanges); an edit to a
-    // document already in a set reaches it through Phase 07 (F07.5). Until then the set keeps the version it resolved,
-    // and its errors' lines and columns count in that version's text.
+    // F07.5: an edit to a document already in a set reaches it at once, and its errors' positions follow the edited text.
     [Fact]
-    public void An_edit_after_AddLayer_reaches_the_set_only_through_Phase_07()
+    public void An_edit_after_AddLayer_reaches_the_set_and_positions_follow()
     {
         var document = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}, "b": {"$value": "{nope}"}}""");
         var set = new TokenSet();
@@ -55,25 +53,9 @@ public sealed class TokenSetContractTests
 
         document.SetRawValue("a", "100000").Applied.ShouldBeTrue();
 
-        set.GetDouble("a").ShouldBe(1);
-        set.Errors.Single().Column.ShouldBe(column);
+        set.GetDouble("a").ShouldBe(100000);
+        set.Errors.Single().Column.ShouldBe(column + 5);
         set.Errors.Single().Document.ShouldBeSameAs(document);
-    }
-
-    // The documented way to read edits before Phase 07: a copy of the edited document in a new set.
-    [Fact]
-    public void A_copy_of_an_edited_document_reads_the_edit_in_a_new_set()
-    {
-        var document = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}}""");
-        var set = new TokenSet();
-        set.AddLayer(document);
-        document.SetValue("a", 2).Applied.ShouldBeTrue();
-
-        var fresh = new TokenSet();
-        fresh.AddLayer(TokenDocument.Load(document.ToUtf8Bytes()));
-
-        fresh.GetDouble("a").ShouldBe(2);
-        set.GetDouble("a").ShouldBe(1);
     }
 
     // S5, object model section 6 and the accessor table: a layer that breaks a token keeps its previous good value for

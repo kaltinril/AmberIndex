@@ -6,7 +6,7 @@
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
 
-> **Status: planning.** No code has been written yet and nothing is published. The API below is the design sketch from [`design-token-library.md`](design-token-library.md), not a shipped surface. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+> **Status: in development, not published yet.** Reading, typed values for `number` and the other single-value types, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)); the other value types are still planned. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
 
 ## Why AmberIndex
 
@@ -35,6 +35,8 @@ One core package will hold:
 - **A writer** that edits only the text it changes. Load then save with no edits returns the exact bytes, and `$extensions`, unknown `$type` values and unknown members survive every edit.
 
 ### Planned API (design sketch)
+
+The design's full shape, handles, change events, hot reload and the file watcher included. For more of the API, see [Usage](#usage).
 
 ```csharp
 var tokens = new TokenSet();
@@ -107,26 +109,58 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 
 ## Installation
 
-_Not published yet._ Once the first release ships:
-
-```
+```bash
 dotnet add package AmberIndex
 ```
 
+The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
+
 ## Usage
 
-_Placeholder._ Getting-started examples will be written against the real API once it exists. Until then, the sketch above and [`design-token-library.md`](design-token-library.md) describe the intended shape.
+Load one or more token files into a `TokenSet` and read resolved values by dot path. A file comes from any `Stream`, a `string` or UTF-8 bytes:
+
+```csharp
+var tokens = new TokenSet();
+tokens.AddLayer(TokenDocument.Load(baseFile)); // layer 0: the base values
+tokens.AddLayer(TokenDocument.Load(hardFile)); // layer 1: overrides for hard mode
+
+float speed = tokens.GetSingle("Enemy.Speed");          // the later layer wins
+float bossSpeed = tokens.GetSingle("Enemy.Boss.Speed"); // an alias, resolved after the merge
+if (!tokens.TryGetSingle("Enemy.Jump", out float jump))
+{
+    jump = 300; // no token has the path; GetSingle would throw KeyNotFoundException
+}
+
+TokenColor accent = tokens.GetColor("color.accent");       // dimension, duration, fontWeight and the rest too
+string raw = tokens.GetRaw("color.accent").GetRawText();   // any token as the JSON it was written as
+```
+
+Problems in a file are never thrown: they are `TokenError` entries in `TokenDocument.Errors` (what loading one file finds) and `TokenSet.Errors` (everything, including aliases and types resolved across layers). Exceptions are for mistakes in the calling code, such as a `Get` for a path no token has.
+
+Edit a document and save it; only the edited text changes, and an edit that would leave a dangling alias or invalid JSON is refused with the document unchanged:
+
+```csharp
+var document = TokenDocument.Load(stream);
+TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text 120 becomes 140
+document.Save(output);
+```
+
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md) and [Unity](docs/articles/unity.md); every code snippet in them is compiled and run by the test suite.
 
 ## Building from source
 
-_Placeholder: the solution doesn't exist yet (see [`plan/master-plan.md`](plan/master-plan.md))._ The intended workflow, matching the author's other .NET libraries:
+Prerequisites: the .NET 10 SDK (pinned in `global.json`). The .NET Framework 4.8 tests, which exercise the `netstandard2.0` build, run on Windows, where 4.8 is built in.
 
 ```bash
 dotnet build AmberIndex.slnx
 dotnet test --solution AmberIndex.slnx
+
+# The docs site (docfx is a local tool); output in docs/_site
+dotnet tool restore
+dotnet docfx docs/docfx.json --warningsAsErrors
 ```
 
-Prerequisites: the .NET 10 SDK. The .NET Framework 4.8 tests run on Windows, where 4.8 is built in.
+The standalone token editor has its own solution and instructions in [`apps/README.md`](apps/README.md). The Native AOT, browser-wasm and package-dependency checks are listed in [`CLAUDE.md`](CLAUDE.md) under *Build & Test*.
 
 ## Repository layout
 

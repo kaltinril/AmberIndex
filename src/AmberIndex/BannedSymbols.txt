@@ -134,3 +134,20 @@ M:System.Convert.ToString(System.Double);D-08: Convert.ToString(double) is doubl
 M:System.Convert.ToString(System.Double,System.IFormatProvider);D-08: Convert.ToString(double) is double.ToString; format with the internal JsonNumber
 M:System.Convert.ToString(System.Single);D-08: Convert.ToString(float) is float.ToString; format with the internal JsonNumber
 M:System.Convert.ToString(System.Single,System.IFormatProvider);D-08: Convert.ToString(float) is float.ToString; format with the internal JsonNumber
+
+// ---- THREADS: the core starts no thread, timer or task, and watches no file outside TokenFileWatcher ----
+//   Design, Threading; public API draft 4: no threads or timers in the core (the Unity Web platform has none), every
+//   event on the thread that made the change; FileSystemWatcher lives in TokenFileWatcher alone (draft 1.9), which
+//   carries the one #pragma warning disable RS0030 for it.
+T:System.IO.FileSystemWatcher;THREADS: only TokenFileWatcher uses FileSystemWatcher; the rest of the core is portable to runtimes without one
+T:System.Threading.Thread;THREADS: the core starts no thread; events fire on the caller's thread
+T:System.Threading.Timer;THREADS: the core starts no timer
+T:System.Timers.Timer;THREADS: the core starts no timer
+M:System.Threading.Tasks.Task.Run(System.Action);THREADS: the core starts no task
+M:System.Threading.Tasks.Task.Run(System.Action,System.Threading.CancellationToken);THREADS: the core starts no task
+M:System.Threading.Tasks.Task.Run(System.Func{System.Threading.Tasks.Task});THREADS: the core starts no task
+M:System.Threading.Tasks.Task.Run(System.Func{System.Threading.Tasks.Task},System.Threading.CancellationToken);THREADS: the core starts no task
+M:System.Threading.Tasks.Task.Run``1(System.Func{``0});THREADS: the core starts no task
+M:System.Threading.Tasks.Task.Run``1(System.Func{``0},System.Threading.CancellationToken);THREADS: the core starts no task
+M:System.Threading.Tasks.Task.Run``1(System.Func{System.Threading.Tasks.Task{``0}});THREADS: the core starts no task
+M:System.Threading.Tasks.Task.Run``1(System.Func{System.Threading.Tasks.Task{``0}},System.Threading.CancellationToken);THREADS: the core starts no task

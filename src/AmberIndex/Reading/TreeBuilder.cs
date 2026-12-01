@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
+using AmberIndex.Internal;
 
 namespace AmberIndex.Reading;
 
@@ -266,7 +267,7 @@ internal sealed class TreeBuilder
             else
             {
                 errors.Add(TokenErrorKind.InvalidName, holder.KeySpan.Start, parent.Path,
-                    $"The name '{holder.Name}' contains '{{', '}}' or '.', which no token or group name may hold (spec 5.1.1); it is kept but cannot be reached by a path.");
+                    $"The name '{Excerpt.Of(holder.Name)}' contains '{{', '}}' or '.', which no token or group name may hold (spec 5.1.1); it is kept but cannot be reached by a path.");
             }
         }
 
@@ -276,7 +277,7 @@ internal sealed class TreeBuilder
             if (!string.Equals(sibling.Name, holder.Name, StringComparison.Ordinal))
             {
                 errors.Add(TokenErrorKind.CaseOnlyNameCollision, holder.KeySpan.Start, parent.Path,
-                    $"The names '{sibling.Name}' and '{holder.Name}' differ only by case; both are kept as separate tokens or groups (spec 5.1).");
+                    $"The names '{Excerpt.Of(sibling.Name)}' and '{Excerpt.Of(holder.Name)}' differ only by case; both are kept as separate tokens or groups (spec 5.1).");
             }
         }
         else
@@ -327,7 +328,7 @@ internal sealed class TreeBuilder
                         else
                         {
                             errors.Add(TokenErrorKind.ValueAndChildren, member.KeySpan.Start, node.Path,
-                                $"A token cannot also hold the child '{member.Name}' (spec 6.1); the child is kept but not listed.");
+                                $"A token cannot also hold the child '{Excerpt.Of(member.Name)}' (spec 6.1); the child is kept but not listed.");
                         }
                     }
 
@@ -352,14 +353,14 @@ internal sealed class TreeBuilder
                 case MemberRole.NoteMember when effective:
                     noteNamedLikeAToken |= member.Name is "value" or "type";
                     errors.Add(TokenErrorKind.InvalidMember, member.KeySpan.Start, node.Path,
-                        $"'{member.Name}' is not a token, group or DTCG property, so other tools may reject the file; it is kept as written. Put a note in $description (spec 5.2.1) or tool data in $extensions (spec 5.2.3).");
+                        $"'{Excerpt.Of(member.Name)}' is not a token, group or DTCG property, so other tools may reject the file; it is kept as written. Put a note in $description (spec 5.2.1) or tool data in $extensions (spec 5.2.3).");
                     break;
 
                 case MemberRole.UnknownProperty when effective:
                     if (!(isDocumentRoot && string.Equals(member.Name, Schema, StringComparison.Ordinal)))
                     {
                         errors.Add(TokenErrorKind.UnknownProperty, member.KeySpan.Start, node.Path,
-                            $"'{member.Name}' is not a DTCG property of a {KindName(node.Kind)}; names beginning with $ are reserved (spec 5.1.1). It is kept as written.");
+                            $"'{Excerpt.Of(member.Name)}' is not a DTCG property of a {KindName(node.Kind)}; names beginning with $ are reserved (spec 5.1.1). It is kept as written.");
                     }
 
                     break;
@@ -408,7 +409,7 @@ internal sealed class TreeBuilder
 
     private void ReportDuplicate(ObjectNode owner, string name, int offset, int earlierOffset) =>
         errors.Add(TokenErrorKind.DuplicateKey, offset, owner.Path,
-            $"The member '{name}' appears more than once in one object; this later one is used and the one at ", earlierOffset, " is ignored.");
+            $"The member '{Excerpt.Of(name)}' appears more than once in one object; this later one is used and the one at ", earlierOffset, " is ignored.");
 
     private static MemberRole RoleOf(ObjectNode node, Member member)
     {
@@ -518,16 +519,9 @@ internal sealed class TreeBuilder
     // grammar, already past the UTF-8 check, but no text. A load never throws, so that becomes a finding.
     private static bool TryGetString(ref Utf8JsonReader reader, out string text)
     {
-        try
-        {
-            text = reader.GetString()!;
-            return true;
-        }
-        catch (InvalidOperationException)
-        {
-            text = string.Empty;
-            return false;
-        }
+        var decoded = JsonStrings.TryGetString(ref reader, out var value);
+        text = value ?? string.Empty;
+        return decoded;
     }
 
     private sealed class Frame
