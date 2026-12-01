@@ -133,5 +133,5 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | CI (the .NET SDK and NuGet cache setup is one composite action; the docs build is its own path-filtered workflow) | `.github/workflows/ci.yml`, `.github/workflows/docs.yml`, `.github/actions/setup-dotnet-cached/` |
 | Build and CI scripts (package dependency check) | `eng/` |
 | Later packages and projects (reserved; created when their phase starts) | `src/AmberIndex.<Area>/`, `apps/`, `tools/`, `tests/<Project>.Tests/`; names in *Packages and projects* |
-| Samples (reserved: Phase 08 spike, Phase 15 samples, `samples/Unity/` for F16.5) | `samples/` |
+| Samples (in `AmberIndex.slnx`; the console sample's output is checked in CI against `expected-output.txt`; reserved: Phase 08 spike, the MonoGame/KNI samples, `samples/Unity/` for F16.5) | `samples/`, `samples/Console/`, `samples/README.md` |
 | Docs site (docfx; API reference generated from the core's `net10.0` XML doc comments into the gitignored `docs/api/*.yml`, output in the gitignored `docs/_site/`; docfx is a local tool in `.config/dotnet-tools.json`; built by `.github/workflows/docs.yml`, not deployed until GitHub Pages is enabled) | `docs/docfx.json`, `docs/toc.yml`, `docs/index.md` |
