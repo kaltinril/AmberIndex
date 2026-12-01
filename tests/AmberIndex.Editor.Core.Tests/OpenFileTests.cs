@@ -28,7 +28,7 @@ public sealed class OpenFileTests
     }
 
     [Fact]
-    public async Task Opening_a_file_raises_PropertyChanged_for_the_name_document_and_errors()
+    public async Task Opening_a_file_raises_PropertyChanged_for_the_name_document_errors_and_tree()
     {
         var editor = new EditorViewModel(new FakeFileAccess().Returns("game.tokens.json", Valid));
         var changed = new List<string?>();
@@ -36,7 +36,27 @@ public sealed class OpenFileTests
 
         await editor.OpenAsync(TestContext.Current.CancellationToken);
 
-        changed.ShouldBe([nameof(EditorViewModel.FileName), nameof(EditorViewModel.Document), nameof(EditorViewModel.Errors)], ignoreOrder: true);
+        changed.ShouldBe(
+            [
+                nameof(EditorViewModel.FileName), nameof(EditorViewModel.Document), nameof(EditorViewModel.Errors),
+                nameof(EditorViewModel.Roots), nameof(EditorViewModel.VisibleNodes),
+            ],
+            ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Opening_a_file_over_a_selection_also_raises_PropertyChanged_for_the_cleared_selection()
+    {
+        var editor = new EditorViewModel(new FakeFileAccess().Returns("game.tokens.json", Valid).Returns("game.tokens.json", Valid));
+        await editor.OpenAsync(TestContext.Current.CancellationToken);
+        editor.Select("Enemy.Speed");
+        var changed = new List<string?>();
+        editor.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await editor.OpenAsync(TestContext.Current.CancellationToken);
+
+        changed.ShouldContain(nameof(EditorViewModel.SelectedNode));
+        changed.ShouldContain(nameof(EditorViewModel.Details));
     }
 
     [Fact]
