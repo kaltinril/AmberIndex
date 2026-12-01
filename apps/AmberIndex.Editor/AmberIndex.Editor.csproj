@@ -37,4 +37,9 @@
     <PackageReference Include="Gum.KNI" />
   </ItemGroup>
 
+  <!-- The editing logic and view models (D-11), shared with the Phase 11 panel; this project is only their Gum view. -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex.Editor.Core/AmberIndex.Editor.Core.csproj" />
+  </ItemGroup>
+
 </Project>

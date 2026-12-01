@@ -24,7 +24,7 @@ public sealed partial class Index : System.IDisposable
     {
         if (_game is null)
         {
-            _game = new EditorGame();
+            _game = new EditorGame(new UnavailableFileAccess());
             _game.Run();
         }
 

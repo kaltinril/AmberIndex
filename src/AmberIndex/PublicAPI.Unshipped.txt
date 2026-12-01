@@ -73,6 +73,7 @@ AmberIndex.TokenDocument.AddToken(string! path, string? type, string! valueJson,
 AmberIndex.TokenDocument.Delete(string! path) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
 AmberIndex.TokenDocument.GetExtraMembers(string! path) -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenMember>!
+AmberIndex.TokenDocument.Options.get -> AmberIndex.TokenLoadOptions!
 AmberIndex.TokenDocument.Save(System.IO.Stream! destination) -> void
 AmberIndex.TokenDocument.SetAlias(string! path, AmberIndex.TokenPath target) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetAlias(string! path, string! targetPath) -> AmberIndex.TokenEditResult!
@@ -100,6 +101,7 @@ AmberIndex.TokenEditResult.Error.get -> AmberIndex.TokenError?
 AmberIndex.TokenError
 AmberIndex.TokenError.Column.get -> int
 AmberIndex.TokenError.Document.get -> AmberIndex.TokenDocument?
+AmberIndex.TokenError.Equals(AmberIndex.TokenError? other) -> bool
 AmberIndex.TokenError.Kind.get -> AmberIndex.TokenErrorKind
 AmberIndex.TokenError.LayerIndex.get -> int?
 AmberIndex.TokenError.Line.get -> int
@@ -305,6 +307,9 @@ override AmberIndex.TokenDocument.ToString() -> string!
 override AmberIndex.TokenDuration.Equals(object? obj) -> bool
 override AmberIndex.TokenDuration.GetHashCode() -> int
 override AmberIndex.TokenDuration.ToString() -> string!
+override AmberIndex.TokenError.Equals(object? obj) -> bool
+override AmberIndex.TokenError.GetHashCode() -> int
+override AmberIndex.TokenError.ToString() -> string!
 override AmberIndex.TokenFontFamily.Equals(object? obj) -> bool
 override AmberIndex.TokenFontFamily.GetHashCode() -> int
 override AmberIndex.TokenFontFamily.ToString() -> string!
