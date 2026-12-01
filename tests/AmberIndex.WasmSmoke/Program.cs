@@ -31,5 +31,18 @@ if (!edited.SetValue("Enemy.Speed", 140).Applied
     return 1;
 }
 
+// T07.8.2: a token set, a handle, a reload from a string (the browser's reload path) and its change event.
+var set = new TokenSet();
+set.AddLayer(edited);
+var speed = set.Single("Enemy.Speed");
+var changed = 0;
+set.Changed += e => changed += e.Changes.Count;
+set.Reload(0, "{\"Enemy\": {\"$type\": \"number\", \"Speed\": {\"$value\": 160}, \"Range\": {\"$value\": \"{Enemy.Speed}\"}}}");
+if (speed.Value != 160f || changed != 2 || set.GetDouble("Enemy.Range") != 160)
+{
+    Console.Error.WriteLine("browser-wasm smoke FAILED: the reload did not reach the handle and the alias.");
+    return 1;
+}
+
 Console.WriteLine("browser-wasm smoke OK");
 return 0;

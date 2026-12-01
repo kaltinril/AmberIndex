@@ -39,8 +39,8 @@ A document belongs to at most one set at a time; adding it to a second set throw
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/LayersSnippets.cs#one-set)]
 
-A set resolves each document as it was when added. An edit made to the document afterwards does not change what the set reads; to read the edited documents, add copies of them to a new set:
+An edit to a document in a set updates the set at once: queries and handles read the new value, and the set raises its `Changed` event (and `ErrorsChanged` when the problems change), as a reload of the edited file would:
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/LayersSnippets.cs#edit-then-read)]
 
-`TokenSet.Rename` and `TokenSet.Move` are the exceptions: they edit every layer and the set reads the result (see [Editing and saving](editing.md)).
+`TokenSet.Rename` and `TokenSet.Move` edit every layer at once and raise one set of events (see [Editing and saving](editing.md)).

@@ -6,7 +6,7 @@
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
 
-> **Status: in development, not published yet.** Reading, typed values for `number` and the other single-value types, override layers, the token listing, errors and editing with byte-identical saves work today (see [Usage](#usage)); hot reload, handles and the other value types are still planned. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+> **Status: in development, not published yet.** Reading, typed values for `number` and the other single-value types, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)); the other value types are still planned. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
 
 ## Why AmberIndex
 
@@ -36,7 +36,7 @@ One core package will hold:
 
 ### Planned API (design sketch)
 
-The design's full shape, including what is not built yet (handles, change events, hot reload, the file watcher). For the API that works today, see [Usage](#usage).
+The design's full shape, handles, change events, hot reload and the file watcher included. For more of the API, see [Usage](#usage).
 
 ```csharp
 var tokens = new TokenSet();

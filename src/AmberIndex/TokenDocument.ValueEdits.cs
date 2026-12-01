@@ -37,7 +37,7 @@ public sealed partial class TokenDocument
     /// text, so <see cref="Version"/> stays the same; this holds even when that alias names no token, because an edit
     /// that changes nothing leaves no alias dangling that was not already.
     /// </para>
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetAlias(string path, string targetPath)
     {
@@ -52,7 +52,7 @@ public sealed partial class TokenDocument
     /// <returns>The result, as for <see cref="SetAlias(string, string)"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.
+    /// When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.
     /// </remarks>
     public TokenEditResult SetAlias(string path, TokenPath target)
     {
@@ -91,7 +91,7 @@ public sealed partial class TokenDocument
     /// <c>number</c> are kept as raw JSON. When the new text is exactly the current text, the edit is applied without
     /// changing any text, so <see cref="Version"/> stays the same, even when an alias in it names no token: an edit that
     /// changes nothing leaves no alias dangling that was not already.
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetRawValue(string path, string valueJson)
     {
@@ -147,7 +147,7 @@ public sealed partial class TokenDocument
     /// A new description goes after the token's last member, or, in a group, before its first token or group. When the
     /// description is already this text, or there is none to remove, the edit is applied without changing any text, so
     /// <see cref="Version"/> stays the same.
-    /// <para>An applied edit does not yet update a <see cref="TokenSet"/> this document is a layer of: the set keeps reading the version it resolved when <see cref="TokenSet.AddLayer(TokenDocument)"/> added the document.</para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
     /// </remarks>
     public TokenEditResult SetDescription(string path, string? description)
     {

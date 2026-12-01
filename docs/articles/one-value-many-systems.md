@@ -28,4 +28,4 @@ Every system follows, and none of them changes:
 
 The same works across projects: a shader tool, the game and an animation editor that load the same token file through AmberIndex read the same value, resolved the same way, aliases and layers included. Because nobody knows in advance which systems will read a file, AmberIndex follows the DTCG standard rather than any one tool's needs.
 
-> **Planned (Phase 07):** cached handles for per-frame reads, and hot reload with change events, so every system updates the moment the file changes, each reacting once.
+> Each system can also hold a cached handle (`tokens.Single(path)`) for per-frame reads, and reload the file with `TokenSet.Reload` (or `ApplyPendingChanges` with a `TokenFileWatcher` on desktop): handles update in place and the `Changed` event lists exactly what changed, so every system updates the moment the file changes, each reacting once.
