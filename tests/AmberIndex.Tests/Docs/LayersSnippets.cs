@@ -64,23 +64,22 @@ public sealed class LayersSnippets
     }
 
     [Fact]
-    public void An_edit_after_AddLayer_is_read_through_a_new_set()
+    public void An_edit_after_AddLayer_updates_the_set()
     {
         var tokens = HardMode();
         var hard = tokens.Layers[1];
 
         #region edit-then-read
-        hard.SetValue("Enemy.Speed", 200);
-        float stillOld = tokens.GetSingle("Enemy.Speed"); // 180: the set keeps the version it resolved
+        var speed = tokens.Single("Enemy.Speed");
+        tokens.Changed += e => Console.WriteLine($"{e.Changes.Count} value(s) changed");
 
-        var updated = new TokenSet();
-        updated.AddLayer(TokenDocument.Load(tokens.Layers[0].ToUtf8Bytes()));
-        updated.AddLayer(TokenDocument.Load(hard.ToUtf8Bytes()));
-        float edited = updated.GetSingle("Enemy.Speed"); // 200
+        hard.SetValue("Enemy.Speed", 200);              // prints "1 value(s) changed"
+        float edited = tokens.GetSingle("Enemy.Speed"); // 200: the set reads the edit at once
+        float handle = speed.Value;                     // 200
         #endregion
 
-        stillOld.ShouldBe(180f);
         edited.ShouldBe(200f);
+        handle.ShouldBe(200f);
     }
 
     private static TokenSet HardMode()

@@ -327,7 +327,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     }
 
     // Reads the document into a new set and replaces the tree, so the old listing (and the state of the set it keeps
-    // alive) is dropped. A document belongs to one set and a set does not see later edits, so the set gets a copy.
+    // alive) is dropped. A document belongs to one set, so the set gets a copy; since Phase 07 (F07.5) a set sees edits to
+    // its documents and raises events, so one live set refreshed from them would also work (phase-04 Decisions).
     private void Show(TokenDocument document, string? selectedPath, HashSet<string>? expandedPaths)
     {
         var next = new TokenSet();

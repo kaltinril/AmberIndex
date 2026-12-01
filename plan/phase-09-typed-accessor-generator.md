@@ -1,6 +1,6 @@
 # Phase 09: Typed token accessor source generator
 
-> **Status**: Planning
+> **Status**: Planning (waiting for the owner: packages, projects, Roslyn version and the reader; see Open questions)
 
 **Goal:** A game references a token file as an `AdditionalFiles` item and gets generated, strongly typed properties (`GameTokens.Enemy.Speed`) that wrap handles, so a renamed or deleted token becomes a compile error instead of a runtime throw.
 
@@ -64,6 +64,8 @@
 
 ## Open questions
 
-- [ ] Which Roslyn version does the generator target: 3.8 (Unity 2021.3 and 2022.3) or 4.3 (Unity 6, incremental generators)? Generated code must compile at C# 9 without `init`, records, covariant returns or module initializers (Unity), and the generator must not reference System.Text.Json. See `plan/research/netstandard2-unity.md`.
+- [ ] Which Roslyn version does the generator target: 3.8 (Unity 2021.3 and 2022.3) or 4.3 (Unity 6, incremental generators)? Generated code must compile at C# 9 without `init`, records, covariant returns or module initializers (Unity), and the generator must not reference System.Text.Json. See `plan/research/netstandard2-unity.md`. Recommendation: one source tree built twice into the one package, NuGet choosing by Roslyn version: an `IIncrementalGenerator` against Microsoft.CodeAnalysis 4.x in `analyzers/dotnet/roslyn4.x/cs` (current SDKs, Visual Studio, Rider; T09.1.1's incremental re-run) and an `ISourceGenerator` against 3.8 in `analyzers/dotnet/roslyn3.8/cs` (Unity 2021.3 and 2022.3), sharing the reader and the emitter. The single-build alternative is 3.8 alone: it works everywhere but is not incremental, so the IDE re-runs it on every keystroke.
+- [ ] Owner approval needed before any code (CLAUDE.md: no package and no solution change without it): the `Microsoft.CodeAnalysis.CSharp` package (4.x for the incremental build, and 3.8.0 for Unity's, per the question above) in `Directory.Packages.props`, and two new projects in `AmberIndex.slnx`, `src/AmberIndex.Generators` (`netstandard2.0`, the name D-09 fixed) and `tests/AmberIndex.Generators.Tests`. The tests drive the generator with Roslyn's own `CSharpGeneratorDriver` and compare emitted source as strings, so they need no further package (no Verify, no `Microsoft.CodeAnalysis.Testing`).
+- [ ] How does the generator read DTCG (T09.1.2)? The core's reader cannot be linked in: it is built on `Utf8JsonReader`, and a generator may not reference System.Text.Json in Unity (above). Recommendation: a small tolerant JSON reader inside the generator (comments and trailing commas accepted, the last of duplicate names wins as D-07, line and column for diagnostics), plus the compile-time part of type determination the generated types need: a token's own `$type`, its whole-value alias or `$ref` target's type, the nearest group's `$type` through `$extends`, and `$root`; anything it cannot type gets a raw handle, and the runtime `TokenSet` stays the authority for values. A shared conformance fixture set runs through both readers, so the generator's typing cannot drift from Phase 02's.
 - [ ] Should generated members be handles (`GameTokens.Enemy.Speed.Value`) or plain values (`GameTokens.Enemy.Speed`) backed by handles? Recommendation: handles, matching the design doc's "typed properties ... wrapping handles" and giving per-token change events.
 - [ ] One class per file, or one class merging several layer files (base plus overrides)? Recommendation: generate from the base file only; overrides are runtime layers.
