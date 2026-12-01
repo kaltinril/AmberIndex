@@ -1,6 +1,6 @@
 # Phase 03: Write and edit
 
-> **Status**: In Progress (everything but F03.8 done; F03.8 `$type` and `$deprecated` edits, comments travelling with a moved or deleted member, and refusing moves that retype are being built on `owner-decisions-2`)
+> **Status**: Complete
 
 **Goal:** A consumer saves a `TokenDocument` back to the DTCG file it came from byte for byte, and makes value and structural edits that change only the text they affect, with every edit atomic and refused if it would leave invalid JSON or a dangling alias.
 
