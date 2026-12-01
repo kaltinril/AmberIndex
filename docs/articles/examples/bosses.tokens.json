@@ -1,0 +1,12 @@
+{
+  "Boss": {
+    "$type": "number",
+    "Speed": { "$value": 140, "$description": "Units per second" },
+    "Health": { "$value": 450 },
+    "Blink": { "$type": "duration", "$value": { "value": 180, "unit": "ms" } },
+    "Eye": {
+      "Spread": { "$value": 2.5 }
+    },
+    "Armor": { "$value": 12 }
+  }
+}
