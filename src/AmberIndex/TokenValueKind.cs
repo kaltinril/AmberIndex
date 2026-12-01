@@ -24,4 +24,7 @@ public enum TokenValueKind
 
     /// <summary>A <c>fontFamily</c> (spec 8.3), resolved to a <see cref="TokenFontFamily"/>.</summary>
     FontFamily,
+
+    /// <summary>A <c>color</c> (spec 8.1), resolved to a <see cref="TokenColor"/>.</summary>
+    Color,
 }

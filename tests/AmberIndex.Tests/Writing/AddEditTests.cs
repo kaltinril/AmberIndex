@@ -185,7 +185,7 @@ public sealed class AddEditTests
     public void Token_that_would_not_resolve_is_refused(string? type, string value, TokenErrorKind kind)
     {
         var document = TokenDocument.Load(
-            "{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"g\": {\"x\": {\"$type\": \"number\", \"$value\": 1}}, "
+            "{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"g\": {\"x\": {\"$type\": \"number\", \"$value\": 1}}, "
             + "\"broken\": {\"$type\": \"number\", \"$value\": \"{nowhere}\"}}");
 
         EditAssert.Refused(document, d => d.AddToken("n", type, value, null), kind).Path.ShouldBe("n");

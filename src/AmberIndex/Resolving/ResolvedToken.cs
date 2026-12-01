@@ -188,6 +188,9 @@ internal sealed class ResolvedToken : Resolvable
 
     internal int LocationSiteIndex { get; set; }
 
+    // Whether the sites inside the arrays the value's sites stand for have been added to LocationSites.
+    internal bool SitesExpanded { get; set; }
+
     // The TypeMismatch message every token whose reference names this one reports, built once.
     internal string? MismatchMessage { get; set; }
 

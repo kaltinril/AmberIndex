@@ -48,7 +48,7 @@ public sealed class AliasEditTests
     [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"b\": {\"$type\": \"number\", \"$value\": 2}}", "b", "a", "\"{a}\"")]
     [InlineData("{\"acc\": {\"$root\": {\"$type\": \"number\", \"$value\": 1}}, \"b\": {\"$type\": \"number\", \"$value\": 2}}", "b", "acc.$root", "\"{acc.$root}\"")]
     [InlineData("{\"q\\\"b\": {\"x\": {\"$type\": \"number\", \"$value\": 1}}, \"b\": {\"$type\": \"number\", \"$value\": 2}}", "b", "q\"b.x", "\"{q\\\"b.x}\"")]
-    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": 2}}}", "g.t", "c", "\"{c}\"")]
+    [InlineData("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"g\": {\"$type\": \"number\", \"t\": {\"$value\": 2}}}", "g.t", "c", "\"{c}\"")]
     [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"m\": {\"$type\": \"number\", \"$value\": \"{nowhere}\"}}", "m", "a", "\"{a}\"")]
     public void Alias_to_a_token_is_written_escaped(string json, string path, string target, string text)
     {
@@ -133,7 +133,7 @@ public sealed class AliasEditTests
     [Fact]
     public void Alias_whose_target_type_differs_from_the_tokens_own_type_is_refused()
     {
-        var document = TokenDocument.Load("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"n\": {\"$type\": \"number\", \"$value\": 1}}");
+        var document = TokenDocument.Load("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"n\": {\"$type\": \"number\", \"$value\": 1}}");
 
         EditAssert.Refused(document, d => d.SetAlias("n", "c"), TokenErrorKind.TypeMismatch).Path.ShouldBe("n");
     }
@@ -153,7 +153,7 @@ public sealed class AliasEditTests
     public void Alias_that_would_break_another_token_is_refused()
     {
         var document = TokenDocument.Load(
-            "{\"n\": {\"$type\": \"number\", \"$value\": 1}, \"c\": {\"$type\": \"color\", \"$value\": {}}, "
+            "{\"n\": {\"$type\": \"number\", \"$value\": 1}, \"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, "
             + "\"mid\": {\"$value\": \"{n}\"}, \"user\": {\"$type\": \"number\", \"$value\": \"{mid}\"}}");
 
         var error = EditAssert.Refused(document, d => d.SetAlias("mid", "c"), TokenErrorKind.TypeMismatch);

@@ -17,6 +17,7 @@ internal static class TypedValues
         "duration" => TokenValueKind.Duration,
         "fontWeight" => TokenValueKind.FontWeight,
         "fontFamily" => TokenValueKind.FontFamily,
+        "color" => TokenValueKind.Color,
         _ => null,
     };
 
@@ -58,6 +59,14 @@ internal static class TypedValues
                 }
 
                 return false;
+            case TokenValueKind.Color:
+                if (TokenValueParsers.TryParseColor(raw, out var color, out error))
+                {
+                    value = color;
+                    return true;
+                }
+
+                return false;
             default:
                 error = ValueParseError.MalformedJson;
                 return false;
@@ -65,13 +74,15 @@ internal static class TypedValues
     }
 
     /// <summary>Gets whether a failure leaves the token its raw value with a Violation (a later spec may allow it).</summary>
-    public static bool KeepsRaw(ValueParseError error) => error is ValueParseError.UnknownUnit;
+    public static bool KeepsRaw(ValueParseError error) => error is ValueParseError.UnknownUnit or ValueParseError.UnknownColorSpace;
 
     /// <summary>Returns the kind a failure is reported as.</summary>
     public static TokenErrorKind ErrorKind(ValueParseError error) => error switch
     {
         ValueParseError.NumberOutOfRange => TokenErrorKind.NumberOutOfRange,
         ValueParseError.UnknownUnit => TokenErrorKind.UnknownUnit,
+        ValueParseError.UnknownColorSpace => TokenErrorKind.UnknownColorSpace,
+        ValueParseError.InvalidHex => TokenErrorKind.InvalidColorHex,
         _ => TokenErrorKind.TypeMismatch,
     };
 
@@ -80,6 +91,7 @@ internal static class TypedValues
     {
         var (shape, section, units) = type switch
         {
+            "color" => ("an object with a colorSpace and three components, each a number in its space's range or \"none\", and an optional alpha from 0 to 1 (Color Module 4)", "8.1", string.Empty),
             "dimension" => ("an object with a number value and a unit, px or rem", "8.2", "px or rem"),
             "duration" => ("an object with a number value and a unit, ms or s", "8.5", "ms or s"),
             "fontFamily" => ("a string or a non-empty array of strings", "8.3", string.Empty),
@@ -90,6 +102,8 @@ internal static class TypedValues
         return error switch
         {
             ValueParseError.NumberOutOfRange => $"This {type} value holds a number with no finite double value; its text is kept as written (spec {section}).",
+            ValueParseError.UnknownColorSpace => $"A {type} value's colorSpace must be one the Color Module lists (spec {section}, Color Module 4.2, compared case-sensitively); this one is another, so the token is kept as written.",
+            ValueParseError.InvalidHex => $"A {type} value's hex fallback must be # and six hex digits (Color Module 4.1); this one is not, so it is not used and the color is read from its components.",
             ValueParseError.UnknownUnit => $"A {type} value's unit must be {units} (spec {section}, compared case-sensitively); this one is another unit, so the token is kept as written.",
             _ => $"A {type} value must be {shape} (spec {section}); this one {Reason(error)}, so the token has no value.",
         };

@@ -273,6 +273,29 @@ public sealed class TokenSet
     /// <inheritdoc cref="TryGetFontFamily(string, out TokenFontFamily)"/>
     public bool TryGetFontFamily(TokenPath path, out TokenFontFamily value) => TryGetFontFamily(path.Text, out value);
 
+    /// <summary>Reads a <c>color</c> token's value (spec 8.1): its color space, components (null for none), alpha and hex fallback as written.</summary>
+    /// <param name="path">The dot path, such as <c>brand.primary</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>color</c>, its value is kept raw (a <c>colorSpace</c> the Color Module does not list, <see cref="TokenErrorKind.UnknownColorSpace"/>), or it is in error and never had a good value.
+    /// </exception>
+    public TokenColor GetColor(string path) => Typed<TokenColor>(path, TokenValueKind.Color);
+
+    /// <inheritdoc cref="GetColor(string)"/>
+    public TokenColor GetColor(TokenPath path) => GetColor(path.Text);
+
+    /// <summary>Tries to read a <c>color</c> token's value (spec 8.1).</summary>
+    /// <param name="path">The dot path, such as <c>brand.primary</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>color</c>, its value is kept raw, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetColor(string path, out TokenColor value) => TryTyped(path, TokenValueKind.Color, out value);
+
+    /// <inheritdoc cref="TryGetColor(string, out TokenColor)"/>
+    public bool TryGetColor(TokenPath path, out TokenColor value) => TryGetColor(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
@@ -421,6 +444,7 @@ public sealed class TokenSet
         TokenValueKind.Duration => "duration",
         TokenValueKind.FontWeight => "fontWeight",
         TokenValueKind.FontFamily => "fontFamily",
+        TokenValueKind.Color => "color",
         _ => NumberType,
     };
 

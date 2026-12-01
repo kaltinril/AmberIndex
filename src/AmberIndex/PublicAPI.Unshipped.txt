@@ -400,3 +400,11 @@ AmberIndex.TokenSet.GetFontFamily(string! path) -> AmberIndex.TokenFontFamily
 AmberIndex.TokenSet.TryGetFontFamily(AmberIndex.TokenPath path, out AmberIndex.TokenFontFamily value) -> bool
 AmberIndex.TokenSet.TryGetFontFamily(string! path, out AmberIndex.TokenFontFamily value) -> bool
 AmberIndex.TokenValueKind.FontFamily = 5 -> AmberIndex.TokenValueKind
+AmberIndex.TokenSet.GetColor(AmberIndex.TokenPath path) -> AmberIndex.TokenColor
+AmberIndex.TokenSet.GetColor(string! path) -> AmberIndex.TokenColor
+AmberIndex.TokenSet.TryGetColor(AmberIndex.TokenPath path, out AmberIndex.TokenColor value) -> bool
+AmberIndex.TokenSet.TryGetColor(string! path, out AmberIndex.TokenColor value) -> bool
+AmberIndex.TokenValueKind.Color = 6 -> AmberIndex.TokenValueKind
+AmberIndex.TokenErrorKind.UnknownColorSpace = 36 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.InvalidColorHex = 37 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenColor.TryToSrgbBytes(out byte red, out byte green, out byte blue, out byte alpha) -> bool

@@ -91,14 +91,13 @@ public sealed class ValueResolutionTests
 
     // D-04: every type not resolved yet stays raw, its text exactly the source bytes, escapes and all.
     [Theory]
-    [InlineData("color", "{\"colorSpace\": \"srgb\", \"components\": [1, 0, 0], \"alpha\": 0.50}")]
     [InlineData("shadow", "[{\"color\": \"{c}\", \"offsetX\": {\"value\": 0, \"unit\": \"px\"}}]")]
     [InlineData("boolean", "true")]
     [InlineData("string", "\"caf\\u00e9 \\u2603\"")]
     [InlineData("vendor.thing", "[1, {\"a\": null}]")]
     public void Spec_8_RawTypedValuesRoundTrip(string type, string value)
     {
-        var token = Get("{\"c\": {\"$type\": \"color\", \"$value\": {}}, \"t\": {\"$type\": \"" + type + "\", \"$value\": " + value + "}}", "t", out _);
+        var token = Get("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"t\": {\"$type\": \"" + type + "\", \"$value\": " + value + "}}", "t", out _);
 
         token.Kind.ShouldBe(TokenValueKind.Raw);
         token.Value!.Value.GetRawText().ShouldBe(value);
