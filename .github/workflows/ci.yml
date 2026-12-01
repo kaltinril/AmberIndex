@@ -73,6 +73,13 @@ jobs:
         shell: pwsh
         run: ./eng/Test-PackageDependencies.ps1 artifacts/package
 
+      # T09.5.1: the generator package holds both builds, its dependencies and its buildTransitive files, and a consumer
+      # restored from it alone builds with warnings as errors and runs.
+      - name: Check the generator package
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./eng/Test-GeneratorPackage.ps1
+
   aot-smoke:
     name: Native AOT smoke (${{ matrix.rid }})
     strategy:

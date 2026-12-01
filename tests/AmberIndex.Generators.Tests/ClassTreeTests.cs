@@ -114,6 +114,9 @@ public sealed class ClassTreeTests
         diagnostics.Select(d => d.Id).ShouldBe(["AMB0036"]);
         sources.Keys.ShouldBe(["GameTokens.g.cs"]);
         sources["GameTokens.g.cs"].ReplaceLineEndings("\n").ShouldBe(Expected.ReplaceLineEndings("\n"));
+        // T09.5.2: the generated file compiles at C# 9, Unity's language version.
+        var generated = output.SyntaxTrees.Single(tree => tree.FilePath.EndsWith("GameTokens.g.cs", System.StringComparison.Ordinal));
+        ((Microsoft.CodeAnalysis.CSharp.CSharpParseOptions)generated.Options).LanguageVersion.ShouldBe(Microsoft.CodeAnalysis.CSharp.LanguageVersion.CSharp9);
         output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
         // Consumers build with warnings as errors at the latest language version (lower-case type names warn there).

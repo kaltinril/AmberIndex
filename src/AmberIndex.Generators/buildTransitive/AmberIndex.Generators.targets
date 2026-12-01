@@ -1,0 +1,15 @@
+<Project>
+
+  <!--
+    AmberIndex.Generators: a token file that is a None or Content item with AmberIndexClassName metadata, as one copied to
+    the output folder for loading at run time usually is, becomes an AdditionalFiles item too, so one item both ships the
+    file and generates its accessors:
+      <None Update="game.tokens.json" CopyToOutputDirectory="PreserveNewest" AmberIndexClassName="GameTokens" />
+    A file already listed as AdditionalFiles is not added again.
+  -->
+  <ItemGroup>
+    <AdditionalFiles Include="@(None->HasMetadata('AmberIndexClassName'))" Exclude="@(AdditionalFiles)" />
+    <AdditionalFiles Include="@(Content->HasMetadata('AmberIndexClassName'))" Exclude="@(AdditionalFiles)" />
+  </ItemGroup>
+
+</Project>
