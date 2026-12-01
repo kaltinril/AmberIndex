@@ -1,6 +1,6 @@
 ---
 name: release
-description: "Cut an AmberIndex release: bump the single centralized version, move CHANGELOG [Unreleased] into a dated section, ship the public API files, audit and fix docs, run the full suite and the release checks, commit, push, PR, wait for CI, merge only when told, then the owner runs the Release workflow that publishes to nuget.org. Trigger on 'release', 'cut a release', 'bump version', 'prepare release', 'new version', or /release."
+description: "Cut an AmberIndex release: bump the single centralized version, move CHANGELOG [Unreleased] into a dated section, ship the public API files, audit and fix docs, run the release review and checks, commit, push, PR, wait for CI, merge only when told, then the owner runs the Release workflow that publishes to nuget.org. Trigger on 'release', 'cut a release', 'bump version', 'prepare release', 'new version', or /release."
 argument-hint: "<version> (e.g., 0.1.0-preview.1)"
 ---
 
@@ -51,14 +51,13 @@ Check with the owner that these exist; the workflow cannot publish without the f
    - `plan/master-plan.md` rows vs each phase doc's own status line; Complete phases sit in `plan/done/`.
    - `project_facts.md` statements about the stack and feature state.
    Fix every gap on the release branch, each claim verified against the code. A release never ships with known doc drift; if a fix truly cannot land now, stop and ask the user.
-9. **Build and test the full suite, then the release checks.** The commands are in `CLAUDE.md` → Build & Test. Stop on any failure.
+9. **Build, then the release review and checks.** The commands are in `CLAUDE.md` → Build & Test. Stop on any failure. Do not run the full suite locally: CI's full run on the release PR (step 12) meets the full-suite bar.
    ```bash
    dotnet build AmberIndex.slnx -c Release
-   dotnet test --solution AmberIndex.slnx -c Release --no-build
    ```
+   - **Independent review** (once per release, not per PR; `CLAUDE.md`, standing directives): the QA and security-auditor agents in parallel over everything since the last release (`git diff v<previous version>...HEAD`), then one fix round on this branch, each fix red first. This is the review `main` needs for anything touching the writer, the resolver, change events or the public API.
    - **Native AOT smoke**: the `dotnet publish` of `tests/AmberIndex.AotSmoke` finishes with zero IL2xxx/IL3xxx warnings and the binary prints `AOT smoke OK`.
    - **browser-wasm smoke**: the `dotnet publish` of `tests/AmberIndex.WasmSmoke` finishes with zero IL2xxx/IL3xxx warnings.
-   - **Long mutation run** (F13.3): `AMBERINDEX_MUTATION_ITERATIONS=1000000` over the `AmberIndex.Tests.Robustness` namespace on every target. The normal suite runs only a few thousand mutated inputs per property; the long run is what keeps a crash or hang on hostile token files from shipping. A failure prints the seed, case and input: fix it with a red-first regression test before releasing.
    - **Benchmark regression check** (T14.4.1): run the **Benchmarks** workflow (Actions > Benchmarks > Run workflow, about 15 minutes), or locally the two commands in `benchmarks/README.md` → Regression check. It fails when a benchmark allocates more than 10% (plus 64 bytes) over `benchmarks/regression-baseline.json`, a per-frame read allocates at all, or a read's time ratio to a dictionary lookup grows past 1.5 times. A failure is a regression to fix, or, for a change meant to cost more, a baseline to rewrite with `-Update` in that change.
    - **Unity smoke check** (F16.5, T16.5.3), **when the `netstandard2.0` build changed since the last recorded run** (code under `src/AmberIndex/`, the `System.Text.Json` version, or the generator's Unity build; the last run is recorded in `project_facts.md`, Unity; with no recorded run, it is due): the owner runs the manual procedure in `samples/Unity/README.md` (Unity Editor, Mono and IL2CPP players) and records the results in `project_facts.md`. Ask the owner whether it ran and passed; a failure stops the release, and skipping it is the owner's call, said out loud.
 10. **Commit** with the `/commit` skill (message like `Release <version>`; no co-author or attribution trailer; no em dashes).
