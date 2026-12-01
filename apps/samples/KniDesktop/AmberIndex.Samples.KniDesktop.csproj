@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The KNI desktop sample (Phase 15, T15.3.2): a game whose box takes its size, speed and colors from a token file
+    and hot-reloads them on save through TokenFileWatcher and ApplyPendingChanges. It lives in apps/ to use the
+    editor's KNI pins (apps/Directory.Packages.props) and is built by the editor workflow. It references the core
+    project; a game references the AmberIndex package instead. A console window stays open in every configuration,
+    so each reload is printed as well as shown.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <RootNamespace>AmberIndex.Samples.KniDesktop</RootNamespace>
+    <KniPlatform>DesktopGL</KniPlatform>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="nkast.Xna.Framework" />
+    <PackageReference Include="nkast.Xna.Framework.Content" />
+    <PackageReference Include="nkast.Xna.Framework.Graphics" />
+    <PackageReference Include="nkast.Xna.Framework.Audio" />
+    <PackageReference Include="nkast.Xna.Framework.Media" />
+    <PackageReference Include="nkast.Xna.Framework.Input" />
+    <PackageReference Include="nkast.Xna.Framework.Game" />
+    <PackageReference Include="nkast.Xna.Framework.Devices" />
+    <PackageReference Include="nkast.Xna.Framework.Storage" />
+    <PackageReference Include="nkast.Xna.Framework.XR" />
+    <PackageReference Include="nkast.Kni.Platform.SDL2.GL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Content/*.tokens.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
