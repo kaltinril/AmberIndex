@@ -1,0 +1,7 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 3.5 },
+    "JumpHeight": { "$value": 2 }
+  }
+}

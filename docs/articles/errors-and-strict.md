@@ -31,11 +31,13 @@ A warning marks content that is usable but questionable; it never stops a token 
 
   [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ErrorsSnippets.cs#note-member)]
 
-- A `$type` the DTCG format does not define, such as `boolean`, `string` or a vendor type (`UnknownType`), and a value of an official type that has the wrong shape (`TypeMismatch`), such as a `dimension` with no unit. Both tokens keep their raw JSON:
+- A `$type` the DTCG format does not define, such as `boolean`, `string` or a vendor type (`UnknownType`), and a unit or color space a later version of the format may add (`UnknownUnit`, `UnknownColorSpace`). These tokens keep their raw JSON; their typed reads fail:
 
   [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ErrorsSnippets.cs#raw-warnings)]
 
-- Unknown `$` members, duplicate member names (the last one is used), case-only name collisions and empty names.
+- A `color`'s `hex` fallback that is not `#` and six hex digits (`InvalidColorHex`; the color is read from its components), unknown `$` members, duplicate member names (the last one is used), case-only name collisions and empty names.
+
+A value that does not fit its official type at all, such as a `dimension` with no unit or a `number` written as a string, is a `TypeMismatch` error: the token has no value.
 
 ## Strict
 

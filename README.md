@@ -6,7 +6,7 @@
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
 
-> **Status: in development, not published yet.** Reading, resolving `number` values, override layers, the token listing, errors and editing with byte-identical saves work today (see [Usage](#usage)); hot reload, handles and the other value types are still planned. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+> **Status: in development, not published yet.** Reading, typed values for `number` and the other single-value types, override layers, the token listing, errors and editing with byte-identical saves work today (see [Usage](#usage)); hot reload, handles and the other value types are still planned. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
 
 ## Why AmberIndex
 
@@ -131,7 +131,8 @@ if (!tokens.TryGetSingle("Enemy.Jump", out float jump))
     jump = 300; // no token has the path; GetSingle would throw KeyNotFoundException
 }
 
-string accent = tokens.GetRaw("color.accent").GetRawText(); // types not resolved yet stay raw JSON
+TokenColor accent = tokens.GetColor("color.accent");       // dimension, duration, fontWeight and the rest too
+string raw = tokens.GetRaw("color.accent").GetRawText();   // any token as the JSON it was written as
 ```
 
 Problems in a file are never thrown: they are `TokenError` entries in `TokenDocument.Errors` (what loading one file finds) and `TokenSet.Errors` (everything, including aliases and types resolved across layers). Exceptions are for mistakes in the calling code, such as a `Get` for a path no token has.
@@ -144,7 +145,7 @@ TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text
 document.Save(output);
 ```
 
-The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [errors and `Strict`](docs/articles/errors-and-strict.md) and [editing and saving](docs/articles/editing.md); every code snippet in them is compiled and run by the test suite.
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md) and [Unity](docs/articles/unity.md); every code snippet in them is compiled and run by the test suite.
 
 ## Building from source
 
