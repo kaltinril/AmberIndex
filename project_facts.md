@@ -58,6 +58,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | `AmberIndex.Editor.Web` | App head: KNI BlazorGL browser build, a release artifact | `apps/AmberIndex.Editor.Web/` | 04 |
 | `AmberIndex.Cli` | .NET tool package, command `amberindex`, plus Native AOT binaries as release artifacts | `tools/AmberIndex.Cli/` | 12 |
 | `AmberIndex.Benchmarks` | BenchmarkDotNet project, never packed | `benchmarks/AmberIndex.Benchmarks/` | 14 |
+| `AmberIndex.WasmBenchmarks` | browser-wasm per-frame read measurement run by Node.js (a `Stopwatch` harness, not in the `.slnx`, never packed; CI publishes and starts it in the browser-wasm job) | `benchmarks/AmberIndex.WasmBenchmarks/` | 14 |
 | `AmberIndex.Reflection` | Optional, opt-in NuGet package: reflection-based object-to-token conversion and token-to-class mapping, annotated `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]`, not for Native AOT or IL2CPP; the core never references it | `src/AmberIndex.Reflection/` | 20 |
 
 ## Unity
@@ -135,6 +136,7 @@ Names are decided (T01.5.3, D-09; `project_decisions.md`, Packaging and versioni
 | Generator package check: packs the core and `AmberIndex.Generators`, checks the package layout, and builds and runs a consumer restored from that package alone (not in the `.slnx`; run by CI) | `eng/Test-GeneratorPackage.ps1`, `tests/AmberIndex.Generators.PackageSmoke/` |
 | Generator package files and in-repository use: buildTransitive props and targets, the compiler-assembly pattern both share, and the import that runs the generator from source | `src/AmberIndex.Generators/buildTransitive/`, `src/AmberIndex.Generators/AnalyzerDependencies.props`, `eng/AmberIndex.Generators.InRepo.targets` |
 | Benchmarks (BenchmarkDotNet, in the `.slnx`, skipped by `dotnet test`; run commands and recorded results in its README); the regression check compares a run with a recorded baseline, run by the manual Benchmarks workflow and the `/release` skill | `benchmarks/AmberIndex.Benchmarks/`, `benchmarks/README.md`, `benchmarks/regression-baseline.json`, `eng/Test-BenchmarkRegression.ps1`, `.github/workflows/benchmarks.yml` |
+| browser-wasm per-frame measurement (T14.1.2; not in the `.slnx`; interpreter and WebAssembly AOT builds run under Node.js, commands and numbers in `benchmarks/README.md`; it uses internals through `InternalsVisibleTo` for the shared synthetic file generator) | `benchmarks/AmberIndex.WasmBenchmarks/` |
 | CI (the .NET SDK and NuGet cache setup is one composite action; the docs build is its own path-filtered workflow) | `.github/workflows/ci.yml`, `.github/workflows/docs.yml`, `.github/actions/setup-dotnet-cached/` |
 | Build and CI scripts (package dependency check) | `eng/` |
 | Later packages and projects (reserved; created when their phase starts) | `src/AmberIndex.<Area>/`, `apps/`, `tools/`, `tests/<Project>.Tests/`; names in *Packages and projects* |

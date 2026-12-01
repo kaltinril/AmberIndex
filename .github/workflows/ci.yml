@@ -165,3 +165,11 @@ jobs:
             exit 1
           fi
           echo "Core in the browser-wasm output: $core"
+
+      # The browser-wasm per-frame measurement (T14.1.2, benchmarks/README.md) is not a check, but it must keep building
+      # and running. The interpreter build needs no workload; one cold read builds and verifies the measured set (it
+      # exits non-zero if the set does not hold what the reads expect) in a few seconds.
+      - name: Publish and start the browser-wasm per-frame measurement
+        run: |
+          dotnet publish benchmarks/AmberIndex.WasmBenchmarks/AmberIndex.WasmBenchmarks.csproj -c Release -o artifacts/wasm-bench
+          node artifacts/wasm-bench/wwwroot/main.mjs --cold GetSingleHit

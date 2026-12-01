@@ -316,4 +316,33 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 | GetDimensionHit | 80.79 ns (47.75 ns) | 47.78 ns | 5,166.7 ns | 421.3 us |
 | GetColorHit | 83.26 ns (83.34 ns) | 48.52 ns | 1,933.3 ns, 288 B | 448.9 us |
 
-Steady-state reads allocate nothing under Native AOT either. A Native AOT read is about 1.5 times its JIT time in steady state (no dynamic profile-guided optimization), and its first call costs microseconds instead of the JIT's hundreds of microseconds (compiling the read and what it calls); the 288 bytes on some first calls are one-time runtime work (the dictionary baseline shows them too). The cold numbers are three launches each, so their error bars are wide. A browser-wasm measurement is not recorded: BenchmarkDotNet's WebAssembly toolchain needs the `wasm-tools` workload and a JavaScript engine (V8 or Node), which this machine does not have set up.
+Steady-state reads allocate nothing under Native AOT either. A Native AOT read is about 1.5 times its JIT time in steady state (no dynamic profile-guided optimization), and its first call costs microseconds instead of the JIT's hundreds of microseconds (compiling the read and what it calls); the 288 bytes on some first calls are one-time runtime work (the dictionary baseline shows them too). The cold numbers are three launches each, so their error bars are wide. The browser-wasm numbers are in the next section.
+
+### browser-wasm (T14.1.2)
+
+The same reads on the same resolved 5,000-token set, against the same `Dictionary<string, double>` baseline, in a browser-wasm app run by Node.js (V8, the engine in Chrome and Edge): `benchmarks/AmberIndex.WasmBenchmarks`. It is a small `Stopwatch` harness rather than BenchmarkDotNet's WebAssembly toolchain, so it needs nothing beyond the SDK and Node.js. It is not in `AmberIndex.slnx` (like the browser-wasm smoke); CI publishes the interpreter build and starts it in the browser-wasm job, so it keeps building. Two builds: the interpreter, the default for a browser-wasm app (no workload), and WebAssembly AOT (`RunAOTCompilation`, which needs the `wasm-tools` workload: `dotnet workload install wasm-tools`, run elevated where the SDK is installed machine-wide).
+
+```bash
+dotnet publish benchmarks/AmberIndex.WasmBenchmarks -c Release -o artifacts/wasm-bench
+dotnet publish benchmarks/AmberIndex.WasmBenchmarks -c Release -p:AmberIndexWasmAot=true -o artifacts/wasm-bench-aot
+node artifacts/wasm-bench/wwwroot/main.mjs              # steady state, about 4 minutes (the AOT build: about 1)
+node artifacts/wasm-bench/wwwroot/main.mjs --cold-all 3 # first calls, 3 fresh processes per read
+```
+
+Steady state: each read runs 5 unrecorded rounds and then 15 measured rounds of 1,000,000 calls (the interpreter's tiering and its jiterpreter settle in the warmup rounds); the table gives the median round per call minus the empty loop's, its ratio to `DictionaryHit`, and the bytes allocated per call (`GC.GetAllocatedBytesForCurrentThread`; the harness first checks that the counter sees an allocation, so a zero means zero). Cold: the first call of each read after the set is built (setup has already read a few of them once to check the set, as `ReadBenchmarks`' `GlobalSetup` does before the Native AOT cold numbers), timed in a fresh process, three processes per read.
+
+2026-11-30, the machine above (AMD Ryzen 7 5800X, Windows 11 10.0.26300), .NET SDK 10.0.404 with `wasm-tools` 10.0.115, runtime `.NET 10.0.15, browser-wasm`, Node v22.22.1 (V8 12.4.254.21-node.35), `Stopwatch` at 1 ns resolution under Node. Each cell is the median per call in ns minus the empty loop (0.68 ns AOT, 3.12 ns interpreter), then the ratio to `DictionaryHit`; nothing allocated in steady state. A first run of each, while other work was running on the machine, was up to 1.6 times slower in absolute terms with similar ratios; compare ratios, not nanoseconds, across runs.
+
+| Method | Steady, wasm AOT | Steady, interpreter | Cold, wasm AOT (mean of 3) | Cold, interpreter (mean of 3) |
+|---|---:|---:|---:|---:|
+| DictionaryHit | 69.29 ns, 1.00 | 372.30 ns, 1.00 | 20.0 us | 27.3 us |
+| HandleValue | 12.01 ns, 0.17 | 10.97 ns, 0.03 | 1.6 us | 136.1 us |
+| ApplyPendingChangesIdle | 31.51 ns, 0.45 | 60.03 ns, 0.16 | 707.8 us, 72 B | 541.4 us, 48 B |
+| GetSingleHit | 247.19 ns, 3.57 | 1,486.04 ns, 3.99 | 28.5 us | 23.2 us |
+| GetSingleAliasHit | 259.67 ns, 3.75 | 1,139.15 ns, 3.06 | 26.9 us | 26.1 us |
+| GetSingleTokenPathHit | 219.48 ns, 3.17 | 1,218.42 ns, 3.27 | 74.9 us | 84.2 us |
+| TryGetSingleMiss | 192.17 ns, 2.77 | 804.47 ns, 2.16 | 26.5 us | 33.9 us, 48 B |
+| GetDimensionHit | 228.14 ns, 3.29 | 1,114.47 ns, 2.99 | 244.4 us, 160 B | 341.0 us, 176 B |
+| GetColorHit | 322.61 ns, 4.66 | 1,455.83 ns, 3.91 | 584.3 us, 160 B | 206.6 us, 176 B |
+
+Every per-frame read allocates nothing under browser-wasm, interpreted or AOT-compiled, as on the JIT and Native AOT. A handle read stays the cheap path: about 11 to 12 ns on both builds, a sixth of a dictionary lookup under AOT and a thirtieth under the interpreter (where the dictionary lookup itself is interpreted). A read by path costs 2 to 4.7 times a dictionary lookup, the same ratio as on the JIT, so the per-read budget question is unchanged by the platform; in absolute terms it is about 0.2 to 0.3 us with WebAssembly AOT and 0.8 to 1.5 us interpreted, four to thirty times the JIT's 48 ns, which is the browser cost of reading by path every frame and the reason a game loop should hold handles. First calls cost tens to hundreds of microseconds on both builds (Mono prepares a method on its first call even when it is AOT-compiled, and some code falls back to the interpreter), once per process; the cold columns are three launches each, so their spread is wide (for example 280 to 1,107 us for `GetColorHit` under AOT). The idle `ApplyPendingChanges` pays most on its first call (about 0.5 to 0.7 ms), likely because its idle check shares a method with the whole apply path, which is prepared on that first call; not investigated further. The few bytes on some first calls are one-time runtime work.
