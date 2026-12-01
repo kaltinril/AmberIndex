@@ -9,6 +9,7 @@ and dependency list never see KNI or Gum.
 | `AmberIndex.Editor` | Shared UI: the Gum project (`Content/GumProject/GumProject.gumj`), its generated code, `EditorGame`, and `EditorView`, which lays out the editor core's view models (`src/AmberIndex.Editor.Core`) in code: tree, details with the value editor, errors |
 | `AmberIndex.Editor.Desktop` | KNI DesktopGL head (Windows, Linux, macOS), scaffolded with `gumcli new -p kni` |
 | `AmberIndex.Editor.Web` | KNI BlazorGL head (browser), adapted from Gum's `Samples/KniGumFromFile/KniGumFromFile.BlazorGL` |
+| `samples/KniDesktop` | The KNI desktop sample (Phase 15): a box whose size, speed and colors come from `Content/tuning.tokens.json`, hot-reloaded on save through `TokenFileWatcher` and `ApplyPendingChanges` in `Update`; in this solution to share the KNI pins |
 
 ## Commands
 
@@ -22,6 +23,8 @@ dotnet build apps/AmberIndex.Editor.slnx
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json
+# The KNI sample, watching its own source folder: save Content/tuning.tokens.json and the box changes.
+dotnet run --project apps/samples/KniDesktop/AmberIndex.Samples.KniDesktop.csproj -- apps/samples/KniDesktop/Content
 ```
 
 CI: `.github/workflows/editor.yml` runs `gumcli check`, builds the solution, and publishes the desktop head with
