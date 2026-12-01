@@ -229,7 +229,7 @@ public sealed partial class TokenSet
                 var next = patched.WithHandles(table, errors);
                 snapshot = next;
                 PatchedEdits++;
-                events = new PendingEvents(this, current, next, singles.Snapshot(), doubles.Snapshot(), int32s.Snapshot(), raws.Snapshot());
+                events = new PendingEvents(this, current, next, singles.Snapshot(), doubles.Snapshot(), int32s.Snapshot(), raws.Snapshot(), TypedSnapshot());
             }
             else
             {
@@ -277,7 +277,7 @@ public sealed partial class TokenSet
         var (table, errors) = Refresh(built, old.Handles);
         var next = built.WithHandles(table, errors);
         snapshot = next;
-        return new PendingEvents(this, old, next, singles.Snapshot(), doubles.Snapshot(), int32s.Snapshot(), raws.Snapshot());
+        return new PendingEvents(this, old, next, singles.Snapshot(), doubles.Snapshot(), int32s.Snapshot(), raws.Snapshot(), TypedSnapshot());
     }
 
     // The sets whose events this thread is delivering, each with the changes its handlers made meanwhile (PendingEvents.Raise).
@@ -294,10 +294,13 @@ public sealed partial class TokenSet
         private readonly DoubleTokenHandle[] doubles;
         private readonly Int32TokenHandle[] int32s;
         private readonly RawTokenHandle[] raws;
+        private readonly Array?[] typed;
 
         public PendingEvents(
-            TokenSet set, Snapshot old, Snapshot next, SingleTokenHandle[] singles, DoubleTokenHandle[] doubles, Int32TokenHandle[] int32s, RawTokenHandle[] raws)
+            TokenSet set, Snapshot old, Snapshot next, SingleTokenHandle[] singles, DoubleTokenHandle[] doubles, Int32TokenHandle[] int32s, RawTokenHandle[] raws,
+            Array?[] typed)
         {
+            this.typed = typed;
             this.set = set;
             this.old = old;
             this.next = next;
@@ -364,6 +367,7 @@ public sealed partial class TokenSet
             Raise(doubles, old.Handles.Doubles, next.Handles.Doubles, static (a, b) => a == b);
             Raise(int32s, old.Handles.Int32s, next.Handles.Int32s, static (a, b) => a == b);
             Raise(raws, old.Handles.Raws, next.Handles.Raws, static (a, b) => SnapshotDiff.Same(new TokenValue(TokenValueKind.Raw, 0, a), new TokenValue(TokenValueKind.Raw, 0, b)));
+            set.RaiseTyped(typed, old.Handles, next.Handles);
 
             if (!SameErrors(old.Errors, next.Errors))
             {

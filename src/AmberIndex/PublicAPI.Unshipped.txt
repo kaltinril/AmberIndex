@@ -94,6 +94,18 @@ AmberIndex.TokenDocument.SetAlias(string! path, AmberIndex.TokenPath target) -> 
 AmberIndex.TokenDocument.SetAlias(string! path, string! targetPath) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetDescription(string! path, string? description) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetRawValue(string! path, string! valueJson) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenBorder value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenColor value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenCubicBezier value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenDimension value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenDuration value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenFontFamily value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenFontWeight value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenGradient value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenShadow value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenStrokeStyle value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenTransition value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenTypography value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, double value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, float value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, int value) -> AmberIndex.TokenEditResult!
@@ -258,11 +270,27 @@ AmberIndex.TokenPath.TokenPath() -> void
 AmberIndex.TokenSet
 AmberIndex.TokenSet.AddLayer(AmberIndex.TokenDocument! document) -> void
 AmberIndex.TokenSet.ApplyPendingChanges() -> void
+AmberIndex.TokenSet.Border(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenBorder>!
+AmberIndex.TokenSet.Border(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenBorder>!
 AmberIndex.TokenSet.Changed -> System.Action<AmberIndex.TokenSetChangedEventArgs!>?
+AmberIndex.TokenSet.Color(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenColor>!
+AmberIndex.TokenSet.Color(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenColor>!
+AmberIndex.TokenSet.CubicBezier(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenCubicBezier>!
+AmberIndex.TokenSet.CubicBezier(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenCubicBezier>!
+AmberIndex.TokenSet.Dimension(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenDimension>!
+AmberIndex.TokenSet.Dimension(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenDimension>!
 AmberIndex.TokenSet.Double(AmberIndex.TokenPath path) -> AmberIndex.DoubleTokenHandle!
 AmberIndex.TokenSet.Double(string! path) -> AmberIndex.DoubleTokenHandle!
+AmberIndex.TokenSet.Duration(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenDuration>!
+AmberIndex.TokenSet.Duration(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenDuration>!
 AmberIndex.TokenSet.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
 AmberIndex.TokenSet.ErrorsChanged -> System.Action<AmberIndex.TokenErrorsChangedEventArgs!>?
+AmberIndex.TokenSet.FontFamily(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenFontFamily>!
+AmberIndex.TokenSet.FontFamily(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenFontFamily>!
+AmberIndex.TokenSet.FontWeight(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenFontWeight>!
+AmberIndex.TokenSet.FontWeight(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenFontWeight>!
+AmberIndex.TokenSet.GetBorder(AmberIndex.TokenPath path) -> AmberIndex.TokenBorder
+AmberIndex.TokenSet.GetBorder(string! path) -> AmberIndex.TokenBorder
 AmberIndex.TokenSet.GetColor(AmberIndex.TokenPath path) -> AmberIndex.TokenColor
 AmberIndex.TokenSet.GetColor(string! path) -> AmberIndex.TokenColor
 AmberIndex.TokenSet.GetCubicBezier(AmberIndex.TokenPath path) -> AmberIndex.TokenCubicBezier
@@ -277,14 +305,26 @@ AmberIndex.TokenSet.GetFontFamily(AmberIndex.TokenPath path) -> AmberIndex.Token
 AmberIndex.TokenSet.GetFontFamily(string! path) -> AmberIndex.TokenFontFamily
 AmberIndex.TokenSet.GetFontWeight(AmberIndex.TokenPath path) -> AmberIndex.TokenFontWeight
 AmberIndex.TokenSet.GetFontWeight(string! path) -> AmberIndex.TokenFontWeight
+AmberIndex.TokenSet.GetGradient(AmberIndex.TokenPath path) -> AmberIndex.TokenGradient
+AmberIndex.TokenSet.GetGradient(string! path) -> AmberIndex.TokenGradient
 AmberIndex.TokenSet.GetInt32(AmberIndex.TokenPath path) -> int
 AmberIndex.TokenSet.GetInt32(string! path) -> int
 AmberIndex.TokenSet.GetRaw(AmberIndex.TokenPath path) -> AmberIndex.RawTokenValue
 AmberIndex.TokenSet.GetRaw(string! path) -> AmberIndex.RawTokenValue
+AmberIndex.TokenSet.GetShadow(AmberIndex.TokenPath path) -> AmberIndex.TokenShadow
+AmberIndex.TokenSet.GetShadow(string! path) -> AmberIndex.TokenShadow
 AmberIndex.TokenSet.GetSingle(AmberIndex.TokenPath path) -> float
 AmberIndex.TokenSet.GetSingle(string! path) -> float
+AmberIndex.TokenSet.GetStrokeStyle(AmberIndex.TokenPath path) -> AmberIndex.TokenStrokeStyle
+AmberIndex.TokenSet.GetStrokeStyle(string! path) -> AmberIndex.TokenStrokeStyle
 AmberIndex.TokenSet.GetTokens() -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenInfo!>!
 AmberIndex.TokenSet.GetTokens(string! type) -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenInfo!>!
+AmberIndex.TokenSet.GetTransition(AmberIndex.TokenPath path) -> AmberIndex.TokenTransition
+AmberIndex.TokenSet.GetTransition(string! path) -> AmberIndex.TokenTransition
+AmberIndex.TokenSet.GetTypography(AmberIndex.TokenPath path) -> AmberIndex.TokenTypography
+AmberIndex.TokenSet.GetTypography(string! path) -> AmberIndex.TokenTypography
+AmberIndex.TokenSet.Gradient(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenGradient>!
+AmberIndex.TokenSet.Gradient(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenGradient>!
 AmberIndex.TokenSet.Int32(AmberIndex.TokenPath path) -> AmberIndex.Int32TokenHandle!
 AmberIndex.TokenSet.Int32(string! path) -> AmberIndex.Int32TokenHandle!
 AmberIndex.TokenSet.Layers.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenDocument!>!
@@ -297,9 +337,17 @@ AmberIndex.TokenSet.Reload(int layerIndex, string! json) -> void
 AmberIndex.TokenSet.RemoveLayer(int layerIndex) -> void
 AmberIndex.TokenSet.Rename(string! path, string! newName) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenSet.SetLayers(System.Collections.Generic.IEnumerable<AmberIndex.TokenDocument!>! documents) -> void
+AmberIndex.TokenSet.Shadow(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenShadow>!
+AmberIndex.TokenSet.Shadow(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenShadow>!
 AmberIndex.TokenSet.Single(AmberIndex.TokenPath path) -> AmberIndex.SingleTokenHandle!
 AmberIndex.TokenSet.Single(string! path) -> AmberIndex.SingleTokenHandle!
+AmberIndex.TokenSet.StrokeStyle(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenStrokeStyle>!
+AmberIndex.TokenSet.StrokeStyle(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenStrokeStyle>!
 AmberIndex.TokenSet.TokenSet() -> void
+AmberIndex.TokenSet.Transition(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenTransition>!
+AmberIndex.TokenSet.Transition(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenTransition>!
+AmberIndex.TokenSet.TryGetBorder(AmberIndex.TokenPath path, out AmberIndex.TokenBorder value) -> bool
+AmberIndex.TokenSet.TryGetBorder(string! path, out AmberIndex.TokenBorder value) -> bool
 AmberIndex.TokenSet.TryGetColor(AmberIndex.TokenPath path, out AmberIndex.TokenColor value) -> bool
 AmberIndex.TokenSet.TryGetColor(string! path, out AmberIndex.TokenColor value) -> bool
 AmberIndex.TokenSet.TryGetCubicBezier(AmberIndex.TokenPath path, out AmberIndex.TokenCubicBezier value) -> bool
@@ -314,14 +362,26 @@ AmberIndex.TokenSet.TryGetFontFamily(AmberIndex.TokenPath path, out AmberIndex.T
 AmberIndex.TokenSet.TryGetFontFamily(string! path, out AmberIndex.TokenFontFamily value) -> bool
 AmberIndex.TokenSet.TryGetFontWeight(AmberIndex.TokenPath path, out AmberIndex.TokenFontWeight value) -> bool
 AmberIndex.TokenSet.TryGetFontWeight(string! path, out AmberIndex.TokenFontWeight value) -> bool
+AmberIndex.TokenSet.TryGetGradient(AmberIndex.TokenPath path, out AmberIndex.TokenGradient value) -> bool
+AmberIndex.TokenSet.TryGetGradient(string! path, out AmberIndex.TokenGradient value) -> bool
 AmberIndex.TokenSet.TryGetInfo(AmberIndex.TokenPath path, out AmberIndex.TokenInfo? info) -> bool
 AmberIndex.TokenSet.TryGetInfo(string! path, out AmberIndex.TokenInfo? info) -> bool
 AmberIndex.TokenSet.TryGetInt32(AmberIndex.TokenPath path, out int value) -> bool
 AmberIndex.TokenSet.TryGetInt32(string! path, out int value) -> bool
 AmberIndex.TokenSet.TryGetRaw(AmberIndex.TokenPath path, out AmberIndex.RawTokenValue value) -> bool
 AmberIndex.TokenSet.TryGetRaw(string! path, out AmberIndex.RawTokenValue value) -> bool
+AmberIndex.TokenSet.TryGetShadow(AmberIndex.TokenPath path, out AmberIndex.TokenShadow value) -> bool
+AmberIndex.TokenSet.TryGetShadow(string! path, out AmberIndex.TokenShadow value) -> bool
 AmberIndex.TokenSet.TryGetSingle(AmberIndex.TokenPath path, out float value) -> bool
 AmberIndex.TokenSet.TryGetSingle(string! path, out float value) -> bool
+AmberIndex.TokenSet.TryGetStrokeStyle(AmberIndex.TokenPath path, out AmberIndex.TokenStrokeStyle value) -> bool
+AmberIndex.TokenSet.TryGetStrokeStyle(string! path, out AmberIndex.TokenStrokeStyle value) -> bool
+AmberIndex.TokenSet.TryGetTransition(AmberIndex.TokenPath path, out AmberIndex.TokenTransition value) -> bool
+AmberIndex.TokenSet.TryGetTransition(string! path, out AmberIndex.TokenTransition value) -> bool
+AmberIndex.TokenSet.TryGetTypography(AmberIndex.TokenPath path, out AmberIndex.TokenTypography value) -> bool
+AmberIndex.TokenSet.TryGetTypography(string! path, out AmberIndex.TokenTypography value) -> bool
+AmberIndex.TokenSet.Typography(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenTypography>!
+AmberIndex.TokenSet.Typography(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenTypography>!
 AmberIndex.TokenSetChangedEventArgs
 AmberIndex.TokenSetChangedEventArgs.Changes.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenChange>!
 AmberIndex.TokenSetChangedEventArgs.Generation.get -> int
@@ -382,14 +442,21 @@ AmberIndex.TokenValue.Raw.get -> AmberIndex.RawTokenValue
 AmberIndex.TokenValue.TokenValue() -> void
 AmberIndex.TokenValue.Type.get -> string?
 AmberIndex.TokenValueKind
+AmberIndex.TokenValueKind.Border = 9 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Color = 6 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.CubicBezier = 7 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Dimension = 2 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Duration = 3 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.FontFamily = 5 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.FontWeight = 4 -> AmberIndex.TokenValueKind
+AmberIndex.TokenValueKind.Gradient = 12 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Number = 1 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Raw = 0 -> AmberIndex.TokenValueKind
+AmberIndex.TokenValueKind.Shadow = 11 -> AmberIndex.TokenValueKind
+AmberIndex.TokenValueKind.StrokeStyle = 8 -> AmberIndex.TokenValueKind
+AmberIndex.TokenValueKind.Transition = 10 -> AmberIndex.TokenValueKind
+AmberIndex.TokenValueKind.Typography = 13 -> AmberIndex.TokenValueKind
+AmberIndex.TypedTokenHandle<T>
 abstract AmberIndex.TokenHandle<T>.State.get -> AmberIndex.TokenHandleState<T>
 override AmberIndex.DoubleTokenHandle.State.get -> AmberIndex.TokenHandleState<double>
 override AmberIndex.Int32TokenHandle.State.get -> AmberIndex.TokenHandleState<int>
@@ -449,6 +516,7 @@ override AmberIndex.TokenTransition.ToString() -> string!
 override AmberIndex.TokenTypography.Equals(object? obj) -> bool
 override AmberIndex.TokenTypography.GetHashCode() -> int
 override AmberIndex.TokenTypography.ToString() -> string!
+override AmberIndex.TypedTokenHandle<T>.State.get -> AmberIndex.TokenHandleState<T>
 static AmberIndex.RawTokenValue.operator !=(AmberIndex.RawTokenValue left, AmberIndex.RawTokenValue right) -> bool
 static AmberIndex.RawTokenValue.operator ==(AmberIndex.RawTokenValue left, AmberIndex.RawTokenValue right) -> bool
 static AmberIndex.TokenBorder.operator !=(AmberIndex.TokenBorder left, AmberIndex.TokenBorder right) -> bool
@@ -495,33 +563,3 @@ static AmberIndex.TokenTransition.operator !=(AmberIndex.TokenTransition left, A
 static AmberIndex.TokenTransition.operator ==(AmberIndex.TokenTransition left, AmberIndex.TokenTransition right) -> bool
 static AmberIndex.TokenTypography.operator !=(AmberIndex.TokenTypography left, AmberIndex.TokenTypography right) -> bool
 static AmberIndex.TokenTypography.operator ==(AmberIndex.TokenTypography left, AmberIndex.TokenTypography right) -> bool
-AmberIndex.TokenSet.GetStrokeStyle(AmberIndex.TokenPath path) -> AmberIndex.TokenStrokeStyle
-AmberIndex.TokenSet.GetStrokeStyle(string! path) -> AmberIndex.TokenStrokeStyle
-AmberIndex.TokenSet.TryGetStrokeStyle(AmberIndex.TokenPath path, out AmberIndex.TokenStrokeStyle value) -> bool
-AmberIndex.TokenSet.TryGetStrokeStyle(string! path, out AmberIndex.TokenStrokeStyle value) -> bool
-AmberIndex.TokenValueKind.StrokeStyle = 8 -> AmberIndex.TokenValueKind
-AmberIndex.TokenSet.GetBorder(AmberIndex.TokenPath path) -> AmberIndex.TokenBorder
-AmberIndex.TokenSet.GetBorder(string! path) -> AmberIndex.TokenBorder
-AmberIndex.TokenSet.TryGetBorder(AmberIndex.TokenPath path, out AmberIndex.TokenBorder value) -> bool
-AmberIndex.TokenSet.TryGetBorder(string! path, out AmberIndex.TokenBorder value) -> bool
-AmberIndex.TokenValueKind.Border = 9 -> AmberIndex.TokenValueKind
-AmberIndex.TokenSet.GetTransition(AmberIndex.TokenPath path) -> AmberIndex.TokenTransition
-AmberIndex.TokenSet.GetTransition(string! path) -> AmberIndex.TokenTransition
-AmberIndex.TokenSet.TryGetTransition(AmberIndex.TokenPath path, out AmberIndex.TokenTransition value) -> bool
-AmberIndex.TokenSet.TryGetTransition(string! path, out AmberIndex.TokenTransition value) -> bool
-AmberIndex.TokenValueKind.Transition = 10 -> AmberIndex.TokenValueKind
-AmberIndex.TokenSet.GetShadow(AmberIndex.TokenPath path) -> AmberIndex.TokenShadow
-AmberIndex.TokenSet.GetShadow(string! path) -> AmberIndex.TokenShadow
-AmberIndex.TokenSet.TryGetShadow(AmberIndex.TokenPath path, out AmberIndex.TokenShadow value) -> bool
-AmberIndex.TokenSet.TryGetShadow(string! path, out AmberIndex.TokenShadow value) -> bool
-AmberIndex.TokenValueKind.Shadow = 11 -> AmberIndex.TokenValueKind
-AmberIndex.TokenSet.GetGradient(AmberIndex.TokenPath path) -> AmberIndex.TokenGradient
-AmberIndex.TokenSet.GetGradient(string! path) -> AmberIndex.TokenGradient
-AmberIndex.TokenSet.TryGetGradient(AmberIndex.TokenPath path, out AmberIndex.TokenGradient value) -> bool
-AmberIndex.TokenSet.TryGetGradient(string! path, out AmberIndex.TokenGradient value) -> bool
-AmberIndex.TokenValueKind.Gradient = 12 -> AmberIndex.TokenValueKind
-AmberIndex.TokenSet.GetTypography(AmberIndex.TokenPath path) -> AmberIndex.TokenTypography
-AmberIndex.TokenSet.GetTypography(string! path) -> AmberIndex.TokenTypography
-AmberIndex.TokenSet.TryGetTypography(AmberIndex.TokenPath path, out AmberIndex.TokenTypography value) -> bool
-AmberIndex.TokenSet.TryGetTypography(string! path, out AmberIndex.TokenTypography value) -> bool
-AmberIndex.TokenValueKind.Typography = 13 -> AmberIndex.TokenValueKind

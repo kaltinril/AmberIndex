@@ -132,7 +132,8 @@ public sealed partial class TokenSet
             Refresh(built, previous.Singles, singles, ReadSingle, "float", errors),
             Refresh(built, previous.Doubles, doubles, ReadDouble, "double", errors),
             Refresh(built, previous.Int32s, int32s, ReadInt32, "int", errors),
-            Refresh(built, previous.Raws, raws, ReadRaw, null, errors));
+            Refresh(built, previous.Raws, raws, ReadRaw, null, errors),
+            RefreshTyped(built, previous, errors));
         return (table, errors.ToArray());
     }
 
@@ -252,15 +253,21 @@ public sealed partial class TokenSet
 /// </summary>
 internal sealed class HandleTable
 {
-    public static readonly HandleTable Empty = new([], [], [], []);
+    // One column per typed handle type (TokenSet.TypedHandles.cs), each a TokenHandleState<T>[], or null while no handle
+    // of that type exists.
+    public const int TypedColumns = 12;
+
+    public static readonly HandleTable Empty = new([], [], [], [], new Array?[TypedColumns]);
 
     public HandleTable(
-        TokenHandleState<float>[] singles, TokenHandleState<double>[] doubles, TokenHandleState<int>[] int32s, TokenHandleState<RawTokenValue>[] raws)
+        TokenHandleState<float>[] singles, TokenHandleState<double>[] doubles, TokenHandleState<int>[] int32s, TokenHandleState<RawTokenValue>[] raws,
+        Array?[] typed)
     {
         Singles = singles;
         Doubles = doubles;
         Int32s = int32s;
         Raws = raws;
+        Typed = typed;
     }
 
     public TokenHandleState<float>[] Singles { get; }
@@ -271,8 +278,10 @@ internal sealed class HandleTable
 
     public TokenHandleState<RawTokenValue>[] Raws { get; }
 
+    public Array?[] Typed { get; }
+
     public HandleTable With(
         TokenHandleState<float>[]? singles = null, TokenHandleState<double>[]? doubles = null,
-        TokenHandleState<int>[]? int32s = null, TokenHandleState<RawTokenValue>[]? raws = null) =>
-        new(singles ?? Singles, doubles ?? Doubles, int32s ?? Int32s, raws ?? Raws);
+        TokenHandleState<int>[]? int32s = null, TokenHandleState<RawTokenValue>[]? raws = null, Array?[]? typed = null) =>
+        new(singles ?? Singles, doubles ?? Doubles, int32s ?? Int32s, raws ?? Raws, typed ?? Typed);
 }
