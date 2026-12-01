@@ -27,7 +27,6 @@ Architecture decisions and their rationale, including every place the owner over
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
 | 08 | [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md) | First prerelease NuGet package plus a consumer spike; one value read by several consumers; Gum, FRB2 runtime, FRB editor, ShadowDusk and KernSmith adoption paths. Victor owns the AnimationEditor's adoption | Done except owner items: publishing `0.1.0-preview` (T08.6.2), handing Victor the adoption note and the Gum list (T08.6.3, T08.3.2), and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2) |
-| 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console/MonoGame/KNI web samples, README placeholders replaced | In Progress (README, articles, the console and KNI desktop samples done; open: a mapping article for Phases 05, 06 and 20 and an editor page (T15.2.2); owner items: enabling GitHub Pages, the Unity guide's F16.5 check; blocked upstream: the KNI web sample) |
 | 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing, manual Unity smoke check | In Progress (CI matrix, package validation and the prerelease channel done; open: the Unity smoke project and its procedure (T16.5.1, T16.5.3); owner items: the release trigger and `release.yml`, the `/release` revision, the Unity run) |
 
 ## Ordering and parallel work
@@ -89,6 +88,7 @@ None at present.
 | 10 | [phase-10-more-value-types.md](done/phase-10-more-value-types.md) | The remaining official DTCG types in order: `dimension`, `duration`, `color`, `fontWeight`, `fontFamily`, `cubicBezier`, then the composite types; accessors, edits, handles |
 | 13 | [phase-13-robustness-hardening.md](done/phase-13-robustness-hardening.md) | Limits, algorithmic safety, mutation testing, watcher path handling for untrusted token files |
 | 14 | [phase-14-benchmarks-performance.md](done/phase-14-benchmarks-performance.md) | BenchmarkDotNet baselines, zero-allocation guards for per-frame paths, regression check |
+| 15 | [phase-15-docs-and-samples.md](done/phase-15-docs-and-samples.md) | Docfx site, articles, console/MonoGame/KNI web samples, README placeholders replaced |
 | 20 | [phase-20-reflection-package.md](done/phase-20-reflection-package.md) | Optional `AmberIndex.Reflection` package: reflection-based object-to-token conversion and token-to-class mapping for consumers that cannot run a source generator, annotated `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]` and not for Native AOT or IL2CPP; the core stays reflection-free and the Phase 05 and 06 generators stay the recommended path. Owner decision (overrides the design doc's "no reflection serialization" for this package only) |
 
 ---
