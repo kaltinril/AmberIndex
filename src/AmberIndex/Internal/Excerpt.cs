@@ -3,9 +3,9 @@ using System.Globalization;
 namespace AmberIndex.Internal;
 
 /// <summary>
-/// The text a <see cref="TokenError.Message"/> quotes from a file or an edit's argument (a name, path, alias or pointer),
-/// cut to its start and its length when long, so a message stays short however long the text it names (T13.5.1). The
-/// full text is in the file at the error's position.
+/// The text a <see cref="TokenError.Message"/>, or an exception a read throws, quotes from a file or a caller's argument
+/// (a name, path, alias, pointer or <c>$type</c>), cut to its start and its length when long, so a message stays short
+/// however long the text it names (T13.5.1). The full text is in the file at the error's position, or in the argument.
 /// </summary>
 internal static class Excerpt
 {
