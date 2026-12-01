@@ -40,7 +40,7 @@ A `.achx` reference resolves in two steps: the AnimationEditor maps the file ali
 
 ## Trying it
 
-Consumers reference AmberIndex as a NuGet package. Once the first prerelease is published, add it from nuget.org:
+Consumers reference AmberIndex as a NuGet package. Add it from nuget.org:
 
 ```bash
 dotnet add package AmberIndex --version 0.1.0-preview.1
