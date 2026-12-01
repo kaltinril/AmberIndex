@@ -6,12 +6,16 @@ namespace AmberIndex.Resolving;
 /// <summary>One layer's document as resolution reads it: its bytes, its tree (null when it could not be read) and its mode.</summary>
 internal readonly struct ResolveLayer
 {
-    public ResolveLayer(byte[] source, ObjectNode? root, bool strict)
+    public ResolveLayer(byte[] source, ObjectNode? root, bool strict, int maxAliasChainLength)
     {
         Source = source;
         Root = root;
         Strict = strict;
+        MaxAliasChainLength = maxAliasChainLength;
     }
+
+    /// <summary>The longest whole-value reference chain a token written in this layer resolves through.</summary>
+    public int MaxAliasChainLength { get; }
 
     public byte[] Source { get; }
 

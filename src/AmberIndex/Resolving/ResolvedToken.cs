@@ -172,6 +172,9 @@ internal sealed class ResolvedToken : Resolvable
     // $value), whose type is then the token's type when it has none of its own (matrix A05).
     internal bool IsWholeReference { get; set; }
 
+    // The whole-value reference links from this token to the literal it resolves to (TokenLoadOptions.MaxAliasChainLength).
+    internal int ChainLength { get; set; }
+
     // The length of an inherited copy's path, known without building it; 0 for a written token, whose path is written.
     internal int InheritedPathLength => IsInherited ? Group.PathLength + (Group.PathLength == 0 ? 0 : 1) + Name.Length : 0;
 

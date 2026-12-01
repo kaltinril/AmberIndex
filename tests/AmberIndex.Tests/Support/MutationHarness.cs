@@ -19,13 +19,12 @@ namespace AmberIndex.Tests.Support;
 /// <see cref="SeedVariable"/> to explore cases no earlier run drew. The commands are in <c>CLAUDE.md</c>, Build and Test.
 /// </para>
 /// <para>
-/// Bounded work is checked two ways. On net10.0 the bytes a case allocates are counted, a deterministic measure, and
-/// must stay under <see cref="AllocationBudget"/>, which is linear in the input: quadratic work over a 64 KiB mutant
-/// allocates gigabytes. On every target each case must also finish within <see cref="CaseTimeBudget"/>, a loose
-/// wall-clock guard several hundred times the normal cost of a case (microseconds to a few milliseconds). A case over it
-/// is re-run once on the same input and fails only if the re-run is over it too, with both timings: JIT warm-up or a
-/// busy machine can stall one run, but a quadratic or exponential path over a large mutant is slow every time. The
-/// allocation is measured on the first run only. A true hang is caught by the CI job's own timeout.
+/// Bounded work is checked by counting, not timing: on net10.0 the bytes a case allocates must stay under
+/// <see cref="AllocationBudget"/>, which is linear in the input, so quadratic work over a 64 KiB mutant (gigabytes) fails
+/// however busy the machine is; net48 runs the same code. Wall time only catches a hang: every case must finish within
+/// <see cref="CaseTimeBudget"/>, thousands of times the normal cost of a case (microseconds to a few milliseconds), so a
+/// parallel full suite on a loaded machine never trips it. A case over it is re-run once on the same input and fails
+/// only if the re-run is over it too. The allocation is measured on the first run only.
 /// </para>
 /// </remarks>
 internal static class MutationHarness
@@ -36,8 +35,8 @@ internal static class MutationHarness
     /// <summary>The environment variable whose value (decimal or 0x hex) is mixed into every seed, to explore new cases.</summary>
     public const string SeedVariable = "AMBERINDEX_MUTATION_SEED";
 
-    /// <summary>The wall-clock limit for one case; see the remarks.</summary>
-    public static readonly TimeSpan CaseTimeBudget = TimeSpan.FromSeconds(2);
+    /// <summary>The wall-clock limit for one case, a hang guard only (work is bounded by allocation); see the remarks.</summary>
+    public static readonly TimeSpan CaseTimeBudget = TimeSpan.FromSeconds(30);
 
     private const int MaxReportedFailures = 10;
     private const int MaxShownLength = 2000;

@@ -402,7 +402,7 @@ public sealed partial class TokenDocument
         // Re-reading the whole edited text costs what the copy-on-write copy already costs, gives every later span its new
         // offset and every finding its new line and column, and is the post-edit validation: text that no longer reads as a
         // document is refused.
-        var (errors, root) = DocumentReader.Read(edited, strict);
+        var (errors, root) = DocumentReader.Read(edited, strict, maxFileSize);
         if (root is null)
         {
             return TokenEditResult.Refused(errors[0]);
@@ -579,7 +579,7 @@ public sealed partial class TokenDocument
     // The resolution of a version, computed once: versions are immutable, so a racing second computation gives an equal
     // result, and whichever is published first is kept.
     private ResolvedTokens ResolvedOf(DocumentState version) =>
-        LazyInitializer.EnsureInitialized(ref version.Resolved, () => TokenResolver.Resolve(version.Source, version.Root, strict))!;
+        LazyInitializer.EnsureInitialized(ref version.Resolved, () => TokenResolver.Resolve(version.Source, version.Root, strict, maxAliasChainLength))!;
 
     private static TokenEditResult Refuse(DocumentState current, TokenErrorKind kind, string path, string message, int offset) =>
         TokenEditResult.Refused(Refusal(current, kind, path, message, offset));
@@ -630,7 +630,7 @@ public sealed partial class TokenDocument
             var merged = new ResolveLayer[layers.Length];
             for (var i = 0; i < layers.Length; i++)
             {
-                merged[i] = i == Layer ? new ResolveLayer(version.Source, version.Root, document.strict) : layers[i].ToLayer(out _);
+                merged[i] = i == Layer ? new ResolveLayer(version.Source, version.Root, document.strict, document.maxAliasChainLength) : layers[i].ToLayer(out _);
             }
 
             return TokenResolver.Resolve(merged);

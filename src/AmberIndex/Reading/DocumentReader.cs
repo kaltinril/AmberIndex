@@ -17,8 +17,13 @@ internal static class DocumentReader
     private const string TrailingCommaMessage = "A trailing comma is not standard JSON.";
 
     /// <summary>Returns the findings in source order, and the root group; the root is null when the document cannot be read.</summary>
-    public static (TokenError[] Errors, ObjectNode? Root) Read(byte[] source, bool strict)
+    public static (TokenError[] Errors, ObjectNode? Root) Read(byte[] source, bool strict, long maxFileSize)
     {
+        if (source.Length > maxFileSize)
+        {
+            return ([Fatal(TokenErrorKind.FileTooLarge, FileTooLargeMessage(source.Length, maxFileSize), line: 1, column: 1)], null);
+        }
+
         var unsupported = UnsupportedEncodingName(source);
         if (unsupported is not null)
         {
@@ -44,6 +49,10 @@ internal static class DocumentReader
 
         return Parse(source, contentStart, strict);
     }
+
+    private static string FileTooLargeMessage(long size, long limit) =>
+        "The file is " + size.ToString("N0", CultureInfo.InvariantCulture) + " bytes, more than the " + limit.ToString("N0", CultureInfo.InvariantCulture)
+        + " bytes TokenLoadOptions.MaxFileSize allows, so nothing in it is read; raise the option to read it.";
 
     /// <summary>The error for string input holding an unpaired surrogate at <paramref name="byteOffset"/> of its replacement-encoded bytes.</summary>
     public static TokenError UnpairedSurrogate(byte[] source, int byteOffset) =>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Threading;
 
 namespace AmberIndex;
 
@@ -35,7 +36,9 @@ namespace AmberIndex;
 public sealed class TokenFileWatcher : IDisposable
 {
     private readonly TokenSet tokens;
-    private readonly FileSystemWatcher watcher;
+    // Replaced, never switched off and on, when the directory is watched again (Rewatch), so no change falls in a gap; read
+    // and written under watchLock, except by its own event handlers.
+    private FileSystemWatcher watcher;
 
     // Watches the directory's parent for the directory itself, so a deleted directory created again is watched again; null
     // for a root directory, or where the parent cannot be watched (then a deleted directory stays unwatched).
@@ -88,30 +91,9 @@ public sealed class TokenFileWatcher : IDisposable
         }
 
         // The watcher first, so a runtime that cannot watch fails before anything is registered with the set.
-        watcher = new FileSystemWatcher(this.directory);
+        watcher = NewWatcher();
         try
         {
-            watcher.IncludeSubdirectories = true;
-            watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
-
-            // The event's name is relative to the watched directory, so the path is rebuilt from the directory as given: a
-            // watcher may report the full path in another form (macOS reports /private/var for /var).
-            watcher.Changed += (_, e) => OnFile(e.Name);
-            watcher.Created += (_, e) => OnFile(e.Name);
-            watcher.Deleted += (_, e) => OnFile(e.Name);
-            watcher.Renamed += (_, e) =>
-            {
-                OnFile(e.OldName);
-                OnFile(e.Name);
-            };
-
-            // Lost events (an overflowed buffer, or the directory gone): any mapped file may have changed, and the watcher may
-            // have stopped.
-            watcher.Error += (_, _) =>
-            {
-                FlagAll();
-                Rewatch();
-            };
             foreach (var (document, file) in mapped)
             {
                 Register(document, file);
@@ -127,7 +109,9 @@ public sealed class TokenFileWatcher : IDisposable
         }
     }
 
-    // Raised on the watcher's thread after a file event was handled; a test waits on it instead of sleeping.
+    // Raised after a file event was handled, or a layer flagged by FlagAll, with the file's path; a test waits on it
+    // instead of sleeping. A change the old watcher saw but had not delivered when Rewatch replaced it is flagged by the
+    // FlagAll that follows, so it raises this too.
     internal event Action<string>? Flagged;
 
     // Raised once the watcher watches its directory again after losing it; a test waits on it.
@@ -136,9 +120,18 @@ public sealed class TokenFileWatcher : IDisposable
     /// <summary>Stops watching and removes the watcher's layers from the set's pending sources. Calling it again does nothing.</summary>
     public void Dispose()
     {
-        disposed = true;
+        // Disposed outside the lock: disposing a watcher can wait for its running event handler, which may be waiting
+        // for the lock in Rewatch.
+        FileSystemWatcher current;
+        lock (watchLock)
+        {
+            disposed = true;
+            current = watcher;
+        }
+
         parent?.Dispose();
-        watcher.Dispose();
+        current.Dispose();
+
         lock (registeredLock)
         {
             foreach (var document in registered)
@@ -158,6 +151,7 @@ public sealed class TokenFileWatcher : IDisposable
             if (FileOf(document) is { } file && IsInside(file))
             {
                 tokens.Flag(Register(document, file));
+                Flagged?.Invoke(file);
             }
         }
     }
@@ -203,6 +197,45 @@ public sealed class TokenFileWatcher : IDisposable
         return tokens.Watch(document, Opener(file));
     }
 
+    private FileSystemWatcher NewWatcher()
+    {
+        var watching = new FileSystemWatcher(directory);
+        try
+        {
+            watching.IncludeSubdirectories = true;
+            watching.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
+
+            // The event's name is relative to the watched directory, so the path is rebuilt from the directory as given: a
+            // watcher may report the full path in another form (macOS reports /private/var for /var). A replaced watcher's
+            // late events are handled too; a flag twice is one flag.
+            watching.Changed += (_, e) => OnFile(e.Name);
+            watching.Created += (_, e) => OnFile(e.Name);
+            watching.Deleted += (_, e) => OnFile(e.Name);
+            watching.Renamed += (_, e) =>
+            {
+                OnFile(e.OldName);
+                OnFile(e.Name);
+            };
+
+            // Lost events (an overflowed buffer, or the directory gone): any mapped file may have changed, and the watcher may
+            // have stopped. A replaced watcher's error is about a directory already watched again, so it is ignored.
+            watching.Error += (sender, _) =>
+            {
+                if (ReferenceEquals(sender, Volatile.Read(ref watcher)))
+                {
+                    FlagAll();
+                    Rewatch();
+                }
+            };
+            return watching;
+        }
+        catch
+        {
+            watching.Dispose();
+            throw;
+        }
+    }
+
     // A watcher on the parent directory that sees the watched directory created (or renamed into place) again.
     private FileSystemWatcher? WatchParent()
     {
@@ -233,34 +266,38 @@ public sealed class TokenFileWatcher : IDisposable
         }
     }
 
-    // Watches the directory again after losing it (the directory deleted and created again, or the watcher's error), then
-    // flags every watched layer, since any file may have changed meanwhile. Runs on a watcher's thread, so never throws;
+    // Watches the directory again after losing it (the directory deleted and created again, or the watcher's error): a new
+    // watcher is running before the old one stops, so a change at any moment is seen by one of them, and every watched
+    // layer is then flagged for what changed while the directory was gone. Runs on a watcher's thread, so never throws;
     // while the directory is missing it does nothing, and the parent watcher calls it again when the directory is back.
     private void Rewatch()
     {
+        FileSystemWatcher old;
         lock (watchLock)
         {
-            if (disposed)
+            if (disposed || !Directory.Exists(directory))
             {
                 return;
             }
 
+            FileSystemWatcher? fresh = null;
             try
             {
-                watcher.EnableRaisingEvents = false;
-                if (!Directory.Exists(directory))
-                {
-                    return;
-                }
-
-                watcher.EnableRaisingEvents = true;
+                fresh = NewWatcher();
+                fresh.EnableRaisingEvents = true;
             }
             catch (Exception exception) when (IsWatchFailure(exception))
             {
+                fresh?.Dispose();
                 return;
             }
+
+            old = watcher;
+            Volatile.Write(ref watcher, fresh);
         }
 
+        // Outside the lock, like Dispose: disposing the old watcher can wait for its own running handler.
+        old.Dispose();
         FlagAll();
         Rewatched?.Invoke();
     }

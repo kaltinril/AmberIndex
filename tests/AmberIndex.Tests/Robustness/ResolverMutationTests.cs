@@ -283,7 +283,7 @@ public sealed class ResolverMutationTests
             return null;
         }
 
-        // Spec 8.7 and matrix A22, A30: no type takes null, and a number is a JSON number with a finite double. A Phase 10
+        // Spec 8.7 and matrix A22, A30: no official type takes null, and a number is a JSON number with a finite double. A Phase 10
         // typed value parses, or fails only with a Violation that keeps it raw (an unknown unit); one that needs a {"$ref"}
         // inside it substituted is left to the unit tests, so such a token is skipped.
         private bool Fits(ObjectNode node, string type)
@@ -291,7 +291,7 @@ public sealed class ResolverMutationTests
             var value = node.ValueMember!;
             if (value.ValueKind == RawValueKind.Null)
             {
-                return false;
+                return !TypeDetermination.IsDefined(type);
             }
 
             // QA S1: any string for a color, dimension or duration is the older string form, kept raw with a warning.
