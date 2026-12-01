@@ -169,13 +169,14 @@ public sealed class LoaderMutationTests
 
         var result = MutationHarness.Run(seed, MutationHarness.CasesPerSeed(BytesCasesPerSeed), DrawBytes, input => CheckBytes(input, coverage));
 
+        // A share of the cases drawn, with room for the draws a new fixture shifts. NestingTooDeep is about two cases per
+        // seed, so some draws have none; Synthetic_seeds_load_as_the_independent_route_predicts compares it every run.
         TestContext.Current.TestOutputHelper?.WriteLine(coverage.ToString());
         result.ShouldSatisfyAllConditions(
             () => result.Accepted.ShouldBeGreaterThan(result.Cases / 10, "mutants that load"),
             () => result.Rejected.ShouldBeGreaterThan(result.Cases / 4, "mutants that cannot load"),
             () => coverage.Kinds(TokenErrorKind.MalformedJson).ShouldBeGreaterThan(0, "MalformedJson cases"),
             () => coverage.Kinds(TokenErrorKind.InvalidUtf8).ShouldBeGreaterThan(0, "InvalidUtf8 cases"),
-            () => coverage.Kinds(TokenErrorKind.NestingTooDeep).ShouldBeGreaterThan(0, "NestingTooDeep cases"),
             () => coverage.StrictFindings.ShouldBeGreaterThan(0, "loadable mutants with Strict findings"),
             () => coverage.StringRoutes.ShouldBeGreaterThan(result.Cases / 4, "mutants also loaded as a string"));
     }
@@ -188,10 +189,12 @@ public sealed class LoaderMutationTests
 
         var result = MutationHarness.Run(seed, MutationHarness.CasesPerSeed(StringCasesPerSeed), DrawString, text => CheckString(text, coverage));
 
+        // Shares of the cases drawn, each under half the lowest seen over the fixed seeds and five more seed sets (21% of
+        // strings load; 5% hold an unpaired surrogate).
         TestContext.Current.TestOutputHelper?.WriteLine(coverage.ToString());
         result.ShouldSatisfyAllConditions(
-            () => result.Accepted.ShouldBeGreaterThan(result.Cases / 10, "strings that load"),
-            () => coverage.UnpairedSurrogates.ShouldBeGreaterThan(result.Cases / 20, "strings holding an unpaired surrogate"),
+            () => result.Accepted.ShouldBeGreaterThan(result.Cases / 20, "strings that load"),
+            () => coverage.UnpairedSurrogates.ShouldBeGreaterThan(result.Cases / 50, "strings holding an unpaired surrogate"),
             () => coverage.StringRoutes.ShouldBeGreaterThan(result.Cases / 4, "well-formed strings compared with their UTF-8 bytes"));
     }
 

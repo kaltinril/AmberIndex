@@ -49,20 +49,19 @@ public sealed class EditSequenceTests
     [MemberData(nameof(Seeds))]
     public void Random_edit_sequences_keep_the_edit_safety_invariants(ulong seed)
     {
-        var applied = 0;
-        var refused = 0;
+        var refusing = 0;
         var result = MutationHarness.Run(seed, MutationHarness.CasesPerSeed(CasesPerSeed), Draw, run =>
         {
             var (appliedHere, refusedHere) = Play(run);
-            applied += appliedHere;
-            refused += refusedHere;
+            refusing += refusedHere > 0 ? 1 : 0;
             return appliedHere > 0;
         });
 
+        // Cases, not edits, as shares of the cases drawn, which a new fixture shifts. Over the fixed seeds and five more seed
+        // sets the lowest shares seen were 88% of cases applying an edit and every case refusing one.
         result.ShouldSatisfyAllConditions(
             () => result.Accepted.ShouldBeGreaterThan(result.Cases / 2, "cases with an applied edit"),
-            () => applied.ShouldBeGreaterThan(result.Cases, "applied edits"),
-            () => refused.ShouldBeGreaterThan(result.Cases, "refused edits"));
+            () => refusing.ShouldBeGreaterThan(result.Cases / 2, "cases with a refused edit"));
     }
 
     private static MutationCase<EditRun> Draw(Mutator mutator)
