@@ -9,7 +9,8 @@ namespace AmberIndex.Generators.Tests;
 
 /// <summary>
 /// Hostile input for F09.3 and F09.4: many names sharing one identifier, or many broken tokens with huge names, cost one
-/// short diagnostic each, so the report stays linear in the file.
+/// short diagnostic each, so the report stays linear in the file. The file stays under the default 16 MiB
+/// TokenLoadOptions.MaxFileSize, past which nothing in it is read.
 /// </summary>
 public sealed class NamingRobustnessTests
 {
@@ -20,7 +21,7 @@ public sealed class NamingRobustnessTests
         var json = new StringBuilder("{");
         for (var i = 0; i < Count; i++)
         {
-            json.Append(i == 0 ? "" : ", ").Append('"').Append('n', 10_000).Append(i.ToString(CultureInfo.InvariantCulture)).Append("\": {\"$value\": 1}");
+            json.Append(i == 0 ? "" : ", ").Append('"').Append('n', 5_000).Append(i.ToString(CultureInfo.InvariantCulture)).Append("\": {\"$value\": 1}");
         }
 
         var (_, _, diagnostics) = Run(new TokenFile("C:/game/game.tokens.json", json.Append('}').ToString(), "GameTokens"));

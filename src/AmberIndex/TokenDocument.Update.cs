@@ -83,7 +83,7 @@ public sealed partial class TokenDocument
             }
             else
             {
-                result = SetFrom(work, values, info);
+                result = SetFrom(work, source, values, info);
                 if (result.Applied && work.Version != before)
                 {
                     changed.Add(info.Path);
@@ -159,8 +159,11 @@ public sealed partial class TokenDocument
     }
 
     // The source token's value, edited in with the edit for its type: a number, a typed value, or its JSON as written.
-    private static TokenEditResult SetFrom(TokenDocument work, TokenSet values, TokenInfo info) => info.Kind switch
+    // A number the source writes as a plain integer is set from its digits, so an integer a double cannot hold keeps every
+    // digit (and is edited when the file's integer only reads as the same double).
+    private static TokenEditResult SetFrom(TokenDocument work, TokenDocument source, TokenSet values, TokenInfo info) => info.Kind switch
     {
+        TokenValueKind.Number when PlainInteger(Written(source, info.Path)) is { } digits => work.SetNumber(info.Path, digits, integer: true),
         TokenValueKind.Number => work.SetValue(info.Path, values.GetDouble(info.Path)),
         TokenValueKind.Dimension => work.SetValue(info.Path, values.GetDimension(info.Path)),
         TokenValueKind.Duration => work.SetValue(info.Path, values.GetDuration(info.Path)),
@@ -176,6 +179,26 @@ public sealed partial class TokenDocument
         TokenValueKind.Typography => work.SetValue(info.Path, values.GetTypography(info.Path)),
         _ => work.SetRawValue(info.Path, values.GetRaw(info.Path).GetRawText()),
     };
+
+    // The UTF-8 digits of a plain JSON integer (an optional minus, then digits with no leading zero; not -0), or null.
+    private static byte[]? PlainInteger(string text)
+    {
+        var start = text.Length > 0 && text[0] == '-' ? 1 : 0;
+        if (text.Length == start || (text[start] == '0' && text.Length > start + 1) || (start == 1 && text == "-0"))
+        {
+            return null;
+        }
+
+        for (var i = start; i < text.Length; i++)
+        {
+            if (text[i] is < '0' or > '9')
+            {
+                return null;
+            }
+        }
+
+        return JsonText.Utf8(text);
+    }
 
     // Applies new text as one edit: the bytes between the common start and end of the two texts.
     private TokenEditResult ApplyText(DocumentState expected, byte[] text)

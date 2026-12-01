@@ -46,7 +46,7 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 | `EditBenchmarks` | `SetValue` from one number to another, `SetRawValue` of a `color` and `Save`, on the 5,000 and 50,000-token files (each edit alternates between two values, so every call applies) |
 | `ReloadBenchmarks` | `TokenSet.Reload` of the 5,000 and 50,000-token layer with one number changed (one set event and one handle event) and with the same bytes (no event) |
 
-Every T14.1.1 scenario has a benchmark (`AmberIndex.Benchmarks/PendingScenarios.cs` lists any that wait for library code). Each class checks in its `[GlobalSetup]` that it measures what it says (no errors, edits applied, the expected events), and `LoadBenchmarks` also checks the synthetic generator in its `[GlobalSetup]` (a golden 12-token file, determinism, valid JSON, exact token count, aliases only to earlier tokens) and that every entry point loads its input with no errors (lenient), the expected `StrictJsonViolation` count (`Strict`) and the exact input bytes; a failed check fails the run. `ReadBenchmarks`, `EditBenchmarks` and `ReloadBenchmarks` pick their tokens from the middle of the file by what the generator wrote there (`SyntheticTokenFile.FindFrom`).
+Every T14.1.1 scenario has a benchmark. Each class checks in its `[GlobalSetup]` that it measures what it says (no errors, edits applied, the expected events), and `LoadBenchmarks` also checks the synthetic generator in its `[GlobalSetup]` (a golden 12-token file, determinism, valid JSON, exact token count, aliases only to earlier tokens) and that every entry point loads its input with no errors (lenient), the expected `StrictJsonViolation` count (`Strict`) and the exact input bytes; a failed check fails the run. `ReadBenchmarks`, `EditBenchmarks` and `ReloadBenchmarks` pick their tokens from the middle of the file by what the generator wrote there (`SyntheticTokenFile.FindFrom`).
 
 ## Regression check
 
@@ -267,7 +267,7 @@ A seekable stream now allocates within 1 KB of what the span route allocates (32
 | GetDimensionHit | 47.78 ns (1.82 ns), 4.59 | 151.77 ns (425.68 ns), 5.20 |
 | GetColorHit | 48.52 ns (2.02 ns), 4.66 | 160.24 ns (412.27 ns), 5.49 |
 
-A handle read is a field read plus a volatile load, as the open question recommends; a read by path walks the path one name at a time and costs about 4.7 times a dictionary lookup, outside the open question's suggested 2 times (the per-read budget is an owner question; a handle is the per-frame path).
+A handle read is a field read plus a volatile load, as the open question recommends; a read by path walks the path one name at a time and costs about 4.7 times a dictionary lookup, outside the open question's suggested 2 times; that measurement (about 49 ns) is the accepted baseline (`project_decisions.md`), since a handle is the per-frame path.
 
 `ResolveBenchmarks`, ratio to the load alone, with what each allocates:
 

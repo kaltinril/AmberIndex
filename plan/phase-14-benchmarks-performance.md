@@ -60,8 +60,8 @@ The `LoadBenchmarks` baseline (`benchmarks/README.md`) shows `TokenDocument.Load
 
 ## Decisions
 
-- None yet.
+- Decided (coordinator, under the owner's directive, 2026-11-30): the per-read baseline is the measured one, about 49 ns for `GetSingle` by path (4.7 times a dictionary lookup); a handle is the per-frame path. `PendingScenarios.cs` is deleted, since no scenario waits for library code.
 
 ## Open questions
 
-- [x] What per-read cost is acceptable for FRB2 on mobile and web? Recommendation: within 2x of a dictionary lookup for `GetSingle`, a field read plus a volatile load for `handle.Value`. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): `GetSingle` within 2x of a dictionary lookup; `handle.Value` a field read plus a volatile load.
+- [x] What per-read cost is acceptable for FRB2 on mobile and web? Recommendation: within 2x of a dictionary lookup for `GetSingle`, a field read plus a volatile load for `handle.Value`. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): `GetSingle` within 2x of a dictionary lookup; `handle.Value` a field read plus a volatile load. Then, against the measurement (`benchmarks/README.md`), the coordinator accepted under the owner's directive (2026-11-30) about 49 ns per path read, 4.7 times a dictionary lookup, as the baseline; `handle.Value` meets its budget.

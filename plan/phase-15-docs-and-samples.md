@@ -1,6 +1,6 @@
 # Phase 15: Documentation site and samples
 
-> **Status**: In Progress (README, articles, the console and KNI desktop samples done; open: a mapping article for Phases 05, 06 and 20 and an editor page (T15.2.2); owner items: enabling GitHub Pages, the Unity guide's F16.5 check; blocked upstream: the KNI web sample)
+> **Status**: In Progress (README, articles, the console and KNI desktop samples done; open: a mapping article for Phases 05, 06 and 20 and an editor page (T15.2.2); agent items: the Unity guide's F16.5 check (with the local Unity 2022.3.5f1); the first GitHub Pages deploy happens when the deploy job reaches main; blocked upstream: the KNI web sample)
 
 **Goal:** A new user installs the package, follows a getting-started page, and has layered tokens with hot reload running in a console app, a MonoGame/KNI game and a browser build, with an API reference generated from the XML docs.
 
@@ -27,8 +27,8 @@
 
 ### F15.1 Docfx site
 
-- [x] T15.1.1 Write the failing check first: a CI docs build that fails on docfx warnings and broken links. **Accept:** red until the site exists. Done: `.github/workflows/docs.yml` runs `dotnet docfx docs/docfx.json --warningsAsErrors` (docfx checks links between pages and to API pages, not external links); its deploy job stays commented out until the owner enables GitHub Pages.
-- [ ] T15.1.2 Create the docfx project, theme and navigation, and publish to GitHub Pages from the release or main branch. **Accept:** site builds clean and is reachable. Note: the docfx project exists (`docs/docfx.json`, modern template, Home and API reference navigation, the API reference from the core's `net10.0` XML docs); publishing waits for the owner to enable GitHub Pages.
+- [x] T15.1.1 Write the failing check first: a CI docs build that fails on docfx warnings and broken links. **Accept:** red until the site exists. Done: `.github/workflows/docs.yml` runs `dotnet docfx docs/docfx.json --warningsAsErrors` (docfx checks links between pages and to API pages, not external links); its deploy job publishes the site to GitHub Pages on pushes to main (T15.1.2).
+- [x] T15.1.2 Create the docfx project, theme and navigation, and publish to GitHub Pages from the release or main branch. **Accept:** site builds clean and is reachable. Note: the docfx project exists (`docs/docfx.json`, modern template, Home and API reference navigation, the API reference from the core's `net10.0` XML docs). Done for the workflow: GitHub Pages is enabled (build type: workflow), and `.github/workflows/docs.yml` uploads `docs/_site` with `actions/upload-pages-artifact` and deploys it with `actions/deploy-pages` (`pages: write`, `id-token: write`, environment `github-pages`) on pushes to main only. The first deploy, and so the site being reachable, happens when this reaches main; check the Pages URL after that merge.
 
 ### F15.2 Articles
 

@@ -102,6 +102,27 @@ public sealed class DocumentBuilderTests
         built.ToString().ShouldContain("\"$value\": 2", Case.Sensitive);
     }
 
+    // The number overloads write what SetValue's write: a float as its own shortest text, an integer with every digit.
+    [Fact]
+    public void Float_and_integer_tokens_are_written_as_SetValue_writes_them()
+    {
+        var text = new TokenDocumentBuilder()
+            .Token("F", 0.1f)
+            .Token("I", int.MinValue)
+            .Token("L", 9007199254740993L)
+            .Build()
+            .ToString();
+
+        text.ShouldContain("\"$value\": 0.1\n", Case.Sensitive);
+        text.ShouldContain("\"$value\": -2147483648\n", Case.Sensitive);
+        text.ShouldContain("\"$value\": 9007199254740993\n", Case.Sensitive);
+        new TokenDocumentBuilder().Token("U", 123456789UL).Token("M", ulong.MaxValue).Build().ToString()
+            .ShouldBe("{\n  \"U\": {\n    \"$type\": \"number\",\n    \"$value\": 123456789\n  },\n  \"M\": {\n    \"$type\": \"number\",\n    \"$value\": 18446744073709551615\n  }\n}\n");
+        Should.Throw<ArgumentException>(() => new TokenDocumentBuilder().Token("a", float.PositiveInfinity));
+        Should.Throw<ArgumentNullException>(() => new TokenDocumentBuilder().Token(null!, 1f));
+        Should.Throw<ArgumentNullException>(() => new TokenDocumentBuilder().Token(null!, 1L));
+    }
+
     [Fact]
     public void Paths_the_format_rejects_are_refused()
     {

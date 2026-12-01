@@ -7,7 +7,7 @@ namespace AmberIndex.Generators.TokenMapping;
 /// <summary>
 /// Phase 06: generates, for every <c>partial</c> class marked <c>[TokenMappable(typeof(T))]</c> (a context), methods that
 /// read a <c>T</c> from a token set (<c>Populate</c>, <c>Create</c>, <c>Bind</c>) through the core's <c>TokenScope</c> and
-/// <c>TokenMappingCollector</c>, with no reflection (plan/phase-05-appendix/mapping-rules.md).
+/// <c>TokenMappingCollector</c>, with no reflection (plan/done/phase-05-appendix/mapping-rules.md).
 /// </summary>
 #if ROSLYN38
 [Generator]

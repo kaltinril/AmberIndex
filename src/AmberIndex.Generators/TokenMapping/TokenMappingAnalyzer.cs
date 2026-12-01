@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace AmberIndex.Generators.TokenMapping;
 
 /// <summary>
-/// Maps a context's types to token readers by the shared mapping rules (plan/phase-05-appendix/mapping-rules.md).
+/// Maps a context's types to token readers by the shared mapping rules (plan/done/phase-05-appendix/mapping-rules.md).
 /// Generated code compiles at C# 9 (Unity) with nullable warnings as errors and uses no reflection; its reads go through
 /// <c>TokenScope</c> and <c>TokenMappingCollector</c>, so that a mapping in which every member matches allocates nothing.
 /// </summary>
@@ -379,42 +379,23 @@ internal static class TokenMappingAnalyzer
         // properties), base type members first; a computed property is never listed as unmatched.
         private static IEnumerable<ISymbol> Members(INamedTypeSymbol type)
         {
-            var chain = new List<INamedTypeSymbol>();
-            for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object && current.SpecialType != SpecialType.System_ValueType; current = current.BaseType)
+            foreach (var member in MappingMembers.Ordered(type))
             {
-                chain.Insert(0, current);
-            }
-
-            foreach (var declaring in chain)
-            {
-                var backed = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-                foreach (var field in declaring.GetMembers().OfType<IFieldSymbol>())
+                if (member is IPropertySymbol { IsIndexer: false, GetMethod.DeclaredAccessibility: Accessibility.Public } property
+                    && (property.SetMethod?.DeclaredAccessibility == Accessibility.Public || IsAutoProperty(property)))
                 {
-                    if (field.AssociatedSymbol is { } property)
-                    {
-                        backed.Add(property);
-                    }
+                    yield return member;
                 }
-
-                foreach (var member in declaring.GetMembers())
+                else if (member is IFieldSymbol { IsConst: false })
                 {
-                    if (member.IsStatic || member.DeclaredAccessibility != Accessibility.Public || member.IsImplicitlyDeclared)
-                    {
-                        continue;
-                    }
-
-                    if (member is IPropertySymbol { IsIndexer: false, GetMethod.DeclaredAccessibility: Accessibility.Public } property
-                        && (property.SetMethod?.DeclaredAccessibility == Accessibility.Public || backed.Contains(property)))
-                    {
-                        yield return member;
-                    }
-                    else if (member is IFieldSymbol { IsConst: false })
-                    {
-                        yield return member;
-                    }
+                    yield return member;
                 }
             }
         }
+
+        // An auto property: one with a compiler-made backing field.
+        private static bool IsAutoProperty(IPropertySymbol property) =>
+            property.ContainingType.GetMembers().OfType<IFieldSymbol>().Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property));
 
         private Member? Member(INamedTypeSymbol owner, ISymbol symbol, List<ITypeSymbol> path, Dictionary<string, ISymbol> names)
         {
@@ -490,13 +471,13 @@ internal static class TokenMappingAnalyzer
         // Decides whether the member reads a token, a group or a dictionary; false after a diagnostic.
         private bool Shape(Member member, IReadOnlyList<AttributeData> attributes, List<ITypeSymbol> path, Location? location)
         {
+            var tokenType = Argument(attributes, "TokenTypeAttribute");
             if (attributes.FirstOrDefault(a => a.AttributeClass?.Name == "TokenConverterAttribute") is { } converter)
             {
-                member.Leaf = Converted(member, converter, location);
+                member.Leaf = Converted(member, converter, tokenType, location);
                 return member.Leaf is not null;
             }
 
-            var tokenType = Argument(attributes, "TokenTypeAttribute");
             if (LeafOf(member.Symbol.Name, member.Type, tokenType, location, out var leaf))
             {
                 member.Leaf = leaf;
@@ -668,7 +649,7 @@ internal static class TokenMappingAnalyzer
             _ => ("0d", "18446744073709551616d"),
         };
 
-        private Leaf? Converted(Member member, AttributeData attribute, Location? location)
+        private Leaf? Converted(Member member, AttributeData attribute, string? tokenType, Location? location)
         {
             var converter = attribute.ConstructorArguments.Length == 1 ? attribute.ConstructorArguments[0].Value as INamedTypeSymbol : null;
             var face = converter?.AllInterfaces.FirstOrDefault(i =>
@@ -691,10 +672,19 @@ internal static class TokenMappingAnalyzer
             }
 
             var value = face!.TypeArguments[1];
+            var expected = value.SpecialType == SpecialType.System_Double ? "number" : TypeOfValue[value.Name];
+
+            // The converter's TValue gives the token's type; a [TokenType] beside it must name the same one.
+            if (tokenType is not null && tokenType != expected)
+            {
+                Diagnostics.Add(DiagnosticInfo.Create(TypeDoesNotFit, location, member.Symbol.Name, member.Type.ToDisplayString(), tokenType));
+                return null;
+            }
+
             var read = value.SpecialType == SpecialType.System_Double ? "ReadNumber" : "Read<" + value.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ">";
             return new Leaf(Call(read), v => v, field, member.Type.ToDisplayString(TypeFormat))
             {
-                Expected = value.SpecialType == SpecialType.System_Double ? "number" : TypeOfValue[value.Name],
+                Expected = expected,
             };
         }
 

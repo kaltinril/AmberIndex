@@ -11,7 +11,7 @@ using AmberIndex.Mapping;
 namespace AmberIndex.Reflection.Internal;
 
 /// <summary>
-/// The shared mapping rules (plan/phase-05-appendix/mapping-rules.md) as both generators apply them to symbols, applied
+/// The shared mapping rules (plan/done/phase-05-appendix/mapping-rules.md) as both generators apply them to symbols, applied
 /// here to runtime types. Keep in step with src/AmberIndex.Generators: MappingNames, and the Members, NaturalType,
 /// IsGroupType and DictionaryValue of ObjectTokensAnalyzer and TokenMappingAnalyzer.
 /// </summary>
@@ -114,7 +114,85 @@ internal static class MappingRules
             }
         }
 
-        return members;
+        return WithOverrides(members);
+    }
+
+    // A property and its overrides are one member, as the generators' MappingMembers lists them: in the place of the
+    // declaration that started the chain, as the most derived override that declares every accessor the property has, else
+    // as that declaration, whose accessors an override of one accessor alone leaves in place. An override is found by its
+    // accessors' base definitions (each accessor, since an override may declare one alone), or, for a covariant override
+    // (which the compiler emits as a new slot marked PreserveBaseOverrides), by name.
+    private static List<MemberInfo> WithOverrides(List<MemberInfo> members)
+    {
+        var declared = new Dictionary<(Module, int), int>();
+        var byName = new Dictionary<string, int>(StringComparer.Ordinal);
+        var result = new List<MemberInfo>(members.Count);
+        foreach (var member in members)
+        {
+            if (member is not PropertyInfo property)
+            {
+                result.Add(member);
+                continue;
+            }
+
+            var at = -1;
+            foreach (var accessor in Accessors(property))
+            {
+                var root = accessor.GetBaseDefinition();
+                if (root.DeclaringType != accessor.DeclaringType && declared.TryGetValue((root.Module, root.MetadataToken), out at))
+                {
+                    break;
+                }
+
+                at = -1;
+            }
+
+            if (at < 0 && Accessors(property).Any(PreservesBaseOverrides) && byName.TryGetValue(property.Name, out var named))
+            {
+                at = named;
+            }
+
+            if (at < 0)
+            {
+                at = result.Count;
+                result.Add(property);
+            }
+            else if (result[at] is PropertyInfo current
+                && (current.GetMethod is null || property.GetMethod is not null) && (current.SetMethod is null || property.SetMethod is not null))
+            {
+                result[at] = property;
+            }
+
+            foreach (var accessor in Accessors(property))
+            {
+                var root = accessor.GetBaseDefinition();
+                declared[(root.Module, root.MetadataToken)] = at;
+                declared[(accessor.Module, accessor.MetadataToken)] = at;
+            }
+
+            if (Accessors(property).Any(a => a.IsVirtual))
+            {
+                byName[property.Name] = at;
+            }
+        }
+
+        return result;
+
+        static IEnumerable<MethodInfo> Accessors(PropertyInfo property)
+        {
+            if (property.GetMethod is { } getter)
+            {
+                yield return getter;
+            }
+
+            if (property.SetMethod is { } setter)
+            {
+                yield return setter;
+            }
+        }
+
+        static bool PreservesBaseOverrides(MethodInfo accessor) =>
+            accessor.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.PreserveBaseOverridesAttribute");
     }
 
     /// <summary>The attribute of type <typeparamref name="T"/> declared on the member, or null.</summary>
