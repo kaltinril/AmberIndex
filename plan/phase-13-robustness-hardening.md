@@ -55,7 +55,7 @@
 
 ### F13.5 Error message hygiene
 
-- [ ] T13.5.1 Write the failing tests: error messages include path, kind and position but never more than a bounded excerpt of file content. **Accept:** red, then green.
+- [x] T13.5.1 Write the failing tests: error messages include path, kind and position but never more than a bounded excerpt of file content. **Accept:** red, then green. Done: `Errors/MessageExcerptTests` puts 10,000-character text in every position a load, resolve or edit refusal quotes (names, aliases, pointers, `$extends`, cycle members, the token a broken one depends on, group paths, edit arguments); every message quoted all of it (up to 30,100 characters) and now quotes at most 80 characters per name (`Internal/Excerpt`).
 
 ## Done when
 

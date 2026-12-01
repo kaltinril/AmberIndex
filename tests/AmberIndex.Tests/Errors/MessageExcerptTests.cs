@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Shouldly;
+using Xunit;
+
+namespace AmberIndex.Tests.Errors;
+
+/// <summary>
+/// T13.5.1: an error message names the token, group, member or reference involved, and carries the path, kind and
+/// position in its own fields, but never more than a bounded excerpt of what the file (or an edit's argument) wrote: a
+/// 10,000-character name, alias, pointer or <c>$extends</c> is quoted by its start and its length, so a message stays
+/// short however long the text it names.
+/// </summary>
+public sealed class MessageExcerptTests
+{
+    // The longest message the library writes about short text is a few hundred characters; a cycle names ten tokens.
+    private const int Bound = 2_000;
+
+    private static readonly string Long = new('n', 10_000);
+
+    public static TheoryData<string, string> Documents { get; } = new()
+    {
+        { "invalid name", $"{{\"{Long}.x\": {{\"$type\": \"number\", \"$value\": 1}}}}" },
+        { "case-only names", $"{{\"{Long}a\": {{\"$type\": \"number\", \"$value\": 1}}, \"{Long}A\": {{\"$type\": \"number\", \"$value\": 1}}}}" },
+        { "child of a token", $"{{\"t\": {{\"$type\": \"number\", \"$value\": 1, \"{Long}\": {{\"$value\": 2}}}}}}" },
+        { "note member", $"{{\"{Long}\": 1}}" },
+        { "unknown property", $"{{\"t\": {{\"$type\": \"number\", \"$value\": 1, \"${Long}\": 1}}}}" },
+        { "duplicate name", $"{{\"{Long}\": {{\"$type\": \"number\", \"$value\": 1}}, \"{Long}\": {{\"$type\": \"number\", \"$value\": 2}}}}" },
+        { "missing alias target", $"{{\"t\": {{\"$type\": \"number\", \"$value\": \"{{{Long}}}\"}}}}" },
+        { "alias to a group", $"{{\"{Long}\": {{\"x\": {{\"$type\": \"number\", \"$value\": 1}}}}, \"t\": {{\"$type\": \"number\", \"$value\": \"{{{Long}}}\"}}}}" },
+        { "missing pointer target", $"{{\"t\": {{\"$type\": \"number\", \"$ref\": \"#/{Long}\"}}}}" },
+        { "cycle through a pointer inside a value", $"{{\"{Long}\": {{\"$type\": \"number\", \"$ref\": \"#/b/$value/x\"}}, \"b\": {{\"$type\": \"shadow\", \"$value\": {{\"x\": {{\"$ref\": \"#/{Long}/$value\"}}}}}}}}" },
+        { "cycle", $"{{\"{Long}1\": {{\"$type\": \"number\", \"$value\": \"{{{Long}2}}\"}}, \"{Long}2\": {{\"$type\": \"number\", \"$value\": \"{{{Long}1}}\"}}}}" },
+        { "depends on a broken token", $"{{\"{Long}\": {{\"$type\": \"number\", \"$value\": \"{{nowhere}}\"}}, \"t\": {{\"$type\": \"number\", \"$value\": \"{{{Long}}}\"}}}}" },
+        { "type differs from the target", $"{{\"{Long}\": {{\"$type\": \"color\", \"$value\": {{\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]}}}}, \"t\": {{\"$type\": \"number\", \"$value\": \"{{{Long}}}\"}}}}" },
+        { "external extends", $"{{\"g\": {{\"$extends\": \"other.json#/{Long}\"}}}}" },
+        { "missing extends target", $"{{\"g\": {{\"$extends\": \"{{{Long}}}\"}}}}" },
+        { "group type not a string", $"{{\"{Long}\": {{\"$type\": 5, \"t\": {{\"$value\": 1}}}}}}" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Documents))]
+    public void A_finding_quotes_long_text_by_an_excerpt(string name, string json)
+    {
+        var document = TokenDocument.Load(json);
+        var set = new TokenSet();
+        set.AddLayer(document);
+
+        var errors = document.Errors.Concat(set.Errors).ToList();
+
+        errors.ShouldNotBeEmpty(name);
+        ShouldBeBounded(name, errors);
+    }
+
+    [Fact]
+    public void An_edit_refusal_quotes_long_text_by_an_excerpt()
+    {
+        var json = $"{{\"$type\": \"number\", \"a\": {{\"$value\": 1}}, \"{Long}\": {{\"$value\": 2}}, \"r\": {{\"$value\": \"{{{Long}}}\"}}}}";
+        var document = TokenDocument.Load(json);
+        var set = new TokenSet();
+        set.AddLayer(document);
+
+        var refusals = new List<TokenError?>
+        {
+            document.SetValue(Long + ".x", 1).Error,
+            document.SetAlias("a", Long + ".x").Error,
+            document.SetAlias("a", "{" + Long + "..x}").Error,
+            document.SetRawValue(Long + ".x", "1").Error,
+            document.AddToken(Long + "{x}", "number", "1", null).Error,
+            document.Delete(Long).Error,
+            set.Rename("a", Long + ".x").Error,
+            set.Rename(Long, "r").Error,
+            set.Move("a", Long + ".nowhere").Error,
+        };
+
+        refusals.ShouldAllBe(error => error != null);
+        ShouldBeBounded("edits", refusals.Select(error => error!).ToList());
+    }
+
+    private static void ShouldBeBounded(string name, IReadOnlyList<TokenError> errors)
+    {
+        foreach (var error in errors)
+        {
+            error.Message.Length.ShouldBeLessThanOrEqualTo(Bound, $"{name}: {error.Kind}: {error.Message.Substring(0, Math.Min(300, error.Message.Length))}");
+            error.Message.ShouldNotContain(Long, Case.Sensitive, $"{name}: {error.Kind}");
+        }
+    }
+}

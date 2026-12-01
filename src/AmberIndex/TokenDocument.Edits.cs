@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
 using AmberIndex.Reading;
 using AmberIndex.Resolving;
@@ -138,7 +139,7 @@ public sealed partial class TokenDocument
             var span = value!.ValueSpan;
             if (text is null)
             {
-                return Refuse(current, TokenErrorKind.NumberOutOfRange, path, $"A number set on '{path}' cannot be NaN or infinite, which JSON cannot represent.", span.Start);
+                return Refuse(current, TokenErrorKind.NumberOutOfRange, path, $"A number set on '{Excerpt.Of(path)}' cannot be NaN or infinite, which JSON cannot represent.", span.Start);
             }
 
             if (value.ValueKind == RawValueKind.Number && IsUnchanged(current.Source.AsSpan(span.Start, span.Length), text, integer))
@@ -171,18 +172,18 @@ public sealed partial class TokenDocument
 
         if (token!.Kind == NodeKind.Group)
         {
-            return PathNotFound(path, $"The path '{path}' names a group; only a token has a value.");
+            return PathNotFound(path, $"The path '{Excerpt.Of(path)}' names a group; only a token has a value.");
         }
 
         if (token.Kind == NodeKind.Reference)
         {
-            return Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' takes its value from a $ref pointer; only a $value can be set.", token.Span.Start);
+            return Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{Excerpt.Of(path)}' takes its value from a $ref pointer; only a $value can be set.", token.Span.Start);
         }
 
         value = token.ValueMember!;
         if (value.Supersedes is not null)
         {
-            return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The token '{path}' has more than one $value, so the edit cannot tell which to change.", value.KeySpan.Start);
+            return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The token '{Excerpt.Of(path)}' has more than one $value, so the edit cannot tell which to change.", value.KeySpan.Start);
         }
 
         return null;
@@ -199,7 +200,7 @@ public sealed partial class TokenDocument
         if (token.TypeMember is { } own)
         {
             return own.Text is null
-                ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{path}' is not a string, so the token has no type for a number.", offset)
+                ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{Excerpt.Of(path)}' is not a string, so the token has no type for a number.", offset)
                 : own.Text != NumberType ? NotANumber(current, path, offset) : null;
         }
 
@@ -210,12 +211,12 @@ public sealed partial class TokenDocument
         {
             if (written is null)
             {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so a number set on it would have no type.", offset);
             }
 
             if (written.Text is null)
             {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
+                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for a number.", offset);
             }
 
             return written.Text != NumberType ? NotANumber(current, path, offset) : null;
@@ -225,18 +226,18 @@ public sealed partial class TokenDocument
         var resolved = new CheckViews(this, current, current).Before;
         if (!resolved.TryGet(path, out var now))
         {
-            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{path}'.", line: 0, column: 0);
+            return new TokenError(TokenErrorKind.PathNotFound, TokenErrorSeverity.Error, path, $"No token has the path '{Excerpt.Of(path)}'.", line: 0, column: 0);
         }
 
         var literalType = now.NearestGroupType()?.Member;
         if (literalType is null)
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{path}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so a number set on it would have no type.", offset);
         }
 
         if (literalType.Text is null)
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{path}' is not a string, so the token has no type for a number.", offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for a number.", offset);
         }
 
         if (literalType.Text != NumberType)
@@ -257,11 +258,11 @@ public sealed partial class TokenDocument
             {
                 if (error.Path == cause.Path && error.Severity == TokenErrorSeverity.Error && error.Kind != TokenErrorKind.DependsOnBrokenToken)
                 {
-                    return Refusal(current, error.Kind, path, $"The token '{path}' takes its type from its reference, which gives none: {error.Message}", offset);
+                    return Refusal(current, error.Kind, path, $"The token '{Excerpt.Of(path)}' takes its type from its reference, which gives none: {error.Message}", offset);
                 }
             }
 
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{path}' takes its type from its reference, and '{cause.Path}' has no type.", offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{Excerpt.Of(path)}' takes its type from its reference, and '{Excerpt.Of(cause.Path)}' has no type.", offset);
         }
 
         return now.Type != NumberType ? NotANumber(current, path, offset) : null;
@@ -315,7 +316,7 @@ public sealed partial class TokenDocument
     }
 
     private static TokenError NotANumber(DocumentState current, string path, int offset) =>
-        Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is not a number token, so a number cannot be set.", offset);
+        Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{Excerpt.Of(path)}' is not a number token, so a number cannot be set.", offset);
 
     // Whether the current number text already says what the new text says. Integer text against integer text compares
     // digits, since neighbouring integers beyond 2^53 read as one double; otherwise both must read as the same double, bit
@@ -364,7 +365,7 @@ public sealed partial class TokenDocument
         node = FindNode(current.Root, path);
         if (node is null)
         {
-            return PathNotFound(path, $"No token or group has the path '{path}'.");
+            return PathNotFound(path, $"No token or group has the path '{Excerpt.Of(path)}'.");
         }
 
         // An edit to a duplicated path is refused rather than guessing which occurrence's text to change (D-07).
@@ -372,7 +373,7 @@ public sealed partial class TokenDocument
         {
             if (holder.Supersedes is not null)
             {
-                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{at.Path}' is written more than once in its group, so the edit to '{path}' cannot tell which to change.", holder.KeySpan.Start);
+                return Refusal(current, TokenErrorKind.DuplicateKey, path, $"The name of '{Excerpt.Of(at.Path)}' is written more than once in its group, so the edit to '{Excerpt.Of(path)}' cannot tell which to change.", holder.KeySpan.Start);
             }
         }
 
@@ -423,7 +424,7 @@ public sealed partial class TokenDocument
             if (structural && FirstNewlyBrokenByPath(before, after) is { } other)
             {
                 var cause = BreakingError(after, other);
-                return TokenEditResult.Refused(new TokenError(cause.Kind, TokenErrorSeverity.Error, path, $"The edit to '{path}' would stop '{other.Path}' from resolving: {cause.Message}", line: 0, column: 0));
+                return TokenEditResult.Refused(new TokenError(cause.Kind, TokenErrorSeverity.Error, path, $"The edit to '{Excerpt.Of(path)}' would stop '{Excerpt.Of(other.Path)}' from resolving: {cause.Message}", line: 0, column: 0));
             }
 
             // Past the $extends path budget, which inherited copies are listed depends on how much budget other paths use,

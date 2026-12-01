@@ -381,7 +381,7 @@ internal static class TokenResolver
             }
         }
 
-        private string Name(ResolvedToken token) => MayName(token) ? token.Path : "an inherited copy of '" + token.Node.Path + "'";
+        private string Name(ResolvedToken token) => MayName(token) ? Excerpt.Of(token.Path) : "an inherited copy of '" + Excerpt.Of(token.Node.Path) + "'";
 
         public void Walk(ResolvedToken start)
         {
@@ -789,7 +789,7 @@ internal static class TokenResolver
                 else
                 {
                     site.Failure = SiteFailure.Own(TokenErrorKind.MissingAliasTarget, site.Layer, site.ReferenceAt,
-                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"This $ref leads to an alias naming '{site.AliasTarget.Text}', which is not a token in the document (spec 7.4.5)."));
+                        Cached(site.Layer, site.ReferenceAt, TokenErrorKind.MissingAliasTarget, () => $"This $ref leads to an alias naming '{Excerpt.Of(site.AliasTarget.Text)}', which is not a token in the document (spec 7.4.5)."));
                 }
 
                 return;
@@ -846,14 +846,14 @@ internal static class TokenResolver
             {
                 BrokenReference(token, TokenErrorKind.AliasToGroup, token.Layer, at, Cached(token.Layer, at, TokenErrorKind.AliasToGroup, () =>
                 {
-                    var root = group.Find("$root")?.Token is not null ? $" To alias its root token, write {{{path.Text}.$root}} (spec 6.2)." : string.Empty;
-                    return $"This alias names the group '{path.Text}'; an alias can only name a token (spec 7.1.1).{root}";
+                    var root = group.Find("$root")?.Token is not null ? $" To alias its root token, write {{{Excerpt.Of(path.Text)}.$root}} (spec 6.2)." : string.Empty;
+                    return $"This alias names the group '{Excerpt.Of(path.Text)}'; an alias can only name a token (spec 7.1.1).{root}";
                 }));
             }
             else
             {
                 BrokenReference(token, TokenErrorKind.MissingAliasTarget, token.Layer, at, Cached(token.Layer, at, TokenErrorKind.MissingAliasTarget,
-                    () => $"This alias names '{path.Text}', which is not a token in the document (spec 7.4.5)."));
+                    () => $"This alias names '{Excerpt.Of(path.Text)}', which is not a token in the document (spec 7.4.5)."));
             }
         }
 
@@ -1871,6 +1871,6 @@ internal static class TokenResolver
         }
 
         private static string GroupName(ObjectNode group) =>
-            group.Path.Length == 0 ? "the document's root group" : $"the group '{group.Path}'";
+            group.Path.Length == 0 ? "the document's root group" : $"the group '{Excerpt.Of(group.Path)}'";
     }
 }

@@ -66,8 +66,8 @@ public sealed class TokenError : IEquatable<TokenError>
     public string? Path { get; }
 
     /// <summary>
-    /// Gets a description of the cause. It may name the token, group or member involved, but never quotes a value
-    /// from the file.
+    /// Gets a description of the cause. It may name the token, group, member or reference involved, quoting a name or
+    /// path longer than 80 characters by its start and its length, but never quotes a value from the file.
     /// </summary>
     public string Message { get; }
 

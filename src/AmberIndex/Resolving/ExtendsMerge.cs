@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using AmberIndex.Internal;
 using AmberIndex.Reading;
 
 namespace AmberIndex.Resolving;
@@ -311,7 +312,7 @@ internal sealed class ExtendsMerge
             if (syntax == PathSyntaxError.ExternalReference)
             {
                 // Matrix A10 reads a string not wholly in braces as a pointer; a plain dot path most likely lost its braces.
-                var hint = TokenPath.TryParse(text, out _) ? $" To name the group, write it in braces: {{{text}}}." : string.Empty;
+                var hint = TokenPath.TryParse(text, out _) ? $" To name the group, write it in braces: {{{Excerpt.Of(text)}}}." : string.Empty;
                 Add(at, TokenErrorKind.ExternalReference, group,
                     $"This group's $extends names another file or a URL; only {{group.path}} and same-document pointers (#/...) are read, and nothing is ever opened (spec 6.4.5).{hint}");
             }

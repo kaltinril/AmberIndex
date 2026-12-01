@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Values;
 using AmberIndex.Reading;
 
@@ -318,7 +319,7 @@ internal sealed class ValueSite : Resolvable
 
     internal string? LoopMessage { get; set; }
 
-    internal override string Describe => "'" + Text + "'";
+    internal override string Describe => "'" + Excerpt.Of(Text) + "'";
 }
 
 /// <summary>Why a value site resolves to nothing; each token whose walk meets it reports this at its own path.</summary>
