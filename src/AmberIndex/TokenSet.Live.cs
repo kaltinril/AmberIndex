@@ -367,12 +367,31 @@ public sealed partial class TokenSet
             Raise(singles, old.Handles.Singles, next.Handles.Singles, static (a, b) => a == b);
             Raise(doubles, old.Handles.Doubles, next.Handles.Doubles, static (a, b) => a == b);
             Raise(int32s, old.Handles.Int32s, next.Handles.Int32s, static (a, b) => a == b);
-            Raise(raws, old.Handles.Raws, next.Handles.Raws, (a, b) => same.Same(new TokenValue(TokenValueKind.Raw, 0, a), new TokenValue(TokenValueKind.Raw, 0, b)));
+            RaiseRaws(same);
             set.RaiseTyped(typed, old.Handles, next.Handles);
 
             if (!SameErrors(old.Errors, next.Errors))
             {
                 set.ErrorsChanged?.Invoke(new TokenErrorsChangedEventArgs(next.Errors, next.Generation));
+            }
+        }
+
+        // Raw handles compare by the set diff's rule (the resolved value, typed values by Equals), so the set event and a raw
+        // handle agree; a handle with no value on one side (a missing path, a broken token) compares the raw values it holds.
+        private void RaiseRaws(SnapshotDiff.SameValues same)
+        {
+            var before = old.Handles.Raws;
+            var after = next.Handles.Raws;
+            for (var i = 0; i < before.Length && i < raws.Length; i++)
+            {
+                var path = raws[i].Path;
+                var changed = old.Find(path)?.Token?.Good() is { } was && next.Find(path)?.Token?.Good() is { } now
+                    ? !same.Same(was, now)
+                    : !same.Same(new TokenValue(TokenValueKind.Raw, 0, before[i].Value), new TokenValue(TokenValueKind.Raw, 0, after[i].Value));
+                if (changed)
+                {
+                    raws[i].OnChanged(before[i].Value, after[i].Value);
+                }
             }
         }
 

@@ -346,14 +346,38 @@ internal static class MemberWriter
         return start;
     }
 
-    // Where the block comment ending just before end begins: the last "/*" at or after floor.
+    // Where the block comment whose "*/" is at end begins, scanning forward from floor: a "/*" inside a block or line
+    // comment opens nothing, so the last "/*" before end need not be the one that opens the block.
     private static int? BlockStart(byte[] source, int floor, int end)
     {
-        for (var i = end - 2; i >= floor; i--)
+        var i = floor;
+        while (i < end)
         {
             if (source[i] == (byte)'/' && source[i + 1] == (byte)'*')
             {
-                return i;
+                var close = i + 2;
+                while (close < end && !(source[close] == (byte)'*' && source[close + 1] == (byte)'/'))
+                {
+                    close++;
+                }
+
+                if (close == end)
+                {
+                    return i;
+                }
+
+                i = close + 2;
+            }
+            else if (source[i] == (byte)'/' && source[i + 1] == (byte)'/')
+            {
+                while (i < end && !IsBreak(source[i]))
+                {
+                    i++;
+                }
+            }
+            else
+            {
+                i++;
             }
         }
 

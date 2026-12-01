@@ -578,13 +578,13 @@ internal sealed class ObjectReader
         // Decides whether the member reads a token, a group or a dictionary; false after a problem.
         private bool Shape(ReadMember member, List<Type> path)
         {
+            var tokenType = MappingRules.Attribute<TokenTypeAttribute>(member.Symbol)?.Type;
             if (MappingRules.Attribute<TokenConverterAttribute>(member.Symbol) is { } converter)
             {
-                member.Leaf = Converted(member, converter);
+                member.Leaf = Converted(member, converter, tokenType);
                 return member.Leaf is not null;
             }
 
-            var tokenType = MappingRules.Attribute<TokenTypeAttribute>(member.Symbol)?.Type;
             if (LeafOf(member.Symbol.Name, member.Type, tokenType, out var leaf))
             {
                 member.Leaf = leaf;
@@ -729,6 +729,27 @@ internal sealed class ObjectReader
 
                     v = (decimal)number;
                     return true;
+                });
+            }
+
+            // Read from the token's digits, as generated code reads them: a double holds integers exactly only up to 2^53.
+            if (type == typeof(long))
+            {
+                return ("number", (ref c, s, n, o, m, out v) =>
+                {
+                    var read = c.ReadInt64(s, n, o, m, out var number);
+                    v = read ? number : null;
+                    return read;
+                });
+            }
+
+            if (type == typeof(ulong))
+            {
+                return ("number", (ref c, s, n, o, m, out v) =>
+                {
+                    var read = c.ReadUInt64(s, n, o, m, out var number);
+                    v = read ? number : null;
+                    return read;
                 });
             }
 
@@ -879,7 +900,7 @@ internal sealed class ObjectReader
             return read;
         }
 
-        private Leaf? Converted(ReadMember member, TokenConverterAttribute attribute)
+        private Leaf? Converted(ReadMember member, TokenConverterAttribute attribute, string? tokenType)
         {
             if (MappingRules.ConverterInterface(attribute.ConverterType, member.Type) is not { } face)
             {
@@ -888,6 +909,14 @@ internal sealed class ObjectReader
             }
 
             var value = face.GetGenericArguments()[1];
+
+            // The converter's TValue gives the token's type; a [TokenType] beside it must name the same one.
+            if (tokenType is not null && tokenType != (value == typeof(double) ? "number" : MappingRules.ValueTypeOf(value)))
+            {
+                DoesNotFit(member.Symbol.Name, member.Type, tokenType);
+                return null;
+            }
+
             return new Leaf(
                 value == typeof(double) ? Number : Typed(value),
                 owner.converters.Get(attribute.ConverterType!),

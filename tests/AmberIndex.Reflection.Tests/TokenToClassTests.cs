@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AmberIndex.Mapping;
 using AmberIndex.Reflection.Tests.Support;
 using Shouldly;
@@ -13,6 +14,7 @@ using InError = AmberIndex.Reflection.Tests.Models.InError;
 using Many = AmberIndex.Reflection.Tests.Models.Many;
 using Matching = AmberIndex.Reflection.Tests.Models.Matching;
 using NotCreatable = AmberIndex.Reflection.Tests.Models.NotCreatable;
+using ReadOverrides = AmberIndex.Reflection.Tests.Models.ReadOverrides;
 using Policy = AmberIndex.Reflection.Tests.Models.Policy;
 using Records = AmberIndex.Reflection.Tests.Models.Records;
 using Snapshot = AmberIndex.Reflection.Tests.Models.Snapshot;
@@ -41,6 +43,29 @@ public sealed class TokenToClassTests
 
         reflected.AppliedMembers.ShouldBe(["Boss.Speed", "Boss.Eye", "Eye.SpreadRight"]);
         reflected.UnmatchedTokens.ShouldBe(["Boss.Cache", "Boss.Extra"]);
+    }
+
+    // TokenMappingTests.An_overridden_property_is_one_member.
+    [Fact]
+    public void An_overridden_property_is_one_member_as_the_generated_mapper_reads_it()
+    {
+        var set = Set("""{"Boss": {"Speed": {"$type": "number", "$value": 140}}}""");
+
+        var (reflected, _) = Both(new ReadOverrides.Boss(), new ReadOverrides.Boss(), (t, b) => Reflection.Populate(t, set, b), (t, b) => ReadOverrides.Context.Populate(t, set, b), "Boss");
+
+        reflected.AppliedMembers.ShouldBe(["Boss.Speed"]);
+    }
+
+    // An override of one accessor keeps the other from the base, so the member is still read.
+    [Fact]
+    public void An_override_of_one_accessor_is_still_read_as_the_generated_mapper_reads_it()
+    {
+        var set = Set("""{"Speed": {"$type": "number", "$value": 140}, "Range": {"$type": "number", "$value": 9}}""");
+
+        var (reflected, _) = Both(new ReadOverrides.Partial(), new ReadOverrides.Partial(), (t, b) => Reflection.Populate(t, set, b), (t, b) => ReadOverrides.Context.Populate(t, set, b), string.Empty);
+
+        reflected.AppliedMembers.ShouldBe(["Partial.Speed", "Partial.Range"]);
+        reflected.UnmatchedMembers.ShouldBeEmpty();
     }
 
     [Fact]
@@ -113,6 +138,51 @@ public sealed class TokenToClassTests
             case "Mood": Both(new Conversion.MoodBox(), new Conversion.MoodBox(), (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty); break;
             case "Wide": Both(new Conversion.WideBox(), new Conversion.WideBox(), (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty); break;
             default: Both(new Conversion.NullableFloatBox(), new Conversion.NullableFloatBox(), (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty); break;
+        }
+    }
+
+    // A long or ulong reads from the token's digits through both routes, never through a double: exact past 2^53, and a
+    // fraction or a value past the type's range is a ConversionFailed error, never rounded.
+    [Theory]
+    [InlineData("long", "9007199254740993", "9007199254740993")]
+    [InlineData("long", "-9223372036854775808", "-9223372036854775808")]
+    [InlineData("long", "9.007199254740993e15", "9007199254740993")]
+    [InlineData("long", "9223372036854775808", null)]
+    [InlineData("long", "2.5", null)]
+    [InlineData("ulong", "18446744073709551615", "18446744073709551615")]
+    [InlineData("ulong", "9007199254740993", "9007199254740993")]
+    [InlineData("ulong", "18446744073709551616", null)]
+    [InlineData("ulong", "-1", null)]
+    public void A_long_or_ulong_reads_its_exact_digits_as_generated_code_reads_them(string type, string json, string? expected)
+    {
+        var set = Set("{\"Value\": {\"$type\": \"number\", \"$value\": " + json + "}}");
+
+        TokenMappingResult result;
+        string value;
+        if (type == "long")
+        {
+            var (reflectedTarget, generatedTarget) = (new Conversion.LongBox(), new Conversion.LongBox());
+            (result, _) = Both(reflectedTarget, generatedTarget, (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty);
+            generatedTarget.Value.ShouldBe(reflectedTarget.Value);
+            value = reflectedTarget.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            var (reflectedTarget, generatedTarget) = (new Conversion.ULongBox(), new Conversion.ULongBox());
+            (result, _) = Both(reflectedTarget, generatedTarget, (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty);
+            generatedTarget.Value.ShouldBe(reflectedTarget.Value);
+            value = reflectedTarget.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (expected is null)
+        {
+            result.Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenMappingErrorKind.ConversionFailed, "Value")]);
+            value.ShouldBe("0");
+        }
+        else
+        {
+            result.Errors.ShouldBeEmpty();
+            value.ShouldBe(expected);
         }
     }
 
@@ -352,6 +422,7 @@ public sealed class TokenToClassTests
     [InlineData(typeof(Unreadable.NameAndPath), "AMB0607")]
     [InlineData(typeof(Unreadable.TwinNames), "AMB0608")]
     [InlineData(typeof(Unreadable.Mistyped), "AMB0609")]
+    [InlineData(typeof(Unreadable.MistypedConverter), "AMB0609")]
     public void A_type_the_rules_cannot_map_throws_naming_the_generator_diagnostic(Type type, string id)
     {
         var error = Should.Throw<InvalidOperationException>(() => Generic.Call(Reflection, nameof(TokenReflectionContext.Populate), type, Activator.CreateInstance(type), Set("{}"), string.Empty));

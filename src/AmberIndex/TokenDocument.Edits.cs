@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
@@ -100,6 +101,21 @@ public sealed partial class TokenDocument
     {
         ArgumentNullException.ThrowIfNull(path);
         return SetNumber(path, JsonNumber.FormatInt64Utf8(value), integer: true);
+    }
+
+    /// <summary>
+    /// Sets a <c>number</c> token's value to an unsigned integer, written as plain decimal digits, every digit kept
+    /// (<c>18446744073709551615</c>). Without it a <see cref="ulong"/> argument would bind the <see cref="float"/> overload.
+    /// </summary>
+    /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Case-sensitive.</param>
+    /// <param name="value">The new value.</param>
+    /// <returns>The result, as for <see cref="SetValue(string, double)"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <remarks>Typing and the unchanged-value rule are those of <see cref="SetValue(string, long)"/>.<para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para></remarks>
+    public TokenEditResult SetValue(string path, ulong value)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return SetNumber(path, JsonText.Utf8(value.ToString(CultureInfo.InvariantCulture)), integer: true);
     }
 
     /// <summary>

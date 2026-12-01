@@ -197,6 +197,27 @@ public sealed class NumberEditTests
         document.Version.ShouldBe(version);
     }
 
+    // Every integer type writes its exact digits: a ulong needs its own overload (it would otherwise bind float and write
+    // 123456790), and the smaller types bind int or long.
+    [Fact]
+    public void Every_integer_type_writes_its_exact_digits()
+    {
+        var document = TokenDocument.Load("{\"a\": {\"$type\": \"number\", \"$value\": 0}}");
+        string Set(Func<TokenDocument, TokenEditResult> edit)
+        {
+            edit(document).Applied.ShouldBeTrue();
+            return document.ToString();
+        }
+
+        Set(d => d.SetValue("a", 123456789UL)).ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": 123456789}}");
+        Set(d => d.SetValue("a", ulong.MaxValue)).ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": 18446744073709551615}}");
+        Set(d => d.SetValue("a", uint.MaxValue)).ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": 4294967295}}");
+        Set(d => d.SetValue("a", long.MaxValue)).ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": 9223372036854775807}}");
+        Set(d => d.SetValue("a", short.MinValue)).ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": -32768}}");
+        Set(d => d.SetValue("a", byte.MaxValue)).ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": 255}}");
+        Set(d => d.SetValue("a", 16777217)).ShouldBe("{\"a\": {\"$type\": \"number\", \"$value\": 16777217}}");
+    }
+
     [Fact]
     public void Float_overload_writes_float_shortest_digits()
     {
