@@ -294,3 +294,26 @@ The short job's error bars here are wide (for example 9,905 us on the 5,000-toke
 | ReloadUnchanged | 28.28 ms, 12.1 MB | 412.58 ms, 119.3 MB | 61.34 ms, 12.5 MB | 726.73 ms, 124.1 MB |
 
 `Save` copies the document's bytes and allocates nothing. A `SetValue` from one number to another allocates about what loading the file does (56 MB for the 3.8 MB file, against 55 MB for `LoadOnly`), and a `SetRawValue` about what loading and resolving it does (121 MB against 118 MB), close to the cost of a reload. A reload with no change costs the same as one with a change; only the events differ. These are the F14.3 candidates if a consumer needs faster edits on very large files.
+
+### Native AOT and cold calls (T14.1.2)
+
+`ReadBenchmarks` compiled with Native AOT on win-x64 (`--nativeaot`, a `ShortRun` job with `Runtime=NativeAOT 10.0`; `ShortRun : .NET 10.0.15, X64 NativeAOT x86-64-v3`), 2026-11-30, the same machine, nothing else running. The switch is handled in `Program.cs`: BenchmarkDotNet publishes its own runner project inside this repository, which inherits warnings as errors, and its own trim warnings (in BenchmarkDotNet and CommandLineParser) would stop that build, so the Native AOT job turns warnings as errors off for it alone.
+
+```bash
+dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- --filter '*.ReadBenchmarks.*' --nativeaot
+# Cold calls: add --strategy ColdStart --launchCount 3 --iterationCount 1 --warmupCount 0 (with or without --nativeaot)
+```
+
+| Method | Steady, Native AOT | Steady, JIT (from the table above) | Cold, Native AOT | Cold, JIT |
+|---|---:|---:|---:|---:|
+| DictionaryHit | 15.31 ns (44.58 ns) | 10.57 ns | 3,466.7 ns, 288 B | 222.7 us |
+| HandleValue | 3.32 ns (3.53 ns) | 0.71 ns | 3,566.7 ns | 426.4 us |
+| ApplyPendingChangesIdle | 2.74 ns (7.14 ns) | 3.30 ns | 333.3 ns | 579.0 us |
+| GetSingleHit | 75.62 ns (139.74 ns) | 49.21 ns | 1,133.3 ns, 288 B | 144.3 us |
+| GetSingleAliasHit | 78.58 ns (11.03 ns) | 48.21 ns | 900.0 ns | 159.9 us |
+| GetSingleTokenPathHit | 78.94 ns (35.35 ns) | 48.15 ns | 4,100.0 ns, 288 B | 292.5 us |
+| TryGetSingleMiss | 68.00 ns (124.89 ns) | 43.12 ns | 3,666.7 ns | 142.4 us |
+| GetDimensionHit | 80.79 ns (47.75 ns) | 47.78 ns | 5,166.7 ns | 421.3 us |
+| GetColorHit | 83.26 ns (83.34 ns) | 48.52 ns | 1,933.3 ns, 288 B | 448.9 us |
+
+Steady-state reads allocate nothing under Native AOT either. A Native AOT read is about 1.5 times its JIT time in steady state (no dynamic profile-guided optimization), and its first call costs microseconds instead of the JIT's hundreds of microseconds (compiling the read and what it calls); the 288 bytes on some first calls are one-time runtime work (the dictionary baseline shows them too). The cold numbers are three launches each, so their error bars are wide. A browser-wasm measurement is not recorded: BenchmarkDotNet's WebAssembly toolchain needs the `wasm-tools` workload and a JavaScript engine (V8 or Node), which this machine does not have set up.
