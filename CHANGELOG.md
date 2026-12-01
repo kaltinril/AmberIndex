@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `TokenDocument.Delete` and `TokenSet.Move` take the comment on the lines directly above a member that starts its line along with it (a blank line between them keeps the comment in place); before, every comment stayed where it was.
 - `TokenSet.Move` refuses a move that would change a token's type (into a group with another `$type`), with `TypeMismatch` naming the token and both types, even when every token still resolves.
 - `TokenFileWatcher` does not follow links: a layer whose file, or a folder between it and the watched directory, is a symbolic link or junction is not watched (on `netstandard2.0`, any reparse point).
 - A `TokenError.Message`, and the message of an exception a read throws (`KeyNotFoundException`, `FormatException`, `InvalidOperationException`), quotes a name, path, alias, pointer, `$type` or `$extends` longer than 80 characters by its first 64 characters and its length, so a message stays short however long the text it names; the full text is in the file at the error's position.

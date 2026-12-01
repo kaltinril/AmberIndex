@@ -252,6 +252,17 @@ public sealed class RenameMoveTests
         set.Move(path, "b").Error.ShouldBeNull();
     }
 
+    // Accepted by default (2026-11-30): a comment on the lines directly above a moved member goes with it, re-indented.
+    [Fact]
+    public void A_comment_directly_above_a_moved_member_goes_with_it()
+    {
+        var (set, document) = Single("{\n  \"$type\": \"number\",\n  \"a\": {\n    \"w\": {\"$value\": 0},\n    // note\n    \"x\": {\"$value\": 1}\n  },\n  \"b\": {\n    \"g\": {\n      \"y\": {\"$value\": 2}\n    }\n  }\n}\n");
+
+        set.Move("a.x", "b.g").Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("{\n  \"$type\": \"number\",\n  \"a\": {\n    \"w\": {\"$value\": 0}\n  },\n  \"b\": {\n    \"g\": {\n      \"y\": {\"$value\": 2},\n      // note\n      \"x\": {\"$value\": 1}\n    }\n  }\n}\n");
+    }
+
     [Fact]
     public void Rename_of_a_root_token_is_refused()
     {
