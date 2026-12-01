@@ -27,7 +27,8 @@ Each entry: what is wrong, how it shows up, where it was found, and what AmberIn
 - **Upstream:** KNI (`Xna.Framework.Game`, `Game.Exiting` and `OnExiting(EventArgs)` in the source on its main branch).
 - **Symptom:** a game cannot refuse to close, so an editor built on KNI cannot ask about unsaved changes when its window is closed; MonoGame 3.8.1 added `ExitingEventArgs.Cancel` for this.
 - **Found:** Phase 04, T04.7.1.
-- **Meanwhile:** the desktop editor marks unsaved changes in its file line and the close prompt waits (phase-04 Open questions).
+- **Request:** a cancellable exit, as MonoGame's `ExitingEventArgs.Cancel`, so a game can ask before its window closes. To be reported by the owner (phase-04 Open questions, accepted recommendation).
+- **Meanwhile:** the desktop editor asks about unsaved changes on its own Open and Close actions and marks them in its file line; closing the window discards them.
 
 ### KNI 4.2 BlazorGL needs the `Module` global removed in .NET 9
 

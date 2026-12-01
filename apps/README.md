@@ -17,7 +17,8 @@ Run from the repository root. `gumcli` is a local tool pinned in `.config/dotnet
 ```bash
 dotnet tool restore
 dotnet build apps/AmberIndex.Editor.slnx
-# The desktop head opens the token file named on its command line (no open dialog yet, T04.3.2); Save writes back to it.
+# The desktop head opens the token file named on its command line, if any; Open... shows the system's open dialog
+# (zenity or kdialog on Linux), Save writes back in place, and Open or Close ask first about unsaved changes.
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json
