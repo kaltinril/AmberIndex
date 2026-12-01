@@ -1,6 +1,6 @@
 # Phase 08: First prerelease and consumer adoption
 
-> **Status**: Done except owner items: publishing `0.1.0-preview` (T08.6.2), handing Victor the adoption note and the Gum list (T08.6.3, T08.3.2), and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2)
+> **Status**: Done except owner items: handing Victor the adoption note and the Gum list (T08.6.3, T08.3.2), and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2)
 
 **Goal:** The first AmberIndex prerelease is on nuget.org and a sample or consumer spike uses it as a package; one token value is shown driving several consumers at once; and the Gum tool, the FRB2 runtimes, the FlatRedBall editor, ShadowDusk and KernSmith each have a proven path to adopt it. Victor owns the AnimationEditor's adoption.
 
@@ -33,7 +33,7 @@
 The first milestone of the whole plan.
 
 - [x] T08.6.1 Write the failing check first (platforms): a spike project under `samples/` (or a consumer branch, owner-directed) that references AmberIndex **by package version from a local feed**, not by project reference, loads a base and `Hard.tokens.json` from streams, reads handles and reloads one layer. **Accept:** red until the package exists; green against a locally packed `.nupkg`.
-- [ ] T08.6.2 Publish `0.1.0-preview` through Phase 16's release workflow and switch the spike to the nuget.org prerelease. **Accept:** the spike restores from nuget.org and runs; the version is recorded in `CHANGELOG.md`.
+- [x] T08.6.2 Publish `0.1.0-preview` through Phase 16's release workflow and switch the spike to the nuget.org prerelease. **Accept:** the spike restores from nuget.org and runs; the version is recorded in `CHANGELOG.md`. Done: `0.1.0-preview.1` published to nuget.org on 2026-12-01 by `release.yml`; clean `net10.0` and `net8.0` console projects restored it from nuget.org and loaded, resolved, edited and saved a token file. `samples/PackageSpike` keeps its local feed so it tests the current code.
 - [ ] T08.6.3 Hand Victor an informational adoption note for the AnimationEditor: package ID and version, the API that covers parse, resolve, per-token errors, the picker list and reload, and the design doc's list of what stays in the AnimationEditor. **Accept:** note delivered; no AnimationEditor change is made from this plan.
 
 ### F08.7 One value, several consumers
