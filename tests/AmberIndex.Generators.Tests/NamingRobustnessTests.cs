@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Microsoft.CodeAnalysis;
 using Shouldly;
 using Xunit;
 using static AmberIndex.Generators.Tests.GeneratorHarness;
@@ -28,6 +29,19 @@ public sealed class NamingRobustnessTests
 
         diagnostics.Length.ShouldBe(Count);
         diagnostics.ShouldAllBe(d => d.Id == "AMB0017" && d.GetMessage(CultureInfo.InvariantCulture).Length < 400);
+    }
+
+    // A file past the core's size limit is one short diagnostic, not one per token and not a silent empty class.
+    [Fact]
+    public void A_file_over_the_size_limit_reports_one_short_diagnostic()
+    {
+        var json = new StringBuilder("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"b\": {\"$value\": 1}");
+        json.Append(' ', (16 * 1024 * 1024) - json.Length).Append('}');
+
+        var (_, _, diagnostics) = Run(new TokenFile("C:/game/game.tokens.json", json.ToString(), "GameTokens"));
+
+        diagnostics.Select(d => (d.Id, d.Severity, d.Descriptor.Title.ToString(CultureInfo.InvariantCulture))).ShouldBe([("AMB0041", DiagnosticSeverity.Error, "FileTooLarge")]);
+        diagnostics[0].GetMessage(CultureInfo.InvariantCulture).Length.ShouldBeLessThan(400);
     }
 
     [Fact]

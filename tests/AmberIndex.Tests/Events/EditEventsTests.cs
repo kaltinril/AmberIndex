@@ -30,6 +30,25 @@ public sealed class EditEventsTests
         edited.GetDouble("b").ShouldBe(2);
     }
 
+    // The set-wide event and the typed handle agree when an edit changes what an alias inside a composite resolves to
+    // (QA on the release candidate, finding 1).
+    [Fact]
+    public void An_edit_to_a_token_a_composite_refers_to_changes_the_composite()
+    {
+        var (tokens, document) = Set("""{"lh": {"$type": "number", "$value": 1.5}, "t": {"$type": "typography", "$value": {"fontFamily": "Arial", "fontSize": {"value": 16, "unit": "px"}, "fontWeight": 400, "letterSpacing": {"value": 0, "unit": "px"}, "lineHeight": "{lh}"}}}""");
+        var handle = tokens.Typography("t");
+        var handleEvents = 0;
+        handle.Changed += (_, _) => handleEvents++;
+        var paths = new List<string>();
+        tokens.Changed += e => paths.AddRange(e.Changes.Select(c => c.Path));
+
+        document.SetValue("lh", 2.0).Applied.ShouldBeTrue();
+
+        paths.ShouldBe(["lh", "t"]);
+        handleEvents.ShouldBe(1);
+        handle.Value.LineHeight.ShouldBe(2);
+    }
+
     [Fact]
     public void Structural_edits_add_and_remove_paths()
     {
