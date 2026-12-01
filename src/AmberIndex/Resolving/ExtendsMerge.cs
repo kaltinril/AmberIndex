@@ -368,7 +368,7 @@ internal sealed class ExtendsMerge
     }
 
     private void Add(LayerMember at, TokenErrorKind kind, WrittenGroup group, string message) =>
-        errors.Add(at.Layer, kind, at.Member.ValueSpan.Start, group.Path, message);
+        errors.Add(at.Layer, kind, at.Member.ValueSpan.Start, group.Last, message);
 
     private void NotGroup(WrittenGroup group, LayerMember at) =>
         Add(at, TokenErrorKind.ExtendsTargetNotGroup, group,
@@ -544,7 +544,7 @@ internal sealed class ExtendsMerge
             else
             {
                 var last = group.Last;
-                errors.Add(group.Layer, TokenErrorKind.CircularExtends, last.Holder?.KeySpan.Start ?? last.Span.Start, group.Path, message);
+                errors.Add(group.Layer, TokenErrorKind.CircularExtends, last.Holder?.KeySpan.Start ?? last.Span.Start, last, message);
             }
         }
     }

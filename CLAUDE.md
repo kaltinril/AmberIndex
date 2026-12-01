@@ -90,6 +90,13 @@ dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release
 dotnet pack src/AmberIndex/AmberIndex.csproj -c Release -o artifacts/pack-check
 pwsh eng/Test-PackageDependencies.ps1 artifacts/pack-check
 
+# Generator package check: packs AmberIndex and AmberIndex.Generators into a temporary feed (no folder argument), checks the
+# generator package's layout and runs a consumer restored from it; must print "Generator package smoke OK". -Configuration Debug optional.
+pwsh eng/Test-GeneratorPackage.ps1
+
+# Package spike: packs the core into a temporary feed and runs samples/PackageSpike against it; must print "Package spike OK".
+pwsh eng/Test-PackageSpike.ps1
+
 # Record a new fixture's SHA-256 in tests/AmberIndex.Tests/Fixtures/fixtures.sha256 (the corpus-drift guard fails,
 # naming the fixture, until you do; commit the manifest with the fixture). It refuses to record a CHANGED or removed
 # fixture unless you add -AcceptChanges; check git diff first, since that is the drift the guard exists to catch.

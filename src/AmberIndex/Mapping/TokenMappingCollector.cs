@@ -47,7 +47,7 @@ public struct TokenMappingCollector
     public bool Find(TokenScope scope, string name, string? alternative, bool ignoreCase, bool required, int ordinal, string member, out string found)
     {
         var outcome = Resolve(scope, name, alternative, ignoreCase, out found);
-        if (changes is not null && !Touches(changes.Changes, scope.Path, found))
+        if (changes is not null && !changes.ChangedPaths.Touches(scope.Path, found))
         {
             Skip(ordinal);
             return false;
@@ -325,29 +325,6 @@ public struct TokenMappingCollector
         }
 
         return 0;
-    }
-
-    // Whether a change is at the path scopePath.name or below it, compared in place so that nothing is built.
-    private static bool Touches(IReadOnlyList<TokenChange> changes, string scopePath, string name)
-    {
-        var start = scopePath.Length == 0 ? 0 : scopePath.Length + 1;
-        for (var i = 0; i < changes.Count; i++)
-        {
-            var path = changes[i].Path;
-            if (path.Length < start + name.Length
-                || (start > 0 && (path[scopePath.Length] != '.' || string.CompareOrdinal(path, 0, scopePath, 0, scopePath.Length) != 0))
-                || string.CompareOrdinal(path, start, name, 0, name.Length) != 0)
-            {
-                continue;
-            }
-
-            if (path.Length == start + name.Length || path[start + name.Length] == '.')
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static string TypeOf<T>()

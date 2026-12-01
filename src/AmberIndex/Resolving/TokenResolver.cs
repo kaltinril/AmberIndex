@@ -96,8 +96,8 @@ internal static class TokenResolver
 
     public static ResolvedTokens Resolve(TokenDocument document) => document.Resolve();
 
-    internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict) =>
-        Resolve([new ResolveLayer(source, root, strict)]);
+    internal static ResolvedTokens Resolve(byte[] source, ObjectNode? root, bool strict, int maxAliasChainLength) =>
+        Resolve([new ResolveLayer(source, root, strict, maxAliasChainLength)]);
 
     // The layers merge first, so $extends and every reference resolve over the merged tree (Resolver Module §6.3).
     internal static ResolvedTokens Resolve(IReadOnlyList<ResolveLayer> layers)
@@ -116,7 +116,13 @@ internal static class TokenResolver
                 length += layer.Source.Length;
             }
 
-            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors, merge, length);
+            var chainLimits = new int[layers.Count];
+            for (var i = 0; i < chainLimits.Length; i++)
+            {
+                chainLimits[i] = layers[i].MaxAliasChainLength;
+            }
+
+            var walker = new Walker(new ResolvedTokens(top, tokens, []), errors, merge, length, chainLimits);
             foreach (var token in tokens)
             {
                 if (token.Visit != Finished)
@@ -297,6 +303,7 @@ internal static class TokenResolver
         private const string NullValue = "A $value of null fits no token type; spec 8 and 9 define none that allows it.";
         private const string NotANumber = "This token is a number token, but its value is not a JSON number (spec 8.7).";
         private const string OutOfRange = "This number has no finite double value; its text is kept as written (spec 8.7).";
+        private const string ChainTooLong = "This token's chain of references is longer than TokenLoadOptions.MaxAliasChainLength allows (1,024 links by default), so it has no value; raise the option to resolve it.";
         private const string SubstitutionLimit = "The values this value's {\"$ref\"} objects stand for are larger than the file allows to be substituted (a limit against one large value copied into many tokens), so the token has no value.";
         private const string UnknownTypeMessage = "This token's type is not one the DTCG format defines (spec 8), so other tools may reject the file; the token is kept as raw JSON.";
 
@@ -343,11 +350,15 @@ internal static class TokenResolver
         // Messages that quote text from a file, by layer, where that text starts and the kind: inherited copies of a token
         // share its defining text, so they share the message (the long-name rule, T13.2.4).
         private readonly Dictionary<long, string> messages = [];
+
+        // Each layer's TokenLoadOptions.MaxAliasChainLength, by layer index.
+        private readonly int[] chainLimits;
         private readonly Dictionary<ObjectNode, string> groupTypeMessages = [];
 
-        public Walker(ResolvedTokens resolved, LayerErrors errors, ExtendsMerge merge, long sourceLength)
+        public Walker(ResolvedTokens resolved, LayerErrors errors, ExtendsMerge merge, long sourceLength, int[] chainLimits)
         {
             this.resolved = resolved;
+            this.chainLimits = chainLimits;
             this.errors = errors;
             this.merge = merge;
             pathCharacters = PathCharactersAllowance + (PathCharactersPerByte * sourceLength);
@@ -384,7 +395,7 @@ internal static class TokenResolver
         {
             if (MayName(token))
             {
-                errors.Add(layer, kind, at, token.Path, message);
+                errors.Add(layer, kind, at, token, message);
             }
         }
 
@@ -979,6 +990,19 @@ internal static class TokenResolver
 
                     node.Location = need.Location;
                     node.Need = null;
+
+                    // A whole-value reference is one link more than the token it names, whose length is already known
+                    // (it is located), so the length costs nothing to count however the chain is walked.
+                    if (node is ResolvedToken { IsWholeReference: true } token && need is ResolvedToken target && ReferenceEquals(token.Target, target))
+                    {
+                        token.ChainLength = target.ChainLength + 1;
+                        if (token.ChainLength > chainLimits[token.Layer])
+                        {
+                            token.Location = null;
+                            Fail(token, TokenErrorKind.AliasChainTooLong, token.ReferenceAt, ChainTooLong);
+                            return null;
+                        }
+                    }
                 }
 
                 if (node.Location is null)
@@ -1348,7 +1372,7 @@ internal static class TokenResolver
         }
 
         // Spec 8, 8.7: a number token's value must be a JSON number, read with the internal parser (D-08; a lexeme with no
-        // finite double is out of range, matrix A30); no type allows null (matrix A22). A type Phase 10 resolves is parsed in
+        // finite double is out of range, matrix A30); no official type allows null (matrix A22). A type Phase 10 resolves is parsed in
         // full (CheckTyped); every other official type stays raw, with only the cheap shape checks (T02.7.3). A whole-value
         // reference has its target's value, already checked there.
         private void CheckValue(ResolvedToken token)
@@ -1366,7 +1390,8 @@ internal static class TokenResolver
             var at = location.Holder == token ? location.Span.Start : token.ReferenceAt;
             if (token.Type != NumberType)
             {
-                if (location.Kind == RawValueKind.Null)
+                // A22 covers the official types; a non-standard or vendor type's value stays raw, null included (default).
+                if (location.Kind == RawValueKind.Null && (token.Type is null || TypeDetermination.IsDefined(token.Type)))
                 {
                     Break(token, token);
                     Report(TokenErrorKind.TypeMismatch, at, token, NullValue);
@@ -1458,7 +1483,7 @@ internal static class TokenResolver
                 token.KeptRaw = true;
                 if (MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, outcome.Message ??= outcome.LegacyString
+                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token, outcome.Message ??= outcome.LegacyString
                         ? ValueShape.OlderStringForm(type)
                         : ValueShape.OlderStringFormInside(type));
                 }
@@ -1475,7 +1500,7 @@ internal static class TokenResolver
                 // stands, with a Violation.
                 if (error is ValueParseError.InvalidHex or ValueParseError.UnknownMember && MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
+                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
             }
             else if (TypedValues.KeepsRaw(error))
@@ -1483,7 +1508,7 @@ internal static class TokenResolver
                 token.KeptRaw = true;
                 if (MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
+                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
             }
             else

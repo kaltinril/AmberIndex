@@ -51,47 +51,53 @@ public sealed class ClassTreeTests
 
                 public static partial class Enemy
                 {
-                    private static global::AmberIndex.SingleTokenHandle? __Speed;
+                    private static readonly string __path1 = "Enemy";
 
-                    /// <summary>The handle of <c>Enemy.Speed</c> (number).</summary>
-                    public static global::AmberIndex.SingleTokenHandle Speed => __Speed ??= __Set.Single("Enemy.Speed");
+                    private static global::AmberIndex.SingleTokenHandle? __h_Speed;
+
+                    /// <summary>The handle of <c>Speed</c> (number).</summary>
+                    public static global::AmberIndex.SingleTokenHandle Speed => __h_Speed ??= __Set.Single(__path1 + ".Speed");
 
                     public static partial class Boss
                     {
-                        private static global::AmberIndex.SingleTokenHandle? __Eye;
+                        private static readonly string __path2 = __path1 + ".Boss";
 
-                        /// <summary>The handle of <c>Enemy.Boss.Eye</c> (number).</summary>
-                        public static global::AmberIndex.SingleTokenHandle Eye => __Eye ??= __Set.Single("Enemy.Boss.Eye");
+                        private static global::AmberIndex.SingleTokenHandle? __h_Eye;
+
+                        /// <summary>The handle of <c>Eye</c> (number).</summary>
+                        public static global::AmberIndex.SingleTokenHandle Eye => __h_Eye ??= __Set.Single(__path2 + ".Eye");
 
                         internal static void __Reset()
                         {
-                            __Eye = null;
+                            __h_Eye = null;
                         }
                     }
 
                     internal static void __Reset()
                     {
-                        __Speed = null;
+                        __h_Speed = null;
                         Boss.__Reset();
                     }
                 }
 
                 public static partial class brand
                 {
-                    private static global::AmberIndex.TypedTokenHandle<global::AmberIndex.TokenColor>? __primary;
+                    private static readonly string __path1 = "brand";
 
-                    /// <summary>The handle of <c>brand.primary</c> (color).</summary>
-                    public static global::AmberIndex.TypedTokenHandle<global::AmberIndex.TokenColor> primary => __primary ??= __Set.Color("brand.primary");
+                    private static global::AmberIndex.TypedTokenHandle<global::AmberIndex.TokenColor>? __h_primary;
 
-                    private static global::AmberIndex.RawTokenHandle? __gap;
+                    /// <summary>The handle of <c>primary</c> (color).</summary>
+                    public static global::AmberIndex.TypedTokenHandle<global::AmberIndex.TokenColor> primary => __h_primary ??= __Set.Color(__path1 + ".primary");
 
-                    /// <summary>The handle of <c>brand.gap</c> (dimension).</summary>
-                    public static global::AmberIndex.RawTokenHandle gap => __gap ??= __Set.Raw("brand.gap");
+                    private static global::AmberIndex.RawTokenHandle? __h_gap;
+
+                    /// <summary>The handle of <c>gap</c> (dimension).</summary>
+                    public static global::AmberIndex.RawTokenHandle gap => __h_gap ??= __Set.Raw(__path1 + ".gap");
 
                     internal static void __Reset()
                     {
-                        __primary = null;
-                        __gap = null;
+                        __h_primary = null;
+                        __h_gap = null;
                     }
                 }
 

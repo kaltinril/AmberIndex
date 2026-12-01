@@ -19,7 +19,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class ResolutionWorkTests
 {
-    private const int GuardSeconds = 60;
+    private const int GuardSeconds = Guard.HangSeconds;
 
     public static TheoryData<string> Shapes { get; } = new(
         "alias chain", "pointer chain", "aliases into one chain", "cycle", "pointer diamond", "extends fan-out", "extends chain",
@@ -48,7 +48,8 @@ public sealed class ResolutionWorkTests
     private static (long Bytes, ResolvedTokens Resolved) Cost(string text) =>
         Guard.Within(GuardSeconds, () =>
         {
-            var document = TokenDocument.Load(text);
+            // The chains are far past the default MaxAliasChainLength; this test is about the work, not that limit.
+            var document = TokenDocument.Load(text, new TokenLoadOptions { MaxAliasChainLength = int.MaxValue });
             var resolved = TokenResolver.Resolve(document);
 #if NET
             return (Allocation.Least(() => TokenResolver.Resolve(document)), resolved);

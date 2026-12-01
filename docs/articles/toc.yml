@@ -8,10 +8,14 @@
   href: hot-reload.md
 - name: Typed accessors
   href: typed-accessors.md
+- name: Mapping tokens to and from classes
+  href: mapping.md
 - name: Errors and Strict
   href: errors-and-strict.md
 - name: Editing and saving
   href: editing.md
+- name: Token editor
+  href: editor.md
 - name: One value, many systems
   href: one-value-many-systems.md
 - name: Native AOT and trimming

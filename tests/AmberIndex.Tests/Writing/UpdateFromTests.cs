@@ -104,4 +104,154 @@ public sealed class UpdateFromTests
         result.Changed.ShouldBeEmpty();
         document.Version.ShouldBe(0);
     }
+
+    private const string Extended = """{"a": {"$type": "number", "x": {"$value": 1}}, "b": {"$extends": "{a}"}}""";
+
+    // A token a group inherits through $extends (spec 6.4.2) is not missing: an equal source value writes nothing, so the
+    // token keeps following its base (QA on the release candidate, finding 2).
+    [Fact]
+    public void An_inherited_token_with_the_same_value_is_left_inherited()
+    {
+        var document = TokenDocument.Load(Extended);
+
+        var result = document.UpdateFrom(new TokenDocumentBuilder().Token("a.x", 1).Token("b.x", 1).Build());
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        (result.Changed.Count, result.Added.Count).ShouldBe((0, 0));
+        document.Version.ShouldBe(0);
+        document.ToString().ShouldBe(Extended);
+    }
+
+    // A document updated from a copy of itself changes nothing, inherited tokens included.
+    [Fact]
+    public void An_update_from_a_copy_with_inherited_tokens_changes_nothing()
+    {
+        var document = TokenDocument.Load(Extended);
+
+        var result = document.UpdateFrom(TokenDocument.Load(Extended));
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        (result.Changed.Count, result.Added.Count).ShouldBe((0, 0));
+        document.ToString().ShouldBe(Extended);
+    }
+
+    // An inherited token whose source value differs, from the start or once its base changed, gets a local override.
+    [Fact]
+    public void An_inherited_token_with_another_value_gets_an_override()
+    {
+        var differs = TokenDocument.Load(Extended);
+        var result = differs.UpdateFrom(new TokenDocumentBuilder().Token("a.x", 1).Token("b.x", 2).Build());
+        result.Added.ShouldBe(["b.x"]);
+        Read(differs).ShouldBe((1, 2));
+
+        var baseMoved = TokenDocument.Load(Extended);
+        result = baseMoved.UpdateFrom(new TokenDocumentBuilder().Token("a.x", 2).Token("b.x", 1).Build());
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Changed.ShouldBe(["a.x"]);
+        result.Added.ShouldBe(["b.x"]);
+        Read(baseMoved).ShouldBe((2, 1));
+    }
+
+    // The update reads with the document's own load options (finding 3): here a file past the default size limit.
+    [Fact]
+    public void The_update_reads_with_the_document_s_load_options()
+    {
+        var json = new System.Text.StringBuilder("{\"a\": {\"$type\": \"number\", \"$value\": 1}");
+        var text = json.Append(' ', 16 * 1024 * 1024).Append('}').ToString();
+        var document = TokenDocument.Load(text, new TokenLoadOptions { MaxFileSize = 32L * 1024 * 1024 });
+
+        var result = document.UpdateFrom(new TokenDocumentBuilder().Token("a", 2).Build());
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Changed.ShouldBe(["a"]);
+    }
+
+    // A source token with no value refuses the update with its own error, and throws nothing (finding 4).
+    [Fact]
+    public void A_source_token_that_does_not_resolve_refuses_the_update_with_its_error()
+    {
+        var document = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}}""");
+
+        var result = document.UpdateFrom(TokenDocument.Load("""{"a": {"$type": "number", "$value": "{nowhere}"}}"""));
+
+        result.Applied.ShouldBeFalse();
+        (result.Error!.Kind, result.Error.Path).ShouldBe((TokenErrorKind.MissingAliasTarget, "a"));
+        document.Version.ShouldBe(0);
+    }
+
+    // A $ref token the document lacks is added keeping its reference, as an alias is (Phase 05 keeps references), in the
+    // {"$ref"} value form AddToken writes; before, its missing $value was written as null and the add refused.
+    [Fact]
+    public void A_missing_ref_token_is_added_with_its_reference()
+    {
+        var document = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}}""");
+
+        var result = document.UpdateFrom(TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}, "r": {"$type": "number", "$ref": "#/a"}}"""));
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Added.ShouldBe(["r"]);
+        document.ToString().ShouldContain("\"$value\": {\"$ref\": \"#/a\"}", Case.Sensitive);
+        var tokens = new TokenSet();
+        tokens.AddLayer(document);
+        tokens.GetDouble("r").ShouldBe(1);
+        document.SetValue("a", 2).Applied.ShouldBeTrue();
+        tokens.GetDouble("r").ShouldBe(2);
+    }
+
+    // The source is read with its own load options, so a valid source larger than the target's MaxFileSize is read whole;
+    // an unreadable copy never stands for an empty source, which DeleteMissing would turn into deleting every token (PR #50
+    // review).
+    [Fact]
+    public void A_source_past_the_target_s_size_limit_is_read_with_its_own_options()
+    {
+        const string Target = """{"a": {"$type": "number", "$value": 1}, "b": {"$type": "number", "$value": 2}}""";
+        var document = TokenDocument.Load(Target, new TokenLoadOptions { MaxFileSize = 200 });
+        var sourceJson = Target.Substring(0, Target.Length - 1) + new string(' ', 320) + "}";
+        sourceJson.Length.ShouldBeInRange(380, 420);
+        var source = TokenDocument.Load(sourceJson, new TokenLoadOptions { MaxFileSize = 10000 });
+        source.Errors.ShouldBeEmpty();
+
+        var result = document.UpdateFrom(source, new TokenUpdateOptions { DeleteMissing = true });
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Removed.ShouldBeEmpty();
+        document.ToString().ShouldBe(Target);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_malformed_source_is_refused_and_the_target_is_unchanged(bool deleteMissing)
+    {
+        const string Target = """{"a": {"$type": "number", "$value": 1}, "b": {"$type": "number", "$value": 2}}""";
+        var document = TokenDocument.Load(Target);
+
+        var result = document.UpdateFrom(TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}"""), new TokenUpdateOptions { DeleteMissing = deleteMissing });
+
+        result.Applied.ShouldBeFalse();
+        result.Error!.Kind.ShouldBe(TokenErrorKind.MalformedJson);
+        result.Removed.ShouldBeEmpty();
+        document.ToString().ShouldBe(Target);
+        document.Version.ShouldBe(0);
+    }
+
+    // A new empty group is added and reported (finding 5).
+    [Fact]
+    public void A_new_empty_group_is_added_and_reported()
+    {
+        var document = TokenDocument.Load("""{"a": {"$type": "number", "$value": 1}}""");
+
+        var result = document.UpdateFrom(new TokenDocumentBuilder().Token("a", 1).Group("g").Build());
+
+        result.Applied.ShouldBeTrue(result.Error?.Message);
+        result.Added.ShouldBe(["g"]);
+        document.ToString().ShouldContain("\"g\"", Case.Sensitive);
+    }
+
+    private static (double A, double B) Read(TokenDocument document)
+    {
+        var tokens = new TokenSet();
+        tokens.AddLayer(document);
+        return (tokens.GetDouble("a.x"), tokens.GetDouble("b.x"));
+    }
 }

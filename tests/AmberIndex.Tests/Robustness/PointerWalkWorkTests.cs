@@ -18,7 +18,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class PointerWalkWorkTests
 {
-    private const int GuardSeconds = 20;
+    private const int GuardSeconds = Guard.HangSeconds;
 
     // B1: the walk lands on the reference it is resolving, directly, through another token, or with a growing pointer.
     // Matrix A26: every token whose value holds a reference of the loop is broken and circular, at its first such reference,

@@ -59,6 +59,20 @@ public sealed class OpenFileTests
         changed.ShouldContain(nameof(EditorViewModel.Details));
     }
 
+    // The user chose the file, so a file past the loader's default 16 MB limit still opens with its tokens.
+    [Fact]
+    public async Task A_file_over_the_default_size_limit_opens_with_its_tokens()
+    {
+        var large = "{\"Speed\": {\"$type\": \"number\", \"$value\": 120}" + new string(' ', 17 * 1024 * 1024) + "}";
+        var editor = new EditorViewModel(new FakeFileAccess().Returns("large.tokens.json", large));
+
+        var opened = await editor.OpenAsync(TestContext.Current.CancellationToken);
+
+        opened.ShouldBeTrue();
+        editor.Errors.ShouldBeEmpty();
+        editor.Roots.Count.ShouldBe(1);
+    }
+
     [Fact]
     public async Task A_malformed_file_opens_with_its_error_listed()
     {

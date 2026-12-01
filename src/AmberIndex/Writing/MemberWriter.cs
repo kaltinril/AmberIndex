@@ -127,9 +127,13 @@ internal static class MemberWriter
         var previousComma = comma < 0 && index > 0 ? CommaAfter(source, members[index - 1].ValueSpan.End) : -1;
         var startsLine = StartsLine(source, start);
         var lineEnd = AfterLineBreak(source, end);
+
+        // A comment on the lines directly above a member that starts its line belongs to it, and goes with it (accepted by
+        // default, 2026-11-30).
+        var above = CommentStart(source, container, index);
         if (startsLine && lineEnd >= 0)
         {
-            start = LineStart(source, start);
+            start = LineStart(source, above);
             end = lineEnd;
         }
         else if (previousComma >= 0 && IsBlank(source, previousComma + 1, start) && (!startsLine || SkipSpaces(source, end) == close))
@@ -139,6 +143,7 @@ internal static class MemberWriter
         }
         else if (comma >= 0 || startsLine)
         {
+            start = above;
             // "a": 1, "b": 2 loses "a": 1, and the gap before "b"; a comment after a member that starts its line keeps the
             // line's indent; a member whose line ends after its comma takes the spaces before it, so no line ends in one.
             while (end < close && IsSpace(source[end]))
@@ -268,6 +273,91 @@ internal static class MemberWriter
         }
 
         return offset;
+    }
+
+    /// <summary>
+    /// Returns where the comment on the lines directly above member <paramref name="index"/> of <paramref name="container"/>
+    /// starts, the comment that belongs to the member: whole lines of <c>//</c> or <c>/* */</c> comments with no blank line
+    /// between them and the member, below the previous member and the container's opening brace. Returns the member's own
+    /// start when it has none, or when it does not start its line.
+    /// </summary>
+    public static int CommentStart(byte[] source, ObjectNode container, int index)
+    {
+        var member = container.Members[index];
+        var start = member.KeySpan.Start;
+        if (!StartsLine(source, start))
+        {
+            return start;
+        }
+
+        var floor = index > 0 ? container.Members[index - 1].ValueSpan.End : container.Span.Start + 1;
+        var lineStart = LineStart(source, start);
+        while (lineStart > floor)
+        {
+            // The line above: back over its line break, then to its start.
+            var contentEnd = lineStart;
+            if (source[contentEnd - 1] == (byte)'\n')
+            {
+                contentEnd--;
+            }
+
+            if (contentEnd > floor && source[contentEnd - 1] == (byte)'\r')
+            {
+                contentEnd--;
+            }
+
+            var above = LineStart(source, contentEnd);
+            if (above < floor)
+            {
+                break;
+            }
+
+            var first = above;
+            while (first < contentEnd && IsSpace(source[first]))
+            {
+                first++;
+            }
+
+            var last = contentEnd;
+            while (last > first && IsSpace(source[last - 1]))
+            {
+                last--;
+            }
+
+            if (last - first >= 2 && source[first] == (byte)'/' && source[first + 1] == (byte)'/')
+            {
+                start = first;
+                lineStart = above;
+                continue;
+            }
+
+            // The end of a block comment: the whole block, which must start its own line.
+            if (last - first >= 2 && source[last - 2] == (byte)'*' && source[last - 1] == (byte)'/'
+                && BlockStart(source, floor, last - 2) is { } open && StartsLine(source, open))
+            {
+                start = open;
+                lineStart = LineStart(source, open);
+                continue;
+            }
+
+            break;
+        }
+
+        return start;
+    }
+
+    // Where the block comment ending just before end begins: the last "/*" at or after floor.
+    private static int? BlockStart(byte[] source, int floor, int end)
+    {
+        for (var i = end - 2; i >= floor; i--)
+        {
+            if (source[i] == (byte)'/' && source[i + 1] == (byte)'*')
+            {
+                return i;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Returns the spaces and tabs that start the line holding <paramref name="offset"/>.</summary>

@@ -7,8 +7,8 @@ namespace AmberIndex;
 
 /// <summary>
 /// A resolved <c>color</c> value (spec 8.1, DTCG Color Module 2025.10 section 4): a color space, three components
-/// in that space's order, an alpha and an optional <c>hex</c> fallback, exactly as the token file holds them. The only
-/// conversion so far is <see cref="TryToSrgbBytes"/>, from <c>srgb</c>.
+/// in that space's order, an alpha and an optional <c>hex</c> fallback, exactly as the token file holds them.
+/// <see cref="TryToSrgbBytes"/> converts it to 8-bit sRGB.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -107,34 +107,31 @@ public readonly struct TokenColor : IEquatable<TokenColor>
     };
 
     /// <summary>
-    /// Converts the color to 8-bit sRGB channels for game use: each component and <see cref="Alpha"/> times 255, rounded
-    /// to the nearest byte with halves away from zero, and a <c>none</c> component read as 0 (CSS Color 4, missing
-    /// components in a conversion). Only <c>srgb</c> converts so far; other spaces return false until their conversions
-    /// are added with reference values.
+    /// Converts the color to 8-bit sRGB channels for game use: each sRGB channel and <see cref="Alpha"/> times 255,
+    /// rounded to the nearest byte with halves away from zero, and a <c>none</c> component read as 0 (CSS Color 4,
+    /// missing components in a conversion). Every color space converts, by the CSS Color 4 formulas and matrices.
     /// </summary>
     /// <remarks>
-    /// An <c>srgb</c> color is always in gamut: its components are in [0, 1] (Color Module 4.2), so nothing is clipped.
-    /// The <see cref="Hex"/> fallback is never used.
+    /// <para>
+    /// <c>srgb</c>, <c>srgb-linear</c>, <c>hsl</c> and <c>hwb</c> colors are always inside the sRGB gamut. A color of
+    /// another space outside it is gamut mapped as CSS Color 4 section 14.2.2 defines: its OKLCh chroma is reduced by
+    /// binary search, at constant lightness and hue, until the color is in gamut or its clipped form is within one
+    /// just-noticeable difference (a deltaEOK of 0.02), and an OKLCh lightness of at least 1 or at most 0 is white or
+    /// black. The result is the same on every target framework. The <see cref="Hex"/> fallback is never used.
+    /// </para>
+    /// <para>
+    /// The method returns false only for a color whose conversion overflows <see cref="double"/>: a <c>lab</c> or
+    /// <c>oklab</c> axis, or an <c>lch</c> or <c>oklch</c> chroma, far beyond any visible color (around 1e100 and up),
+    /// which the Color Module leaves unbounded.
+    /// </para>
     /// </remarks>
     /// <param name="red">The red channel, or 0 when the method returns false.</param>
     /// <param name="green">The green channel, or 0 when the method returns false.</param>
     /// <param name="blue">The blue channel, or 0 when the method returns false.</param>
     /// <param name="alpha">The alpha channel, 255 for opaque, or 0 when the method returns false.</param>
-    /// <returns>False when <see cref="ColorSpace"/> has no conversion to sRGB yet.</returns>
-    public bool TryToSrgbBytes(out byte red, out byte green, out byte blue, out byte alpha)
-    {
-        if (ColorSpace != TokenColorSpace.Srgb)
-        {
-            red = green = blue = alpha = 0;
-            return false;
-        }
-
-        red = ToByte(Component0 ?? 0);
-        green = ToByte(Component1 ?? 0);
-        blue = ToByte(Component2 ?? 0);
-        alpha = ToByte(Alpha);
-        return true;
-    }
+    /// <returns>False when the conversion overflows.</returns>
+    public bool TryToSrgbBytes(out byte red, out byte green, out byte blue, out byte alpha) =>
+        SrgbConversion.TryToSrgbBytes(this, out red, out green, out blue, out alpha);
 
     /// <summary>Compares two colors; see <see cref="Equals(TokenColor)"/>.</summary>
     /// <param name="left">The first color.</param>
@@ -245,9 +242,6 @@ public readonly struct TokenColor : IEquatable<TokenColor>
 
     /// <summary>Returns whether <paramref name="alpha"/> is in <c>[0, 1]</c>.</summary>
     internal static bool IsAlphaInRange(double alpha) => alpha is >= 0 and <= 1;
-
-    // A channel in [0, 1] to a byte; the range is the constructor's check.
-    private static byte ToByte(double channel) => (byte)Math.Round(channel * 255, MidpointRounding.AwayFromZero);
 
     /// <summary>Returns whether <paramref name="text"/> is <c>#</c> followed by exactly six hex digits, either case.</summary>
     internal static bool IsHex6(string text)

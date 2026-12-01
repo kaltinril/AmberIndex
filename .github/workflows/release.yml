@@ -1,0 +1,148 @@
+name: Release
+
+# Run by the owner by hand (Actions > Release > Run workflow) on main, after the release PR is merged and main's CI is
+# green; the /release skill lists the steps. It publishes AmberIndex, AmberIndex.Generators and AmberIndex.Reflection to
+# nuget.org through Trusted Publishing (no stored API key) and creates the GitHub Release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to publish, exactly as <Version> in Directory.Build.props (for example 0.1.0-preview.1).
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One release at a time, and never cancel one half way through a push.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    # Optional on the owner's side: GitHub creates the environment on first use; protection rules added to it in the repository
+    # settings then gate this job, and the nuget.org Trusted Publishing policy may name it.
+    environment: release
+    timeout-minutes: 60
+    permissions:
+      contents: write # the GitHub Release and its tag
+      id-token: write # NuGet/login exchanges the OIDC token for a short-lived nuget.org API key
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dotnet-cached
+        with:
+          cache-name: release
+
+      # Before anything is built: the input must be the version the packages carry, the run must be on main, and
+      # CHANGELOG.md must hold the section that becomes the release notes.
+      - name: Check the version and the release notes
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/main') {
+            throw "Run the release workflow on main, not '$env:GITHUB_REF'."
+          }
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "'$env:VERSION' is not a SemVer version such as 0.1.0 or 0.1.0-preview.1."
+          }
+          $props = @(Select-Xml -Path Directory.Build.props -XPath '/Project/PropertyGroup/Version')
+          if ($props.Count -ne 1) {
+            throw "Expected exactly one <Version> in Directory.Build.props but found $($props.Count)."
+          }
+          $version = $props[0].Node.InnerText.Trim()
+          if ($version -cne $env:VERSION) {
+            throw "The version input '$env:VERSION' does not match <Version>$version</Version> in Directory.Build.props."
+          }
+
+          $heading = "## [$env:VERSION]"
+          $notes = New-Object System.Collections.Generic.List[string]
+          $found = $false
+          foreach ($line in Get-Content -LiteralPath CHANGELOG.md) {
+            if ($line.StartsWith('## [', [System.StringComparison]::Ordinal)) {
+              if ($found) { break }
+              $found = $line.StartsWith($heading, [System.StringComparison]::Ordinal)
+              continue
+            }
+            if ($found) { $notes.Add($line) }
+          }
+          $text = ($notes -join "`n").Trim()
+          if (-not $found -or $text.Length -eq 0) {
+            throw "CHANGELOG.md has no '$heading' section with content; the /release skill moves [Unreleased] into it."
+          }
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          [System.IO.File]::WriteAllText((Join-Path $PWD 'artifacts/release-notes.md'), $text + "`n")
+          Write-Host "Releasing $env:VERSION with these notes:"
+          Write-Host $text
+
+      - name: Build (warnings are errors)
+        run: dotnet build AmberIndex.slnx -c Release
+
+      # The full suite; main's CI has also run it on every OS and on the net48 host for this commit.
+      - name: Test
+        run: dotnet test --solution AmberIndex.slnx -c Release --no-build
+
+      - name: Pack
+        run: |
+          dotnet pack src/AmberIndex/AmberIndex.csproj -c Release --no-build -o artifacts/release
+          dotnet pack src/AmberIndex.Reflection/AmberIndex.Reflection.csproj -c Release --no-build -o artifacts/release
+          dotnet pack src/AmberIndex.Generators/AmberIndex.Generators.csproj -c Release --no-build -o artifacts/release
+          ls -l artifacts/release
+
+      # The same checks ci.yml runs. The dependency check takes one package at a time, so it gets each file; the generator
+      # check packs its own temporary feed and builds a consumer from it.
+      - name: Check the packages
+        shell: pwsh
+        run: |
+          $expected = @("AmberIndex.$env:VERSION.nupkg", "AmberIndex.Generators.$env:VERSION.nupkg", "AmberIndex.Reflection.$env:VERSION.nupkg")
+          $found = @(Get-ChildItem -LiteralPath artifacts/release -File -Filter '*.nupkg' | ForEach-Object Name | Sort-Object)
+          if (($found -join ',') -cne (($expected | Sort-Object) -join ',')) {
+            throw "Expected exactly $($expected -join ', ') in artifacts/release but found $($found -join ', ')."
+          }
+          ./eng/Test-PackageDependencies.ps1 "artifacts/release/AmberIndex.$env:VERSION.nupkg"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-PackageDependencies.ps1 "artifacts/release/AmberIndex.Reflection.$env:VERSION.nupkg"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-GeneratorPackage.ps1
+
+      - name: Log in to nuget.org (Trusted Publishing)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          # The nuget.org profile name that owns the Trusted Publishing policy. Not a secret: it is public on nuget.org.
+          user: Kaltinril
+
+      # dotnet nuget push sends each package's .snupkg with it. --skip-duplicate lets a re-run after a partial failure
+      # finish the packages that did not go out; a version already on nuget.org is never replaced.
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "artifacts/release/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      # The tag v<version> is created on the commit this run built. A prerelease version (one with a suffix) makes a
+      # prerelease. A re-run that finds the release already there leaves it alone.
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "The GitHub Release v$VERSION already exists."
+            exit 0
+          fi
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AmberIndex $VERSION" \
+            --notes-file artifacts/release-notes.md "${prerelease[@]}"

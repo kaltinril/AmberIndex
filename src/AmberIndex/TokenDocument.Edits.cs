@@ -402,7 +402,7 @@ public sealed partial class TokenDocument
         // Re-reading the whole edited text costs what the copy-on-write copy already costs, gives every later span its new
         // offset and every finding its new line and column, and is the post-edit validation: text that no longer reads as a
         // document is refused.
-        var (errors, root) = DocumentReader.Read(edited, strict);
+        var (errors, root) = DocumentReader.Read(edited, strict, maxFileSize);
         if (root is null)
         {
             return TokenEditResult.Refused(errors[0]);
@@ -544,6 +544,50 @@ public sealed partial class TokenDocument
         return null;
     }
 
+    // The first token, paired name by name as FirstNewlyBroken pairs them, whose type the edit changed from one type to
+    // another (a move into a group with another $type; accepted by default, 2026-11-30: a move never retypes a token). A
+    // token that gains a type it lacked, or loses one (then it is broken), is not retyped.
+    internal static (ResolvedToken Before, ResolvedToken After)? FirstRetyped(EffectiveEntry before, EffectiveEntry after)
+    {
+        if (before.Group is { } oldGroup && after.Group is { } newGroup)
+        {
+            return FirstRetyped(oldGroup, newGroup);
+        }
+
+        return before.Token is { } old && after.Token is { } now && Retyped(old, now) ? (old, now) : null;
+    }
+
+    internal static (ResolvedToken Before, ResolvedToken After)? FirstRetyped(EffectiveGroup beforeRoot, EffectiveGroup afterRoot)
+    {
+        var open = new Stack<(EffectiveGroup Before, EffectiveGroup After)>();
+        open.Push((beforeRoot, afterRoot));
+        while (open.Count > 0)
+        {
+            var (old, now) = open.Pop();
+            foreach (var entry in old.Children)
+            {
+                if (now.Find(entry.Name) is not { } match)
+                {
+                    continue;
+                }
+
+                if (entry.Group is { } oldGroup && match.Group is { } newGroup)
+                {
+                    open.Push((oldGroup, newGroup));
+                }
+                else if (entry.Token is { } token && match.Token is { } moved && Retyped(token, moved))
+                {
+                    return (token, moved);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool Retyped(ResolvedToken before, ResolvedToken after) =>
+        before.Type is { } was && after.Type is { } now && !string.Equals(was, now, StringComparison.Ordinal);
+
     // Enters the locks an edit holds while it is checked and published. For a layer of a token set with two or more
     // layers, the set's layer lock first, then this document's edit lock, the order TokenSet.Relocate takes them in, so
     // edits to two layers of one set are checked one at a time against each other's current text; the layer lock is
@@ -579,7 +623,7 @@ public sealed partial class TokenDocument
     // The resolution of a version, computed once: versions are immutable, so a racing second computation gives an equal
     // result, and whichever is published first is kept.
     private ResolvedTokens ResolvedOf(DocumentState version) =>
-        LazyInitializer.EnsureInitialized(ref version.Resolved, () => TokenResolver.Resolve(version.Source, version.Root, strict))!;
+        LazyInitializer.EnsureInitialized(ref version.Resolved, () => TokenResolver.Resolve(version.Source, version.Root, strict, maxAliasChainLength))!;
 
     private static TokenEditResult Refuse(DocumentState current, TokenErrorKind kind, string path, string message, int offset) =>
         TokenEditResult.Refused(Refusal(current, kind, path, message, offset));
@@ -630,7 +674,7 @@ public sealed partial class TokenDocument
             var merged = new ResolveLayer[layers.Length];
             for (var i = 0; i < layers.Length; i++)
             {
-                merged[i] = i == Layer ? new ResolveLayer(version.Source, version.Root, document.strict) : layers[i].ToLayer(out _);
+                merged[i] = i == Layer ? new ResolveLayer(version.Source, version.Root, document.strict, document.maxAliasChainLength) : layers[i].ToLayer(out _);
             }
 
             return TokenResolver.Resolve(merged);

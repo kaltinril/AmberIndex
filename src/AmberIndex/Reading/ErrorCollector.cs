@@ -26,7 +26,7 @@ internal sealed class ErrorCollector
     internal long DemotionVisits { get; private set; }
 
     /// <summary>Records a finding; its severity follows from the kind's class and the mode (object model section 5).</summary>
-    public void Add(TokenErrorKind kind, int offset, string? path, string message) =>
+    public void Add(TokenErrorKind kind, int offset, object? path, string message) =>
         findings.Add(new Finding(kind, offset, path, message, relatedOffset: -1, messageAfter: null));
 
     /// <summary>
@@ -34,14 +34,14 @@ internal sealed class ErrorCollector
     /// <see cref="TokenLoadOptions.Strict"/>. For <see cref="TokenErrorKind.TypeMismatch"/> from the cheap checks on
     /// official types kept raw (T02.7.3; project_decisions.md, Diagnostics and Strict).
     /// </summary>
-    public void AddViolation(TokenErrorKind kind, int offset, string? path, string message) =>
+    public void AddViolation(TokenErrorKind kind, int offset, object? path, string message) =>
         findings.Add(new Finding(kind, offset, path, message, relatedOffset: -1, messageAfter: null, violation: true));
 
     /// <summary>
     /// Records a finding whose message names another position: the message is <paramref name="messageBefore"/>,
     /// then "line L, column C" of <paramref name="relatedOffset"/>, then <paramref name="messageAfter"/>.
     /// </summary>
-    public void Add(TokenErrorKind kind, int offset, string? path, string messageBefore, int relatedOffset, string messageAfter) =>
+    public void Add(TokenErrorKind kind, int offset, object? path, string messageBefore, int relatedOffset, string messageAfter) =>
         findings.Add(new Finding(kind, offset, path, messageBefore, relatedOffset, messageAfter));
 
     /// <summary>
@@ -164,7 +164,7 @@ internal sealed class ErrorCollector
                 var finding = findings[i];
                 if (finding.Kind is TokenErrorKind.DuplicateKey or TokenErrorKind.InvalidUtf8 or TokenErrorKind.StrictJsonViolation)
                 {
-                    findings[i] = finding.With(demotion.Owner.Path, isDropped: false);
+                    findings[i] = finding.With(demotion.Owner, isDropped: false);
                 }
                 else
                 {
@@ -214,7 +214,7 @@ internal sealed class ErrorCollector
 
     private readonly struct Finding
     {
-        public Finding(TokenErrorKind kind, int offset, string? path, string message, int relatedOffset, string? messageAfter, bool dropped = false, bool violation = false)
+        public Finding(TokenErrorKind kind, int offset, object? path, string message, int relatedOffset, string? messageAfter, bool dropped = false, bool violation = false)
         {
             Dropped = dropped;
             Violation = violation;
@@ -230,7 +230,8 @@ internal sealed class ErrorCollector
 
         public int Offset { get; }
 
-        public string? Path { get; }
+        // The path, or the node or token whose path it is, built when the error's Path is read.
+        public object? Path { get; }
 
         public string Message { get; }
 
@@ -242,6 +243,6 @@ internal sealed class ErrorCollector
 
         public bool Violation { get; }
 
-        public Finding With(string? path, bool isDropped) => new(Kind, Offset, path, Message, RelatedOffset, MessageAfter, isDropped, Violation);
+        public Finding With(object? path, bool isDropped) => new(Kind, Offset, path, Message, RelatedOffset, MessageAfter, isDropped, Violation);
     }
 }

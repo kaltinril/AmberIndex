@@ -56,7 +56,7 @@ public sealed class ValueTypesSnippets
 
         TokenColor glow = tokens.GetColor("color.glow");
         double? hue = glow.Component2; // null: the file writes "none"
-        bool converted = glow.TryToSrgbBytes(out _, out _, out _, out _); // false: no conversion from oklch yet
+        glow.TryToSrgbBytes(out byte r, out byte g, out byte b, out _); // 231, 114, 155: hue none reads as 0
         #endregion
 
         accent.ColorSpace.ShouldBe(TokenColorSpace.Srgb);
@@ -64,7 +64,7 @@ public sealed class ValueTypesSnippets
         (red, green, blue, alpha).ShouldBe(((byte)255, (byte)102, (byte)0, (byte)204));
         glow.ColorSpace.ShouldBe(TokenColorSpace.Oklch);
         hue.ShouldBeNull();
-        converted.ShouldBeFalse();
+        (r, g, b).ShouldBe(((byte)231, (byte)114, (byte)155));
     }
 
     [Fact]

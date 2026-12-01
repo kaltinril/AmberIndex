@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Threading;
 
 namespace AmberIndex;
 
@@ -35,7 +36,9 @@ namespace AmberIndex;
 public sealed class TokenFileWatcher : IDisposable
 {
     private readonly TokenSet tokens;
-    private readonly FileSystemWatcher watcher;
+    // Replaced, never switched off and on, when the directory is watched again (Rewatch), so no change falls in a gap; read
+    // and written under watchLock, except by its own event handlers.
+    private FileSystemWatcher watcher;
 
     // Watches the directory's parent for the directory itself, so a deleted directory created again is watched again; null
     // for a root directory, or where the parent cannot be watched (then a deleted directory stays unwatched).
@@ -76,7 +79,7 @@ public sealed class TokenFileWatcher : IDisposable
         var mapped = new List<(TokenDocument Document, string File)>();
         foreach (var document in tokens.Layers)
         {
-            if (FileOf(document) is { } file && IsInside(file))
+            if (FileOf(document) is { } file && IsWatchable(file))
             {
                 mapped.Add((document, file));
             }
@@ -88,30 +91,9 @@ public sealed class TokenFileWatcher : IDisposable
         }
 
         // The watcher first, so a runtime that cannot watch fails before anything is registered with the set.
-        watcher = new FileSystemWatcher(this.directory);
+        watcher = NewWatcher();
         try
         {
-            watcher.IncludeSubdirectories = true;
-            watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
-
-            // The event's name is relative to the watched directory, so the path is rebuilt from the directory as given: a
-            // watcher may report the full path in another form (macOS reports /private/var for /var).
-            watcher.Changed += (_, e) => OnFile(e.Name);
-            watcher.Created += (_, e) => OnFile(e.Name);
-            watcher.Deleted += (_, e) => OnFile(e.Name);
-            watcher.Renamed += (_, e) =>
-            {
-                OnFile(e.OldName);
-                OnFile(e.Name);
-            };
-
-            // Lost events (an overflowed buffer, or the directory gone): any mapped file may have changed, and the watcher may
-            // have stopped.
-            watcher.Error += (_, _) =>
-            {
-                FlagAll();
-                Rewatch();
-            };
             foreach (var (document, file) in mapped)
             {
                 Register(document, file);
@@ -127,7 +109,9 @@ public sealed class TokenFileWatcher : IDisposable
         }
     }
 
-    // Raised on the watcher's thread after a file event was handled; a test waits on it instead of sleeping.
+    // Raised after a file event was handled, or a layer flagged by FlagAll, with the file's path; a test waits on it
+    // instead of sleeping. A change the old watcher saw but had not delivered when Rewatch replaced it is flagged by the
+    // FlagAll that follows, so it raises this too.
     internal event Action<string>? Flagged;
 
     // Raised once the watcher watches its directory again after losing it; a test waits on it.
@@ -136,9 +120,18 @@ public sealed class TokenFileWatcher : IDisposable
     /// <summary>Stops watching and removes the watcher's layers from the set's pending sources. Calling it again does nothing.</summary>
     public void Dispose()
     {
-        disposed = true;
+        // Disposed outside the lock: disposing a watcher can wait for its running event handler, which may be waiting
+        // for the lock in Rewatch.
+        FileSystemWatcher current;
+        lock (watchLock)
+        {
+            disposed = true;
+            current = watcher;
+        }
+
         parent?.Dispose();
-        watcher.Dispose();
+        current.Dispose();
+
         lock (registeredLock)
         {
             foreach (var document in registered)
@@ -155,9 +148,10 @@ public sealed class TokenFileWatcher : IDisposable
     {
         foreach (var document in tokens.Layers)
         {
-            if (FileOf(document) is { } file && IsInside(file))
+            if (FileOf(document) is { } file && IsWatchable(file))
             {
                 tokens.Flag(Register(document, file));
+                Flagged?.Invoke(file);
             }
         }
     }
@@ -191,7 +185,7 @@ public sealed class TokenFileWatcher : IDisposable
             if (disposed)
             {
                 // An event that was in flight when the watcher was disposed: hand back a source that is not registered.
-                return new PendingSource(document, Opener(file)) { Detached = true };
+                return new PendingSource(document, Opener(file)) { File = file, Detached = true };
             }
 
             if (!registered.Contains(document))
@@ -200,7 +194,46 @@ public sealed class TokenFileWatcher : IDisposable
             }
         }
 
-        return tokens.Watch(document, Opener(file));
+        return tokens.Watch(document, Opener(file), file);
+    }
+
+    private FileSystemWatcher NewWatcher()
+    {
+        var watching = new FileSystemWatcher(directory);
+        try
+        {
+            watching.IncludeSubdirectories = true;
+            watching.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
+
+            // The event's name is relative to the watched directory, so the path is rebuilt from the directory as given: a
+            // watcher may report the full path in another form (macOS reports /private/var for /var). A replaced watcher's
+            // late events are handled too; a flag twice is one flag.
+            watching.Changed += (_, e) => OnFile(e.Name);
+            watching.Created += (_, e) => OnFile(e.Name);
+            watching.Deleted += (_, e) => OnFile(e.Name);
+            watching.Renamed += (_, e) =>
+            {
+                OnFile(e.OldName);
+                OnFile(e.Name);
+            };
+
+            // Lost events (an overflowed buffer, or the directory gone): any mapped file may have changed, and the watcher may
+            // have stopped. A replaced watcher's error is about a directory already watched again, so it is ignored.
+            watching.Error += (sender, _) =>
+            {
+                if (ReferenceEquals(sender, Volatile.Read(ref watcher)))
+                {
+                    FlagAll();
+                    Rewatch();
+                }
+            };
+            return watching;
+        }
+        catch
+        {
+            watching.Dispose();
+            throw;
+        }
     }
 
     // A watcher on the parent directory that sees the watched directory created (or renamed into place) again.
@@ -233,34 +266,38 @@ public sealed class TokenFileWatcher : IDisposable
         }
     }
 
-    // Watches the directory again after losing it (the directory deleted and created again, or the watcher's error), then
-    // flags every watched layer, since any file may have changed meanwhile. Runs on a watcher's thread, so never throws;
+    // Watches the directory again after losing it (the directory deleted and created again, or the watcher's error): a new
+    // watcher is running before the old one stops, so a change at any moment is seen by one of them, and every watched
+    // layer is then flagged for what changed while the directory was gone. Runs on a watcher's thread, so never throws;
     // while the directory is missing it does nothing, and the parent watcher calls it again when the directory is back.
     private void Rewatch()
     {
+        FileSystemWatcher old;
         lock (watchLock)
         {
-            if (disposed)
+            if (disposed || !Directory.Exists(directory))
             {
                 return;
             }
 
+            FileSystemWatcher? fresh = null;
             try
             {
-                watcher.EnableRaisingEvents = false;
-                if (!Directory.Exists(directory))
-                {
-                    return;
-                }
-
-                watcher.EnableRaisingEvents = true;
+                fresh = NewWatcher();
+                fresh.EnableRaisingEvents = true;
             }
             catch (Exception exception) when (IsWatchFailure(exception))
             {
+                fresh?.Dispose();
                 return;
             }
+
+            old = watcher;
+            Volatile.Write(ref watcher, fresh);
         }
 
+        // Outside the lock, like Dispose: disposing the old watcher can wait for its own running handler.
+        old.Dispose();
         FlagAll();
         Rewatched?.Invoke();
     }
@@ -268,6 +305,42 @@ public sealed class TokenFileWatcher : IDisposable
     private static bool IsWatchFailure(Exception exception) =>
         exception is IOException or UnauthorizedAccessException or ArgumentException or ObjectDisposedException
             or InvalidOperationException or PlatformNotSupportedException or System.ComponentModel.Win32Exception;
+
+    // A file the watcher watches: inside the directory, and reached without following a link (accepted by default,
+    // 2026-11-30: symbolic links are not followed), so the watcher never reads a file a link inside the directory points
+    // at, wherever that is.
+    private bool IsWatchable(string file) => IsInside(file) && !ThroughLink(file);
+
+    // Whether the file, or a folder between it and the watched directory, is a link. On net10.0 that is a symbolic link or
+    // a junction (FileSystemInfo.LinkTarget); netstandard2.0 has no such test, so there any reparse point counts, which on
+    // Windows includes cloud placeholders such as OneDrive's. A part that does not exist (the file deleted) is no link.
+    private bool ThroughLink(string file)
+    {
+        var top = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Length;
+        for (var part = file; part.Length > top; part = Path.GetDirectoryName(part) ?? string.Empty)
+        {
+            try
+            {
+#if NET
+                FileSystemInfo info = Directory.Exists(part) ? new DirectoryInfo(part) : new FileInfo(part);
+                if (info.Exists && info.LinkTarget is not null)
+                {
+                    return true;
+                }
+#else
+                if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+#endif
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+            }
+        }
+
+        return false;
+    }
 
     private bool IsInside(string file) =>
         file.StartsWith(directory.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? directory : directory + Path.DirectorySeparatorChar, comparison);
@@ -287,7 +360,7 @@ public sealed class TokenFileWatcher : IDisposable
             path = Path.GetFullPath(Path.Combine(directory, name));
             foreach (var document in tokens.Layers)
             {
-                if (FileOf(document) is { } file && string.Equals(file, path, comparison))
+                if (FileOf(document) is { } file && string.Equals(file, path, comparison) && !ThroughLink(file))
                 {
                     tokens.Flag(Register(document, file));
                 }

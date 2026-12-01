@@ -27,6 +27,16 @@
     <ProjectReference Include="../../src/AmberIndex.Reflection/AmberIndex.Reflection.csproj" />
   </ItemGroup>
 
+  <!--
+    The docs site's mapping article (docs/articles/mapping.md) shows the code of Docs/MappingSnippets.cs and the example token
+    files it reads, embedded under "DocExamples/" as in AmberIndex.Tests. bosses.tokens.json is also an additional file, so
+    the article's [TokenMappable(File = ...)] check runs on it at compile time.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../docs/articles/examples/boss*.tokens.json" LogicalName="DocExamples/%(Filename)%(Extension)" />
+    <AdditionalFiles Include="../../docs/articles/examples/bosses.tokens.json" />
+  </ItemGroup>
+
   <PropertyGroup>
     <AmberIndexReferenceGenerator>false</AmberIndexReferenceGenerator>
     <!-- AMB0610: Models.NotCreatable has no constructor Create can use, on purpose; the generator's warning is expected. -->

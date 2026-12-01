@@ -176,6 +176,18 @@ public sealed class ReloadTests
         tokens.Errors.ShouldBeEmpty();
     }
 
+    // An exception's message can hold a full local path (a user name, a folder layout), and errors are shown and logged, so
+    // the report names the exception's type only.
+    [Fact]
+    public void A_failed_read_reports_the_exception_type_not_its_message()
+    {
+        var (tokens, _) = Set(Base);
+
+        tokens.Reload(0, new FailingStream(failure: new IOException("Could not read C:/Users/someone/private/game.tokens.json.")));
+
+        tokens.Errors.Single().Message.ShouldBe("The new content of layer 0 could not be read (IOException).");
+    }
+
     // S4: whatever a caller's stream throws while it is read (other than a fatal runtime error) is ReadFailed.
     [Theory]
     [InlineData("access")]

@@ -1,6 +1,6 @@
 # Phase 05: Object to token conversion
 
-> **Status**: In Progress
+> **Status**: Done except owner items: the owner's review of the mapping rules appendix (T05.1.1)
 
 **Goal:** A consumer turns any of their data objects (for example a `BossEnemyAnimation` instance) into a DTCG token document, either a new file or an update to an existing file that keeps its formatting, with no runtime reflection (source generators only), so it works under Native AOT and trimming.
 

@@ -21,6 +21,8 @@ public sealed partial class TokenDocument
 
     private readonly object editLock = new();
     private readonly bool strict;
+    private readonly long maxFileSize;
+    private readonly int maxAliasChainLength;
 
     // The style new text falls back on where the file has no sample of it: the formatting a created document was given.
     private readonly Writing.FormattingProfile defaults;
@@ -32,10 +34,12 @@ public sealed partial class TokenDocument
     // Recorded at load from the options, never opened by a load (public API draft 1.1).
     private string? sourcePath;
 
-    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root, bool strict, Writing.FormattingProfile? defaults = null)
+    private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root, TokenLoadOptions options, Writing.FormattingProfile? defaults = null)
     {
         state = new DocumentState(source, errors, root, version: 0);
-        this.strict = strict;
+        strict = options.Strict;
+        maxFileSize = options.MaxFileSize;
+        maxAliasChainLength = options.MaxAliasChainLength;
         this.defaults = defaults ?? Writing.FormattingProfile.Default;
     }
 
@@ -62,7 +66,7 @@ public sealed partial class TokenDocument
     /// Gets a copy of the options the document was loaded with; a new copy on every read, so changing it does not change
     /// the document.
     /// </summary>
-    public TokenLoadOptions Options => new() { Strict = strict, SourcePath = sourcePath };
+    public TokenLoadOptions Options => new() { Strict = strict, SourcePath = sourcePath, MaxFileSize = maxFileSize, MaxAliasChainLength = maxAliasChainLength };
 
     /// <summary>
     /// Gets the path of the file the document was loaded from: the full path <see cref="LoadFile(string)"/> read, or the
@@ -79,7 +83,7 @@ public sealed partial class TokenDocument
     internal Resolving.ResolvedTokens Resolve()
     {
         var current = state;
-        return Resolving.TokenResolver.Resolve(current.Source, current.Root, strict);
+        return Resolving.TokenResolver.Resolve(current.Source, current.Root, strict, maxAliasChainLength);
     }
 
     // The token set this document is a layer of, if any: at most one at a time (public API draft 1.3, "Layer membership").
@@ -118,7 +122,7 @@ public sealed partial class TokenDocument
     {
         var current = state;
         errors = current.Errors;
-        return new Resolving.ResolveLayer(current.Source, current.Root, strict);
+        return new Resolving.ResolveLayer(current.Source, current.Root, strict, maxAliasChainLength);
     }
 
     // The root group, or null when the document could not be read (no partial tree, object model section 2).
@@ -267,8 +271,9 @@ public sealed partial class TokenDocument
 
         var profile = new Writing.FormattingProfile(indent, newline, ": ", " ", compact: false, trailingCommas: false, finalNewline: true);
         var source = Writing.JsonText.Utf8("{}" + newline);
-        var (errors, root) = DocumentReader.Read(source, strict: false);
-        return new TokenDocument(source, errors, root, strict: false, profile);
+        var options = new TokenLoadOptions();
+        var (errors, root) = DocumentReader.Read(source, strict: false, options.MaxFileSize);
+        return new TokenDocument(source, errors, root, options, profile);
     }
 
     /// <summary>Loads a token file from a stream of UTF-8 JSON, with the default options.</summary>
@@ -338,7 +343,7 @@ public sealed partial class TokenDocument
         var fullPath = Path.GetFullPath(path);
         // Shared as the watcher's opener shares it, so an editor holding the file open for writing does not stop the load.
         using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        return FromSource(Internal.Utf8Source.ReadAll(stream), new TokenLoadOptions { Strict = options.Strict, SourcePath = fullPath });
+        return FromSource(Internal.Utf8Source.ReadAll(stream), new TokenLoadOptions { Strict = options.Strict, SourcePath = fullPath, MaxFileSize = options.MaxFileSize, MaxAliasChainLength = options.MaxAliasChainLength });
     }
 
     /// <summary>Loads a token file from a JSON string, with the default options.</summary>
@@ -376,8 +381,13 @@ public sealed partial class TokenDocument
         catch (EncoderFallbackException)
         {
             var source = ReplacingUtf8.GetBytes(json);
+            if (source.Length > options.MaxFileSize)
+            {
+                return FromSource(source, options);
+            }
+
             var byteOffset = ReplacingUtf8.GetByteCount(json.Substring(0, IndexOfUnpairedSurrogate(json)));
-            return new TokenDocument(source, [DocumentReader.UnpairedSurrogate(source, byteOffset)], root: null, options.Strict) { sourcePath = options.SourcePath };
+            return new TokenDocument(source, [DocumentReader.UnpairedSurrogate(source, byteOffset)], root: null, options) { sourcePath = options.SourcePath };
         }
     }
 
@@ -403,8 +413,8 @@ public sealed partial class TokenDocument
 
     private static TokenDocument FromSource(byte[] source, TokenLoadOptions options)
     {
-        var (errors, root) = DocumentReader.Read(source, options.Strict);
-        return new TokenDocument(source, errors, root, options.Strict) { sourcePath = options.SourcePath };
+        var (errors, root) = DocumentReader.Read(source, options.Strict, options.MaxFileSize);
+        return new TokenDocument(source, errors, root, options) { sourcePath = options.SourcePath };
     }
 
     private static int IndexOfUnpairedSurrogate(string text)

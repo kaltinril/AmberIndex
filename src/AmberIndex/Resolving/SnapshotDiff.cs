@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
@@ -24,7 +25,9 @@ internal static class SnapshotDiff
         AllowTrailingCommas = true,
     };
 
-    public static List<TokenChange> Compute(EffectiveGroup? before, EffectiveGroup? after)
+    public static List<TokenChange> Compute(EffectiveGroup? before, EffectiveGroup? after) => Compute(before, after, new SameValues());
+
+    public static List<TokenChange> Compute(EffectiveGroup? before, EffectiveGroup? after, SameValues same)
     {
         var changes = new List<TokenChange>();
         Walk(after, before, (now, was) =>
@@ -38,7 +41,7 @@ internal static class SnapshotDiff
             {
                 changes.Add(new TokenChange(now.Path, TokenChangeKind.Added, null, value));
             }
-            else if (!Same(old, value))
+            else if (!same.Same(old, value))
             {
                 changes.Add(new TokenChange(now.Path, TokenChangeKind.Updated, old, value));
             }
@@ -59,7 +62,7 @@ internal static class SnapshotDiff
     public static List<TokenChange> Single(ResolvedToken before, ResolvedToken after)
     {
         var changes = new List<TokenChange>(1);
-        if (before.Good() is { } old && after.Good() is { } value && !Same(old, value))
+        if (before.Good() is { } old && after.Good() is { } value && !new SameValues().Same(old, value))
         {
             changes.Add(new TokenChange(after.Path, TokenChangeKind.Updated, old, value));
         }
@@ -67,11 +70,73 @@ internal static class SnapshotDiff
         return changes;
     }
 
-    /// <summary>Returns whether two values are the same resolved value: kind, type, and number or JSON.</summary>
-    public static bool Same(TokenValue a, TokenValue b) =>
-        a.Kind == b.Kind
-        && string.Equals(a.Type, b.Type, StringComparison.Ordinal)
-        && (a.Kind == TokenValueKind.Number ? a.Number == b.Number : SameJson(a.Raw.Utf8.Span, b.Raw.Utf8.Span));
+    /// <summary>
+    /// Compares resolved values: kind, type, and the number, the typed value (by its <c>Equals</c>, so an alias inside a
+    /// composite counts by what it resolves to and members in another order are the same value), or, for a raw value, the
+    /// JSON. Each distinct pair of values is compared in full once: every token resolving to one place shares that place's
+    /// typed value and source bytes, so many aliases of one large value cost one comparison of it, not one each.
+    /// </summary>
+    internal sealed class SameValues
+    {
+        private Dictionary<(object, object), bool>? typed;
+        private Dictionary<(ReadOnlyMemory<byte>, ReadOnlyMemory<byte>), bool>? json;
+
+        // The full comparisons made, for the tests that keep the diff linear.
+        internal int FullComparisons { get; private set; }
+
+        public bool Same(TokenValue a, TokenValue b)
+        {
+            if (a.Kind != b.Kind || !string.Equals(a.Type, b.Type, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (a.Kind == TokenValueKind.Number)
+            {
+                return a.Number == b.Number;
+            }
+
+            if (a.Typed is { } x && b.Typed is { } y)
+            {
+                if (ReferenceEquals(x, y))
+                {
+                    return true;
+                }
+
+                typed ??= new Dictionary<(object, object), bool>(ByReference.Instance);
+                if (!typed.TryGetValue((x, y), out var equal))
+                {
+                    FullComparisons++;
+                    equal = x.Equals(y);
+                    typed[(x, y)] = equal;
+                }
+
+                return equal;
+            }
+
+            var key = (a.Raw.Utf8, b.Raw.Utf8);
+            json ??= [];
+            if (!json.TryGetValue(key, out var same))
+            {
+                FullComparisons++;
+                same = SameJson(a.Raw.Utf8.Span, b.Raw.Utf8.Span);
+                json[key] = same;
+            }
+
+            return same;
+        }
+
+        // Typed values keyed by identity: their own Equals is the full comparison the memo exists to avoid repeating.
+        private sealed class ByReference : IEqualityComparer<(object, object)>
+        {
+            public static readonly ByReference Instance = new();
+
+            public bool Equals((object, object) a, (object, object) b) => ReferenceEquals(a.Item1, b.Item1) && ReferenceEquals(a.Item2, b.Item2);
+
+            public int GetHashCode((object, object) key) =>
+                unchecked((RuntimeHelpers.GetHashCode(key.Item1) * 31) + RuntimeHelpers.GetHashCode(key.Item2));
+        }
+    }
 
     // Every token of one view, in listing order, with the token at the same path in the other view, if any.
     private static void Walk(EffectiveGroup? root, EffectiveGroup? other, Action<ResolvedToken, ResolvedToken?> visit)

@@ -1,0 +1,9 @@
+{
+  "Enemy": {
+    "$type": "number",
+    "Speed": { "$value": 120 },
+    "Range": { "$value": "{Enemy.Speed}" }
+  },
+  "space": { "gap": { "$type": "dimension", "$value": { "value": 4, "unit": "px" } } },
+  "brand": { "primary": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 0.5, 0] } } }
+}

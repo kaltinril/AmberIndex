@@ -1,6 +1,6 @@
 # Phase 03: Write and edit
 
-> **Status**: In Progress
+> **Status**: Complete
 
 **Goal:** A consumer saves a `TokenDocument` back to the DTCG file it came from byte for byte, and makes value and structural edits that change only the text they affect, with every edit atomic and refused if it would leave invalid JSON or a dangling alias.
 
@@ -79,10 +79,10 @@ Renaming or moving a token or group rewrites every alias that points at it, in t
 
 ### F03.8 Metadata edits
 
-The editor needs to set `$type` when adding tokens and may need to toggle `$deprecated`; the design doc lists only value and `$description` edits, so this feature needs the owner's confirmation before it starts.
+The editor needs to set `$type` when adding tokens and may need to toggle `$deprecated`; the design doc lists only value and `$description` edits, so this feature needed the owner's confirmation (accepted by default, 2026-11-30). Done: `TokenDocument.SetType(path, type)` and `SetDeprecated(path, deprecated, reason)` (`Writing/MetadataEditTests`); a type change resolves the document and is refused when it leaves the token, or any token the group types, without a valid value or type.
 
-- [ ] T03.8.1 Write the failing tests (edit before/after): set, change and remove `$type` on a token and on a group (re-typing children is re-validated); set `$deprecated` to `true`, to a string, and remove it; `$extensions` content is never altered by any of these edits. **Accept:** red.
-- [ ] T03.8.2 Implement the metadata edits through the same splice engine. **Accept:** tests green; a type change that makes a child invalid is refused.
+- [x] T03.8.1 Write the failing tests (edit before/after): set, change and remove `$type` on a token and on a group (re-typing children is re-validated); set `$deprecated` to `true`, to a string, and remove it; `$extensions` content is never altered by any of these edits. **Accept:** red.
+- [x] T03.8.2 Implement the metadata edits through the same splice engine. **Accept:** tests green; a type change that makes a child invalid is refused.
 
 ### F03.9 New documents
 

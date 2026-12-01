@@ -1,6 +1,6 @@
 # Phase 20: Optional reflection package
 
-> **Status**: Planning
+> **Status**: Complete
 
 **Goal:** A consumer that cannot run a source generator (for example editor-time tooling) can convert objects to tokens and map tokens to classes through a separate, optional, opt-in NuGet package, `AmberIndex.Reflection`, while the core `AmberIndex` package and everything a runtime consumer needs stay reflection-free and Native AOT, trimming and IL2CPP safe.
 

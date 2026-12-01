@@ -18,6 +18,10 @@ public sealed partial class TokenDocument
 
     internal bool IsStrict => strict;
 
+    internal int MaxAliasChainLength => maxAliasChainLength;
+
+    internal long MaxFileSize => maxFileSize;
+
     // Publishes a version the set computed from CurrentState and checked, under this document's edit lock.
     internal void Publish(DocumentState next) => state = next;
 
@@ -95,8 +99,10 @@ public sealed partial class TokenDocument
             quoted.Add(name);
         }
 
-        // The item's own text travels with its inner rewrites applied; the rest are splices of the layer.
-        var start = holderMember.KeySpan.Start;
+        // The item's own text travels with its inner rewrites applied, and with the comment directly above it, which belongs
+        // to it (accepted by default, 2026-11-30); the rest are splices of the layer.
+        var parent = node.Parent!;
+        var start = MemberWriter.CommentStart(source, parent, IndexOf(parent, holderMember));
         var end = holderMember.ValueSpan.End;
         var inside = new List<Splice>();
         var outside = new List<Splice>();
@@ -114,7 +120,6 @@ public sealed partial class TokenDocument
 
         var memberBytes = TextSplice.Replace(source.AsSpan(start, end - start).ToArray(), Sorted(inside));
         var oldIndent = MemberWriter.LineIndent(source, start);
-        var parent = node.Parent!;
         outside.AddRange(MemberWriter.Remove(source, parent, IndexOf(parent, holderMember)));
         if (group != parent)
         {
@@ -125,7 +130,7 @@ public sealed partial class TokenDocument
 
         // The new group is created beside the item, in the group it leaves: remove first, then write into the re-read text.
         var removed = TextSplice.Replace(source, Sorted(outside));
-        var (_, root) = DocumentReader.Read(removed, strict);
+        var (_, root) = DocumentReader.Read(removed, strict, maxFileSize);
         if (FindNode(root, string.Join(".", relocation.ToNames, 0, depth)) is not { } container)
         {
             return Unplaced(TokenErrorKind.PathNotFound, path, $"The group the item moves into is no longer found once the item is removed.");
