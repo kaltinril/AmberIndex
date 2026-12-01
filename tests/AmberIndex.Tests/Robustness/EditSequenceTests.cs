@@ -11,12 +11,15 @@ using Xunit;
 namespace AmberIndex.Tests.Robustness;
 
 /// <summary>
-/// Seeded random edit sequences over the corpus (T03.10.2): value edits, descriptions, adds, deletes, renames and moves
-/// (through a token set of the one document), on real paths
-/// and on wrong ones, in both load modes. After every edit the document keeps the edit-safety invariants: a refused edit
-/// leaves the bytes, tree, findings and version exactly as they were; an applied edit leaves the model its saved bytes
-/// load as, with the same findings, and the version moves only when the bytes did; and no edit adds an error-severity
-/// finding. A failure names the seed, the case and the edit sequence; a long run uses the mutation knobs (CLAUDE.md).
+/// Seeded random edit sequences over the corpus and over its mutants (T03.10.2, T13.3.1): value edits, descriptions,
+/// adds, deletes, renames and moves (through a token set of the one document), on real paths and on wrong ones, in both
+/// load modes. The untouched document saves its input exactly. After every edit the document keeps the edit-safety
+/// invariants: a refused edit leaves the bytes, tree, findings and version exactly as they were; an applied edit changes
+/// only bytes inside the object of the token or group it is on (an add, the nearest group that exists; a delete, the
+/// parent group; a rename or move also rewrites references elsewhere, so it is not bounded this way), leaves the model
+/// its saved bytes load as, with the same findings, and moves the version only when the bytes changed; and no edit adds
+/// an error-severity finding. A failure names the seed, the case and the edit sequence; a long run uses the mutation
+/// knobs (CLAUDE.md).
 /// </summary>
 public sealed class EditSequenceTests
 {
@@ -64,17 +67,59 @@ public sealed class EditSequenceTests
             () => refusing.ShouldBeGreaterThan(result.Cases / 2, "cases with a refused edit"));
     }
 
+    // T13.3.1: the same sequences on mutants of the corpus (byte flips, truncations, token-level mutations), most of which
+    // cannot load or load with findings; an edit on one that cannot load is refused.
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Random_edit_sequences_on_mutants_keep_the_edit_safety_invariants(ulong seed)
+    {
+        var loaded = 0;
+        var result = MutationHarness.Run(seed, MutationHarness.CasesPerSeed(CasesPerSeed), DrawMutant, run =>
+        {
+            var (appliedHere, _) = Play(run);
+            loaded += run.Loaded ? 1 : 0;
+            return appliedHere > 0;
+        });
+
+        // Over the fixed seeds and five more seed sets: at least 60% of cases loaded, and 93% of those applied an edit.
+        result.ShouldSatisfyAllConditions(
+            () => loaded.ShouldBeGreaterThan(result.Cases / 4, "mutants that load"),
+            () => result.Accepted.ShouldBeGreaterThan(loaded / 2, "loaded mutants with an applied edit"));
+    }
+
     private static MutationCase<EditRun> Draw(Mutator mutator)
     {
         var file = mutator.Pick(Files);
         var run = new EditRun(file.Bytes, mutator.OneIn(2), (ulong)mutator.Next(int.MaxValue) * 2654435761UL);
-        return new MutationCase<EditRun>(run, file.Bytes.Length, file.Name, [], r => $"Strict = {r.Strict}, edit seed 0x{r.EditSeed:X}: " + string.Join("; ", r.Log));
+        return new MutationCase<EditRun>(run, file.Bytes.Length, file.Name, [], Show);
     }
+
+    // Most mutants cannot load at all, so the first of a few that loads is kept: the edits are what this test is about.
+    private static MutationCase<EditRun> DrawMutant(Mutator mutator)
+    {
+        var file = mutator.Pick(Files);
+        var applied = new List<MutationKind>();
+        byte[] bytes;
+        var attempt = 0;
+        do
+        {
+            applied.Clear();
+            bytes = mutator.Mutate(file.Bytes, applied);
+        }
+        while (++attempt < 8 && TokenDocument.Load(bytes).Root is null);
+
+        var run = new EditRun(bytes, mutator.OneIn(2), (ulong)mutator.Next(int.MaxValue) * 2654435761UL);
+        return new MutationCase<EditRun>(run, bytes.Length, file.Name, applied, Show);
+    }
+
+    private static string Show(EditRun run) => $"Strict = {run.Strict}, edit seed 0x{run.EditSeed:X}: " + string.Join("; ", run.Log);
 
     private static (int Applied, int Refused) Play(EditRun run)
     {
         var options = new TokenLoadOptions { Strict = run.Strict };
         var document = TokenDocument.Load(run.Bytes, options);
+        document.ToUtf8Bytes().ShouldBe(run.Bytes, "the untouched round trip");
+        run.Loaded = document.Root is not null;
         var set = new TokenSet();
         set.AddLayer(document);
         var random = new SplitMix64(run.EditSeed);
@@ -82,7 +127,7 @@ public sealed class EditSequenceTests
         run.Log.Clear();
         for (var step = 0; step < EditsPerCase; step++)
         {
-            var (name, edit) = NextEdit(document, set, random, step);
+            var (name, edit, scope) = NextEdit(document, set, random, step);
             run.Log.Add(name);
             var bytes = document.ToUtf8Bytes();
             var root = document.Root;
@@ -104,6 +149,11 @@ public sealed class EditSequenceTests
 
             applied++;
             var edited = document.ToUtf8Bytes();
+            if (scope is not null && !edited.SequenceEqual(bytes))
+            {
+                ChangedOnlyWithin(bytes, edited, Nearest(root!, scope), name);
+            }
+
             document.Version.ShouldBe(edited.SequenceEqual(bytes) ? version : version + 1, $"{name}: the version moves only with the bytes");
             ErrorCount(document.Errors).ShouldBeLessThanOrEqualTo(ErrorCount(errors), $"{name}: no edit adds an error");
             var reloaded = TokenDocument.Load(edited, options);
@@ -115,7 +165,7 @@ public sealed class EditSequenceTests
     }
 
     // One edit, mostly on a path the document holds, sometimes on one it does not, with arguments that are sometimes wrong.
-    private static (string Name, Func<TokenDocument, TokenEditResult> Edit) NextEdit(TokenDocument document, TokenSet set, SplitMix64 random, int step)
+    private static (string Name, Func<TokenDocument, TokenEditResult> Edit, string? Scope) NextEdit(TokenDocument document, TokenSet set, SplitMix64 random, int step)
     {
         var (tokens, groups) = Paths(document);
         string Any(List<string> paths) => paths.Count == 0 || random.Next(10) == 0 ? "no.such.path" : paths[random.Next(paths.Count)];
@@ -129,26 +179,26 @@ public sealed class EditSequenceTests
             case 0:
             {
                 var (path, value) = (Token(), Numbers[random.Next(Numbers.Length)]);
-                return ($"SetValue({path}, {value.ToString("R", CultureInfo.InvariantCulture)})", d => d.SetValue(path, value));
+                return ($"SetValue({path}, {value.ToString("R", CultureInfo.InvariantCulture)})", d => d.SetValue(path, value), path);
             }
 
             case 1:
             {
                 var (path, target) = (Token(), Token());
-                return ($"SetAlias({path}, {target})", d => d.SetAlias(path, target));
+                return ($"SetAlias({path}, {target})", d => d.SetAlias(path, target), path);
             }
 
             case 2:
             {
                 var (path, raw) = (Token(), Raw());
-                return ($"SetRawValue({path}, {MutationHarness.ShowText(raw)})", d => d.SetRawValue(path, raw));
+                return ($"SetRawValue({path}, {MutationHarness.ShowText(raw)})", d => d.SetRawValue(path, raw), path);
             }
 
             case 3:
             {
                 var path = random.Next(2) == 0 ? Token() : Any(groups);
                 var description = Descriptions[random.Next(Descriptions.Length)];
-                return ($"SetDescription({path}, {Show(description)})", d => d.SetDescription(path, description));
+                return ($"SetDescription({path}, {Show(description)})", d => d.SetDescription(path, description), path);
             }
 
             case 4:
@@ -158,34 +208,34 @@ public sealed class EditSequenceTests
                 var (type, raw, description) = (Types[random.Next(Types.Length)], Raw(), Descriptions[random.Next(Descriptions.Length)]);
                 var index = random.Next(3) == 0 ? random.Next(4) : -1;
                 return index < 0
-                    ? ($"AddToken({path}, {Show(type)}, {MutationHarness.ShowText(raw)}, {Show(description)})", d => d.AddToken(path, type, raw, description))
-                    : ($"AddToken({path}, {Show(type)}, {MutationHarness.ShowText(raw)}, {Show(description)}, {index})", d => d.AddToken(path, type, raw, description, index));
+                    ? ($"AddToken({path}, {Show(type)}, {MutationHarness.ShowText(raw)}, {Show(description)})", d => d.AddToken(path, type, raw, description), path)
+                    : ($"AddToken({path}, {Show(type)}, {MutationHarness.ShowText(raw)}, {Show(description)}, {index})", d => d.AddToken(path, type, raw, description, index), path);
             }
 
             case 6:
             {
                 var path = Child(Group());
-                return ($"AddGroup({path})", d => d.AddGroup(path));
+                return ($"AddGroup({path})", d => d.AddGroup(path), path);
             }
 
             case 8:
             {
                 var path = random.Next(2) == 0 ? Token() : Any(groups);
                 var name = random.Next(8) == 0 ? "bad.name" : "renamed" + step.ToString(CultureInfo.InvariantCulture);
-                return ($"Rename({path}, {name})", _ => set.Rename(path, name));
+                return ($"Rename({path}, {name})", _ => set.Rename(path, name), null);
             }
 
             case 9:
             {
                 var path = random.Next(2) == 0 ? Token() : Any(groups);
                 var parent = Group();
-                return ($"Move({path}, {parent})", _ => set.Move(path, parent));
+                return ($"Move({path}, {parent})", _ => set.Move(path, parent), null);
             }
 
             default:
             {
                 var path = random.Next(2) == 0 ? Token() : Any(groups);
-                return ($"Delete({path})", d => d.Delete(path));
+                return ($"Delete({path})", d => d.Delete(path), Parent(path));
             }
         }
     }
@@ -233,6 +283,46 @@ public sealed class EditSequenceTests
 
     private static string Show(string? text) => text is null ? "null" : MutationHarness.ShowText(text);
 
+    private static string Parent(string path)
+    {
+        var dot = path.LastIndexOf('.');
+        return dot < 0 ? string.Empty : path.Substring(0, dot);
+    }
+
+    // The token or group at the path, or else at the longest prefix of it that exists, or else the root.
+    private static ObjectNode Nearest(ObjectNode root, string path)
+    {
+        for (var prefix = path; prefix.Length > 0; prefix = Parent(prefix))
+        {
+            if (TokenDocument.FindNode(root, prefix) is { } node)
+            {
+                return node;
+            }
+        }
+
+        return root;
+    }
+
+    // An edit changes only the text it affects: every byte that differs lies inside the object of the token or group the
+    // edit is on (for an add, the nearest group that exists; for a delete, the parent group).
+    private static void ChangedOnlyWithin(byte[] before, byte[] after, ObjectNode scope, string name)
+    {
+        var prefix = 0;
+        while (prefix < before.Length && prefix < after.Length && before[prefix] == after[prefix])
+        {
+            prefix++;
+        }
+
+        var suffix = 0;
+        while (suffix < before.Length - prefix && suffix < after.Length - prefix && before[before.Length - 1 - suffix] == after[after.Length - 1 - suffix])
+        {
+            suffix++;
+        }
+
+        (prefix >= scope.Span.Start && before.Length - suffix <= scope.Span.End).ShouldBeTrue(
+            $"{name}: bytes {prefix} to {before.Length - suffix} changed, outside '{scope.Path}' at {scope.Span.Start} to {scope.Span.End}");
+    }
+
     private sealed class EditRun
     {
         public EditRun(byte[] bytes, bool strict, ulong editSeed)
@@ -247,6 +337,8 @@ public sealed class EditSequenceTests
         public bool Strict { get; }
 
         public ulong EditSeed { get; }
+
+        public bool Loaded { get; set; }
 
         public List<string> Log { get; } = [];
     }
