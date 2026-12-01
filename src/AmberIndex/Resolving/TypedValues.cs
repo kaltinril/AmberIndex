@@ -18,6 +18,7 @@ internal static class TypedValues
         "fontWeight" => TokenValueKind.FontWeight,
         "fontFamily" => TokenValueKind.FontFamily,
         "color" => TokenValueKind.Color,
+        "cubicBezier" => TokenValueKind.CubicBezier,
         _ => null,
     };
 
@@ -67,6 +68,14 @@ internal static class TypedValues
                 }
 
                 return false;
+            case TokenValueKind.CubicBezier:
+                if (TokenValueParsers.TryParseCubicBezier(raw, out var cubicBezier, out error))
+                {
+                    value = cubicBezier;
+                    return true;
+                }
+
+                return false;
             default:
                 error = ValueParseError.MalformedJson;
                 return false;
@@ -92,6 +101,7 @@ internal static class TypedValues
         var (shape, section, units) = type switch
         {
             "color" => ("an object with a colorSpace and three components, each a number in its space's range or \"none\", and an optional alpha from 0 to 1 (Color Module 4)", "8.1", string.Empty),
+            "cubicBezier" => ("an array of four numbers, the first and third from 0 to 1", "8.6", string.Empty),
             "dimension" => ("an object with a number value and a unit, px or rem", "8.2", "px or rem"),
             "duration" => ("an object with a number value and a unit, ms or s", "8.5", "ms or s"),
             "fontFamily" => ("a string or a non-empty array of strings", "8.3", string.Empty),

@@ -21,7 +21,6 @@ internal static class ValueShape
     /// <remarks>Messages never quote the value (<see cref="TokenError.Message"/>).</remarks>
     public static string? Check(string type, ReadOnlySpan<byte> utf8, RawValueKind kind) => type switch
     {
-        "cubicBezier" => kind == RawValueKind.Array ? null : Kind(type, "an array", "8.6"),
         "strokeStyle" => kind switch
         {
             RawValueKind.Object => null,

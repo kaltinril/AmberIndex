@@ -129,7 +129,7 @@ public enum TokenErrorKind
     /// <c>$value</c> of <c>null</c> for any type, or an alias or pointer whose token has its own <c>$type</c> and whose
     /// target has another type (spec 7.4.5; types are compared by name, for every type). The token has no value, and the
     /// finding is always an error. Also a value of a type resolved to a typed value (<c>dimension</c>, <c>duration</c>,
-    /// <c>fontWeight</c>, <c>fontFamily</c>, <c>color</c>) that does not fit it, such as a missing <c>unit</c> (spec 8.2,
+    /// <c>fontWeight</c>, <c>fontFamily</c>, <c>color</c>, <c>cubicBezier</c>) that does not fit it, such as a missing <c>unit</c> (spec 8.2,
     /// 8.5), a <c>fontWeight</c> name the spec does not list (8.4) or a color component out of its space's range (Color
     /// Module 4.2): always an error, and the token has no value. Also the cheap checks on official types kept raw until
     /// their values are resolved (their JSON kind, and enumerated keywords such as the <c>strokeStyle</c> keywords) and a

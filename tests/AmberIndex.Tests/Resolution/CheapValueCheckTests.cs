@@ -17,7 +17,6 @@ public sealed class CheapValueCheckTests
     [InlineData("color", "\"#ff0000\"")]
     [InlineData("dimension", "\"16px\"")]
     [InlineData("duration", "\"200ms\"")]
-    [InlineData("cubicBezier", "{}")]
     [InlineData("strokeStyle", "\"wavy\"")]
     [InlineData("strokeStyle", "1")]
     [InlineData("border", "\"1px solid\"")]

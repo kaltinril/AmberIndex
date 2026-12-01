@@ -27,4 +27,7 @@ public enum TokenValueKind
 
     /// <summary>A <c>color</c> (spec 8.1), resolved to a <see cref="TokenColor"/>.</summary>
     Color,
+
+    /// <summary>A <c>cubicBezier</c> (spec 8.6), resolved to a <see cref="TokenCubicBezier"/>.</summary>
+    CubicBezier,
 }

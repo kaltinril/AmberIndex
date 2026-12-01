@@ -296,6 +296,29 @@ public sealed class TokenSet
     /// <inheritdoc cref="TryGetColor(string, out TokenColor)"/>
     public bool TryGetColor(TokenPath path, out TokenColor value) => TryGetColor(path.Text, out value);
 
+    /// <summary>Reads a <c>cubicBezier</c> token's value (spec 8.6): its four control-point coordinates, the x coordinates in [0, 1].</summary>
+    /// <param name="path">The dot path, such as <c>motion.standard</c>.</param>
+    /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No token has the path; a group's path included.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The token is not a <c>cubicBezier</c>, or it is in error and never had a good value.
+    /// </exception>
+    public TokenCubicBezier GetCubicBezier(string path) => Typed<TokenCubicBezier>(path, TokenValueKind.CubicBezier);
+
+    /// <inheritdoc cref="GetCubicBezier(string)"/>
+    public TokenCubicBezier GetCubicBezier(TokenPath path) => GetCubicBezier(path.Text);
+
+    /// <summary>Tries to read a <c>cubicBezier</c> token's value (spec 8.6).</summary>
+    /// <param name="path">The dot path, such as <c>motion.standard</c>.</param>
+    /// <param name="value">The value (for a token in error, its last good value), or the default when the method returns false.</param>
+    /// <returns>False when no token has the path, it is not a <c>cubicBezier</c>, or it is in error and never had a good value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public bool TryGetCubicBezier(string path, out TokenCubicBezier value) => TryTyped(path, TokenValueKind.CubicBezier, out value);
+
+    /// <inheritdoc cref="TryGetCubicBezier(string, out TokenCubicBezier)"/>
+    public bool TryGetCubicBezier(TokenPath path, out TokenCubicBezier value) => TryGetCubicBezier(path.Text, out value);
+
     /// <summary>
     /// Reads a token's value as written where it resolves, for any type: the end of its alias chain, or the place a
     /// <c>$ref</c> points to (spec 7.2.2, 7.3), with the token's type.
@@ -445,6 +468,7 @@ public sealed class TokenSet
         TokenValueKind.FontWeight => "fontWeight",
         TokenValueKind.FontFamily => "fontFamily",
         TokenValueKind.Color => "color",
+        TokenValueKind.CubicBezier => "cubicBezier",
         _ => NumberType,
     };
 

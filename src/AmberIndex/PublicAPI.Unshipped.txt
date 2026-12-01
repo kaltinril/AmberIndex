@@ -408,3 +408,8 @@ AmberIndex.TokenValueKind.Color = 6 -> AmberIndex.TokenValueKind
 AmberIndex.TokenErrorKind.UnknownColorSpace = 36 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.InvalidColorHex = 37 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenColor.TryToSrgbBytes(out byte red, out byte green, out byte blue, out byte alpha) -> bool
+AmberIndex.TokenSet.GetCubicBezier(AmberIndex.TokenPath path) -> AmberIndex.TokenCubicBezier
+AmberIndex.TokenSet.GetCubicBezier(string! path) -> AmberIndex.TokenCubicBezier
+AmberIndex.TokenSet.TryGetCubicBezier(AmberIndex.TokenPath path, out AmberIndex.TokenCubicBezier value) -> bool
+AmberIndex.TokenSet.TryGetCubicBezier(string! path, out AmberIndex.TokenCubicBezier value) -> bool
+AmberIndex.TokenValueKind.CubicBezier = 7 -> AmberIndex.TokenValueKind

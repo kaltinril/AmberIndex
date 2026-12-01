@@ -62,9 +62,9 @@
 
 ### F10.9 `cubicBezier`
 
-- [ ] T10.9.1 Write the failing tests (resolution, error kinds) from spec 8.6: four numbers; x values outside [0, 1] are an error; y values may be any number; aliases and `$ref` into one coordinate. **Accept:** red.
-- [ ] T10.9.2 Implement `TokenCubicBezier` and `GetCubicBezier`, with an evaluation helper for game easing if the owner wants it (decide). **Accept:** tests green.
-- `TokenCubicBezier` and `TokenValueParsers.TryParseCubicBezier` are done, with no evaluation helper (open question below); the alias and `$ref` cases and `GetCubicBezier` wait for the resolver.
+- [x] T10.9.1 Write the failing tests (resolution, error kinds) from spec 8.6: four numbers; x values outside [0, 1] are an error; y values may be any number; aliases and `$ref` into one coordinate. **Accept:** red.
+- [x] T10.9.2 Implement `TokenCubicBezier` and `GetCubicBezier`, with an evaluation helper for game easing if the owner wants it (decide). **Accept:** tests green.
+- Done: `TokenSet.GetCubicBezier`/`TryGetCubicBezier` (string and `TokenPath`), `TokenValueKind.CubicBezier`, a `{"$ref"}` coordinate substituted, tests in `Resolution/CubicBezierAccessorTests.cs`; no evaluation helper (open question below). The cheap `cubicBezier` check is gone from `ValueShape`.
 
 ### F10.4 Composite types
 
