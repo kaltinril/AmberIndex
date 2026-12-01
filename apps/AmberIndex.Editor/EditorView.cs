@@ -40,11 +40,13 @@ internal sealed class EditorView
     private readonly Label valueLabel;
     private readonly TextBox valueBox;
     private readonly Button applyButton;
+    private readonly Button saveButton;
     private readonly Label messageLabel;
     private readonly Label errorsLabel;
     private readonly ListBox errorList;
     private List<TreeRow> treeRows = [];
     private string? openProblem;
+    private string? saveNote;
     private bool fileStale = true;
     private bool treeStale = true;
     private bool selectionStale = true;
@@ -63,7 +65,9 @@ internal sealed class EditorView
         const float ValueTop = PaneTop + PaneHeight - ValueBoxHeight - (2 * LineHeight);
         const float ErrorsTop = LayoutHeight - ErrorsHeight - Margin;
 
-        fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (2 * Margin));
+        fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (3 * Margin) - ApplyWidth);
+        saveButton = new Button { Text = "Save" };
+        Place(screen, saveButton, LayoutWidth - Margin - ApplyWidth, Margin, ApplyWidth, LineHeight + 4);
         tree = AddList(screen, Margin, PaneTop, TreeWidth, PaneHeight);
         detailsLabel = AddLabel(screen, DetailsLeft, PaneTop, DetailsWidth);
         valueLabel = AddLabel(screen, DetailsLeft, ValueTop, DetailsWidth);
@@ -79,6 +83,7 @@ internal sealed class EditorView
         tree.ItemClicked += OnTreeItemClicked;
         errorList.ItemClicked += OnErrorClicked;
         applyButton.Click += OnApplyClicked;
+        saveButton.Click += OnSaveClicked;
         editor.PropertyChanged += OnEditorChanged;
     }
 
@@ -99,13 +104,36 @@ internal sealed class EditorView
         fileStale = true;
     }
 
+    private async void OnSaveClicked(object? sender, EventArgs e)
+    {
+        // async void: a UI action with nobody to await it, so every failure must end here.
+        if (editor.Document is null || editor.IsSaving)
+        {
+            return;
+        }
+
+        try
+        {
+            saveNote = await editor.SaveAsync() ? "saved" : "not saved";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            saveNote = "could not save: " + exception.Message;
+        }
+
+        fileStale = true;
+    }
+
     /// <summary>Redraws what changed since the last frame.</summary>
     public void Refresh()
     {
         if (fileStale)
         {
             fileStale = false;
-            fileLabel.Text = editor.FileName ?? openProblem ?? NoFile;
+            saveButton.IsEnabled = editor.Document is not null && !editor.IsSaving;
+            fileLabel.Text = editor.FileName is { } name
+                ? name + (editor.IsDirty ? "  (unsaved changes)" : string.Empty) + (saveNote is null ? string.Empty : "  [" + saveNote + "]")
+                : openProblem ?? NoFile;
         }
 
         if (treeStale)
@@ -161,6 +189,9 @@ internal sealed class EditorView
     {
         switch (e.PropertyName)
         {
+            case nameof(EditorViewModel.IsDirty) or nameof(EditorViewModel.IsSaving):
+                fileStale = true;
+                break;
             case nameof(EditorViewModel.FileName):
                 fileStale = true;
                 break;
@@ -238,7 +269,12 @@ internal sealed class EditorView
     {
         if (editor.ValueEditKind != ValueEditKind.None)
         {
-            editor.EditValue(valueBox.Text ?? string.Empty);
+            // An applied edit replaces the last save's outcome, a failure included, with the unsaved-changes marker.
+            if (editor.EditValue(valueBox.Text ?? string.Empty))
+            {
+                saveNote = null;
+                fileStale = true;
+            }
         }
     }
 
