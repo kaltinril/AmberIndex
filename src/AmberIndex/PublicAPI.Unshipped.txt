@@ -113,6 +113,28 @@ AmberIndex.TokenDocument.SetValue(string! path, long value) -> AmberIndex.TokenE
 AmberIndex.TokenDocument.SourcePath.get -> string?
 AmberIndex.TokenDocument.ToUtf8Bytes() -> byte[]!
 AmberIndex.TokenDocument.Version.get -> int
+AmberIndex.TokenDocumentBuilder
+AmberIndex.TokenDocumentBuilder.Alias(string! path, string! targetPath, string? type = null) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Build() -> AmberIndex.TokenDocument!
+AmberIndex.TokenDocumentBuilder.Deprecate(string! path, string? reason = null) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Describe(string! path, string! description) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Group(string! path) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.RawToken(string! path, string! type, string! valueJson) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenBorder value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenColor value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenCubicBezier value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenDimension value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenDuration value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenFontFamily value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenFontWeight value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenGradient value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenShadow value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenStrokeStyle value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenTransition value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenTypography value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.Token(string! path, double value) -> AmberIndex.TokenDocumentBuilder!
+AmberIndex.TokenDocumentBuilder.TokenDocumentBuilder() -> void
+AmberIndex.TokenDocumentBuilder.TokenDocumentBuilder(AmberIndex.TokenFormatting! formatting) -> void
 AmberIndex.TokenDuration
 AmberIndex.TokenDuration.Equals(AmberIndex.TokenDuration other) -> bool
 AmberIndex.TokenDuration.ToTimeSpan() -> System.TimeSpan
