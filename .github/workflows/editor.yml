@@ -12,7 +12,7 @@ on:
       - '.config/**'
       - '.github/workflows/editor.yml'
   push:
-    branches: [main]
+    branches: [main, develop]
     paths:
       - 'apps/**'
       - 'src/AmberIndex/**'
