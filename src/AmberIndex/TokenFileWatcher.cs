@@ -185,7 +185,7 @@ public sealed class TokenFileWatcher : IDisposable
             if (disposed)
             {
                 // An event that was in flight when the watcher was disposed: hand back a source that is not registered.
-                return new PendingSource(document, Opener(file)) { Detached = true };
+                return new PendingSource(document, Opener(file)) { File = file, Detached = true };
             }
 
             if (!registered.Contains(document))
@@ -194,7 +194,7 @@ public sealed class TokenFileWatcher : IDisposable
             }
         }
 
-        return tokens.Watch(document, Opener(file));
+        return tokens.Watch(document, Opener(file), file);
     }
 
     private FileSystemWatcher NewWatcher()

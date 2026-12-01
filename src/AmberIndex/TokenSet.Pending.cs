@@ -64,7 +64,7 @@ public sealed partial class TokenSet
                 }
                 catch (Exception exception) when (IsReadFailure(exception))
                 {
-                    failures[index] = ReadFailure(index, exception);
+                    failures[index] = ReadFailure(index, exception, source.File);
                 }
             }
 
@@ -95,8 +95,16 @@ public sealed partial class TokenSet
     internal static bool IsReadFailure(Exception exception) =>
         exception is not (OutOfMemoryException or ThreadAbortException or StackOverflowException);
 
-    internal static TokenError ReadFailure(int layer, Exception exception) =>
-        new(TokenErrorKind.ReadFailed, TokenErrorSeverity.Error, null, $"The new content of layer {layer} could not be read: {exception.Message}", line: 0, column: 0);
+    // The exception's type and the file's name only: an exception's message can hold the full local path (a user name, the
+    // folder layout), and errors are shown and logged.
+    internal static TokenError ReadFailure(int layer, Exception exception, string? file = null) =>
+        new(
+            TokenErrorKind.ReadFailed,
+            TokenErrorSeverity.Error,
+            null,
+            $"The new content of layer {layer} could not be read{(file is null ? string.Empty : " from " + Path.GetFileName(file))} ({exception.GetType().Name}).",
+            line: 0,
+            column: 0);
 
     private static bool SameFailures(TokenError?[] before, TokenError?[] after)
     {
@@ -117,8 +125,9 @@ public sealed partial class TokenSet
     // How many flags are waiting for the next apply, for tests.
     internal int PendingCount => Volatile.Read(ref pending);
 
-    // Registers how to open a document's new content, or replaces the opener of one already registered.
-    internal PendingSource Watch(TokenDocument document, Func<Stream> open)
+    // Registers how to open a document's new content, or replaces the opener of one already registered; file is the path
+    // the opener reads, if any, for naming it in a read failure.
+    internal PendingSource Watch(TokenDocument document, Func<Stream> open, string? file = null)
     {
         lock (sourcesLock)
         {
@@ -127,11 +136,12 @@ public sealed partial class TokenSet
                 if (ReferenceEquals(source.Document, document))
                 {
                     source.Open = open;
+                    source.File = file;
                     return source;
                 }
             }
 
-            var added = new PendingSource(document, open);
+            var added = new PendingSource(document, open) { File = file };
             var grown = new PendingSource[sources.Length + 1];
             Array.Copy(sources, grown, sources.Length);
             grown[sources.Length] = added;
@@ -193,6 +203,8 @@ internal sealed class PendingSource
     public TokenDocument Document { get; }
 
     public Func<Stream> Open { get; set; }
+
+    public string? File { get; set; }
 
     // 1 while flagged; changed with Interlocked only.
     public int Flagged;
