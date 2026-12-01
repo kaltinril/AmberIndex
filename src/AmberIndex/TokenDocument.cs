@@ -77,6 +77,17 @@ public sealed partial class TokenDocument
     // Makes the set this document's owner when it has none; returns the owner it had, null when the claim succeeded.
     internal TokenSet? Join(TokenSet set) => System.Threading.Interlocked.CompareExchange(ref owner, set, null);
 
+    // A reload: the content of a document loaded with this one's options becomes this document's next version, so Version
+    // grows with every state (TokenDocument.ReplaceText's stale-span guard relies on it).
+    internal void ReplaceWith(TokenDocument loaded)
+    {
+        lock (editLock)
+        {
+            var next = loaded.state;
+            state = new DocumentState(next.Source, next.Errors, next.Root, state.Version + 1);
+        }
+    }
+
     // The current version as a token set merges it, with that same version's load errors.
     internal Resolving.ResolveLayer ToLayer(out IReadOnlyList<TokenError> errors)
     {
@@ -365,9 +376,14 @@ public sealed partial class TokenDocument
     private sealed class DocumentState
     {
         public DocumentState(byte[] source, TokenError[] errors, ObjectNode? root, int version)
+            : this(source, Array.AsReadOnly(errors), root, version)
+        {
+        }
+
+        public DocumentState(byte[] source, IReadOnlyList<TokenError> errors, ObjectNode? root, int version)
         {
             Source = source;
-            Errors = Array.AsReadOnly(errors);
+            Errors = errors;
             Root = root;
             Version = version;
         }

@@ -50,6 +50,7 @@ public sealed partial class TokenSet
     public void AddLayer(TokenDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
+        PendingEvents events;
         lock (layerLock)
         {
             var owner = document.Join(this);
@@ -67,9 +68,12 @@ public sealed partial class TokenSet
             var documents = new TokenDocument[current.Documents.Length + 1];
             Array.Copy(current.Documents, documents, current.Documents.Length);
             documents[current.Documents.Length] = document;
-            var built = Snapshot.Build(documents, current);
-            snapshot = built.WithHandles(Refresh(built, current.Handles));
+            var failures = new TokenError?[documents.Length];
+            Array.Copy(current.ReadFailures, failures, current.ReadFailures.Length);
+            events = Commit(documents, failures);
         }
+
+        events.Raise();
     }
 
     /// <summary>Reads a <c>number</c> token's value as a <see cref="double"/>.</summary>
@@ -309,21 +313,34 @@ public sealed partial class TokenSet
     /// <summary>One state of the set: its layers, what resolving them found, and what is built from it on first use.</summary>
     private sealed class Snapshot
     {
-        public static readonly Snapshot Empty = new([], TokenResolver.Resolve(Array.Empty<ResolveLayer>()), [], HandleTable.Empty, generation: 0);
+        public static readonly Snapshot Empty = new([], [], TokenResolver.Resolve(Array.Empty<ResolveLayer>()), [], HandleTable.Empty, [], generation: 0);
 
         private readonly ResolvedTokens resolved;
         private IReadOnlyList<TokenInfo>? listing;
         private HashSet<object>? inError;
 
-        private Snapshot(TokenDocument[] documents, ResolvedTokens resolved, IReadOnlyList<TokenError> errors, HandleTable handles, int generation)
+        private readonly IReadOnlyList<TokenError> baseErrors;
+        private readonly TokenError[] handleErrors;
+
+        private Snapshot(
+            TokenDocument[] documents, TokenError?[] readFailures, ResolvedTokens resolved, IReadOnlyList<TokenError> baseErrors,
+            HandleTable handles, TokenError[] handleErrors, int generation)
         {
             Documents = documents;
+            ReadFailures = readFailures;
             Layers = Array.AsReadOnly(documents);
             this.resolved = resolved;
-            Errors = errors;
+            this.baseErrors = baseErrors;
+            this.handleErrors = handleErrors;
+            Errors = handleErrors.Length == 0 ? baseErrors : Combine(baseErrors, handleErrors);
             Handles = handles;
             Generation = generation;
         }
+
+        // Each layer's read failure (ReadFailed), kept until the layer is read again; null for a layer read.
+        public TokenError?[] ReadFailures { get; }
+
+        public EffectiveGroup? Root => resolved.Root;
 
         // The state every live handle reads here (object model section 6).
         public HandleTable Handles { get; }
@@ -377,7 +394,7 @@ public sealed partial class TokenSet
             }
         }
 
-        public static Snapshot Build(TokenDocument[] documents, Snapshot previous)
+        public static Snapshot Build(TokenDocument[] documents, Snapshot previous, TokenError?[] readFailures)
         {
             var layers = new ResolveLayer[documents.Length];
             var loadErrors = new IReadOnlyList<TokenError>[documents.Length];
@@ -392,6 +409,11 @@ public sealed partial class TokenSet
             {
                 // A layer's load errors, then its resolution findings, ordered by position; at one position, load errors first.
                 var layerErrors = new List<TokenError>();
+                if (readFailures[i] is { } failure)
+                {
+                    layerErrors.Add(failure.InLayer(documents[i], i));
+                }
+
                 foreach (var error in loadErrors[i])
                 {
                     layerErrors.Add(error.InLayer(documents[i], i));
@@ -406,7 +428,7 @@ public sealed partial class TokenSet
             }
 
             CarryLastGood(previous.resolved.Root, resolved.Root);
-            return new Snapshot(documents, resolved, errors.AsReadOnly(), previous.Handles, previous.Generation + 1);
+            return new Snapshot(documents, readFailures, resolved, errors.AsReadOnly(), previous.Handles, previous.handleErrors, previous.Generation + 1);
         }
 
         // Object model section 6: a token broken now keeps the value it had in the previous state, its own or the one it was
@@ -443,12 +465,21 @@ public sealed partial class TokenSet
         }
 
         // The same state with another handle-state table: a new handle joined it, or a rebuild refreshed every handle.
-        public Snapshot WithHandles(HandleTable handles) => new(Documents, resolved, Errors, handles, Generation);
+        public Snapshot WithHandles(HandleTable handles, TokenError[]? errors = null) =>
+            new(Documents, ReadFailures, resolved, baseErrors, handles, errors ?? handleErrors, Generation);
+
+        private static IReadOnlyList<TokenError> Combine(IReadOnlyList<TokenError> first, TokenError[] then)
+        {
+            var all = new List<TokenError>(first.Count + then.Length);
+            all.AddRange(first);
+            all.AddRange(then);
+            return all.AsReadOnly();
+        }
 
         // The error-severity entry at a path, the one a token in error reports.
         public TokenError? ErrorAt(string path)
         {
-            foreach (var error in Errors)
+            foreach (var error in baseErrors)
             {
                 if (error.Severity == TokenErrorSeverity.Error && string.Equals(error.Path, path, StringComparison.Ordinal))
                 {

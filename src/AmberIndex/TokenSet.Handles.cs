@@ -122,30 +122,61 @@ public sealed partial class TokenSet
         return handle;
     }
 
-    // Every live handle's state in a newly built snapshot: the value it reads there, or its previous value while it cannot
-    // read one (object model section 6: the last good value carried forward).
-    private HandleTable Refresh(Snapshot built, HandleTable previous)
+    // Every live handle's state in a newly built snapshot: the value it reads there, or its last good value with an error
+    // that Errors lists while it cannot read one (object model section 6; public API draft, handle table).
+    private (HandleTable Table, TokenError[] Errors) Refresh(Snapshot built, HandleTable previous)
     {
-        return new HandleTable(
-            Refresh(built, previous.Singles, singles, ReadSingle),
-            Refresh(built, previous.Doubles, doubles, ReadDouble),
-            Refresh(built, previous.Int32s, int32s, ReadInt32),
-            Refresh(built, previous.Raws, raws, ReadRaw));
+        var errors = new List<TokenError>();
+        var table = new HandleTable(
+            Refresh(built, previous.Singles, singles, ReadSingle, "float", errors),
+            Refresh(built, previous.Doubles, doubles, ReadDouble, "double", errors),
+            Refresh(built, previous.Int32s, int32s, ReadInt32, "int", errors),
+            Refresh(built, previous.Raws, raws, ReadRaw, null, errors));
+        return (table, errors.ToArray());
     }
 
-    private static TokenHandleState<T>[] Refresh<T, THandle>(Snapshot built, TokenHandleState<T>[] previous, HandleColumn<THandle> column, Reader<T> read)
+    private static TokenHandleState<T>[] Refresh<T, THandle>(
+        Snapshot built, TokenHandleState<T>[] previous, HandleColumn<THandle> column, Reader<T> read, string? target, List<TokenError> errors)
         where THandle : TokenHandle<T>
     {
         var states = new TokenHandleState<T>[column.Count];
         for (var i = 0; i < states.Length; i++)
         {
             var path = column[i].Path;
-            states[i] = built.Find(path)?.Token is { } token && read(token, out var value)
-                ? State(built, path, value, token.IsBroken)
-                : new TokenHandleState<T>(previous[i].Value, previous[i].Error, built.Generation);
+            var token = built.Find(path)?.Token;
+            if (token is not null && read(token, out var value))
+            {
+                states[i] = State(built, path, value, token.IsBroken);
+                continue;
+            }
+
+            // The handle keeps its last good value; the error says why it cannot read a new one.
+            var error = token is null ? Listed(errors, TokenErrorKind.PathNotFound, path, $"No token has the path '{path}' any more; its handle keeps its last good value until the path returns.")
+                : token.Good() is not { } good ? built.ErrorAt(path) ?? previous[i].Error
+                : good.Kind != TokenValueKind.Number ? Listed(errors, TokenErrorKind.TypeMismatch, path, $"The token '{path}' is now of type '{good.Type}', which its {target} handle cannot read; the handle keeps its last good value.")
+                : Listed(errors, TokenErrorKind.ConversionFailed, path, target == "int"
+                    ? $"The number at '{path}' is not a whole number within the range of an int; its handle keeps its last good value."
+                    : $"The number at '{path}' is beyond the range of a float; its handle keeps its last good value.");
+            states[i] = new TokenHandleState<T>(previous[i].Value, error, built.Generation);
         }
 
         return states;
+    }
+
+    // One entry per problem, shared by every handle it concerns, so State.Error is the entry Errors holds.
+    private static TokenError Listed(List<TokenError> errors, TokenErrorKind kind, string path, string message)
+    {
+        var error = new TokenError(kind, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
+        foreach (var listed in errors)
+        {
+            if (listed.Equals(error))
+            {
+                return listed;
+            }
+        }
+
+        errors.Add(error);
+        return error;
     }
 
     private static TokenHandleState<T> State<T>(Snapshot current, string path, T value) =>
@@ -200,6 +231,9 @@ public sealed partial class TokenSet
         public THandle this[int slot] => bySlot[slot];
 
         public THandle? Find(string path) => byPath.TryGetValue(path, out var handle) ? handle : null;
+
+        // The handles as they are now, for raising events outside the writer lock.
+        public THandle[] Snapshot() => bySlot.Count == 0 ? [] : bySlot.ToArray();
 
         public THandle Add(string path, THandle handle)
         {

@@ -127,6 +127,7 @@ AmberIndex.TokenErrorKind.AliasToGroup = 22 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.CaseOnlyNameCollision = 8 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.CircularAlias = 23 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.CircularExtends = 31 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.ConversionFailed = 36 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.DependsOnBrokenToken = 33 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.DuplicateKey = 6 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.EmptyName = 9 -> AmberIndex.TokenErrorKind
@@ -151,6 +152,7 @@ AmberIndex.TokenErrorKind.NestingTooDeep = 5 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.NumberOutOfRange = 19 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.PathNotFound = 34 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.PointerTargetNotToken = 25 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.ReadFailed = 35 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.RefAndValue = 26 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.StrictJsonViolation = 4 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.TypeMismatch = 18 -> AmberIndex.TokenErrorKind
@@ -161,6 +163,9 @@ AmberIndex.TokenErrorKind.ValueAndChildren = 10 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorSeverity
 AmberIndex.TokenErrorSeverity.Error = 0 -> AmberIndex.TokenErrorSeverity
 AmberIndex.TokenErrorSeverity.Warning = 1 -> AmberIndex.TokenErrorSeverity
+AmberIndex.TokenErrorsChangedEventArgs
+AmberIndex.TokenErrorsChangedEventArgs.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
+AmberIndex.TokenErrorsChangedEventArgs.Generation.get -> int
 AmberIndex.TokenFontFamily
 AmberIndex.TokenFontFamily.Equals(AmberIndex.TokenFontFamily other) -> bool
 AmberIndex.TokenFontFamily.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -242,9 +247,11 @@ AmberIndex.TokenPath.Text.get -> string!
 AmberIndex.TokenPath.TokenPath() -> void
 AmberIndex.TokenSet
 AmberIndex.TokenSet.AddLayer(AmberIndex.TokenDocument! document) -> void
+AmberIndex.TokenSet.Changed -> System.Action<AmberIndex.TokenSetChangedEventArgs!>?
 AmberIndex.TokenSet.Double(AmberIndex.TokenPath path) -> AmberIndex.DoubleTokenHandle!
 AmberIndex.TokenSet.Double(string! path) -> AmberIndex.DoubleTokenHandle!
 AmberIndex.TokenSet.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
+AmberIndex.TokenSet.ErrorsChanged -> System.Action<AmberIndex.TokenErrorsChangedEventArgs!>?
 AmberIndex.TokenSet.GetDouble(AmberIndex.TokenPath path) -> double
 AmberIndex.TokenSet.GetDouble(string! path) -> double
 AmberIndex.TokenSet.GetInt32(AmberIndex.TokenPath path) -> int
@@ -260,6 +267,8 @@ AmberIndex.TokenSet.Int32(string! path) -> AmberIndex.Int32TokenHandle!
 AmberIndex.TokenSet.Layers.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenDocument!>!
 AmberIndex.TokenSet.Raw(AmberIndex.TokenPath path) -> AmberIndex.RawTokenHandle!
 AmberIndex.TokenSet.Raw(string! path) -> AmberIndex.RawTokenHandle!
+AmberIndex.TokenSet.Reload(int layerIndex, System.IO.Stream! utf8Json) -> void
+AmberIndex.TokenSet.Reload(int layerIndex, string! json) -> void
 AmberIndex.TokenSet.Single(AmberIndex.TokenPath path) -> AmberIndex.SingleTokenHandle!
 AmberIndex.TokenSet.Single(string! path) -> AmberIndex.SingleTokenHandle!
 AmberIndex.TokenSet.TokenSet() -> void
@@ -273,6 +282,9 @@ AmberIndex.TokenSet.TryGetRaw(AmberIndex.TokenPath path, out AmberIndex.RawToken
 AmberIndex.TokenSet.TryGetRaw(string! path, out AmberIndex.RawTokenValue value) -> bool
 AmberIndex.TokenSet.TryGetSingle(AmberIndex.TokenPath path, out float value) -> bool
 AmberIndex.TokenSet.TryGetSingle(string! path, out float value) -> bool
+AmberIndex.TokenSetChangedEventArgs
+AmberIndex.TokenSetChangedEventArgs.Changes.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenChange>!
+AmberIndex.TokenSetChangedEventArgs.Generation.get -> int
 AmberIndex.TokenShadow
 AmberIndex.TokenShadow.Equals(AmberIndex.TokenShadow other) -> bool
 AmberIndex.TokenShadow.Shadows.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenShadowItem>!

@@ -1,0 +1,226 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using AmberIndex.Resolving;
+
+namespace AmberIndex;
+
+/// <content>
+/// Live sets (Phase 07): reloads, change events and errors events. Every change to the set builds a whole new state off to
+/// the side and publishes it with one write under the writer lock; its events fire after the lock is released, on the
+/// thread that made the change (design, Threading; object model section 6).
+/// </content>
+public sealed partial class TokenSet
+{
+    /// <summary>
+    /// Occurs when a change to the set alters resolved values, with every changed path and its old and new value; not at
+    /// all when no resolved value changed. Raised on the thread that changed the set, after the new state is published and
+    /// before the handles' own <see cref="TokenHandle{T}.Changed"/> events.
+    /// </summary>
+    public event Action<TokenSetChangedEventArgs>? Changed;
+
+    /// <summary>
+    /// Occurs when a change to the set changes <see cref="Errors"/>, warnings included, with the whole current list; not at
+    /// all when the list is the same. Raised after <see cref="Changed"/> and the handles' events.
+    /// </summary>
+    public event Action<TokenErrorsChangedEventArgs>? ErrorsChanged;
+
+    /// <summary>
+    /// Replaces one layer's content from a stream and resolves the set again. Never throws for content: problems are
+    /// reported in <see cref="Errors"/> and <see cref="ErrorsChanged"/>, and handles keep their last good values.
+    /// </summary>
+    /// <param name="layerIndex">The layer's index in <see cref="Layers"/>.</param>
+    /// <param name="utf8Json">The new content, read to its end; the caller keeps ownership.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="utf8Json"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="utf8Json"/> cannot be read.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="layerIndex"/> is not a layer's index.</exception>
+    /// <remarks>
+    /// <see cref="Layers"/> keeps the same <see cref="TokenDocument"/>: its content becomes its next version
+    /// (<see cref="TokenDocument.Version"/> grows by one) and its load options are kept. A stream that throws an
+    /// <see cref="IOException"/> while it is read is reported as <see cref="TokenErrorKind.ReadFailed"/> and the document
+    /// keeps its content. Content that is not valid JSON becomes the document's content all the same (its bytes are kept
+    /// for saving), so its tokens leave the set until a reload fixes it.
+    /// </remarks>
+    public void Reload(int layerIndex, Stream utf8Json)
+    {
+        ArgumentNullException.ThrowIfNull(utf8Json);
+        if (!utf8Json.CanRead)
+        {
+            throw new ArgumentException("The stream does not support reading.", nameof(utf8Json));
+        }
+
+        var document = LayerAt(layerIndex);
+        byte[] source;
+        try
+        {
+            source = Internal.Utf8Source.ReadAll(utf8Json);
+        }
+        catch (IOException exception)
+        {
+            Apply(layerIndex, null, $"The new content of layer {layerIndex} could not be read: {exception.Message}");
+            return;
+        }
+
+        Apply(layerIndex, TokenDocument.Load(source, document.Options), null);
+    }
+
+    /// <summary>Replaces one layer's content from a string and resolves the set again; as <see cref="Reload(int, Stream)"/>.</summary>
+    /// <param name="layerIndex">The layer's index in <see cref="Layers"/>.</param>
+    /// <param name="json">The new content.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="json"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="layerIndex"/> is not a layer's index.</exception>
+    public void Reload(int layerIndex, string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        Apply(layerIndex, TokenDocument.Load(json, LayerAt(layerIndex).Options), null);
+    }
+
+    private TokenDocument LayerAt(int layerIndex)
+    {
+        var documents = snapshot.Documents;
+        return layerIndex >= 0 && layerIndex < documents.Length
+            ? documents[layerIndex]
+            : throw new ArgumentOutOfRangeException(nameof(layerIndex), layerIndex, "There is no layer at this index.");
+    }
+
+    private void Apply(int layerIndex, TokenDocument? loaded, string? failure)
+    {
+        PendingEvents events;
+        lock (layerLock)
+        {
+            var current = snapshot;
+            var document = LayerAt(layerIndex);
+            if (loaded is not null)
+            {
+                document.ReplaceWith(loaded);
+            }
+
+            var failures = (TokenError?[])current.ReadFailures.Clone();
+            failures[layerIndex] = failure is null ? null : new TokenError(TokenErrorKind.ReadFailed, TokenErrorSeverity.Error, null, failure, line: 0, column: 0);
+            events = Commit(current.Documents, failures);
+        }
+
+        events.Raise();
+    }
+
+    // Builds and publishes the next state; called under the writer lock. The events are raised by the caller once the lock
+    // is released, so a handler may read or change the set.
+    private PendingEvents Commit(TokenDocument[] documents, TokenError?[] readFailures)
+    {
+        var old = snapshot;
+        var built = Snapshot.Build(documents, old, readFailures);
+        var (table, errors) = Refresh(built, old.Handles);
+        var next = built.WithHandles(table, errors);
+        snapshot = next;
+        return new PendingEvents(this, old, next, singles.Snapshot(), doubles.Snapshot(), int32s.Snapshot(), raws.Snapshot());
+    }
+
+    /// <summary>The events one change raises, computed from its old and new state after the writer lock is released.</summary>
+    private readonly struct PendingEvents
+    {
+        private readonly TokenSet set;
+        private readonly Snapshot old;
+        private readonly Snapshot next;
+        private readonly SingleTokenHandle[] singles;
+        private readonly DoubleTokenHandle[] doubles;
+        private readonly Int32TokenHandle[] int32s;
+        private readonly RawTokenHandle[] raws;
+
+        public PendingEvents(
+            TokenSet set, Snapshot old, Snapshot next, SingleTokenHandle[] singles, DoubleTokenHandle[] doubles, Int32TokenHandle[] int32s, RawTokenHandle[] raws)
+        {
+            this.set = set;
+            this.old = old;
+            this.next = next;
+            this.singles = singles;
+            this.doubles = doubles;
+            this.int32s = int32s;
+            this.raws = raws;
+        }
+
+        // The set-wide event first, then each handle whose value changed, then the errors event (public API draft 1.3, 4).
+        public void Raise()
+        {
+            if (set.Changed is { } changed)
+            {
+                var changes = SnapshotDiff.Compute(old.Root, next.Root);
+                if (changes.Count > 0)
+                {
+                    changed(new TokenSetChangedEventArgs(changes.AsReadOnly(), next.Generation));
+                }
+            }
+
+            Raise(singles, old.Handles.Singles, next.Handles.Singles, static (a, b) => a == b);
+            Raise(doubles, old.Handles.Doubles, next.Handles.Doubles, static (a, b) => a == b);
+            Raise(int32s, old.Handles.Int32s, next.Handles.Int32s, static (a, b) => a == b);
+            Raise(raws, old.Handles.Raws, next.Handles.Raws, static (a, b) => SnapshotDiff.Same(new TokenValue(TokenValueKind.Raw, 0, a), new TokenValue(TokenValueKind.Raw, 0, b)));
+
+            if (!SameErrors(old.Errors, next.Errors))
+            {
+                set.ErrorsChanged?.Invoke(new TokenErrorsChangedEventArgs(next.Errors, next.Generation));
+            }
+        }
+
+        private static void Raise<T, THandle>(THandle[] handles, TokenHandleState<T>[] before, TokenHandleState<T>[] after, Func<T, T, bool> same)
+            where THandle : TokenHandle<T>
+        {
+            for (var i = 0; i < before.Length && i < handles.Length; i++)
+            {
+                if (!same(before[i].Value, after[i].Value))
+                {
+                    handles[i].OnChanged(before[i].Value, after[i].Value);
+                }
+            }
+        }
+
+        private static bool SameErrors(IReadOnlyList<TokenError> a, IReadOnlyList<TokenError> b)
+        {
+            if (a.Count != b.Count)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < a.Count; i++)
+            {
+                if (!a[i].Equals(b[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+}
+
+/// <summary>The changes one change to a <see cref="TokenSet"/> made to resolved values.</summary>
+public sealed class TokenSetChangedEventArgs
+{
+    internal TokenSetChangedEventArgs(IReadOnlyList<TokenChange> changes, int generation)
+    {
+        Changes = changes;
+        Generation = generation;
+    }
+
+    /// <summary>Gets every changed path with its old and new value, in document order, then the removed paths.</summary>
+    public IReadOnlyList<TokenChange> Changes { get; }
+
+    /// <summary>Gets the generation of the set's new state, which grows with every change, for ordering events.</summary>
+    public int Generation { get; }
+}
+
+/// <summary>The whole current error list after a change to a <see cref="TokenSet"/> changed it.</summary>
+public sealed class TokenErrorsChangedEventArgs
+{
+    internal TokenErrorsChangedEventArgs(IReadOnlyList<TokenError> errors, int generation)
+    {
+        Errors = errors;
+        Generation = generation;
+    }
+
+    /// <summary>Gets the current <see cref="TokenSet.Errors"/>.</summary>
+    public IReadOnlyList<TokenError> Errors { get; }
+
+    /// <summary>Gets the generation of the set's new state, which grows with every change, for ordering events.</summary>
+    public int Generation { get; }
+}

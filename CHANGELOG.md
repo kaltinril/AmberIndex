@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TokenSet.Reload(layerIndex, stream)` and `Reload(layerIndex, json)`: replace one layer's content and resolve again, never throwing for content. The set-wide `Changed` event (`TokenSetChangedEventArgs`) lists every changed path, each handle raises its own `Changed(old, now)`, and `ErrorsChanged` (`TokenErrorsChangedEventArgs`) carries the whole list when it changed, all on the caller's thread and never when nothing changed. Handles keep their last good value through a broken reload. New `TokenErrorKind` values `ReadFailed` (a stream that throws while read) and `ConversionFailed` (a value a handle cannot convert); `PathNotFound` is also listed while a handle's token is gone.
 - `TokenValue`, `TokenChange` and `TokenChangeKind`: one path's old and new resolved value, for the change events. Values compare by resolved value, never by text: numbers by value, raw values by their JSON with whitespace and comments removed.
 - Typed handles: `TokenSet.Single`, `Double`, `Int32` and `Raw` (by string or `TokenPath`) return the set's one handle per path and type (`SingleTokenHandle`, `DoubleTokenHandle`, `Int32TokenHandle`, `RawTokenHandle`, from `TokenHandle<T>`), whose `Value` and `State` (`TokenHandleState<T>`: value, error, generation) read the set's current state with no lock and no allocation. Creating one for a missing path throws, so a typo fails at startup; a token in error keeps its last good value.
 - MIT licence (`LICENSE`).

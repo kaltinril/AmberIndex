@@ -46,6 +46,8 @@ internal static class TokenErrorNames
         TokenErrorKind.ExtendsTooLarge => "ExtendsTooLarge",
         TokenErrorKind.DependsOnBrokenToken => "DependsOnBrokenToken",
         TokenErrorKind.PathNotFound => "PathNotFound",
+        TokenErrorKind.ReadFailed => "ReadFailed",
+        TokenErrorKind.ConversionFailed => "ConversionFailed",
         // A value this build does not name prints as its number, so TokenError.ToString never throws.
         _ => ((int)kind).ToString(CultureInfo.InvariantCulture),
     };
