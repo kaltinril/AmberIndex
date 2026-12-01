@@ -9,13 +9,13 @@
           "Name": "AccentLeft.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "AccentLeft.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "AccentLeft.Height",
@@ -33,7 +33,7 @@
           "Name": "AccentLeft.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "AccentLeft.SourceFile",
@@ -82,13 +82,13 @@
           "Name": "AccentRight.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "AccentRight.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "AccentRight.Height",
@@ -106,7 +106,7 @@
           "Name": "AccentRight.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "AccentRight.SourceFile",
@@ -185,13 +185,13 @@
           "Name": "Line.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "Line.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "Line.Height",
@@ -209,7 +209,7 @@
           "Name": "Line.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "Line.SourceFile",

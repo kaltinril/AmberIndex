@@ -1,0 +1,28 @@
+namespace AmberIndex.Editor;
+
+using System.IO;
+
+/// <summary>
+/// A scripted, off-screen run of the editor: after the startup file opens, apply these steps through the editor's own
+/// handlers, draw the result into a render target and write it as PNG. Used to check the UI without showing a window.
+/// </summary>
+public sealed class EditorSnapshot
+{
+    /// <param name="output">Where the PNG is written.</param>
+    public EditorSnapshot(Stream output) => Output = output;
+
+    /// <summary>Gets where the PNG is written.</summary>
+    public Stream Output { get; }
+
+    /// <summary>Gets the token or group path to select, if any.</summary>
+    public string? Select { get; init; }
+
+    /// <summary>Gets the index of the problem to jump to, as a click on the errors pane does, if any.</summary>
+    public int? JumpToError { get; init; }
+
+    /// <summary>Gets the text to type into the value box and apply, if any.</summary>
+    public string? EditValue { get; init; }
+
+    /// <summary>Gets whether to save, as the Save button does, after the other steps.</summary>
+    public bool Save { get; init; }
+}

@@ -15,7 +15,7 @@
           "Name": "NineSliceInstance.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 80
+          "ValueAsInt": 38
         },
         {
           "Name": "NineSliceInstance.ExposeChildrenEvents",
@@ -27,7 +27,7 @@
           "Name": "NineSliceInstance.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "NineSliceInstance.Height",
@@ -45,7 +45,7 @@
           "Name": "NineSliceInstance.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "NineSliceInstance.SourceFile",

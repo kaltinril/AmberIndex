@@ -9,19 +9,19 @@
           "Name": "Accent.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 138
+          "ValueAsInt": 204
         },
         {
           "Name": "Accent.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 48
+          "ValueAsInt": 122
         },
         {
           "Name": "Accent.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 140
+          "ValueAsInt": 0
         },
         {
           "Name": "Accent.IsFilled",
@@ -147,19 +147,19 @@
           "Name": "Danger.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 41
+          "ValueAsInt": 76
         },
         {
           "Name": "Danger.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 18
+          "ValueAsInt": 76
         },
         {
           "Name": "Danger.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 212
+          "ValueAsInt": 241
         },
         {
           "Name": "Danger.IsFilled",
@@ -183,19 +183,19 @@
           "Name": "DarkGray.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 80
+          "ValueAsInt": 38
         },
         {
           "Name": "DarkGray.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "DarkGray.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 70
+          "ValueAsInt": 37
         },
         {
           "Name": "DarkGray.IsFilled",
@@ -267,19 +267,19 @@
           "Name": "Gray.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "Gray.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "Gray.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "Gray.IsFilled",
@@ -459,19 +459,19 @@
           "Name": "InputBackground.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 30
         },
         {
           "Name": "InputBackground.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 30
         },
         {
           "Name": "InputBackground.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 30
         },
         {
           "Name": "InputBackground.IsFilled",
@@ -495,19 +495,19 @@
           "Name": "InputBackgroundDark.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 48
+          "ValueAsInt": 30
         },
         {
           "Name": "InputBackgroundDark.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 48
+          "ValueAsInt": 27
         },
         {
           "Name": "InputBackgroundDark.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 48
+          "ValueAsInt": 26
         },
         {
           "Name": "InputBackgroundDark.IsFilled",
@@ -531,19 +531,19 @@
           "Name": "InputBackgroundLight.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 110
+          "ValueAsInt": 48
         },
         {
           "Name": "InputBackgroundLight.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 110
+          "ValueAsInt": 45
         },
         {
           "Name": "InputBackgroundLight.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 110
+          "ValueAsInt": 45
         },
         {
           "Name": "InputBackgroundLight.IsFilled",
@@ -567,19 +567,19 @@
           "Name": "LightGray.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 170
+          "ValueAsInt": 136
         },
         {
           "Name": "LightGray.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 170
+          "ValueAsInt": 136
         },
         {
           "Name": "LightGray.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 170
+          "ValueAsInt": 136
         },
         {
           "Name": "LightGray.IsFilled",
@@ -645,19 +645,19 @@
           "Name": "Primary.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 177
+          "ValueAsInt": 156
         },
         {
           "Name": "Primary.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 159
+          "ValueAsInt": 99
         },
         {
           "Name": "Primary.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 6
+          "ValueAsInt": 14
         },
         {
           "Name": "Primary.IsFilled",
@@ -681,19 +681,19 @@
           "Name": "PrimaryDark.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 137
+          "ValueAsInt": 113
         },
         {
           "Name": "PrimaryDark.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 120
+          "ValueAsInt": 71
         },
         {
           "Name": "PrimaryDark.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 4
+          "ValueAsInt": 9
         },
         {
           "Name": "PrimaryDark.IsFilled",
@@ -717,19 +717,19 @@
           "Name": "PrimaryDisabled.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 66
         },
         {
           "Name": "PrimaryDisabled.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 62
         },
         {
           "Name": "PrimaryDisabled.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 62
         },
         {
           "Name": "PrimaryDisabled.IsFilled",
@@ -753,19 +753,19 @@
           "Name": "PrimaryHighlighted.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 188
+          "ValueAsInt": 187
         },
         {
           "Name": "PrimaryHighlighted.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 173
+          "ValueAsInt": 119
         },
         {
           "Name": "PrimaryHighlighted.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 43
+          "ValueAsInt": 17
         },
         {
           "Name": "PrimaryHighlighted.IsFilled",
@@ -789,19 +789,19 @@
           "Name": "PrimaryLight.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 193
+          "ValueAsInt": 187
         },
         {
           "Name": "PrimaryLight.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 180
+          "ValueAsInt": 119
         },
         {
           "Name": "PrimaryLight.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 17
         },
         {
           "Name": "PrimaryLight.IsFilled",
@@ -825,19 +825,19 @@
           "Name": "PrimaryPushed.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 150
+          "ValueAsInt": 113
         },
         {
           "Name": "PrimaryPushed.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 135
+          "ValueAsInt": 71
         },
         {
           "Name": "PrimaryPushed.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 5
+          "ValueAsInt": 9
         },
         {
           "Name": "PrimaryPushed.IsFilled",
@@ -957,19 +957,19 @@
           "Name": "Success.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 48
+          "ValueAsInt": 176
         },
         {
           "Name": "Success.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 167
+          "ValueAsInt": 201
         },
         {
           "Name": "Success.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 62
+          "ValueAsInt": 78
         },
         {
           "Name": "Success.IsFilled",
@@ -1118,19 +1118,19 @@
           "Name": "Warning.FillBlue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 25
+          "ValueAsInt": 0
         },
         {
           "Name": "Warning.FillGreen",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 171
+          "ValueAsInt": 167
         },
         {
           "Name": "Warning.FillRed",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 232
+          "ValueAsInt": 204
         },
         {
           "Name": "Warning.IsFilled",
@@ -1149,6 +1149,24 @@
           "Type": "float",
           "SetsValue": true,
           "ValueAsFloat": 0
+        },
+        {
+          "Name": "White.FillBlue",
+          "Type": "int",
+          "SetsValue": true,
+          "ValueAsInt": 212
+        },
+        {
+          "Name": "White.FillGreen",
+          "Type": "int",
+          "SetsValue": true,
+          "ValueAsInt": 212
+        },
+        {
+          "Name": "White.FillRed",
+          "Type": "int",
+          "SetsValue": true,
+          "ValueAsInt": 212
         },
         {
           "Name": "White.IsFilled",

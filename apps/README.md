@@ -23,6 +23,10 @@ dotnet build apps/AmberIndex.Editor.slnx
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json
+# Off-screen snapshot: never shows a window or takes input. Opens the file, applies the steps through the editor's own
+# handlers (select, the errors pane's jump, typing into the value box and Apply, Save), writes a PNG of the editor and
+# prints the frame time with that state on screen.
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/game.tokens.json   --snapshot editor.png --select Enemy.Speed --edit 140 --save
 # The KNI sample, watching its own source folder: save Content/tuning.tokens.json and the box changes.
 dotnet run --project apps/samples/KniDesktop/AmberIndex.Samples.KniDesktop.csproj -- apps/samples/KniDesktop/Content
 ```
@@ -54,6 +58,27 @@ that no documented mechanism can suppress one by one; each is recorded in `upstr
 still printed in the log and the job summary. Never add our own code to it: fix the warning instead. While
 publishing, the desktop head logs warnings as warnings (the repository otherwise makes them errors) so the gate
 sees all of them.
+
+## Look and fonts
+
+The editor uses Gum's Dark Pro theme (`Gum.Themes.DarkPro.Kni`): `EditorGame` calls `DarkProTheme.Apply()` after
+`GumService.Initialize`, so every control `EditorView` creates is the theme's, and `EditorVisuals.cs` adds the
+editor's own rows, pills, swatches and the accent Save button from the theme's palette (`DarkProStyling`). Gum, the
+theme and gumcli are on a preview (see `Directory.Packages.props`); keep the three equal.
+
+Text uses the theme's runtime fonts (DM Mono, and DejaVu Sans Mono for icon glyphs), made by KernSmith with FreeType.
+`EditorGame` registers the FreeType rasterizer itself, because Native AOT trims KernSmith's discovery and text would
+fall back to the default font. A glyph outside the Gum project's `FontRanges` (in `GumProject.gumj`) draws as '?' with
+a "[Gum] ... Add <code> to FontRanges" message: add its code point there.
+
+The Gum project's own components still use its `Styles` palette and the bitmap fonts in
+`Content/GumProject/FontCache` (for the Gum tool and `gumcli`). Change a `Styles` colour in the Gum tool, which also
+updates the values stored next to each reference; a value edited by hand leaves those stale and `gumcli check` reports
+GUM0002. After a change that needs a new bitmap font size or style, run:
+
+```bash
+dotnet gumcli fonts apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj
+```
 
 ## Generated code is committed
 

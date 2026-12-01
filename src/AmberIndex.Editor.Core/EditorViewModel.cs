@@ -204,7 +204,10 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     /// <see cref="TokenDocument.SetValue(string, double)"/> otherwise, any other token's with
     /// <see cref="TokenDocument.SetRawValue(string, string)"/>.
     /// </summary>
-    /// <param name="text">A number for a <see cref="ValueEditKind.Number"/> token; one JSON value for any other.</param>
+    /// <param name="text">
+    /// A number for a <see cref="ValueEditKind.Number"/> token; one JSON value for any other; or, for either, an alias such
+    /// as <c>{Enemy.Speed}</c>, which is written as the JSON string <c>"{Enemy.Speed}"</c>.
+    /// </param>
     /// <returns>
     /// <see langword="true"/> when the edit applied and the tree, details and problems show the edited document, or when
     /// <paramref name="text"/> has the value <see cref="Details"/> shows, which changes nothing;
@@ -236,7 +239,18 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         var path = selectedNode!.Path;
         var shown = Details;
         TokenEditResult result;
-        if (kind == ValueEditKind.Number)
+        if (TokenDetails.AliasText(text) is { } alias)
+        {
+            // An alias as the box shows it ({Enemy.Speed}) is written as the JSON string it is; the library refuses one
+            // that names no token.
+            if (alias == shown?.Alias)
+            {
+                return Unchanged();
+            }
+
+            result = Edit(() => document.SetRawValue(path, "\"" + JsonEncodedText.Encode(alias).ToString() + "\""));
+        }
+        else if (kind == ValueEditKind.Number)
         {
             // An integer goes through the long overload first, so one beyond double precision is written exactly.
             if (long.TryParse(text, IntegerStyle, CultureInfo.InvariantCulture, out var integer))
@@ -448,7 +462,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             var path = info.Path;
             var dot = path.LastIndexOf('.');
             var parent = dot < 0 ? null : nextNodes.GetValueOrDefault(path[..dot]);
-            var node = new TokenNodeViewModel(info, parent, expandedPaths?.Contains(path) == true, OnExpandedChanged);
+            var node = new TokenNodeViewModel(info, TokenDetails.ColorOf(tokens, info), parent, expandedPaths?.Contains(path) == true, OnExpandedChanged);
             nextNodes.Add(path, node);
             if (parent is null)
             {
