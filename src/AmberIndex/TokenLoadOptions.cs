@@ -15,4 +15,11 @@ public sealed class TokenLoadOptions
     /// The default is <see langword="false"/>.
     /// </remarks>
     public bool Strict { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of the file the content comes from, recorded as <see cref="TokenDocument.SourcePath"/> so a
+    /// <see cref="TokenFileWatcher"/> can map the document to its file. Never opened by a load; the default is
+    /// <see langword="null"/>.
+    /// </summary>
+    public string? SourcePath { get; set; }
 }

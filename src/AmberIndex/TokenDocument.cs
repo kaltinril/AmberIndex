@@ -28,6 +28,9 @@ public sealed partial class TokenDocument
     // section 6), so a reader never sees new bytes with an old tree.
     private volatile DocumentState state;
 
+    // Recorded at load from the options, never opened by a load (public API draft 1.1).
+    private string? sourcePath;
+
     private TokenDocument(byte[] source, TokenError[] errors, ObjectNode? root, bool strict, Writing.FormattingProfile? defaults = null)
     {
         state = new DocumentState(source, errors, root, version: 0);
@@ -58,7 +61,14 @@ public sealed partial class TokenDocument
     /// Gets a copy of the options the document was loaded with; a new copy on every read, so changing it does not change
     /// the document.
     /// </summary>
-    public TokenLoadOptions Options => new() { Strict = strict };
+    public TokenLoadOptions Options => new() { Strict = strict, SourcePath = sourcePath };
+
+    /// <summary>
+    /// Gets the path of the file the document was loaded from: the full path <see cref="LoadFile(string)"/> read, or the
+    /// load options' <see cref="TokenLoadOptions.SourcePath"/>; null otherwise. A <see cref="TokenFileWatcher"/> maps the
+    /// document to its file by it.
+    /// </summary>
+    public string? SourcePath => sourcePath;
 
     // The exact current bytes, BOM included, in an exact-size array that is never mutated after construction.
     internal ReadOnlyMemory<byte> Source => state.Source;
@@ -306,6 +316,32 @@ public sealed partial class TokenDocument
         return FromSource(Internal.Utf8Source.ReadAll(utf8Json), options);
     }
 
+    /// <summary>
+    /// Reads a token file, as <see cref="Load(Stream)"/> would read <c>File.OpenRead(path)</c>, and records its full path
+    /// as <see cref="SourcePath"/>, so a <see cref="TokenFileWatcher"/> can map it. A convenience, never the only way in:
+    /// a stream or a string loads on every runtime.
+    /// </summary>
+    /// <param name="path">The file's path; a relative path resolves against the current directory.</param>
+    /// <returns>The loaded document. Problems in the content are reported in <see cref="Errors"/>, never thrown.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <remarks>An exception opening or reading the file (it does not exist, it is locked) is thrown unchanged.</remarks>
+    public static TokenDocument LoadFile(string path) => LoadFile(path, new TokenLoadOptions());
+
+    /// <summary>Reads a token file with the given options and records its full path as <see cref="SourcePath"/>.</summary>
+    /// <param name="path">The file's path; a relative path resolves against the current directory.</param>
+    /// <param name="options">The load options; their <see cref="TokenLoadOptions.SourcePath"/> is replaced by the file's full path.</param>
+    /// <returns>The loaded document. Problems in the content are reported in <see cref="Errors"/>, never thrown.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
+    /// <remarks>An exception opening or reading the file (it does not exist, it is locked) is thrown unchanged.</remarks>
+    public static TokenDocument LoadFile(string path, TokenLoadOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(options);
+        var fullPath = Path.GetFullPath(path);
+        using var stream = File.OpenRead(fullPath);
+        return FromSource(Internal.Utf8Source.ReadAll(stream), new TokenLoadOptions { Strict = options.Strict, SourcePath = fullPath });
+    }
+
     /// <summary>Loads a token file from a JSON string, with the default options.</summary>
     /// <param name="json">The JSON text. A leading U+FEFF is kept as a UTF-8 byte order mark.</param>
     /// <returns>The loaded document. Problems in the content are reported in <see cref="Errors"/>, never thrown.</returns>
@@ -342,7 +378,7 @@ public sealed partial class TokenDocument
         {
             var source = ReplacingUtf8.GetBytes(json);
             var byteOffset = ReplacingUtf8.GetByteCount(json.Substring(0, IndexOfUnpairedSurrogate(json)));
-            return new TokenDocument(source, [DocumentReader.UnpairedSurrogate(source, byteOffset)], root: null, options.Strict);
+            return new TokenDocument(source, [DocumentReader.UnpairedSurrogate(source, byteOffset)], root: null, options.Strict) { sourcePath = options.SourcePath };
         }
     }
 
@@ -369,7 +405,7 @@ public sealed partial class TokenDocument
     private static TokenDocument FromSource(byte[] source, TokenLoadOptions options)
     {
         var (errors, root) = DocumentReader.Read(source, options.Strict);
-        return new TokenDocument(source, errors, root, options.Strict);
+        return new TokenDocument(source, errors, root, options.Strict) { sourcePath = options.SourcePath };
     }
 
     private static int IndexOfUnpairedSurrogate(string text)

@@ -97,6 +97,7 @@ AmberIndex.TokenDocument.SetValue(string! path, double value) -> AmberIndex.Toke
 AmberIndex.TokenDocument.SetValue(string! path, float value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, int value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, long value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SourcePath.get -> string?
 AmberIndex.TokenDocument.ToUtf8Bytes() -> byte[]!
 AmberIndex.TokenDocument.Version.get -> int
 AmberIndex.TokenDuration
@@ -166,6 +167,9 @@ AmberIndex.TokenErrorSeverity.Warning = 1 -> AmberIndex.TokenErrorSeverity
 AmberIndex.TokenErrorsChangedEventArgs
 AmberIndex.TokenErrorsChangedEventArgs.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.TokenError!>!
 AmberIndex.TokenErrorsChangedEventArgs.Generation.get -> int
+AmberIndex.TokenFileWatcher
+AmberIndex.TokenFileWatcher.Dispose() -> void
+AmberIndex.TokenFileWatcher.TokenFileWatcher(AmberIndex.TokenSet! tokens, string! directory) -> void
 AmberIndex.TokenFontFamily
 AmberIndex.TokenFontFamily.Equals(AmberIndex.TokenFontFamily other) -> bool
 AmberIndex.TokenFontFamily.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
@@ -222,6 +226,8 @@ AmberIndex.TokenLineCap.Butt = 1 -> AmberIndex.TokenLineCap
 AmberIndex.TokenLineCap.Round = 0 -> AmberIndex.TokenLineCap
 AmberIndex.TokenLineCap.Square = 2 -> AmberIndex.TokenLineCap
 AmberIndex.TokenLoadOptions
+AmberIndex.TokenLoadOptions.SourcePath.get -> string?
+AmberIndex.TokenLoadOptions.SourcePath.set -> void
 AmberIndex.TokenLoadOptions.Strict.get -> bool
 AmberIndex.TokenLoadOptions.Strict.set -> void
 AmberIndex.TokenLoadOptions.TokenLoadOptions() -> void
@@ -247,6 +253,7 @@ AmberIndex.TokenPath.Text.get -> string!
 AmberIndex.TokenPath.TokenPath() -> void
 AmberIndex.TokenSet
 AmberIndex.TokenSet.AddLayer(AmberIndex.TokenDocument! document) -> void
+AmberIndex.TokenSet.ApplyPendingChanges() -> void
 AmberIndex.TokenSet.Changed -> System.Action<AmberIndex.TokenSetChangedEventArgs!>?
 AmberIndex.TokenSet.Double(AmberIndex.TokenPath path) -> AmberIndex.DoubleTokenHandle!
 AmberIndex.TokenSet.Double(string! path) -> AmberIndex.DoubleTokenHandle!
@@ -424,6 +431,8 @@ static AmberIndex.TokenDocument.Load(System.ReadOnlySpan<byte> utf8Json) -> Ambe
 static AmberIndex.TokenDocument.Load(System.ReadOnlySpan<byte> utf8Json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDocument.Load(string! json) -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDocument.Load(string! json, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.LoadFile(string! path) -> AmberIndex.TokenDocument!
+static AmberIndex.TokenDocument.LoadFile(string! path, AmberIndex.TokenLoadOptions! options) -> AmberIndex.TokenDocument!
 static AmberIndex.TokenDuration.operator !=(AmberIndex.TokenDuration left, AmberIndex.TokenDuration right) -> bool
 static AmberIndex.TokenDuration.operator ==(AmberIndex.TokenDuration left, AmberIndex.TokenDuration right) -> bool
 static AmberIndex.TokenFontFamily.operator !=(AmberIndex.TokenFontFamily left, AmberIndex.TokenFontFamily right) -> bool
