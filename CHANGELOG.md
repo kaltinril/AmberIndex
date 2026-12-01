@@ -94,6 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `TokenDocument.SetValue(string, ulong)` writes a `ulong` as its exact digits; before, a `ulong` argument bound the `float` overload and wrote the nearest float (`123456789UL` became `123456790`). The other integer types already bind `int` or `long` and keep every digit.
 - Many findings under a long-named group no longer copy the group's name once per finding: a `TokenError` builds its `Path` when it is first read (5,000 findings under a 10,000-character name allocated about 100 MB more than under a short one).
 - The token editor opens a file larger than the loader's 16 MB default (up to 256 MB, since the user chose the file); before, it opened such a file empty with a `FileTooLarge` error.
 - `TokenDocument.UpdateFrom` keeps `$extends` inheritance: a token a group inherits is no longer taken for a missing one and pinned with a local copy; it gets an override only when the value it resolves to differs. Updating a document with inherited tokens from a copy of itself is a no-op instead of refused. The update reads with the document's own load options (`MaxFileSize`, `MaxAliasChainLength`, `Strict`), a source token with no value refuses the update with that token's error instead of throwing `InvalidOperationException`, a new empty group is added and listed in `Added` instead of dropped, and a `$ref` token the document lacks is added keeping its reference (as `"$value": {"$ref": ...}`) instead of refused for a `null` value.

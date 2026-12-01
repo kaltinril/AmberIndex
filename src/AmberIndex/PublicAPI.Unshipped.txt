@@ -200,6 +200,7 @@ AmberIndex.TokenDocument.SetValue(string! path, double value) -> AmberIndex.Toke
 AmberIndex.TokenDocument.SetValue(string! path, float value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, int value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SetValue(string! path, long value) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocument.SetValue(string! path, ulong value) -> AmberIndex.TokenEditResult!
 AmberIndex.TokenDocument.SourcePath.get -> string?
 AmberIndex.TokenDocument.ToUtf8Bytes() -> byte[]!
 AmberIndex.TokenDocument.UpdateFrom(AmberIndex.TokenDocument! source, AmberIndex.TokenUpdateOptions? options = null) -> AmberIndex.TokenUpdateResult!
