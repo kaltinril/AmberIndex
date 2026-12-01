@@ -78,6 +78,24 @@ public sealed class MessageExcerptTests
         ShouldBeBounded("edits", refusals.Select(error => error!).ToList());
     }
 
+    [Theory]
+    [InlineData("the path is gone", "{\"other\": {\"$type\": \"number\", \"$value\": 1}}")]
+    [InlineData("the type changed", "{\"#\": {\"$type\": \"#\", \"$value\": 1}}")]
+    [InlineData("the number does not fit", "{\"#\": {\"$type\": \"number\", \"$value\": 1e300}}")]
+    public void A_handle_error_after_a_reload_quotes_long_text_by_an_excerpt(string name, string reloaded)
+    {
+        var set = new TokenSet();
+        set.AddLayer(TokenDocument.Load($"{{\"{Long}\": {{\"$type\": \"number\", \"$value\": 1}}}}"));
+        var handle = set.Single(Long);
+
+        set.Reload(0, reloaded.Replace("#", Long));
+
+        var error = handle.State.Error;
+        error.ShouldNotBeNull(name);
+        ShouldBeBounded(name, [error]);
+        ShouldBeBounded(name, set.Errors);
+    }
+
     private static void ShouldBeBounded(string name, IReadOnlyList<TokenError> errors)
     {
         foreach (var error in errors)

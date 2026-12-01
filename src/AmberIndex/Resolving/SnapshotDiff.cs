@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
 
 namespace AmberIndex.Resolving;
@@ -126,7 +127,7 @@ internal static class SnapshotDiff
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
-            // Text the loader already read; only an escaped unpaired surrogate gets here, and then the bytes decide.
+            // Text the loader already read, so nothing here throws; kept so a comparison can never escape a reload.
             return false;
         }
     }
@@ -136,9 +137,14 @@ internal static class SnapshotDiff
         switch (left.TokenType)
         {
             case JsonTokenType.PropertyName or JsonTokenType.String:
-                return !left.ValueIsEscaped && !right.ValueIsEscaped
-                    ? left.ValueSpan.SequenceEqual(right.ValueSpan)
-                    : string.Equals(left.GetString(), right.GetString(), StringComparison.Ordinal);
+                if (!left.ValueIsEscaped && !right.ValueIsEscaped)
+                {
+                    return left.ValueSpan.SequenceEqual(right.ValueSpan);
+                }
+
+                // An escaped unpaired surrogate has no text; the bytes, which already differ, decide.
+                return JsonStrings.TryGetString(ref left, out var a) && JsonStrings.TryGetString(ref right, out var b)
+                    && string.Equals(a, b, StringComparison.Ordinal);
             case JsonTokenType.Number:
                 return JsonNumber.TryParseDouble(left.ValueSpan, out var x) && JsonNumber.TryParseDouble(right.ValueSpan, out var y)
                     ? x == y

@@ -14,7 +14,8 @@ namespace AmberIndex.Tests.Robustness;
 /// library finds it by scanning the escaped bytes instead. The test counts exceptions thrown on its thread (a count, not
 /// wall time) while a file full of such strings is loaded, resolved and read through a token set, in every position the
 /// library decodes a string: names, <c>$type</c>, <c>$description</c>, <c>$deprecated</c>, alias and pointer text,
-/// <c>$extends</c>, strings and member names inside composite and single values, and the reference walk of a rename.
+/// <c>$extends</c>, strings and member names inside composite and single values, the reference walk of a rename, and the comparison of
+/// old and new values for the <c>Changed</c> event of a reload.
 /// </summary>
 public sealed class EscapedSurrogateWorkTests
 {
@@ -48,6 +49,12 @@ public sealed class EscapedSurrogateWorkTests
 
                 // A rename reads every value for the references it rewrites.
                 set.Rename("c", "c2").Applied.ShouldBeTrue();
+
+                // A reload whose every value is spaced differently compares each value as JSON for the Changed event.
+                var changes = 0;
+                set.Changed += e => changes += e.Changes.Count;
+                set.Reload(0, new StringBuilder(text).Replace("\": ", "\":  ").ToString());
+                changes.ShouldBeGreaterThan(0);
             }
         });
 
