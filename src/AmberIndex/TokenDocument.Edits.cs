@@ -130,7 +130,7 @@ public sealed partial class TokenDocument
         {
             var current = state;
             var refusal = FindValue(current, path, out var token, out var value)
-                ?? CheckNumberType(current, path, token!, value!);
+                ?? CheckValueType(current, path, token!, value!, NumberType);
             if (refusal is not null)
             {
                 return TokenEditResult.Refused(refusal);
@@ -198,7 +198,7 @@ public sealed partial class TokenDocument
     // The token must be a number token before the edit and after it, typed as type determination types it in the merged
     // view. Before: its own $type, else its reference target's, else the nearest group's (spec 5.2.2, matrix A05). After:
     // its value is a literal, so its own $type, else the nearest group's after $extends (spec 6.7.3, matrix A12).
-    private TokenError? CheckNumberType(DocumentState current, string path, ObjectNode token, Member value)
+    private TokenError? CheckValueType(DocumentState current, string path, ObjectNode token, Member value, string type)
     {
         var offset = value.ValueSpan.Start;
 
@@ -206,8 +206,8 @@ public sealed partial class TokenDocument
         if (token.TypeMember is { } own)
         {
             return own.Text is null
-                ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{Excerpt.Of(path)}' is not a string, so the token has no type for a number.", offset)
-                : own.Text != NumberType ? NotANumber(current, path, offset) : null;
+                ? Refusal(current, TokenErrorKind.MissingType, path, $"The $type of '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset)
+                : own.Text != type ? NotOfType(current, path, offset, type) : null;
         }
 
         // A literal value (no alias, no $ref object) with no $extends above it is typed by the written tree alone, so the common
@@ -217,15 +217,15 @@ public sealed partial class TokenDocument
         {
             if (written is null)
             {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+                return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so {Noun(type)} set on it would have no type.", offset);
             }
 
             if (written.Text is null)
             {
-                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for a number.", offset);
+                return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset);
             }
 
-            return written.Text != NumberType ? NotANumber(current, path, offset) : null;
+            return written.Text != type ? NotOfType(current, path, offset, type) : null;
         }
 
         // In a token set the merged layers type the token: a group's $type may come from another layer (D-05).
@@ -238,17 +238,17 @@ public sealed partial class TokenDocument
         var literalType = now.NearestGroupType()?.Member;
         if (literalType is null)
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so a number set on it would have no type.", offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"Neither '{Excerpt.Of(path)}' nor a group above it has a $type, so {Noun(type)} set on it would have no type.", offset);
         }
 
         if (literalType.Text is null)
         {
-            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for a number.", offset);
+            return Refusal(current, TokenErrorKind.MissingType, path, $"The $type that applies to '{Excerpt.Of(path)}' is not a string, so the token has no type for {Noun(type)}.", offset);
         }
 
-        if (literalType.Text != NumberType)
+        if (literalType.Text != type)
         {
-            return NotANumber(current, path, offset);
+            return NotOfType(current, path, offset, type);
         }
 
         if (value.Text is null && value.ValueKind != RawValueKind.Object)
@@ -271,7 +271,7 @@ public sealed partial class TokenDocument
             return Refusal(current, TokenErrorKind.MissingType, path, $"The token '{Excerpt.Of(path)}' takes its type from its reference, and '{Excerpt.Of(cause.Path)}' has no type.", offset);
         }
 
-        return now.Type != NumberType ? NotANumber(current, path, offset) : null;
+        return now.Type != type ? NotOfType(current, path, offset, type) : null;
     }
 
     // The $type of the nearest group above token, read from the written groups of the document, or of every layer of its
@@ -321,8 +321,10 @@ public sealed partial class TokenDocument
         return true;
     }
 
-    private static TokenError NotANumber(DocumentState current, string path, int offset) =>
-        Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{Excerpt.Of(path)}' is not a number token, so a number cannot be set.", offset);
+    private static TokenError NotOfType(DocumentState current, string path, int offset, string type) =>
+        Refusal(current, TokenErrorKind.TypeMismatch, path, $"The token '{Excerpt.Of(path)}' is not a {type} token, so {Noun(type)} cannot be set.", offset);
+
+    private static string Noun(string type) => type == NumberType ? "a number" : $"a {type} value";
 
     // Whether the current number text already says what the new text says. Integer text against integer text compares
     // digits, since neighbouring integers beyond 2^53 read as one double; otherwise both must read as the same double, bit
