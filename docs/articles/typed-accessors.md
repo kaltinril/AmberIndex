@@ -103,3 +103,4 @@ How the library's findings appear in your build:
 - **Errors** are build errors.
 - **Warnings** are reported as Info. A build that treats warnings as errors still passes when a design tool writes a non-standard `boolean` or a dimension in `em`.
 - **AMB1001 and AMB1002** come from the generator itself, as described under [Names](#names).
+- **AMB1003** is a warning from the generator itself: the accessors for the file would be more than 33,554,432 characters of source, so none are generated (the class and `Initialize` still are). No real token file comes near this; split the file if one does.

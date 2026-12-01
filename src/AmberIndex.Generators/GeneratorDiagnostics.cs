@@ -17,6 +17,9 @@ internal static class GeneratorDiagnostics
     public static readonly DiagnosticDescriptor ReservedIdentifier = new(
         "AMB1002", "Token name is a reserved identifier", "{0}", Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor SourceTooLarge = new(
+        "AMB1003", "Token file is too large for accessors", "{0}", Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
     // Two per kind, error and warning, made on first use; a race only makes an equal descriptor twice.
     private static readonly DiagnosticDescriptor?[] ForKinds = new DiagnosticDescriptor?[2 * (MaxKind() + 1)];
 

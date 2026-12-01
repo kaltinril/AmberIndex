@@ -290,7 +290,8 @@ public enum TokenErrorKind
     /// A layer's new content could not be read: the stream given to <see cref="TokenSet.Reload(int, System.IO.Stream)"/>, or
     /// the source a <see cref="TokenFileWatcher"/> opens, threw while it was read (the file is locked or missing, access is
     /// denied, the stream is disposed). The document keeps its previous content, and the error stays listed until the layer
-    /// is read again. Always an error.
+    /// is read again. The message names the exception's type and the watched file's name, never the exception's message,
+    /// which can hold a full local path. Always an error.
     /// </summary>
     ReadFailed,
 

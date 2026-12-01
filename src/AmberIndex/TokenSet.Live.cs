@@ -422,6 +422,12 @@ public sealed class TokenSetChangedEventArgs
 
     /// <summary>Gets the generation of the set's new state, which grows with every change, for ordering events.</summary>
     public int Generation { get; }
+
+    // Built on first use by a live mapping and shared by every other one that reads this change. Two threads reading one
+    // change may each build an equal tree; either is kept.
+    internal Mapping.ChangedPathTree ChangedPaths => changedPaths ??= new Mapping.ChangedPathTree(Changes);
+
+    private Mapping.ChangedPathTree? changedPaths;
 }
 
 /// <summary>The whole current error list after a change to a <see cref="TokenSet"/> changed it.</summary>
