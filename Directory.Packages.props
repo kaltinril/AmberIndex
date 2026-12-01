@@ -5,9 +5,24 @@
   </PropertyGroup>
 
   <ItemGroup Label="Core (netstandard2.0 only)">
-    <!-- The core's only dependency, and only on netstandard2.0; net10.0 uses the in-box System.Text.Json. -->
-    <PackageVersion Include="System.Text.Json" Version="11.0.0" Condition="'$(AmberIndexRoslyn)' != '3.8'" />
+    <!--
+      The core's only dependency, and only on netstandard2.0; net10.0 uses the in-box System.Text.Json. net8.0 and net9.0
+      consumers get the netstandard2.0 asset and this dependency, and System.Text.Json 11.0.0 and its dependencies warn
+      "doesn't support net8.0" (and net9.0) through buildTransitive targets, which fails a build with warnings as errors;
+      8.0.6 builds clean there (project_decisions.md, Accepted by default (2026-11-30)). eng/Test-PackageDependencies.ps1
+      fails a pack whose System.Text.Json dependency is above major version 10.
+    -->
+    <PackageVersion Include="System.Text.Json" Version="8.0.6" Condition="'$(AmberIndexRoslyn)' != '3.8'" />
   </ItemGroup>
+
+  <PropertyGroup Label="Typed-accessor generator: the System.Text.Json bundled beside the Roslyn 4.4 build">
+    <!--
+      The generator's analyzers/dotnet/roslyn4.4/cs folder ships System.Text.Json and its dependencies beside the core
+      (T09.1.2). That bundle runs inside the compiler, never in a consumer's app, so it does not follow the core's
+      dependency above; AmberIndex.Generators.csproj references this version with VersionOverride.
+    -->
+    <AmberIndexGeneratorSystemTextJsonVersion>11.0.0</AmberIndexGeneratorSystemTextJsonVersion>
+  </PropertyGroup>
 
   <ItemGroup Label="Typed-accessor generator (Phase 09): two builds of AmberIndex.Generators, owner-approved">
     <!--

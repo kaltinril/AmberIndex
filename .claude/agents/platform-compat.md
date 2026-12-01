@@ -37,7 +37,7 @@ The core and everything a runtime consumer references (`project_decisions.md`, P
 - No generic virtual or generic interface method instantiated over a value type on a public API path (Unity 2021.3's IL2CPP throws `ExecutionEngineException`); use concrete accessors such as `GetSingle`.
 - No threads or timers in the core (the Unity Web platform has no managed threads); events fire on the caller's thread.
 - `FileSystemWatcher` only inside `TokenFileWatcher`; `Reload(layerIndex, stream)` is the portable path.
-- Unity 2021.2+ consumers ship five DLLs (`System.Text.Json`, `System.Text.Encodings.Web`, `System.IO.Pipelines`, the `netstandard2.1` build of `Microsoft.Bcl.AsyncInterfaces`, and exactly one `System.Runtime.CompilerServices.Unsafe`) and never `System.Memory`, `System.Buffers`, `System.Numerics.Vectors` or `System.Threading.Tasks.Extensions` (`project_facts.md`, Stack).
+- Unity 2021.2+ consumers ship four DLLs (`System.Text.Json` 8.0.6, `System.Text.Encodings.Web`, the `netstandard2.1` build of `Microsoft.Bcl.AsyncInterfaces`, and exactly one `System.Runtime.CompilerServices.Unsafe`) and never `System.Memory`, `System.Buffers`, `System.Numerics.Vectors` or `System.Threading.Tasks.Extensions` (`project_facts.md`, Stack).
 - Generator output compiles at C# 9 without init-only setters, records or module initializers; the generator never references `System.Text.Json`.
 
 ## Checks you run

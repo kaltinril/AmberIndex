@@ -88,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `net8.0` or `net9.0` project that references AmberIndex builds with no warnings. Those frameworks get the `netstandard2.0` build, whose `System.Text.Json` 11.0.0 dependency and three of its packages warned that they do not support `net8.0` or `net9.0`, so a project with warnings as errors failed to build. The `netstandard2.0` dependency is now `System.Text.Json` 8.0.6, and a Unity 2021.2+ project copies four DLLs instead of five (no `System.IO.Pipelines`; versions in the Unity guide). Behavior on `netstandard2.0` and `net10.0` is unchanged.
 - `TokenFileWatcher` watches its directory again after it is deleted and created again, and flags every watched layer then; before, no change was seen once the directory came back.
 - A long token or group name is no longer copied once per token under it or per token that refers to it: `TokenDocument.Load` builds a token's path only when it reports a problem there, alias resolution finds targets name by name, and the tokens that depend on one broken token share one message. A group with a 10,000-character name and 5,000 tokens allocated about 100 MB to load before.
 

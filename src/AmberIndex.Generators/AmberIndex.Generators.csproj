@@ -41,6 +41,11 @@
 
   <ItemGroup Condition="'$(AmberIndexRoslyn)' != '3.8'">
     <ProjectReference Include="..\AmberIndex\AmberIndex.csproj" />
+    <!--
+      The System.Text.Json shipped beside this build (Directory.Packages.props, AmberIndexGeneratorSystemTextJsonVersion),
+      newer than the core's 8.0.x dependency; PrivateAssets keeps it out of the package's dependencies.
+    -->
+    <PackageReference Include="System.Text.Json" VersionOverride="$(AmberIndexGeneratorSystemTextJsonVersion)" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(AmberIndexRoslyn)' == '3.8'">

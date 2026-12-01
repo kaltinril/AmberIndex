@@ -39,6 +39,14 @@ public sealed class TargetAssetTests
         TargetFrameworkOf(typeof(System.Text.Json.Utf8JsonReader)).ShouldBe(NetStandard20);
     }
 
+    // net8.0 and net9.0 consumers get the core's netstandard2.0 asset and its System.Text.Json dependency, and 9.0 and later
+    // warn on net8.0 (project_decisions.md, Accepted by default (2026-11-30)); the host runs the 8.0 package they get.
+    [Fact]
+    public void Net_framework_host_runs_system_text_json_8_0()
+    {
+        typeof(System.Text.Json.Utf8JsonReader).Assembly.GetName().Version!.ToString(2).ShouldBe("8.0");
+    }
+
     // Keep this list in sync with AmberIndexNetStandardAssetPackage in AmberIndex.Tests.csproj.
     // A netstandard2.0 build references netstandard.dll and a .NET Framework build references mscorlib.
     // Unlike TargetFrameworkAttribute, which System.Runtime.CompilerServices.Unsafe (written in IL) lacks,
@@ -46,7 +54,6 @@ public sealed class TargetAssetTests
     [Theory]
     [InlineData(typeof(System.Text.Json.Utf8JsonReader), "System.Text.Json")]
     [InlineData(typeof(System.Text.Encodings.Web.JavaScriptEncoder), "System.Text.Encodings.Web")]
-    [InlineData(typeof(System.IO.Pipelines.PipeReader), "System.IO.Pipelines")]
     [InlineData(typeof(IAsyncDisposable), "Microsoft.Bcl.AsyncInterfaces")]
     [InlineData(typeof(Span<byte>), "System.Memory")]
     [InlineData(typeof(System.Buffers.ArrayPool<byte>), "System.Buffers")]

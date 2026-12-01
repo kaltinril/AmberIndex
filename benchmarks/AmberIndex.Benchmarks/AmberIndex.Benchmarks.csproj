@@ -34,7 +34,7 @@
     list in sync with this one.
   -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
-    <AmberIndexNetStandardAssetPackage Include="System.Text.Json;System.Text.Encodings.Web;System.IO.Pipelines;Microsoft.Bcl.AsyncInterfaces;System.Memory;System.Numerics.Vectors;System.Runtime.CompilerServices.Unsafe;System.Threading.Tasks.Extensions" />
+    <AmberIndexNetStandardAssetPackage Include="System.Text.Json;System.Text.Encodings.Web;Microsoft.Bcl.AsyncInterfaces;System.Memory;System.Numerics.Vectors;System.Runtime.CompilerServices.Unsafe;System.Threading.Tasks.Extensions" />
   </ItemGroup>
 
   <Target Name="AmberIndexUseNetStandardAssets" AfterTargets="ResolvePackageAssets" Condition="'$(TargetFramework)' == 'net48'">
