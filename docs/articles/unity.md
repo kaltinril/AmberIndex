@@ -2,7 +2,7 @@
 
 > The IL2CPP and stripping statements describe how AmberIndex is built; the manual Unity smoke check (planned, F16.5) has not yet confirmed them in a Unity build. The package versions in the tables are those of the `System.Text.Json` version AmberIndex is built against.
 
-This guide shows you how to add AmberIndex to a Unity project, load a DTCG token file from a `TextAsset`, read values, and load new values while the game runs, including on WebGL.
+This guide shows you how to add AmberIndex to a Unity project, load a DTCG token file from a `TextAsset`, read values, and reload tokens while the game runs, including on WebGL.
 
 Unity does not use NuGet, so you copy AmberIndex's DLLs into the project by hand. Unity loads AmberIndex's `netstandard2.0` build. That build depends on the `System.Text.Json` package, which Unity does not include, so you also copy part of that package's dependency tree. Copy the parts Unity already provides and the project stops compiling. This guide shows which is which.
 
@@ -136,7 +136,7 @@ Known sources of a second copy:
    {
        [SerializeField] private TextAsset baseTokens;   // drag Base.tokens.json here
 
-       private float speed;
+       private SingleTokenHandle speed;
 
        private void Awake()
        {
@@ -150,13 +150,13 @@ Known sources of a second copy:
            }
 
            float jumpHeight = tokens.GetSingle("Enemy.JumpHeight");
-           speed = tokens.GetSingle("Enemy.Speed");   // read once; Update uses the field
+           speed = tokens.Single("Enemy.Speed");      // cached handle for per-frame reads
            Debug.Log("Jump height: " + jumpHeight);
        }
 
        private void Update()
        {
-           transform.Translate(Vector3.right * speed * Time.deltaTime);
+           transform.Translate(Vector3.right * speed.Value * Time.deltaTime);
        }
    }
    ```
@@ -168,7 +168,8 @@ Known sources of a second copy:
 **What throws and what reports:**
 
 - `TokenDocument.Load` never throws because of what the file contains. Bad JSON, a broken alias or a token with no type becomes a `TokenError` in `tokens.Errors`, each with its `Kind`, `Path`, `Message`, `Line` and `Column`.
-- `GetSingle` throws if the path doesn't exist (`KeyNotFoundException`), isn't a `number` (`InvalidOperationException`) or is outside `float`'s range (`FormatException`). `TryGetSingle` returns `false` instead. Read values once (in `Awake`, or when the values change) and keep them in fields; a read is cheap, but a field is cheaper every frame.
+- `GetSingle` throws if the path doesn't exist (`KeyNotFoundException`), isn't a `number` (`InvalidOperationException`) or is outside `float`'s range (`FormatException`). `TryGetSingle` returns `false` instead.
+- `tokens.Single(path)` throws for a missing path, so a typo fails at startup. After that, `speed.Value` never throws and allocates nothing: it returns the current value, or the last good one while the token is in error.
 - The other official types have typed reads too (`GetDimension`, `GetColor` and the rest; see [Value types](value-types.md)). `TokenColor.TryToSrgbBytes` gives the 8-bit channels a `Color32` takes.
 
 **Other ways to load:**
@@ -192,12 +193,13 @@ The defaults are **Disabled** stripping on Mono and **Minimal** on IL2CPP ([conf
 
 If an IL2CPP player behaves differently from the Editor, see [Missing types or methods after stripping](#missing-types-or-methods-after-stripping).
 
-## Step 7 (optional): Load new values while the game runs
+## Step 7 (optional): Reload tokens while the game runs
 
-To change values while the game runs (after downloading new values, from a debug menu, or after reading a file yourself), load the new text into a new `TokenSet` and read your values from it. Keep the old set when the new one has errors:
+In Unity, hot reload goes through `TokenSet.Reload(layerIndex, stream)`, not the file watcher: `FileSystemWatcher`, which `TokenFileWatcher` uses, is missing or unreliable on some Unity players (WebGL, mobile, consoles), and the watcher in the Unity Editor is not part of the planned smoke check. `Reload` works the same on every platform. You decide when to reload, for example after downloading new values, from a debug menu, or after reading a file yourself:
 
 ```csharp
 using System.Collections;
+using System.IO;
 using AmberIndex;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -205,6 +207,19 @@ using UnityEngine.Networking;
 public sealed class TokenReloader : MonoBehaviour
 {
     private TokenSet tokens;   // the set you built in Step 5
+
+    private void Start()
+    {
+        // ... build tokens as in Step 5, then:
+        tokens.Changed += e =>
+        {
+            foreach (TokenChange change in e.Changes)
+            {
+                Debug.Log("Token changed: " + change.Path);
+            }
+        };
+        tokens.ErrorsChanged += e => Debug.LogWarning("Token errors: " + e.Errors.Count);
+    }
 
     public IEnumerator ReloadFrom(string url)
     {
@@ -217,27 +232,22 @@ public sealed class TokenReloader : MonoBehaviour
                 yield break;
             }
 
-            var next = new TokenSet();
-            next.AddLayer(TokenDocument.Load(request.downloadHandler.text));
-            if (next.Errors.Count == 0)
+            using (var stream = new MemoryStream(request.downloadHandler.data))
             {
-                tokens = next;   // then read your values again from tokens
-            }
-            else
-            {
-                foreach (TokenError error in next.Errors)
-                {
-                    Debug.LogWarning(error.ToString());
-                }
+                tokens.Reload(0, stream);   // replaces layer 0; events fire here, on this thread
             }
         }
     }
 }
 ```
 
-This runs on the thread that calls it, so from a coroutine or `Update` your code stays on Unity's main thread, where it can touch GameObjects. Loading never throws because of content.
+How `Reload` behaves (see [Hot reload and threading](hot-reload.md)):
 
-> `TokenSet.Reload(layerIndex, stream)` also replaces a layer in place: cached handles (`tokens.Single(path)`) update and the `Changed` event lists exactly what changed, so a reload does not need a new set. AmberIndex has a file watcher (`TokenFileWatcher`), but `FileSystemWatcher` is missing or unreliable on some Unity players (WebGL, mobile, consoles), so in Unity, reloading stays something you call.
+- **It runs on the thread that calls it.** `Changed`, each handle's `Changed` and `ErrorsChanged` fire synchronously inside the call. Call it from a coroutine or `Update` and your handlers run on Unity's main thread, where they can touch GameObjects.
+- **It never throws because of content.** Bad JSON, a deleted token or a circular alias goes into `tokens.Errors` and raises `ErrorsChanged`. Handles keep their last good value.
+- **It throws for programmer errors only:** `ArgumentOutOfRangeException` for a layer index that doesn't exist, or a `null` argument. A download that fails while it is read is reported as `ReadFailed`.
+- **A reload that changes no resolved value raises no `Changed` event.**
+- A `string` overload exists too: `tokens.Reload(0, request.downloadHandler.text)`.
 
 ## WebGL and other players without a file system
 
@@ -245,7 +255,8 @@ WebGL needs no extra setup beyond the steps above. Keep these rules in mind:
 
 - **No threads.** "Managed threads aren't supported on the Web platform" ([Unity manual: scripting restrictions](https://docs.unity3d.com/Manual/scripting-restrictions.html)). AmberIndex starts no threads, timers or tasks, so it works there unchanged.
 - **Load from a `TextAsset` or a `UnityWebRequest` download.** Use a `TextAsset` for files built into the player (Step 5). Use a `UnityWebRequest` download for files fetched at run time (Step 7). AmberIndex takes a `Stream` or a `string`, never only a path, so it needs no file system.
-- **You decide when to load new values.** Nothing polls for changes in the background.
+- **No `FileSystemWatcher`.** Don't create a `TokenFileWatcher`. Reload with `Reload(layerIndex, stream)` as in Step 7.
+- **You call `Reload` yourself.** Nothing polls for changes in the background.
 
 The same applies to mobile and console players.
 
@@ -256,7 +267,8 @@ The same applies to mobile and console players.
 - **Copying from a package's `analyzers` folder.** Only `lib/<framework>/<Name>.dll` belongs in the project.
 - **A second `System.Runtime.CompilerServices.Unsafe.dll`.** Keep exactly one in the whole project, packages included.
 - **Mixing versions.** Use the versions that match the `System.Text.Json` version AmberIndex depends on. Running against a different `System.Text.Json` than the one AmberIndex was built with is not verified.
-- **Reading a path that doesn't exist.** `GetSingle(...)` and the other `Get` methods throw for a missing path. Use `TryGetSingle` when a token is optional.
+- **Reading a path that doesn't exist.** `tokens.Single(...)`, `GetSingle(...)` and the other `Get` methods throw for a missing path. Use `TryGetSingle` when a token is optional.
+- **Using `TokenFileWatcher` in a player.** Use `Reload`.
 
 ## Troubleshooting
 
