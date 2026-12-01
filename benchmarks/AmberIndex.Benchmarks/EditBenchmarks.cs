@@ -8,7 +8,7 @@ namespace AmberIndex.Benchmarks;
 /// <summary>
 /// Value edits and save on a large document: <see cref="TokenDocument.SetValue(string, double)"/> from one number to
 /// another, <see cref="TokenDocument.SetRawValue(string, string)"/> of a <c>color</c>, and
-/// <see cref="TokenDocument.Save(Stream)"/>. Each edit alternates between two values, so every call applies and the
+/// <see cref="TokenDocument.Save(Stream)"/> into a reused stream and <see cref="TokenDocument.ToUtf8Bytes"/>. Each edit alternates between two values, so every call applies and the
 /// document keeps its size.
 /// </summary>
 [MemoryDiagnoser]
@@ -21,6 +21,7 @@ public class EditBenchmarks
     private string _number = string.Empty;
     private string _color = string.Empty;
     private bool _flip;
+    private MemoryStream _saved = new();
 
     [Params(LoadInput.Tokens5000, LoadInput.Tokens50000)]
     public LoadInput Input { get; set; }
@@ -36,6 +37,12 @@ public class EditBenchmarks
         if (!SetValue().Applied || !SetValue().Applied || !SetRawValue().Applied || !SetRawValue().Applied)
         {
             throw new InvalidOperationException("An edit the benchmarks repeat was refused.");
+        }
+
+        _saved = new MemoryStream(bytes.Length);
+        if (Save() != ToUtf8Bytes().Length || Save() < bytes.Length / 2)
+        {
+            throw new InvalidOperationException("Save did not write the whole document.");
         }
     }
 
@@ -53,6 +60,18 @@ public class EditBenchmarks
         return _document.SetRawValue(_color, _flip ? Red : Blue);
     }
 
+    // A reused stream, so the copy into it is measured and not its growth.
     [Benchmark]
-    public void Save() => _document.Save(Stream.Null);
+    public long Save()
+    {
+        _saved.SetLength(0);
+        _document.Save(_saved);
+        return _saved.Length;
+    }
+
+    [Benchmark]
+    public byte[] ToUtf8Bytes() => _document.ToUtf8Bytes();
+
+    [GlobalCleanup]
+    public void Cleanup() => _saved.Dispose();
 }
