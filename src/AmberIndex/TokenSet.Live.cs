@@ -91,6 +91,7 @@ public sealed partial class TokenSet
             failures.RemoveAt(layerIndex);
             events = Commit(documents.ToArray(), failures.ToArray());
             document.Leave(this);
+            Unwatch(document);
         }
 
         events.Raise();
@@ -163,6 +164,7 @@ public sealed partial class TokenSet
                 if (!stack.Contains(document))
                 {
                     document.Leave(this);
+                    Unwatch(document);
                 }
             }
         }

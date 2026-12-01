@@ -62,6 +62,24 @@ public sealed class EditEventsTests
         document.Version.ShouldBe(0);
     }
 
+    // T07.5.1 with F03.7: a rename raises the new path added and the old one removed, in one event; a handle to the old path
+    // keeps its last good value with PathNotFound.
+    [Fact]
+    public void A_rename_raises_removal_and_addition_once()
+    {
+        var (tokens, _) = Set(Json);
+        var c = tokens.Int32("c");
+        var events = new List<string>();
+        tokens.Changed += e => events.Add(string.Join(", ", e.Changes.Select(x => x.Path + " " + x.Kind)));
+
+        tokens.Rename("c", "d").Applied.ShouldBeTrue();
+
+        events.ShouldBe(["d Added, c Removed"]);
+        c.Value.ShouldBe(3);
+        c.State.Error!.Kind.ShouldBe(TokenErrorKind.PathNotFound);
+        tokens.GetDouble("d").ShouldBe(3);
+    }
+
     // A document that left the set no longer updates it.
     [Fact]
     public void A_removed_document_s_edits_do_not_reach_the_set()

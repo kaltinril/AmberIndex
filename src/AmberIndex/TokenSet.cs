@@ -26,8 +26,10 @@ namespace AmberIndex;
 /// <c>RemoveLayer</c>, <c>SetLayers</c>, <c>MoveLayer</c>, <c>Reload</c>, <see cref="ApplyPendingChanges"/>, creating a
 /// handle, and an edit to a document in the set) are serialized by one lock per set, build the next state off to the side
 /// and publish it with one write. Their events fire on the thread that made the change, after the state is published and
-/// the lock released, so a handler may read or change the set; changes from two threads may deliver their events out of
-/// order, and each event's <c>Generation</c> tells which is newer. The set starts no thread, timer or task; a
+/// the lock released, so a handler may read or change the set, and a change a handler makes delivers its events after the
+/// current change's. Changes from two threads may deliver their events out of order, and each event's <c>Generation</c>
+/// tells which is newer. An edit's events fire on the thread of whichever change first publishes the edit to the set:
+/// normally the editing thread, but a change another thread makes in between publishes it too. The set starts no thread, timer or task; a
 /// <see cref="TokenFileWatcher"/>'s thread only flags layers for the next <see cref="ApplyPendingChanges"/>.
 /// </para>
 /// </remarks>

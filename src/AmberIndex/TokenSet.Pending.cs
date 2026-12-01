@@ -111,6 +111,12 @@ public sealed partial class TokenSet
         return true;
     }
 
+    // How many documents have a registered source, for tests.
+    internal int SourceCount => Volatile.Read(ref sources).Length;
+
+    // How many flags are waiting for the next apply, for tests.
+    internal int PendingCount => Volatile.Read(ref pending);
+
     // Registers how to open a document's new content, or replaces the opener of one already registered.
     internal PendingSource Watch(TokenDocument document, Func<Stream> open)
     {
@@ -131,6 +137,29 @@ public sealed partial class TokenSet
             grown[sources.Length] = added;
             Volatile.Write(ref sources, grown);
             return added;
+        }
+    }
+
+    // Removes a document's source: it left the set, or its watcher was disposed. A flag it held is dropped.
+    internal void Unwatch(TokenDocument document)
+    {
+        lock (sourcesLock)
+        {
+            var index = Array.FindIndex(sources, source => ReferenceEquals(source.Document, document));
+            if (index < 0)
+            {
+                return;
+            }
+
+            if (Interlocked.Exchange(ref sources[index].Flagged, 0) == 1)
+            {
+                Interlocked.Decrement(ref pending);
+            }
+
+            var shrunk = new PendingSource[sources.Length - 1];
+            Array.Copy(sources, shrunk, index);
+            Array.Copy(sources, index + 1, shrunk, index, shrunk.Length - index);
+            Volatile.Write(ref sources, shrunk);
         }
     }
 

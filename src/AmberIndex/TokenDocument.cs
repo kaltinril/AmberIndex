@@ -331,7 +331,8 @@ public sealed partial class TokenDocument
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(options);
         var fullPath = Path.GetFullPath(path);
-        using var stream = File.OpenRead(fullPath);
+        // Shared as the watcher's opener shares it, so an editor holding the file open for writing does not stop the load.
+        using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return FromSource(Internal.Utf8Source.ReadAll(stream), new TokenLoadOptions { Strict = options.Strict, SourcePath = fullPath });
     }
 

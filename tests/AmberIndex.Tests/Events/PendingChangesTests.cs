@@ -157,6 +157,21 @@ public sealed class PendingChangesTests
         tokens.GetDouble("a").ShouldBe(3);
     }
 
+    // Platform review nit: a document that leaves the set takes its pending source with it.
+    [Fact]
+    public void A_removed_document_s_source_leaves_the_set()
+    {
+        var (tokens, first, second) = Two();
+        tokens.Watch(first, new FakeSource(Base).Open);
+        tokens.Flag(tokens.Watch(second, new FakeSource(Other).Open));
+
+        tokens.RemoveLayer(1);
+        tokens.SourceCount.ShouldBe(1);
+        tokens.SetLayers([]);
+
+        tokens.SourceCount.ShouldBe(0);
+    }
+
     // Done when: ApplyPendingChanges with nothing pending allocates nothing (Phase 14, T14.2.1).
     [Fact]
     public void An_idle_apply_allocates_nothing()

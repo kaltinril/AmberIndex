@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A layer whose new content is not valid JSON keeps its last good tokens in the set, in error, until a reload fixes it; nothing falls through to a lower layer. Any exception reading a layer's new content is reported as `ReadFailed`.
 - `TokenFileWatcher(tokens, directory)` (not on browser, iOS or tvOS) flags the layers whose files change, and `TokenSet.ApplyPendingChanges()` re-reads them on the caller's thread, resolving once and raising the events; idle, it allocates nothing. A locked or half-written file is reported and retried on the next apply. `TokenDocument.LoadFile(path)` and `TokenLoadOptions.SourcePath` record `TokenDocument.SourcePath`, the file a watcher maps a layer to.
 - An applied edit to a document in a token set (`SetValue`, `SetRawValue`, `SetAlias`, `SetDescription`, `AddToken`, `AddGroup`, `Delete`) updates the set at once and raises the same events a reload with the edited bytes would, after the document's lock is released.
 - `TokenSet.RemoveLayer`, `SetLayers` (the whole stack in one change and one event) and `MoveLayer`; `AddLayer` and every stack change raise the change and errors events for what changed. A removed document may join another set.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -16,12 +17,16 @@ namespace AmberIndex;
 /// into one flag, and an editor that saves by writing a temporary file and renaming it is seen through the rename. Layers
 /// added to the set later with a matching <see cref="TokenDocument.SourcePath"/> are picked up.
 /// </remarks>
+// The one place the core uses FileSystemWatcher, which BannedSymbols.txt bans everywhere else: watching is optional and
+// lives here alone, so Reload stays the portable path (public API draft 1.9; project_decisions.md, Architecture).
+#pragma warning disable RS0030
 #if !NET
 #pragma warning disable CA1418 // netstandard2.0 carries no platform list to check names against; the net10.0 build checks them
 #endif
 [UnsupportedOSPlatform("browser")]
 [UnsupportedOSPlatform("ios")]
 [UnsupportedOSPlatform("tvos")]
+[SupportedOSPlatform("maccatalyst")]
 #if !NET
 #pragma warning restore CA1418
 #endif
@@ -31,6 +36,8 @@ public sealed class TokenFileWatcher : IDisposable
     private readonly FileSystemWatcher watcher;
     private readonly StringComparison comparison;
     private readonly string directory;
+    private readonly object registeredLock = new();
+    private readonly List<TokenDocument> registered = [];
 
     /// <summary>Starts watching <paramref name="directory"/> and its subdirectories for the files of the set's layers.</summary>
     /// <param name="tokens">The set whose layers are watched.</param>
@@ -58,50 +65,124 @@ public sealed class TokenFileWatcher : IDisposable
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
-        var mapped = false;
+        var mapped = new List<(TokenDocument Document, string File)>();
         foreach (var document in tokens.Layers)
         {
             if (FileOf(document) is { } file && IsInside(file))
             {
-                tokens.Watch(document, Opener(file));
-                mapped = true;
+                mapped.Add((document, file));
             }
         }
 
-        if (!mapped)
+        if (mapped.Count == 0)
         {
             throw new InvalidOperationException($"No layer of the token set was loaded from a file inside '{this.directory}' (TokenDocument.SourcePath), so the watcher would never fire.");
         }
 
-        watcher = new FileSystemWatcher(this.directory)
+        // The watcher first, so a runtime that cannot watch fails before anything is registered with the set.
+        watcher = new FileSystemWatcher(this.directory);
+        try
         {
-            IncludeSubdirectories = true,
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
-        };
-        // The event's name is relative to the watched directory, so the path is rebuilt from the directory as given: a
-        // watcher may report the full path in another form (macOS reports /private/var for /var).
-        watcher.Changed += (_, e) => OnFile(e.Name);
-        watcher.Created += (_, e) => OnFile(e.Name);
-        watcher.Deleted += (_, e) => OnFile(e.Name);
-        watcher.Renamed += (_, e) => OnFile(e.Name);
-        watcher.EnableRaisingEvents = true;
+            watcher.IncludeSubdirectories = true;
+            watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
+
+            // The event's name is relative to the watched directory, so the path is rebuilt from the directory as given: a
+            // watcher may report the full path in another form (macOS reports /private/var for /var).
+            watcher.Changed += (_, e) => OnFile(e.Name);
+            watcher.Created += (_, e) => OnFile(e.Name);
+            watcher.Deleted += (_, e) => OnFile(e.Name);
+            watcher.Renamed += (_, e) =>
+            {
+                OnFile(e.OldName);
+                OnFile(e.Name);
+            };
+
+            // Lost events (an overflowed buffer): any mapped file may have changed.
+            watcher.Error += (_, _) => FlagAll();
+            foreach (var (document, file) in mapped)
+            {
+                Register(document, file);
+            }
+
+            watcher.EnableRaisingEvents = true;
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     // Raised on the watcher's thread after a file event was handled; a test waits on it instead of sleeping.
     internal event Action<string>? Flagged;
 
-    /// <summary>Stops watching. Calling it again does nothing.</summary>
-    public void Dispose() => watcher.Dispose();
+    /// <summary>Stops watching and removes the watcher's layers from the set's pending sources. Calling it again does nothing.</summary>
+    public void Dispose()
+    {
+        watcher.Dispose();
+        lock (registeredLock)
+        {
+            foreach (var document in registered)
+            {
+                tokens.Unwatch(document);
+            }
 
-    private static string? FileOf(TokenDocument document) => document.SourcePath is { } path ? Path.GetFullPath(path) : null;
+            registered.Clear();
+        }
+    }
+
+    // Flags every layer whose file lies inside the directory (after the watcher reported lost events). Never throws.
+    internal void FlagAll()
+    {
+        foreach (var document in tokens.Layers)
+        {
+            if (FileOf(document) is { } file && IsInside(file))
+            {
+                tokens.Flag(Register(document, file));
+            }
+        }
+    }
+
+    // A layer's file as a full path, or null when it has none or its path cannot be normalized (Path.GetFullPath throws for
+    // some characters on net48 only, so this keeps both targets alike and never throws).
+    private static string? FileOf(TokenDocument document)
+    {
+        if (document.SourcePath is not { } path)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
 
     private static Func<Stream> Opener(string file) =>
         () => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
+    private PendingSource Register(TokenDocument document, string file)
+    {
+        lock (registeredLock)
+        {
+            if (!registered.Contains(document))
+            {
+                registered.Add(document);
+            }
+        }
+
+        return tokens.Watch(document, Opener(file));
+    }
+
     private bool IsInside(string file) =>
         file.StartsWith(directory.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? directory : directory + Path.DirectorySeparatorChar, comparison);
 
-    // Flags every layer loaded from the file; touches nothing else (design, Threading).
+    // Flags every layer loaded from the file; touches nothing else (design, Threading). Runs on the watcher's thread, where
+    // an exception would end the process, so nothing escapes it.
     private void OnFile(string? name)
     {
         if (name is null)
@@ -109,15 +190,25 @@ public sealed class TokenFileWatcher : IDisposable
             return;
         }
 
-        var path = Path.GetFullPath(Path.Combine(directory, name));
-        foreach (var document in tokens.Layers)
+        string path;
+        try
         {
-            if (FileOf(document) is { } file && string.Equals(file, path, comparison))
+            path = Path.GetFullPath(Path.Combine(directory, name));
+            foreach (var document in tokens.Layers)
             {
-                tokens.Flag(tokens.Watch(document, Opener(file)));
+                if (FileOf(document) is { } file && string.Equals(file, path, comparison))
+                {
+                    tokens.Flag(Register(document, file));
+                }
             }
+        }
+        catch (Exception exception) when (TokenSet.IsReadFailure(exception))
+        {
+            // A name that cannot be a path: no layer was loaded from it.
+            return;
         }
 
         Flagged?.Invoke(path);
     }
 }
+#pragma warning restore RS0030
