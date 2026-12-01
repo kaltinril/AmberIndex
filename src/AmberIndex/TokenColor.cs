@@ -7,12 +7,12 @@ namespace AmberIndex;
 
 /// <summary>
 /// A resolved <c>color</c> value (spec 8.1, DTCG Color Module 2025.10 section 4): a color space, three components
-/// in that space's order, an alpha and an optional <c>hex</c> fallback, exactly as the token file holds them. No
-/// conversion between color spaces is made.
+/// in that space's order, an alpha and an optional <c>hex</c> fallback, exactly as the token file holds them. The only
+/// conversion so far is <see cref="TryToSrgbBytes"/>, from <c>srgb</c>.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A component is <see langword="null"/> where the file says <c>"none"</c> (Color Module 4.1: "not applicable or
+/// A component is <see langword="null"/> where the file says <c>"none"</c> (Color Module 4.1.1.1: "not applicable or
 /// not specified"), which is not the same as <c>0</c>. Each component lies in its space's range (Color Module 4.2):
 /// <c>[0, 1]</c> for the RGB and XYZ spaces; for <c>hsl</c> and <c>hwb</c> a hue in <c>[0, 360)</c> then two values
 /// in <c>[0, 100]</c>; for <c>lab</c> and <c>lch</c> a lightness in <c>[0, 100]</c>; for <c>oklab</c> and

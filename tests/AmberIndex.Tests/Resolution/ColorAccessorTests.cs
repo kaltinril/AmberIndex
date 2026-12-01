@@ -60,6 +60,19 @@ public sealed class ColorAccessorTests
         Tokens.GetRaw("color.components").GetRawText().ShouldBe("""{"colorSpace": "display-p3", "components": {"$ref": "#/color/p3/$value/components"}}""");
     }
 
+    // Color Module 4.2: chroma is unbounded above (lch's 230 is only a practical limit); 4.1.1.1: none is allowed in any
+    // component, lightness included.
+    [Theory]
+    [InlineData("{\"colorSpace\": \"lch\", \"components\": [50, 231, 0]}", TokenColorSpace.Lch, 50d, 231d, 0d)]
+    [InlineData("{\"colorSpace\": \"oklch\", \"components\": [\"none\", 0.1, 120]}", TokenColorSpace.Oklch, null, 0.1, 120d)]
+    public void Unbounded_chroma_and_a_none_lightness_parse(string value, TokenColorSpace space, double? c0, double? c1, double? c2)
+    {
+        var set = Set("{\"t\": {\"$type\": \"color\", \"$value\": " + value + "}}");
+
+        set.Errors.ShouldBeEmpty();
+        set.GetColor("t").ShouldBe(new TokenColor(space, c0, c1, c2));
+    }
+
     [Fact]
     public void A_missing_path_is_KeyNotFound_and_another_type_is_InvalidOperation()
     {
