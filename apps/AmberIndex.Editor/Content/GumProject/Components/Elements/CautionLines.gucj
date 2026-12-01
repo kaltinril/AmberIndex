@@ -153,19 +153,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 80
+              "ValueAsInt": 38
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 70
+              "ValueAsInt": 37
             }
           ],
           "VariableLists": [
@@ -186,19 +186,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 130
+              "ValueAsInt": 60
             }
           ],
           "VariableLists": [
@@ -219,19 +219,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 170
+              "ValueAsInt": 136
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 170
+              "ValueAsInt": 136
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 170
+              "ValueAsInt": 136
             }
           ],
           "VariableLists": [
@@ -252,19 +252,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 255
+              "ValueAsInt": 212
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 255
+              "ValueAsInt": 212
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 255
+              "ValueAsInt": 212
             }
           ],
           "VariableLists": [
@@ -285,19 +285,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 137
+              "ValueAsInt": 113
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 120
+              "ValueAsInt": 71
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 4
+              "ValueAsInt": 9
             }
           ],
           "VariableLists": [
@@ -318,19 +318,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 177
+              "ValueAsInt": 156
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 159
+              "ValueAsInt": 99
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 6
+              "ValueAsInt": 14
             }
           ],
           "VariableLists": [
@@ -351,19 +351,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 193
+              "ValueAsInt": 187
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 180
+              "ValueAsInt": 119
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 74
+              "ValueAsInt": 17
             }
           ],
           "VariableLists": [
@@ -384,19 +384,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 48
+              "ValueAsInt": 176
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 167
+              "ValueAsInt": 201
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 62
+              "ValueAsInt": 78
             }
           ],
           "VariableLists": [
@@ -417,19 +417,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 25
+              "ValueAsInt": 0
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 171
+              "ValueAsInt": 167
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 232
+              "ValueAsInt": 204
             }
           ],
           "VariableLists": [
@@ -450,19 +450,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 41
+              "ValueAsInt": 76
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 18
+              "ValueAsInt": 76
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 212
+              "ValueAsInt": 241
             }
           ],
           "VariableLists": [
@@ -483,19 +483,19 @@
               "Name": "LinesSprite.Blue",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 138
+              "ValueAsInt": 204
             },
             {
               "Name": "LinesSprite.Green",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 48
+              "ValueAsInt": 122
             },
             {
               "Name": "LinesSprite.Red",
               "Type": "int",
               "SetsValue": true,
-              "ValueAsInt": 140
+              "ValueAsInt": 0
             }
           ],
           "VariableLists": [

@@ -23,6 +23,10 @@ dotnet build apps/AmberIndex.Editor.slnx
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json
+# Off-screen snapshot: never shows a window or takes input. Opens the file, applies the steps through the editor's own
+# handlers (select, the errors pane's jump, typing into the value box and Apply, Save), writes a PNG of the editor and
+# prints the frame time with that state on screen.
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/game.tokens.json   --snapshot editor.png --select Enemy.Speed --edit 140 --save
 # The KNI sample, watching its own source folder: save Content/tuning.tokens.json and the box changes.
 dotnet run --project apps/samples/KniDesktop/AmberIndex.Samples.KniDesktop.csproj -- apps/samples/KniDesktop/Content
 ```
@@ -54,6 +58,20 @@ that no documented mechanism can suppress one by one; each is recorded in `upstr
 still printed in the log and the job summary. Never add our own code to it: fix the warning instead. While
 publishing, the desktop head logs warnings as warnings (the repository otherwise makes them errors) so the gate
 sees all of them.
+
+## Look and fonts
+
+The editor's colours come from the Gum project's `Styles` component, which every Forms component references (Gum's
+Dark Pro palette; see the Phase 04 decisions). Change a colour there, in the Gum tool, which also updates the values
+stored next to each reference; a `Styles` value edited by hand leaves those stale and `gumcli check` reports GUM0002 for
+each. Text uses the bitmap fonts in `Content/GumProject/FontCache`, committed so no build or run needs a font
+generator; after a change that needs a new font size or style, run:
+
+```bash
+dotnet gumcli fonts apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj
+```
+
+Without them Gum falls back to its default font and prints "No usable font could be resolved" for each.
 
 ## Generated code is committed
 

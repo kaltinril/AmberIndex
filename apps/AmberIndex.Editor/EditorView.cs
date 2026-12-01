@@ -13,6 +13,7 @@ using Gum.DataTypes;
 using Gum.Forms;
 using Gum.Forms.Controls;
 using Gum.Wireframe;
+using Microsoft.Xna.Framework;
 
 /// <summary>
 /// The editor's Gum view over an <see cref="EditorViewModel"/>: the file line, the token tree, the details pane with the
@@ -27,13 +28,17 @@ internal sealed class EditorView : IUserPrompt
     public const int LayoutWidth = 1280;
     public const int LayoutHeight = 800;
 
+    /// <summary>The window's background: the Gum project's Styles.InputBackgroundDark (Gum's Dark Pro palette).</summary>
+    public static readonly Color WindowBackground = new(26, 27, 30);
+
     private const float Margin = 8;
     private const float LineHeight = 24;
     private const float TreeWidth = 440;
     private const float ErrorsHeight = 180;
-    private const float ValueBoxHeight = 80;
+    private const float ValueBoxHeight = 32;
     private const float ApplyWidth = 100;
     private const float PromptWidth = 520;
+    private const float PanePadding = 12;
     private const string NoFile = "No token file open. Choose Open to pick one.";
 
     private readonly EditorViewModel editor;
@@ -70,7 +75,7 @@ internal sealed class EditorView : IUserPrompt
         const float PaneHeight = LayoutHeight - PaneTop - ErrorsHeight - (2 * Margin);
         const float DetailsLeft = (2 * Margin) + TreeWidth;
         const float DetailsWidth = LayoutWidth - DetailsLeft - Margin;
-        const float ValueTop = PaneTop + PaneHeight - ValueBoxHeight - (2 * LineHeight);
+        const float DetailsInnerWidth = DetailsWidth - (2 * PanePadding);
         const float ErrorsTop = LayoutHeight - ErrorsHeight - Margin;
 
         fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (5 * Margin) - (3 * ApplyWidth));
@@ -81,13 +86,25 @@ internal sealed class EditorView : IUserPrompt
         saveButton = new Button { Text = "Save" };
         Place(screen, saveButton, LayoutWidth - Margin - ApplyWidth, Margin, ApplyWidth, LineHeight + 4);
         tree = AddList(screen, Margin, PaneTop, TreeWidth, PaneHeight);
-        detailsLabel = AddLabel(screen, DetailsLeft, PaneTop, DetailsWidth);
-        valueLabel = AddLabel(screen, DetailsLeft, ValueTop, DetailsWidth);
-        valueBox = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
-        Place(screen, valueBox, DetailsLeft, ValueTop + LineHeight, DetailsWidth - ApplyWidth - Margin, ValueBoxHeight);
+
+        // The details pane stacks the details, the value editor and the edit message, so the editor follows the details
+        // however long they are instead of sitting at the bottom of the pane; long details scroll.
+        var detailsPane = new ScrollViewer();
+        Place(screen, detailsPane, DetailsLeft, PaneTop, DetailsWidth, PaneHeight);
+        var details = new StackPanel { Spacing = Margin, X = PanePadding, Y = PanePadding, Width = DetailsInnerWidth };
+        detailsPane.AddChild(details);
+        detailsLabel = NewLabel(details, DetailsInnerWidth);
+        valueLabel = NewLabel(details, DetailsInnerWidth);
+        var valueRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Margin };
+        valueRow.Visual.WidthUnits = DimensionUnitType.RelativeToChildren;
+        details.AddChild(valueRow);
+        valueBox = new TextBox();
+        Size(valueBox, DetailsInnerWidth - ApplyWidth - Margin, ValueBoxHeight);
+        valueRow.AddChild(valueBox);
         applyButton = new Button { Text = "Apply" };
-        Place(screen, applyButton, LayoutWidth - Margin - ApplyWidth, ValueTop + LineHeight, ApplyWidth, 32);
-        messageLabel = AddLabel(screen, DetailsLeft, ValueTop + LineHeight + ValueBoxHeight + 4, DetailsWidth);
+        Size(applyButton, ApplyWidth, 32);
+        valueRow.AddChild(applyButton);
+        messageLabel = NewLabel(details, DetailsInnerWidth);
         errorsLabel = AddLabel(screen, Margin, ErrorsTop, LayoutWidth - (2 * Margin));
         errorList = AddList(screen, Margin, ErrorsTop + LineHeight, LayoutWidth - (2 * Margin), ErrorsHeight - LineHeight);
 
@@ -180,9 +197,39 @@ internal sealed class EditorView : IUserPrompt
         }
     }
 
-    private async void OnSaveClicked(object? sender, EventArgs e)
+    /// <summary>Gets whether a file is open.</summary>
+    public bool HasOpenFile => editor.Document is not null;
+
+    /// <summary>Runs a snapshot's steps through the same handlers as the clicks they stand for.</summary>
+    public async Task RunAsync(EditorSnapshot snapshot)
     {
-        // async void: a UI action with nobody to await it, so every failure must end here.
+        if (snapshot.Select is { } path)
+        {
+            editor.Select(path);
+        }
+
+        if (snapshot.JumpToError is { } index && index >= 0 && index < editor.Errors.Count)
+        {
+            editor.JumpTo(editor.Errors[index]);
+        }
+
+        if (snapshot.EditValue is { } text)
+        {
+            valueBox.Text = text;
+            OnApplyClicked(this, EventArgs.Empty);
+        }
+
+        if (snapshot.Save)
+        {
+            await SaveAsync();
+        }
+    }
+
+    // async void: a UI action with nobody to await it; SaveAsync ends every failure itself.
+    private async void OnSaveClicked(object? sender, EventArgs e) => await SaveAsync();
+
+    private async Task SaveAsync()
+    {
         if (editor.Document is null || editor.IsSaving)
         {
             return;
@@ -250,6 +297,12 @@ internal sealed class EditorView : IUserPrompt
                 ValueEditKind.RawJson => "Value (one JSON value)",
                 _ => editor.Details?.InheritedNote ?? "Select a token to edit its value",
             };
+            valueBox.Placeholder = kind switch
+            {
+                ValueEditKind.Number => "Enter a number",
+                ValueEditKind.RawJson => "Enter one JSON value",
+                _ => string.Empty,
+            };
             valueBox.IsEnabled = kind != ValueEditKind.None;
             applyButton.IsEnabled = kind != ValueEditKind.None;
             messageLabel.Text = editor.EditMessage ?? string.Empty;
@@ -314,7 +367,7 @@ internal sealed class EditorView : IUserPrompt
             errorCount += error.Severity == TokenErrorSeverity.Error ? 1 : 0;
         }
 
-        errorsLabel.Text = string.Create(CultureInfo.InvariantCulture, $"Problems: {errorCount} errors, {errors.Count - errorCount} warnings (click one to select its token)");
+        errorsLabel.Text = ProblemSummary.Format(errorCount, errors.Count - errorCount);
         errorList.Items = rows;
     }
 
@@ -412,6 +465,15 @@ internal sealed class EditorView : IUserPrompt
         return label;
     }
 
+    private static Label NewLabel(FrameworkElement parent, float width)
+    {
+        var label = new Label();
+        label.Visual.WidthUnits = DimensionUnitType.Absolute;
+        label.Width = width;
+        parent.AddChild(label);
+        return label;
+    }
+
     private static ListBox AddList(FrameworkElement screen, float x, float y, float width, float height)
     {
         var list = new ListBox();
@@ -421,13 +483,18 @@ internal sealed class EditorView : IUserPrompt
 
     private static void Place(FrameworkElement screen, FrameworkElement control, float x, float y, float width, float height)
     {
-        control.Visual.WidthUnits = DimensionUnitType.Absolute;
-        control.Visual.HeightUnits = DimensionUnitType.Absolute;
+        Size(control, width, height);
         control.X = x;
         control.Y = y;
+        screen.AddChild(control);
+    }
+
+    private static void Size(FrameworkElement control, float width, float height)
+    {
+        control.Visual.WidthUnits = DimensionUnitType.Absolute;
+        control.Visual.HeightUnits = DimensionUnitType.Absolute;
         control.Width = width;
         control.Height = height;
-        screen.AddChild(control);
     }
 
     // A ListBox shows each item's ToString().

@@ -126,7 +126,7 @@
           "Name": "TrackBackground.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "TrackBackground.ExposeChildrenEvents",
@@ -138,7 +138,7 @@
           "Name": "TrackBackground.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "TrackBackground.Height",
@@ -162,7 +162,7 @@
           "Name": "TrackBackground.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 130
+          "ValueAsInt": 60
         },
         {
           "Name": "TrackBackground.SourceFile",

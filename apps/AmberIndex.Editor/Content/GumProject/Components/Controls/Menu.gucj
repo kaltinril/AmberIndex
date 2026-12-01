@@ -9,7 +9,7 @@
           "Name": "Background.Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 30
         },
         {
           "Name": "Background.ExposeChildrenEvents",
@@ -21,7 +21,7 @@
           "Name": "Background.Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 30
         },
         {
           "Name": "Background.Height",
@@ -39,7 +39,7 @@
           "Name": "Background.Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 74
+          "ValueAsInt": 30
         },
         {
           "Name": "Background.SourceFile",

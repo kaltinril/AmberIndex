@@ -9,7 +9,7 @@
           "Name": "Blue",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 255
+          "ValueAsInt": 212
         },
         {
           "Name": "CustomFontFile",
@@ -40,7 +40,7 @@
           "Name": "Green",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 255
+          "ValueAsInt": 212
         },
         {
           "Name": "Height",
@@ -78,7 +78,7 @@
           "Name": "Red",
           "Type": "int",
           "SetsValue": true,
-          "ValueAsInt": 255
+          "ValueAsInt": 212
         },
         {
           "Name": "State",
