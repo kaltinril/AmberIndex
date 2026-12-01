@@ -147,7 +147,7 @@ TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text
 document.Save(output);
 ```
 
-The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md) and [Unity](docs/articles/unity.md); every code snippet in them is compiled and run by the test suite.
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md) and [Unity](docs/articles/unity.md); every code snippet in them is compiled and run by the test suite.
 
 ## Building from source
 

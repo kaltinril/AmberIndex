@@ -1,0 +1,55 @@
+# Token editor
+
+> **Experimental.** The token editor works for opening, browsing, editing values and saving, but it is minimal, and it is
+> still being checked by hand on each operating system. Richer editing is planned in Phase 19.
+
+The token editor is a small standalone app for looking at and changing a DTCG token file without opening it as JSON. It
+is built on the library, so it shows exactly what a game that loads the same file gets, and it saves through the same
+writer, so a file opened and saved keeps every byte it did not change.
+
+It is built with [Gum](https://github.com/vchelaru/Gum) on KNI and runs on the desktop: Windows, Linux and macOS.
+
+## What it does
+
+- **Opens one token file.** The file named on the command line opens at startup. **Open...** shows the operating system's open dialog for any other. A file with problems still opens, with its problems listed.
+- **Shows the file as a tree** of groups and tokens, in the file's order. Groups start collapsed, and a click on a group opens or closes it. Rows are marked `[error]`, `[deprecated]` or `[inherited]` (a token that exists only through `$extends`).
+- **Shows the selected token or group:** its path, type, value, `$description`, whether it is deprecated and why, its `$extensions` as JSON (read-only), and its problems. A `number` shows its resolved value. Any other type shows its value as JSON, as written. An inherited token says where to edit it instead.
+- **Lists every problem in the file,** the same list `TokenSet.Errors` gives (see [Errors and Strict](errors-and-strict.md)). Clicking a problem selects its token.
+- **Edits values.** A `number` token takes a number in a field that refuses anything else. Every other token takes one JSON value. **Apply** changes only that value's text in the file. An edit the library refuses, such as one that would leave invalid JSON or an alias pointing nowhere, shows the library's reason and leaves the file unchanged.
+- **Saves in place.** **Save** writes the file over the one it opened, keeping a backup beside it until the write has finished. The file line marks unsaved changes, and **Open...** and **Close** ask before discarding them.
+
+Saving writes the document's own text, as [Editing and saving](editing.md) describes: indentation, key order, number spelling, comments and line endings stay as they were, and only the values you changed are different.
+
+## Run it
+
+The editor lives in the repository's `apps/` folder, with its own solution, so the library's build never depends on KNI
+or Gum. From a clone of the repository:
+
+```bash
+dotnet tool restore
+dotnet build apps/AmberIndex.Editor.slnx
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
+```
+
+The path is optional. Without it the editor starts empty, and **Open...** picks a file. On Linux the open dialog needs
+`zenity` or `kdialog`.
+
+The desktop app also publishes with Native AOT, as a native program that needs no .NET runtime installed.
+Give the runtime identifier of the system (`win-x64`, `linux-x64` or `osx-arm64`):
+
+```bash
+dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -r win-x64 -o artifacts/editor-aot
+```
+
+A Native AOT publish needs the platform's native linker (on Windows, the Visual Studio C++ build tools). The
+repository's [apps README](https://github.com/kaltinril/AmberIndex/blob/main/apps/README.md) has the details.
+
+## Limits
+
+- **Values only.** It edits token values. It does not add, delete, rename or move tokens or groups, and does not edit `$type`, `$description` or other properties.
+- **One file at a time.** It opens a single file, not a stack of [layers](layers.md).
+- **An alias shows its target's value.** Applying that value unchanged keeps the alias. Applying a different value writes that value in place of the alias.
+- **Types other than `number` are edited as JSON.** A color, a dimension or any other type is typed as its JSON value.
+- **Closing the window does not ask.** Only **Open...** and **Close** ask about unsaved changes, so use **Close** first when there are any.
+- **Large files.** The tree draws every row of the groups you open, so a file with thousands of tokens is easier to work through a group at a time.
+- **No browser version.** The repository has a browser build of the editor, but it does not start on .NET 10 because of a problem in KNI's browser support, so the editor runs on the desktop only.
