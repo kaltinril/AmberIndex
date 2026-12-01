@@ -18,7 +18,7 @@ Add the generator package. It brings the `AmberIndex` package with it.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="AmberIndex.Generators" Version="..." />
+  <PackageReference Include="AmberIndex.Generators" Version="0.1.0-preview.1" />
 </ItemGroup>
 ```
 
@@ -186,7 +186,7 @@ A dictionary key is checked when the object is written, because the generator ca
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="AmberIndex.Reflection" Version="..." />
+  <PackageReference Include="AmberIndex.Reflection" Version="0.1.0-preview.1" />
 </ItemGroup>
 ```
 

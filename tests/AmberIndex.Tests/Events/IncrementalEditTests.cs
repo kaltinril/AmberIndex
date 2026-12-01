@@ -90,6 +90,53 @@ public sealed class IncrementalEditTests
         tokens.PatchedEdits.ShouldBe(0);
     }
 
+    // A patch keeps every other token's node from the resolution, so its spans index that resolution's source, not the
+    // patched one. Found by the long mutation run (seed 0xC0FFEE5EED case 4707): a long number set short, then a later token
+    // set, read the shorter source past its end.
+    [Fact]
+    public void A_number_edit_after_a_patch_that_shortened_the_file_does_not_throw()
+    {
+        var document = TokenDocument.Load("""
+            {
+              "a": {"$type": "number", "$value": 1000000000000000000000000000000},
+              "b": {"$type": "number", "$value": 2}
+            }
+            """);
+        var tokens = new TokenSet();
+        tokens.AddLayer(document);
+
+        document.SetValue("a", 1).Applied.ShouldBeTrue();
+        document.SetValue("b", 3).Applied.ShouldBeTrue();
+
+        tokens.PatchedEdits.ShouldBe(2);
+        tokens.GetDouble("a").ShouldBe(1);
+        tokens.GetDouble("b").ShouldBe(3);
+    }
+
+    // The same stale spans located the value on a later line, so a finding after it on its own line went unseen and the
+    // patch left that finding's column where the old, shorter value had put it.
+    [Fact]
+    public void A_finding_after_the_value_on_its_line_is_seen_after_a_patch_that_shortened_the_file()
+    {
+        var document = TokenDocument.Load("""
+            {
+              "a": {"$type": "number", "$value": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000},
+              "b": {"$type": "number", "$value": 2}, "c": {"$type": "number", "$value": "{nowhere}"},
+              "d": {"$type": "number", "$value": 4, "$description": "long enough to hold the stale offset of b, long enough to hold the stale offset of b, long enough to hold the stale offset of b, long enough to hold the stale offset of b, "}
+            }
+            """);
+        var tokens = new TokenSet();
+        tokens.AddLayer(document);
+
+        document.SetValue("a", 1).Applied.ShouldBeTrue();
+        document.SetValue("b", 12345).Applied.ShouldBeTrue();
+
+        var oracle = new TokenSet();
+        oracle.AddLayer(TokenDocument.Load(document.ToUtf8Bytes()));
+        tokens.Errors.Select(e => $"{e.Kind} {e.Path} {e.Line}:{e.Column}")
+            .ShouldBe(oracle.Errors.Select(e => $"{e.Kind} {e.Path} {e.Line}:{e.Column}"));
+    }
+
     private static (TokenSet Tokens, TokenDocument[] Documents) Set()
     {
         var documents = new[] { TokenDocument.Load(Base), TokenDocument.Load(Override) };

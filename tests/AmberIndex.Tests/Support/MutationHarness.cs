@@ -21,7 +21,9 @@ namespace AmberIndex.Tests.Support;
 /// <para>
 /// Bounded work is checked by counting, not timing: on net10.0 the bytes a case allocates must stay under
 /// <see cref="AllocationBudget"/>, which is linear in the input, so quadratic work over a 64 KiB mutant (gigabytes) fails
-/// however busy the machine is; net48 runs the same code. Wall time only catches a hang: every case must finish within
+/// however busy the machine is; net48 runs the same code. A test whose check does several passes per case may give its
+/// cases a larger budget (<see cref="MutationCase{T}.AllocationBudget"/>), still linear, with the measurement that
+/// justifies it. Wall time only catches a hang: every case must finish within
 /// <see cref="CaseTimeBudget"/>, thousands of times the normal cost of a case (microseconds to a few milliseconds), so a
 /// parallel full suite on a loaded machine never trips it. A case over it is re-run once on the same input and fails
 /// only if the re-run is over it too. The allocation is measured on the first run only.
@@ -146,9 +148,9 @@ internal static class MutationHarness
                 }
             }
 
-            if (problem is null && allocated > AllocationBudget(drawn.Size))
+            if (problem is null && allocated > drawn.AllocationBudget)
             {
-                problem = $"allocated {allocated} bytes, over the budget of {AllocationBudget(drawn.Size)} for {drawn.Size} elements";
+                problem = $"allocated {allocated} bytes, over the budget of {drawn.AllocationBudget} for {drawn.Size} elements";
             }
 
             if (took > slowest)
@@ -270,19 +272,23 @@ internal static class MutationHarness
 /// <summary>One drawn input, with what a failure message needs to show and replay it.</summary>
 internal sealed class MutationCase<T>
 {
-    public MutationCase(T input, int size, string origin, IEnumerable<MutationKind> mutations, Func<T, string> show)
+    public MutationCase(T input, int size, string origin, IEnumerable<MutationKind> mutations, Func<T, string> show, long? allocationBudget = null)
     {
         Input = input;
         Size = size;
         Origin = origin;
         Mutations = string.Join(", ", mutations);
         Show = show;
+        AllocationBudget = allocationBudget ?? MutationHarness.AllocationBudget(size);
     }
 
     public T Input { get; }
 
     /// <summary>The input's length in bytes or UTF-16 code units, which sets its allocation budget.</summary>
     public int Size { get; }
+
+    /// <summary>The bytes the check may allocate on this input: <see cref="MutationHarness.AllocationBudget"/> of its size unless the test sets its own.</summary>
+    public long AllocationBudget { get; }
 
     /// <summary>The seed input the mutant came from.</summary>
     public string Origin { get; }

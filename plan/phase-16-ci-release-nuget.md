@@ -1,6 +1,6 @@
 # Phase 16: CI, release and NuGet publishing
 
-> **Status**: In Progress (CI matrix, package validation and the prerelease channel done; open: the Unity smoke project and its procedure (T16.5.1, T16.5.3); owner items: the release trigger and `release.yml`, the `/release` revision, the Unity run)
+> **Status**: In Progress (CI matrix, package validation, the prerelease channel and the Unity procedure done; open: the first real publish, `0.1.0-preview.1` (T16.3.1, T16.3.2); deferred until a Unity consumer exists: the Unity Editor and IL2CPP runs (T16.5.2, T16.5.5) and Unity CI automation (T16.5.4))
 
 **Goal:** Every push is built and tested on `net10.0` (Windows, Linux, macOS) and on the `net48` `netstandard2.0` host (Windows), the AOT and browser smoke tests run, Unity reach is checked by a documented manual smoke check, and a release publishes the packages to nuget.org through Trusted Publishing.
 

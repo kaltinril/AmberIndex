@@ -1,13 +1,1 @@
 #nullable enable
-AmberIndex.Reflection.TokenReflectionContext
-AmberIndex.Reflection.TokenReflectionContext.Bind<T>(T! target, AmberIndex.TokenSet! set, string! basePath) -> AmberIndex.Mapping.TokenBinding!
-AmberIndex.Reflection.TokenReflectionContext.Create<T>(AmberIndex.TokenSet! set, string! basePath, out T value) -> AmberIndex.Mapping.TokenMappingResult
-AmberIndex.Reflection.TokenReflectionContext.IgnoreCase.get -> bool
-AmberIndex.Reflection.TokenReflectionContext.NamingPolicy.get -> AmberIndex.Mapping.TokenNamingPolicy
-AmberIndex.Reflection.TokenReflectionContext.Populate<T>(ref T target, AmberIndex.TokenSet! set, string! basePath) -> AmberIndex.Mapping.TokenMappingResult
-AmberIndex.Reflection.TokenReflectionContext.Populate<T>(T! target, AmberIndex.TokenSet! set, string! basePath) -> AmberIndex.Mapping.TokenMappingResult
-AmberIndex.Reflection.TokenReflectionContext.ToDocument<T>(T value) -> AmberIndex.TokenDocument!
-AmberIndex.Reflection.TokenReflectionContext.TokenReflectionContext() -> void
-AmberIndex.Reflection.TokenReflectionContext.TokenReflectionContext(AmberIndex.Mapping.TokenNamingPolicy namingPolicy, bool ignoreCase) -> void
-AmberIndex.Reflection.TokenReflectionContext.Update<T>(AmberIndex.TokenDocument! document, T value, AmberIndex.TokenUpdateOptions? options = null) -> AmberIndex.TokenUpdateResult!
-static AmberIndex.Reflection.TokenReflectionContext.FromAttributes(System.Type! contextType) -> AmberIndex.Reflection.TokenReflectionContext!

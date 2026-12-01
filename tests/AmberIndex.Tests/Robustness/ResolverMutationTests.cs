@@ -262,7 +262,10 @@ public sealed class ResolverMutationTests
                 return own.Text;
             }
 
-            switch (Reference(node, out var target))
+            // Spec 6.1 and matrix A21: a token holding children has no value, so its $value or $ref names no target and, like
+            // $ref beside $value, it takes the nearest group's $type. The spec gives such a token no type rule of its own.
+            string? target = null;
+            switch (HoldsChildren(node) ? Shape.Malformed : Reference(node, out target))
             {
                 case Shape.Reference:
                     return Token(target!) is null ? null : Type(target!, seen);
@@ -380,13 +383,28 @@ public sealed class ResolverMutationTests
             {
                 using var json = JsonDocument.Parse(node.RawValue!.Value.Utf8, Lenient);
                 var members = json.RootElement.EnumerateObject().ToArray();
-                if (members.Length == 1 && members[0].Name == "$ref" && members[0].Value.ValueKind == JsonValueKind.String)
+                if (members.Length == 1 && Decoded(() => members[0].Name) == "$ref" && members[0].Value.ValueKind == JsonValueKind.String)
                 {
-                    return Pointer(members[0].Value.GetString()!, out target);
+                    return Decoded(() => members[0].Value.GetString()) is { } pointer ? Pointer(pointer, out target) : Shape.Literal;
                 }
             }
 
             return Shape.Literal;
+        }
+
+        // As in the library (JsonStrings), a string with an escaped unpaired surrogate is no text: as a name it equals
+        // nothing, so the object is no {"$ref"} object, and as a pointer it names nothing, so the value stays a literal.
+        // JsonElement throws reading such a string.
+        private static string? Decoded(Func<string?> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
         }
 
         private static Shape Pointer(string pointer, out string? target)

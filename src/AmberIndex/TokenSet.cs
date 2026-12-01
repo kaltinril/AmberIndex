@@ -905,7 +905,7 @@ public sealed partial class TokenSet
         // everything else with this one, which stays unchanged.
         public Snapshot? TryPatch(int layer, TokenDocument document, string path)
         {
-            if (staleErrors[layer] is not null || lastParsed[layer] is not { } before)
+            if (staleErrors[layer] is not null || lastParsed[layer] is null)
             {
                 return null;
             }
@@ -925,7 +925,9 @@ public sealed partial class TokenSet
                 return null;
             }
 
-            var (line, column) = DocumentReader.PositionOf(before.Source, written.ValueSpan.Start);
+            // The node's own source, not the layer's latest: after a patch the other tokens keep the nodes the resolution
+            // read, whose spans and whose findings' positions are in that source's coordinates.
+            var (line, column) = DocumentReader.PositionOf(token.Node.Source, written.ValueSpan.Start);
             foreach (var finding in resolved.LayerErrors[layer])
             {
                 if (finding.Line == line && finding.Column > column)

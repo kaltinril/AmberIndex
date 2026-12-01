@@ -52,7 +52,7 @@ For the same changes, the browser-wasm publish smoke (CI's `browser-wasm publish
 dotnet publish tests/AmberIndex.WasmSmoke/AmberIndex.WasmSmoke.csproj -c Release -o artifacts/wasm-smoke
 ```
 
-After a change to any parser (numbers, paths, pointers, value parsers, and the document loader once it exists), the long mutation run, which the normal suite only samples. It is opt-in because it takes minutes; the value is the cases per property test, and `AMBERINDEX_MUTATION_SEED=<number>` draws cases no earlier run drew. A failure names the seed, case and input.
+After a change to any parser (numbers, paths, pointers, value parsers, and the document loader once it exists), the long mutation run, which the normal suite only samples. It is opt-in because it takes about 50 minutes on net10.0 and about 2 hours on net48; the value is the cases per property test, and `AMBERINDEX_MUTATION_SEED=<number>` draws cases no earlier run drew. A failure names the seed, case and input.
 
 ```bash
 AMBERINDEX_MUTATION_ITERATIONS=1000000 dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --filter-namespace AmberIndex.Tests.Robustness
