@@ -54,6 +54,15 @@ jobs:
         if: runner.os == 'Windows'
         run: dotnet test --project tests/AmberIndex.Tests/AmberIndex.Tests.csproj -c Release --no-build -f net48
 
+      # T15.3.1: the console sample (built with the solution) runs and prints exactly its expected output; a change to
+      # the library that changes what the sample shows is seen here, and the expected output is updated with it.
+      - name: Run the console sample
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dotnet run --project samples/Console/AmberIndex.Samples.Console.csproj -c Release --no-build > sample-output.txt
+          diff --strip-trailing-cr samples/Console/expected-output.txt sample-output.txt
+
       - name: Pack
         if: runner.os == 'Linux'
         run: dotnet pack src/AmberIndex/AmberIndex.csproj -c Release --no-build -o artifacts/package

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The console sample (Phase 15, F15.3): load layers, read values, a handle and change events, edit and save. It
+    references the core project so it builds with the solution; an application references the AmberIndex package
+    instead. CI runs it and compares its output with expected-output.txt; invariant culture keeps that output the same
+    on every machine.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="tokens/*.tokens.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

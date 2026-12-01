@@ -28,7 +28,7 @@
 
 - [x] T14.1.1 Create `benchmarks/AmberIndex.Benchmarks` with scenarios: `handle.Value`, `GetSingle(path)`, `TryGetSingle` miss, `ApplyPendingChanges()` idle, `Load` plus resolve (100, 5,000, 50,000 tokens, plus the AnimationEditor's files if Victor shares them), `Reload` with one changed value, `SetValue` on a large file, `Save`. **Accept:** runs with one documented command; results in `benchmarks/README.md` (Baseline section).
   - Exists: the project (net10.0, plus net48 for the `netstandard2.0` asset; in the `.slnx`, skipped by `dotnet test`), run commands in `benchmarks/README.md`, benchmarks for the D-08 number parser and formatter, `RawTokenValue` and `TokenPath`, and `LoadBenchmarks`: `TokenDocument.Load` from a span, a `MemoryStream` and a string, lenient and `Strict`, over seeded synthetic files of 100, 5,000 and 50,000 tokens, a 5,000-token file with comments and trailing commas, and the Primer fixture, against a `JsonDocument` parse of the same bytes. On `net48` the project swaps System.Text.Json's closure to its `netstandard2.0` builds as the test project does (System.Buffers excepted) and checks it at run time. `--job short` number, `TokenPath` and Load runs are recorded in `benchmarks/README.md` on `net10.0` and `net48`. Done: `ResolveBenchmarks` (load plus resolve and listing at 100, 5,000 and 50,000 tokens and Primer), `ReadBenchmarks` (`handle.Value`, idle `ApplyPendingChanges`, `GetSingle` hits, a `TryGetSingle` miss, `GetDimension`, `GetColor`, against a dictionary lookup), `EditBenchmarks` (`SetValue`, `SetRawValue`, `Save`, `ToUtf8Bytes` on 5,000 and 50,000 tokens) and `ReloadBenchmarks` (one change and none), with `TokenSetReadBenchmarks` from Phase 07; results on `net10.0` and `net48` in `benchmarks/README.md`, Baseline. The AnimationEditor's files are not shared yet.
-- [ ] T14.1.2 Add a Native AOT and a browser-wasm measurement of the per-frame paths (cold and steady state). **Accept:** numbers recorded with machine details.
+- [ ] T14.1.2 Add a Native AOT and a browser-wasm measurement of the per-frame paths (cold and steady state). **Accept:** numbers recorded with machine details. **Status:** Native AOT on win-x64 is recorded, steady and cold, against the JIT (`benchmarks/README.md`, Native AOT and cold calls; the `--nativeaot` switch in `Program.cs`). Open: the browser-wasm measurement, which needs the `wasm-tools` workload and a JavaScript engine for BenchmarkDotNet's WebAssembly toolchain.
 
 ### F14.2 Allocation guards
 
@@ -45,7 +45,7 @@
 
 ### F14.4 Regression check
 
-- [ ] T14.4.1 Register a benchmark run in CI (scheduled or manual) or the `/release` skill, comparing against the baseline with a stated tolerance. **Accept:** registered with its exact command (a check nobody remembers to run does not exist).
+- [x] T14.4.1 Register a benchmark run in CI (scheduled or manual) or the `/release` skill, comparing against the baseline with a stated tolerance. **Accept:** registered with its exact command (a check nobody remembers to run does not exist). Done: `.github/workflows/benchmarks.yml` (manual dispatch) and a `/release` step run the commands in `benchmarks/README.md`, Regression check; `eng/Test-BenchmarkRegression.ps1` compares with `benchmarks/regression-baseline.json`: allocations at most 10% plus 64 bytes over (zero stays zero), `ReadBenchmarks` time ratios to `DictionaryHit` at most 1.5 times (a path faster than the dictionary hit no slower than it). Seen red on a copy of a run with an injected allocation, a 20% larger allocation and a doubled read time; green on the run itself.
 
 ### F14.5 Stream-load allocation
 
@@ -64,4 +64,4 @@ The `LoadBenchmarks` baseline (`benchmarks/README.md`) shows `TokenDocument.Load
 
 ## Open questions
 
-- [ ] What per-read cost is acceptable for FRB2 on mobile and web? Recommendation: within 2x of a dictionary lookup for `GetSingle`, a field read plus a volatile load for `handle.Value`.
+- [x] What per-read cost is acceptable for FRB2 on mobile and web? Recommendation: within 2x of a dictionary lookup for `GetSingle`, a field read plus a volatile load for `handle.Value`. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): `GetSingle` within 2x of a dictionary lookup; `handle.Value` a field read plus a volatile load.

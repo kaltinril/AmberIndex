@@ -38,8 +38,8 @@
 
 ### F15.3 Samples
 
-- [ ] T15.3.1 Write the failing check: CI builds every sample and runs the console sample, comparing output. **Accept:** red until samples exist.
-- [ ] T15.3.2 Create the console, MonoGame/KNI desktop and KNI web samples. **Accept:** CI green; desktop sample hot-reloads on file save; web sample reloads from a fetched stream.
+- [x] T15.3.1 Write the failing check: CI builds every sample and runs the console sample, comparing output. **Accept:** red until samples exist. Done: the samples are in `AmberIndex.slnx`, so the CI build builds them, and `ci.yml` runs the console sample on Linux and compares its output with `samples/Console/expected-output.txt` (`diff --strip-trailing-cr`); seen red before the sample existed, green after.
+- [ ] T15.3.2 Create the console, MonoGame/KNI desktop and KNI web samples. **Accept:** CI green; desktop sample hot-reloads on file save; web sample reloads from a fetched stream. **Status:** the console sample exists (`samples/Console`: layers, typed reads, a handle and events on `Reload`, a live edit, a refused edit, a byte-preserving save). Open: the MonoGame/KNI desktop sample (watcher hot reload) and the KNI web sample, whose KNI BlazorGL platform is blocked upstream on net10.0 (phase 04, T04.2.4).
 
 ### F15.4 README
 
@@ -55,4 +55,4 @@
 
 ## Open questions
 
-- [ ] Host docs on GitHub Pages under the repo, or a custom domain? Recommendation: GitHub Pages, as the siblings do.
+- [x] Host docs on GitHub Pages under the repo, or a custom domain? Recommendation: GitHub Pages, as the siblings do. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): GitHub Pages.

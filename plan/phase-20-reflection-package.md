@@ -50,4 +50,4 @@
 
 ## Open questions
 
-- [ ] Target frameworks of `AmberIndex.Reflection`? Recommendation: the core's (`netstandard2.0;net10.0`), so editor tooling on either can use it.
+- [x] Target frameworks of `AmberIndex.Reflection`? Recommendation: the core's (`netstandard2.0;net10.0`), so editor tooling on either can use it. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): the core's (`netstandard2.0;net10.0`).

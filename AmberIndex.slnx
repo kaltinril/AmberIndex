@@ -2,6 +2,9 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/AmberIndex.Benchmarks/AmberIndex.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Console/AmberIndex.Samples.Console.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/AmberIndex.Editor.Core/AmberIndex.Editor.Core.csproj" />
     <Project Path="src/AmberIndex.Generators/AmberIndex.Generators.csproj" />
