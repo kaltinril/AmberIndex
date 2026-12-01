@@ -167,7 +167,7 @@ public sealed class TokenMappingCollectorTests
         var set = Set(Tokens);
         TokenSetChangedEventArgs? change = null;
         set.Changed += e => change = e;
-        set.Reload(0, Tokens.Replace("\"Spread\": {\"$type\": \"number\", \"$value\": 2}", "\"Spread\": {\"$type\": \"number\", \"$value\": 5}", StringComparison.Ordinal));
+        set.Reload(0, Tokens.Replace("\"Spread\": {\"$type\": \"number\", \"$value\": 2}", "\"Spread\": {\"$type\": \"number\", \"$value\": 5}"));
         var boss = set.Scope("Boss");
         var c = new TokenMappingCollector(change.ShouldNotBeNull());
 
