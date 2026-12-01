@@ -1,0 +1,28 @@
+{
+  "palette": {
+    "$type": "color",
+    "red": { "$value": { "colorSpace": "srgb", "components": [1, 0, 0] } },
+    "accent": { "$value": "{palette.red}" }
+  },
+  "borders": {
+    "$type": "border",
+    "main": {
+      "$value": { "color": "{palette.red}", "width": { "value": 1, "unit": "px" }, "style": "solid" }
+    }
+  },
+  "sizes": {
+    "$type": "dimension",
+    "s": { "$value": { "value": 1, "unit": "px", "note": "{colors.red}" } }
+  },
+  "custom": {
+    "$type": "vendor.thing",
+    "x": { "$value": { "anything": ["{palette.red}"] } }
+  },
+  "pointed": { "$type": "color", "$ref": "#/palette/red/$value" },
+  "theme": { "$extends": "#/palette" },
+  "old": {
+    "$type": "color",
+    "$deprecated": "Use {colors.red} instead.",
+    "$value": "{palette.red}"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "colors": {
+    "$type": "color",
+    "accent": { "$value": "{swatches.red}" }
+  },
+  "swatches": {
+    "$type": "color",
+    "red": {
+      "$value": { "colorSpace": "srgb", "components": [1, 0, 0] }
+    }
+  },
+  "pointed": { "$type": "color", "$ref": "#/swatches/red/$value" }
+}

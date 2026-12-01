@@ -81,18 +81,19 @@ public sealed class LayerEditTests
     }
 
     // The per-frame edit stays cheap in a set: with no $extends on the token's path in any layer, the layers' written
-    // groups type it, and the set's layers are not resolved.
+    // groups type it, and the set's layers are not resolved (resolving 400 groups that each inherit 400 tokens allocates
+    // far more than the budget).
     [Fact]
     public void Number_on_an_override_literal_does_not_resolve_the_layers()
     {
         var json = new System.Text.StringBuilder("{\"base\": {\"$type\": \"number\"");
-        for (var i = 0; i < 2000; i++)
+        for (var i = 0; i < 400; i++)
         {
             json.Append(", \"t").Append(i).Append("\": {\"$value\": 1}");
         }
 
         json.Append("}, \"g\": {\"$type\": \"number\", \"inner\": {\"t\": {\"$value\": 1}}}");
-        for (var i = 0; i < 2000; i++)
+        for (var i = 0; i < 400; i++)
         {
             json.Append(", \"e").Append(i).Append("\": {\"$extends\": \"{base}\"}");
         }

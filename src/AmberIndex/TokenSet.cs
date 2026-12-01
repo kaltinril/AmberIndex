@@ -18,7 +18,7 @@ namespace AmberIndex;
 /// A token that a new state leaves in error keeps the value it had before (its last good value) for every read, while
 /// <see cref="Errors"/> lists the error.
 /// </remarks>
-public sealed class TokenSet
+public sealed partial class TokenSet
 {
     private const string NumberType = "number";
 

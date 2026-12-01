@@ -336,7 +336,7 @@ public sealed partial class TokenDocument
     // (the token whose error it depends on), each also at the written token an inherited copy is copied from, since past
     // the $extends path budget a copy's own error may go unreported. A $type that is not a string is reported when the
     // document loads, not by resolution, so it has no entry there.
-    private static TokenError BreakingError(ResolvedTokens resolved, ResolvedToken token)
+    internal static TokenError BreakingError(ResolvedTokens resolved, ResolvedToken token)
     {
         var at = token;
         for (var step = 0; at is not null && step < 4; step++)

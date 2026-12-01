@@ -444,7 +444,7 @@ public sealed partial class TokenDocument
     // The first error-severity finding of after that before does not hold, matched by kind and path (each finding of
     // before matches one of after), so an edit that fixes one error and makes another is seen. The paths are the ones the
     // findings already carry.
-    private static TokenError? FirstNewError(IReadOnlyList<TokenError> before, IReadOnlyList<TokenError> after, Func<TokenError, bool>? ignore = null)
+    internal static TokenError? FirstNewError(IReadOnlyList<TokenError> before, IReadOnlyList<TokenError> after, Func<TokenError, bool>? ignore = null, Func<string, string>? map = null)
     {
         var held = new Dictionary<string, List<TokenErrorKind>>(StringComparer.Ordinal);
         foreach (var error in before)
@@ -454,7 +454,7 @@ public sealed partial class TokenDocument
                 continue;
             }
 
-            var key = error.Path ?? string.Empty;
+            var key = error.Path is { } errorPath && map is not null ? map(errorPath) : error.Path ?? string.Empty;
             if (!held.TryGetValue(key, out var kinds))
             {
                 held[key] = kinds = [];
@@ -476,7 +476,7 @@ public sealed partial class TokenDocument
         return null;
     }
 
-    private static bool HasError(IReadOnlyList<TokenError> errors, TokenErrorKind kind)
+    internal static bool HasError(IReadOnlyList<TokenError> errors, TokenErrorKind kind)
     {
         foreach (var error in errors)
         {
@@ -492,15 +492,24 @@ public sealed partial class TokenDocument
     // The first token of the merged view that resolves before an edit and is broken after it, the two versions paired by
     // path: groups name by name from the root, so a token is matched through its group, written or inherited, and no
     // path is built. Linear in the merged view.
-    private static ResolvedToken? FirstNewlyBrokenByPath(ResolvedTokens before, ResolvedTokens after)
+    internal static ResolvedToken? FirstNewlyBrokenByPath(ResolvedTokens before, ResolvedTokens after) =>
+        before.Root is null || after.Root is null ? null : FirstNewlyBroken(before.Root, after.Root);
+
+    // The same pairing for one entry against another, such as an item before a rename and the same item at its new path.
+    internal static ResolvedToken? FirstNewlyBroken(EffectiveEntry before, EffectiveEntry after)
     {
-        if (before.Root is null || after.Root is null)
+        if (before.Group is { } oldGroup && after.Group is { } newGroup)
         {
-            return null;
+            return FirstNewlyBroken(oldGroup, newGroup);
         }
 
+        return before.Token is { IsBroken: false } && after.Token is { IsBroken: true } broken ? broken : null;
+    }
+
+    private static ResolvedToken? FirstNewlyBroken(EffectiveGroup beforeRoot, EffectiveGroup afterRoot)
+    {
         var open = new Stack<(EffectiveGroup Before, EffectiveGroup After)>();
-        open.Push((before.Root, after.Root));
+        open.Push((beforeRoot, afterRoot));
         while (open.Count > 0)
         {
             var (old, now) = open.Pop();

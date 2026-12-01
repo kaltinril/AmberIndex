@@ -67,6 +67,14 @@ if (set.Errors.Count != 0 || set.GetDouble("Enemy.Speed") != 140 || set.GetInt32
     return 1;
 }
 
+// F03.7: a rename across both layers rewrites the base's alias and keeps the override.
+if (!set.Rename("Enemy.Base", "Floor").Applied || set.GetInt32("Enemy.Range") != 250 || set.GetInt32("Enemy.Floor") != 250
+    || !document.ToString().Contains("\"{Enemy.Floor}\""))
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the rename did not reach both layers:\n" + document);
+    return 1;
+}
+
 var created = TokenDocument.Create(new TokenFormatting { Indent = "\t" });
 if (!created.AddGroup("a").Applied || created.ToString() != "{\n\t\"a\": {}\n}\n")
 {
@@ -78,5 +86,5 @@ var error = truncated.Errors[0];
 Console.WriteLine(
     "AOT smoke OK: valid document has 0 errors; truncated document has MalformedJson at line "
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
-    + "; 5 edits saved byte for byte; a two-layer token set resolved; a created document edits.");
+    + "; 5 edits saved byte for byte; a two-layer token set resolved and renamed; a created document edits.");
 return 0;

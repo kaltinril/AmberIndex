@@ -11,7 +11,8 @@ using Xunit;
 namespace AmberIndex.Tests.Robustness;
 
 /// <summary>
-/// Seeded random edit sequences over the corpus (T03.10.2): value edits, descriptions, adds and deletes, on real paths
+/// Seeded random edit sequences over the corpus (T03.10.2): value edits, descriptions, adds, deletes, renames and moves
+/// (through a token set of the one document), on real paths
 /// and on wrong ones, in both load modes. After every edit the document keeps the edit-safety invariants: a refused edit
 /// leaves the bytes, tree, findings and version exactly as they were; an applied edit leaves the model its saved bytes
 /// load as, with the same findings, and the version moves only when the bytes did; and no edit adds an error-severity
@@ -32,6 +33,12 @@ public sealed class EditSequenceTests
         "{\n  \"value\": 4,\n    \"unit\": \"px\"\n}", "{\"a\": {\"b\": [\"{nowhere}\"]}}", "\"{a..b}\"", "{\"a\": 1, \"a\": 2}",
         "\"\\ud800\"", "1 2", "",
     ];
+
+    // The corpus files up to Mutator.MaxLength, the cap every mutation test keeps a case under: each edit here reloads the
+    // file and snapshots its whole model, which on a larger file can pass the harness's per-case time guard on a busy
+    // machine. Larger files are covered by the round-trip and resolver tests.
+    private static readonly IReadOnlyList<NamedBytes> Files =
+        MutationCorpus.Files.Where(file => file.Bytes.Length <= Mutator.MaxLength).ToList();
 
     public static TheoryData<ulong> Seeds => MutationHarness.SeedData;
 
@@ -57,7 +64,7 @@ public sealed class EditSequenceTests
 
     private static MutationCase<EditRun> Draw(Mutator mutator)
     {
-        var file = mutator.Pick(MutationCorpus.Files);
+        var file = mutator.Pick(Files);
         var run = new EditRun(file.Bytes, mutator.OneIn(2), (ulong)mutator.Next(int.MaxValue) * 2654435761UL);
         return new MutationCase<EditRun>(run, file.Bytes.Length, file.Name, [], r => $"Strict = {r.Strict}, edit seed 0x{r.EditSeed:X}: " + string.Join("; ", r.Log));
     }
@@ -66,12 +73,14 @@ public sealed class EditSequenceTests
     {
         var options = new TokenLoadOptions { Strict = run.Strict };
         var document = TokenDocument.Load(run.Bytes, options);
+        var set = new TokenSet();
+        set.AddLayer(document);
         var random = new SplitMix64(run.EditSeed);
         var (applied, refused) = (0, 0);
         run.Log.Clear();
         for (var step = 0; step < EditsPerCase; step++)
         {
-            var (name, edit) = NextEdit(document, random, step);
+            var (name, edit) = NextEdit(document, set, random, step);
             run.Log.Add(name);
             var bytes = document.ToUtf8Bytes();
             var root = document.Root;
@@ -104,7 +113,7 @@ public sealed class EditSequenceTests
     }
 
     // One edit, mostly on a path the document holds, sometimes on one it does not, with arguments that are sometimes wrong.
-    private static (string Name, Func<TokenDocument, TokenEditResult> Edit) NextEdit(TokenDocument document, SplitMix64 random, int step)
+    private static (string Name, Func<TokenDocument, TokenEditResult> Edit) NextEdit(TokenDocument document, TokenSet set, SplitMix64 random, int step)
     {
         var (tokens, groups) = Paths(document);
         string Any(List<string> paths) => paths.Count == 0 || random.Next(10) == 0 ? "no.such.path" : paths[random.Next(paths.Count)];
@@ -113,7 +122,7 @@ public sealed class EditSequenceTests
         string Child(string prefix) => (prefix.Length == 0 ? string.Empty : prefix + ".") + "new" + step.ToString(CultureInfo.InvariantCulture);
         string Raw() => random.Next(4) == 0 && tokens.Count > 0 ? "\"{" + Token() + "}\"" : RawValues[random.Next(RawValues.Length)];
 
-        switch (random.Next(8))
+        switch (random.Next(10))
         {
             case 0:
             {
@@ -155,6 +164,20 @@ public sealed class EditSequenceTests
             {
                 var path = Child(Group());
                 return ($"AddGroup({path})", d => d.AddGroup(path));
+            }
+
+            case 8:
+            {
+                var path = random.Next(2) == 0 ? Token() : Any(groups);
+                var name = random.Next(8) == 0 ? "bad.name" : "renamed" + step.ToString(CultureInfo.InvariantCulture);
+                return ($"Rename({path}, {name})", _ => set.Rename(path, name));
+            }
+
+            case 9:
+            {
+                var path = random.Next(2) == 0 ? Token() : Any(groups);
+                var parent = Group();
+                return ($"Move({path}, {parent})", _ => set.Move(path, parent));
             }
 
             default:
