@@ -732,6 +732,27 @@ internal sealed class ObjectReader
                 });
             }
 
+            // Read from the token's digits, as generated code reads them: a double holds integers exactly only up to 2^53.
+            if (type == typeof(long))
+            {
+                return ("number", (ref c, s, n, o, m, out v) =>
+                {
+                    var read = c.ReadInt64(s, n, o, m, out var number);
+                    v = read ? number : null;
+                    return read;
+                });
+            }
+
+            if (type == typeof(ulong))
+            {
+                return ("number", (ref c, s, n, o, m, out v) =>
+                {
+                    var read = c.ReadUInt64(s, n, o, m, out var number);
+                    v = read ? number : null;
+                    return read;
+                });
+            }
+
             if (MappingRules.IsNumber(type))
             {
                 return ("number", Whole(type, MappingRules.Display(type), null));

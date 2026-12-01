@@ -588,8 +588,13 @@ internal static class TokenMappingAnalyzer
                 case SpecialType.System_Decimal:
                     // The largest double below 2^96; a decimal holds less than 2^96.
                     return ("number", new Leaf(Within("79228162514264328797450928128d", "decimal"), v => "(decimal)" + v));
+                case SpecialType.System_Int64:
+                    // Read from the token's digits: a double holds integers exactly only up to 2^53.
+                    return ("number", new Leaf(Call("ReadInt64"), v => v));
+                case SpecialType.System_UInt64:
+                    return ("number", new Leaf(Call("ReadUInt64"), v => v));
                 case SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_Int16 or SpecialType.System_UInt16
-                    or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64:
+                    or SpecialType.System_Int32 or SpecialType.System_UInt32:
                     var keyword = type.ToDisplayString();
                     return ("number", new Leaf(Whole(type.SpecialType, keyword), v => "(" + keyword + ")" + v));
             }

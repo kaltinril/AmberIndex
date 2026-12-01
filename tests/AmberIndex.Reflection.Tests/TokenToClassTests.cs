@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AmberIndex.Mapping;
 using AmberIndex.Reflection.Tests.Support;
 using Shouldly;
@@ -137,6 +138,51 @@ public sealed class TokenToClassTests
             case "Mood": Both(new Conversion.MoodBox(), new Conversion.MoodBox(), (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty); break;
             case "Wide": Both(new Conversion.WideBox(), new Conversion.WideBox(), (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty); break;
             default: Both(new Conversion.NullableFloatBox(), new Conversion.NullableFloatBox(), (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty); break;
+        }
+    }
+
+    // A long or ulong reads from the token's digits through both routes, never through a double: exact past 2^53, and a
+    // fraction or a value past the type's range is a ConversionFailed error, never rounded.
+    [Theory]
+    [InlineData("long", "9007199254740993", "9007199254740993")]
+    [InlineData("long", "-9223372036854775808", "-9223372036854775808")]
+    [InlineData("long", "9.007199254740993e15", "9007199254740993")]
+    [InlineData("long", "9223372036854775808", null)]
+    [InlineData("long", "2.5", null)]
+    [InlineData("ulong", "18446744073709551615", "18446744073709551615")]
+    [InlineData("ulong", "9007199254740993", "9007199254740993")]
+    [InlineData("ulong", "18446744073709551616", null)]
+    [InlineData("ulong", "-1", null)]
+    public void A_long_or_ulong_reads_its_exact_digits_as_generated_code_reads_them(string type, string json, string? expected)
+    {
+        var set = Set("{\"Value\": {\"$type\": \"number\", \"$value\": " + json + "}}");
+
+        TokenMappingResult result;
+        string value;
+        if (type == "long")
+        {
+            var (reflectedTarget, generatedTarget) = (new Conversion.LongBox(), new Conversion.LongBox());
+            (result, _) = Both(reflectedTarget, generatedTarget, (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty);
+            generatedTarget.Value.ShouldBe(reflectedTarget.Value);
+            value = reflectedTarget.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            var (reflectedTarget, generatedTarget) = (new Conversion.ULongBox(), new Conversion.ULongBox());
+            (result, _) = Both(reflectedTarget, generatedTarget, (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty);
+            generatedTarget.Value.ShouldBe(reflectedTarget.Value);
+            value = reflectedTarget.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (expected is null)
+        {
+            result.Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenMappingErrorKind.ConversionFailed, "Value")]);
+            value.ShouldBe("0");
+        }
+        else
+        {
+            result.Errors.ShouldBeEmpty();
+            value.ShouldBe(expected);
         }
     }
 

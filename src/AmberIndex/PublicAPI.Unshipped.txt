@@ -36,7 +36,9 @@ AmberIndex.Mapping.TokenMappingCollector.Find(AmberIndex.TokenScope scope, strin
 AmberIndex.Mapping.TokenMappingCollector.Group(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out AmberIndex.TokenScope group) -> bool
 AmberIndex.Mapping.TokenMappingCollector.Read<T>(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out T value) -> bool
 AmberIndex.Mapping.TokenMappingCollector.ReadFontName(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out string! value) -> bool
+AmberIndex.Mapping.TokenMappingCollector.ReadInt64(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out long value) -> bool
 AmberIndex.Mapping.TokenMappingCollector.ReadNumber(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out double value) -> bool
+AmberIndex.Mapping.TokenMappingCollector.ReadUInt64(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out ulong value) -> bool
 AmberIndex.Mapping.TokenMappingCollector.ReadRaw(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out AmberIndex.RawTokenValue value) -> bool
 AmberIndex.Mapping.TokenMappingCollector.ReadTimeSpan(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out System.TimeSpan value) -> bool
 AmberIndex.Mapping.TokenMappingCollector.ToResult(AmberIndex.Mapping.TokenMappingShape! shape, AmberIndex.TokenScope scope) -> AmberIndex.Mapping.TokenMappingResult

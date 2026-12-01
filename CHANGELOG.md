@@ -94,6 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Mapping a token into a `long` or `ulong` member (generated mappers and `TokenReflectionContext`) reads the token's digits through the new `TokenMappingCollector.ReadInt64` and `ReadUInt64`, never through a `double`: a `long` beyond 2^53 reads exactly instead of rounded, `ulong.MaxValue` reads instead of refused, and a fraction or a value outside the range is a `ConversionFailed` error.
 - `TokenDocument.SetValue(string, ulong)` writes a `ulong` as its exact digits; before, a `ulong` argument bound the `float` overload and wrote the nearest float (`123456789UL` became `123456790`). The other integer types already bind `int` or `long` and keep every digit.
 - Many findings under a long-named group no longer copy the group's name once per finding: a `TokenError` builds its `Path` when it is first read (5,000 findings under a 10,000-character name allocated about 100 MB more than under a short one).
 - The token editor opens a file larger than the loader's 16 MB default (up to 256 MB, since the user chose the file); before, it opened such a file empty with a `FileTooLarge` error.
