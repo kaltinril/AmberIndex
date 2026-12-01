@@ -194,6 +194,30 @@ public sealed class ReloadTests
         tokens.GetDouble("a").ShouldBe(3);
     }
 
+    // QA on PR #46, S1: a change made by a handler delivers its events after the outer change's, never in the middle of them.
+    [Fact]
+    public void A_handler_s_change_delivers_its_events_after_the_outer_change_s()
+    {
+        var (tokens, _) = Set("""{"$type": "number", "a": {"$value": 1}}""");
+        var h = tokens.Single("a");
+        var log = new List<string>();
+        tokens.Changed += e =>
+        {
+            log.Add("set g" + e.Generation);
+            if (log.Count == 1)
+            {
+                tokens.Reload(0, """{"$type": "number", "a": {"$value": 3}}""");
+            }
+        };
+        h.Changed += (old, now) => log.Add($"h {old}->{now}");
+        tokens.ErrorsChanged += e => log.Add("errors g" + e.Generation);
+        var g = h.State.Generation;
+
+        tokens.Reload(0, """{"$type": "number", "a": {"$value": 2}, "bad": {"$value": "x"}}""");
+
+        log.ShouldBe([$"set g{g + 1}", "h 1->2", $"errors g{g + 1}", $"set g{g + 2}", "h 2->3", $"errors g{g + 2}"]);
+    }
+
     // T07.3.4: a change to warnings alone raises the errors event, with the whole list, and no Changed; no change raises nothing.
     [Fact]
     public void A_warning_only_change_raises_the_errors_event_alone()

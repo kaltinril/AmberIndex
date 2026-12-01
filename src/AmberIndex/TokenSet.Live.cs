@@ -259,6 +259,10 @@ public sealed partial class TokenSet
         return new PendingEvents(this, old, next, singles.Snapshot(), doubles.Snapshot(), int32s.Snapshot(), raws.Snapshot());
     }
 
+    // The sets whose events this thread is delivering, each with the changes its handlers made meanwhile (PendingEvents.Raise).
+    [ThreadStatic]
+    private static List<(TokenSet Set, Queue<PendingEvents> Queue)>? Draining;
+
     /// <summary>The events one change raises, computed from its old and new state after the writer lock is released.</summary>
     private readonly struct PendingEvents
     {
@@ -282,8 +286,46 @@ public sealed partial class TokenSet
             this.raws = raws;
         }
 
-        // The set-wide event first, then each handle whose value changed, then the errors event (public API draft 1.3, 4).
+        // Delivers this change's events, or, when a handler of this set is already running on this thread (it made this
+        // change), queues them behind that change's, so a re-entrant change's events come after the outer change's, in
+        // order (QA on PR #46, S1). Changes on other threads raise on their own thread, as the threading contract says.
         public void Raise()
+        {
+            var draining = Draining ??= [];
+            foreach (var (owner, queue) in draining)
+            {
+                if (ReferenceEquals(owner, set))
+                {
+                    queue.Enqueue(this);
+                    return;
+                }
+            }
+
+            var pending = new Queue<PendingEvents>();
+            draining.Add((set, pending));
+            try
+            {
+                Deliver();
+                while (pending.Count > 0)
+                {
+                    pending.Dequeue().Deliver();
+                }
+            }
+            finally
+            {
+                for (var i = draining.Count - 1; i >= 0; i--)
+                {
+                    if (ReferenceEquals(draining[i].Set, set))
+                    {
+                        draining.RemoveAt(i);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // The set-wide event first, then each handle whose value changed, then the errors event (public API draft 1.3, 4).
+        private void Deliver()
         {
             if (set.Changed is { } changed)
             {
