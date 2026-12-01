@@ -275,6 +275,12 @@ public sealed class ResolverMutationTests
                 return false;
             }
 
+            // QA S1: any string for a color, dimension or duration is the older string form, kept raw with a warning.
+            if (value.ValueKind == RawValueKind.String && type is "color" or "dimension" or "duration")
+            {
+                return true;
+            }
+
             var raw = node.Raw(value.ValueSpan, value.ValueKind, type);
             ValueParseError error;
             var parsed = type switch

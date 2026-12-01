@@ -328,6 +328,9 @@ internal static class TokenResolver
         private readonly Dictionary<long, ContainerIndex> containers = [];
         private readonly Dictionary<ObjectNode, List<ValueSite>> ownSites = [];
 
+        // The typed parse of each place, by layer and where it starts, and kind (CheckTyped).
+        private readonly Dictionary<(long Place, TokenValueKind Kind), TypedOutcome> typedOutcomes = [];
+
         // Messages that quote text from a file, by layer, where that text starts and the kind: inherited copies of a token
         // share its defining text, so they share the message (the long-name rule, T13.2.4).
         private readonly Dictionary<long, string> messages = [];
@@ -1349,6 +1352,7 @@ internal static class TokenResolver
                 token.Kind = target.Kind;
                 token.Number = target.Number;
                 token.Typed = target.Typed;
+                token.KeptRaw = target.KeptRaw;
                 return;
             }
 
@@ -1396,69 +1400,121 @@ internal static class TokenResolver
         }
 
         // Phase 10: a type with a typed value is parsed in full, with each {"$ref"} written inside the value substituted (spec
-        // 7.3). A shape problem is an error and the token has no value; a unit a later spec may add is a Violation and the
-        // token keeps its raw value; the pre-2025.10 string form keeps the cheap check's warning and the raw value until
-        // the LegacyValueForm reading is taken up (project_decisions.md, Phase 10 typed values).
+        // 7.3). A shape problem is an error and the token has no value; a unit or color space a later spec may add, and any
+        // JSON string for a color, dimension or duration (the pre-2025.10 form, until the LegacyValueForm reading), is a
+        // Violation and the token keeps its raw value (project_decisions.md, Phase 10 typed values). Each place is parsed
+        // once per kind and the outcome shared by every token whose value it is (QA B1): pointers into one value and the
+        // inherited copies of one token would otherwise each parse it again.
         private void CheckTyped(ResolvedToken token, ValueLocation location, int at, TokenValueKind kind)
         {
             var type = token.Type!;
-            var raw = location.Holder.Node.Raw(location.Span, location.Kind, type);
-            var parsed = TypedValues.TryParse(kind, raw, out var value, out var error);
-            if (!parsed && error == ValueParseError.UnresolvedReference)
+            var key = (Key(location.Holder.Layer, location.Span.Start), kind);
+            if (!typedOutcomes.TryGetValue(key, out var outcome))
             {
-                if (!TrySubstitute(token, location, at, type, out raw))
-                {
-                    return;
-                }
-
-                parsed = TypedValues.TryParse(kind, raw, out value, out error);
+                outcome = ParseTyped(location, kind, type);
+                typedOutcomes[key] = outcome;
             }
 
-            if (parsed && error == ValueParseError.LegacyStringForm)
+            if (outcome.Failure is { } failure)
             {
+                if (failure.Cause is { } cause)
+                {
+                    Depend(token, cause);
+                }
+                else
+                {
+                    Break(token, token);
+                    Report(failure.Kind, failure.Layer, failure.At, token, failure.Message);
+                }
+
+                return;
+            }
+
+            if (outcome.OverLimit)
+            {
+                Break(token, token);
+                Report(TokenErrorKind.TypeMismatch, at, token, SubstitutionLimit);
+                return;
+            }
+
+            if (outcome.LegacyString)
+            {
+                token.KeptRaw = true;
                 if (MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, ValueShape.OlderStringForm(type));
+                    errors.AddViolation(token.Layer, TokenErrorKind.TypeMismatch, at, token.Path, outcome.Message ??= ValueShape.OlderStringForm(type));
                 }
+
+                return;
             }
-            else if (parsed)
+
+            var error = outcome.Error;
+            if (outcome.Parsed)
             {
                 token.Kind = kind;
-                token.Typed = value;
+                token.Typed = outcome.Value;
 
                 // A bad hex fallback, which is never used: the color stands, with a Violation.
                 if (error == ValueParseError.InvalidHex && MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, TypedValues.Message(type, error));
+                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
             }
             else if (TypedValues.KeepsRaw(error))
             {
+                token.KeptRaw = true;
                 if (MayName(token))
                 {
-                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, TypedValues.Message(type, error));
+                    errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token.Path, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
             }
             else
             {
                 Break(token, token);
-                Report(TypedValues.ErrorKind(error), at, token, TypedValues.Message(type, error));
+                Report(TypedValues.ErrorKind(error), at, token, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
             }
+        }
+
+        private TypedOutcome ParseTyped(ValueLocation location, TokenValueKind kind, string type)
+        {
+            var outcome = new TypedOutcome();
+            if (location.Kind == RawValueKind.String && kind is TokenValueKind.Color or TokenValueKind.Dimension or TokenValueKind.Duration)
+            {
+                outcome.LegacyString = true;
+                return outcome;
+            }
+
+            var raw = location.Holder.Node.Raw(location.Span, location.Kind, type);
+            outcome.Parsed = TypedValues.TryParse(kind, raw, out var value, out var error);
+            if (!outcome.Parsed && error == ValueParseError.UnresolvedReference)
+            {
+                if (!TrySubstitute(location, type, outcome, out raw))
+                {
+                    return outcome;
+                }
+
+                outcome.Parsed = TypedValues.TryParse(kind, raw, out value, out error);
+            }
+
+            outcome.Value = value;
+            outcome.Error = error;
+            return outcome;
         }
 
         // The value with each {"$ref"} object written inside it replaced by the text it resolves to, every one already
         // resolved (the token's own sites, its location sites and the sites inside the arrays they stand for). An array a
         // site in the value stands for is copied with its own sites replaced, one level deep, for color components (spec
-        // Example 36); any other object or array is replaced by an empty one of its kind, because no position a single-value
+        // Example 35); any other object or array is replaced by an empty one of its kind, because no position a single-value
         // type allows a reference at holds one, so the parse reports the wrong kind and substitution never expands a value
-        // that contains itself. The bytes copied are limited per resolve. A site that resolves to nothing is reported at the
-        // token, which then has no value.
-        private bool TrySubstitute(ResolvedToken token, ValueLocation location, int at, string type, out RawTokenValue substituted)
+        // that contains itself. The bytes copied are limited per resolve. A site that resolves to nothing, or a copy past the
+        // limit, is recorded in the outcome; each token whose value this is reports it.
+        private bool TrySubstitute(ValueLocation location, string type, TypedOutcome outcome, out RawTokenValue substituted)
         {
             substituted = default;
             var pieces = new List<(ObjectNode? Node, TextSpan Span, byte[]? Literal)>();
-            if (!Collect(token, location, expand: true, pieces))
+            if (Collect(location, expand: true, pieces) is { } failure)
             {
+                outcome.Failure = failure;
                 return false;
             }
 
@@ -1470,8 +1526,7 @@ internal static class TokenResolver
 
             if (length > substitutionBytes)
             {
-                Break(token, token);
-                Report(TokenErrorKind.TypeMismatch, at, token, SubstitutionLimit);
+                outcome.OverLimit = true;
                 return false;
             }
 
@@ -1489,7 +1544,7 @@ internal static class TokenResolver
             return true;
         }
 
-        private bool Collect(ResolvedToken token, ValueLocation location, bool expand, List<(ObjectNode? Node, TextSpan Span, byte[]? Literal)> pieces)
+        private SiteFailure? Collect(ValueLocation location, bool expand, List<(ObjectNode? Node, TextSpan Span, byte[]? Literal)> pieces)
         {
             var holder = location.Holder;
             var source = holder.Node.Bytes(location.Span);
@@ -1506,17 +1561,7 @@ internal static class TokenResolver
                     {
                         if (site.Failure is { } failure)
                         {
-                            if (failure.Cause is { } cause)
-                            {
-                                Depend(token, cause);
-                            }
-                            else
-                            {
-                                Break(token, token);
-                                Report(failure.Kind, failure.Layer, failure.At, token, failure.Message);
-                            }
-
-                            return false;
+                            return failure;
                         }
 
                         var start = (int)reader.TokenStartIndex;
@@ -1526,9 +1571,9 @@ internal static class TokenResolver
                         var with = site.Location!;
                         if (with.Kind == RawValueKind.Array && expand)
                         {
-                            if (!Collect(token, with, expand: false, pieces))
+                            if (Collect(with, expand: false, pieces) is { } inner)
                             {
-                                return false;
+                                return inner;
                             }
                         }
                         else
@@ -1551,7 +1596,26 @@ internal static class TokenResolver
             }
 
             pieces.Add((holder.Node, new TextSpan(location.Span.Start + from, source.Length - from), null));
-            return true;
+            return null;
+        }
+
+        /// <summary>What parsing one place as one typed kind gave, shared by every token whose value is that place.</summary>
+        private sealed class TypedOutcome
+        {
+            public bool Parsed { get; set; }
+
+            public object? Value { get; set; }
+
+            public ValueParseError Error { get; set; }
+
+            public bool LegacyString { get; set; }
+
+            public SiteFailure? Failure { get; set; }
+
+            public bool OverLimit { get; set; }
+
+            // The finding's message, built once for every token that reports it.
+            public string? Message { get; set; }
         }
 
         private void Depend(ResolvedToken token, ResolvedToken cause)

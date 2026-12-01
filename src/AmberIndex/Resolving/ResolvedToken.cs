@@ -138,6 +138,12 @@ internal sealed class ResolvedToken : Resolvable
     public object? Typed { get; internal set; }
 
     /// <summary>
+    /// Gets whether the token's type has typed values but a Violation left this value raw (an unknown unit or color space,
+    /// a pre-2025.10 string), so typed reads carry its last good value while the raw read returns this one.
+    /// </summary>
+    public bool KeptRaw { get; internal set; }
+
+    /// <summary>
     /// Gets the token whose own error this token's error comes from: itself when the error is its own, the first token
     /// of the cycle reached for a circular chain; null when the token is not broken.
     /// </summary>

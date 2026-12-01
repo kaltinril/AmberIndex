@@ -96,7 +96,7 @@ internal static class TypedValues
     };
 
     /// <summary>Returns the message for a failure of a value of <paramref name="type"/>.</summary>
-    public static string Message(string type, ValueParseError error)
+    public static string Message(string type, ValueParseError error, RawValueKind kind)
     {
         var (shape, section, units) = type switch
         {
@@ -115,13 +115,34 @@ internal static class TypedValues
             ValueParseError.UnknownColorSpace => $"A {type} value's colorSpace must be one the Color Module lists (spec {section}, Color Module 4.2, compared case-sensitively); this one is another, so the token is kept as written.",
             ValueParseError.InvalidHex => $"A {type} value's hex fallback must be # and six hex digits (Color Module 4.1); this one is not, so it is not used and the color is read from its components.",
             ValueParseError.UnknownUnit => $"A {type} value's unit must be {units} (spec {section}, compared case-sensitively); this one is another unit, so the token is kept as written.",
+            ValueParseError.WrongJsonKind when !Takes(type, kind) => $"A {type} value must be {shape} (spec {section}); this one is {KindName(kind)}, which this type does not take, so the token has no value.",
             _ => $"A {type} value must be {shape} (spec {section}); this one {Reason(error)}, so the token has no value.",
         };
     }
 
+    // The JSON kinds a type's value may be at the top (spec 8.1 to 8.6); a string for a color, dimension or duration is the
+    // older string form, reported before parsing.
+    private static bool Takes(string type, RawValueKind kind) => type switch
+    {
+        "fontWeight" => kind is RawValueKind.Number or RawValueKind.String,
+        "fontFamily" => kind is RawValueKind.String or RawValueKind.Array,
+        "cubicBezier" => kind == RawValueKind.Array,
+        _ => kind == RawValueKind.Object,
+    };
+
+    private static string KindName(RawValueKind kind) => kind switch
+    {
+        RawValueKind.Object => "a JSON object",
+        RawValueKind.Array => "a JSON array",
+        RawValueKind.String => "a JSON string",
+        RawValueKind.Number => "a JSON number",
+        RawValueKind.True or RawValueKind.False => "a JSON boolean",
+        _ => "JSON null",
+    };
+
     private static string Reason(ValueParseError error) => error switch
     {
-        ValueParseError.WrongJsonKind => "is of the wrong JSON kind, or has a member of the wrong kind",
+        ValueParseError.WrongJsonKind => "has a member or element of the wrong JSON kind",
         ValueParseError.MissingProperty => "lacks a required member",
         ValueParseError.InvalidKeyword => "holds a string that is not one of the allowed names (compared case-sensitively)",
         ValueParseError.OutOfRange => "holds a number outside the allowed range",

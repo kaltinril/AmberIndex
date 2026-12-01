@@ -43,7 +43,7 @@ internal static class ValueShape
     /// <summary>
     /// Spec 6.8, matrix A27: before the 2025.10 format <c>color</c>, <c>dimension</c> and <c>duration</c> were written as
     /// strings (<c>"#ff0000"</c>, <c>"16px"</c>, <c>"200ms"</c>). Until the LegacyValueForm reading is taken up, a warning
-    /// the author can act on, and the token is kept raw; the typed check reports that form with the same message.
+    /// the author can act on, and the token is kept raw; the typed check reports every string for these types with the same message (QA ruling S1).
     /// </summary>
     public static string OlderStringForm(string type) =>
         $"A {type} value must be an object (spec {Section(type)}); this one is a string, like the form used before the 2025.10 format (spec 6.8), which is not read yet, so the token is kept as written.";

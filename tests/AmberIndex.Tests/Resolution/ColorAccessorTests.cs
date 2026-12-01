@@ -97,7 +97,6 @@ public sealed class ColorAccessorTests
     [InlineData("{\"colorSpace\": \"srgb\", \"components\": [1, 0, 0], \"alpha\": 2}")]
     [InlineData("{\"colorSpace\": \"srgb\", \"components\": [\"{n}\", 0, 0]}")]
     [InlineData("{\"colorSpace\": \"srgb\", \"components\": [{\"$ref\": \"#/arr/$value\"}, 0, 0]}")]
-    [InlineData("\"red\"")]
     [InlineData("[1, 0, 0]")]
     public void A_value_that_is_not_a_color_is_a_TypeMismatch_error(string value)
     {

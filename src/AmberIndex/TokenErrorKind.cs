@@ -132,9 +132,10 @@ public enum TokenErrorKind
     /// <c>fontWeight</c>, <c>fontFamily</c>, <c>color</c>, <c>cubicBezier</c>) that does not fit it, such as a missing <c>unit</c> (spec 8.2,
     /// 8.5), a <c>fontWeight</c> name the spec does not list (8.4) or a color component out of its space's range (Color
     /// Module 4.2): always an error, and the token has no value. Also the cheap checks on official types kept raw until
-    /// their values are resolved (their JSON kind, and enumerated keywords such as the <c>strokeStyle</c> keywords) and a
-    /// pre-2025.10 string form such as <c>"16px"</c> or <c>"#ff0000"</c>: those are a warning, or an error under
-    /// <see cref="TokenLoadOptions.Strict"/>, and the token keeps its raw value. An edit is refused with this kind when the
+    /// their values are resolved (their JSON kind, and enumerated keywords such as the <c>strokeStyle</c> keywords) and any
+    /// JSON string for a <c>color</c>, <c>dimension</c> or <c>duration</c>, the pre-2025.10 form (<c>"16px"</c>,
+    /// <c>"#ff0000"</c>) or not: those are a warning, or an error under <see cref="TokenLoadOptions.Strict"/>, and the
+    /// token keeps its raw value, while typed reads keep its last good typed value. An edit is refused with this kind when the
     /// value does not fit the token's type, and when it sets a value on a token whose value comes from a <c>$ref</c>
     /// pointer.
     /// </summary>

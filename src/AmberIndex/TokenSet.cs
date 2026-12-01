@@ -404,10 +404,20 @@ public sealed class TokenSet
     {
         if (!token.IsBroken)
         {
+            raw = token.Value!.Value;
+
+            // A value a Violation left raw: typed reads keep the last good value, the raw read returns this one.
+            if (token.KeptRaw && token.LastGood is { } kept)
+            {
+                kind = kept.Kind;
+                number = kept.Number;
+                typed = kept.Typed;
+                return true;
+            }
+
             kind = token.Kind;
             number = token.Number;
             typed = token.Typed;
-            raw = token.Value!.Value;
             return true;
         }
 
@@ -441,7 +451,7 @@ public sealed class TokenSet
         var type = TypeName(kind);
         if (token.Type is { } tokenType && tokenType != type)
         {
-            throw new InvalidOperationException($"The token '{path}' has the type '{tokenType}', not {type}.");
+            throw new InvalidOperationException($"The token '{path}' has the type '{tokenType}', not '{type}'.");
         }
 
         throw current.NotTyped(path, token, type);
@@ -609,9 +619,9 @@ public sealed class TokenSet
                         continue;
                     }
 
-                    if (entry.Token is { IsBroken: true } token && was.Token is { } previous)
+                    if (entry.Token is { } token && (token.IsBroken || token.KeptRaw) && was.Token is { } previous)
                     {
-                        token.LastGood = previous.IsBroken ? previous.LastGood : new GoodValue(previous.Kind, previous.Number, previous.Typed, previous.Value!.Value);
+                        token.LastGood = LastGood(previous);
                     }
                     else if (entry.Group is { } group && was.Group is { } earlier)
                     {
@@ -619,6 +629,23 @@ public sealed class TokenSet
                     }
                 }
             }
+        }
+
+        // The value a token carries forward from this state: its own; while it is broken, the one it already carries; while a
+        // Violation leaves it raw, its raw value with the typed value it already carries (QA S2).
+        private static GoodValue? LastGood(ResolvedToken previous)
+        {
+            if (previous.IsBroken)
+            {
+                return previous.LastGood;
+            }
+
+            if (previous.KeptRaw && previous.LastGood is { } kept)
+            {
+                return new GoodValue(kept.Kind, kept.Number, kept.Typed, previous.Value!.Value);
+            }
+
+            return new GoodValue(previous.Kind, previous.Number, previous.Typed, previous.Value!.Value);
         }
 
         // What a dot path names, found name by name over slices of the path: nothing is allocated, and a long group name is
@@ -692,15 +719,29 @@ public sealed class TokenSet
                 return InError(path, token);
             }
 
+            // The finding that left the value raw: at the token, or for an alias at the end of its chain, of a kind that can
+            // leave a typed type raw, preferring the layer that defines that token.
+            var source = token.IsWholeReference && token.ValueToken is { } end ? end : token;
+            var sourcePath = source.Path;
+            TokenError? found = null;
             foreach (var error in Errors)
             {
-                if (string.Equals(error.Path, path, StringComparison.Ordinal))
+                if (error.Kind is TokenErrorKind.UnknownUnit or TokenErrorKind.UnknownColorSpace or TokenErrorKind.TypeMismatch
+                    && string.Equals(error.Path, sourcePath, StringComparison.Ordinal))
                 {
-                    return new InvalidOperationException($"The token '{path}' has no {type} value; it is kept raw: {TokenErrorNames.Of(error.Kind)}: {error.Message}");
+                    found ??= error;
+                    if (error.LayerIndex == source.Layer)
+                    {
+                        found = error;
+                        break;
+                    }
                 }
             }
 
-            return new InvalidOperationException($"The token '{path}' has no {type} value; it is kept raw.");
+            var at = ReferenceEquals(source, token) ? string.Empty : $" at '{sourcePath}'";
+            return new InvalidOperationException(found is null
+                ? $"The token '{path}' has no {type} value; it is kept raw."
+                : $"The token '{path}' has no {type} value; it is kept raw: {TokenErrorNames.Of(found.Kind)}{at}: {found.Message}");
         }
 
         // What the listing shows for one token or group. No path is built here; the entry builds its own when read.
