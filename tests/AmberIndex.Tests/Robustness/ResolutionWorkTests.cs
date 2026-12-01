@@ -19,7 +19,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class ResolutionWorkTests
 {
-    private const int GuardSeconds = 60;
+    private const int GuardSeconds = Guard.HangSeconds;
 
     public static TheoryData<string> Shapes { get; } = new(
         "alias chain", "pointer chain", "aliases into one chain", "cycle", "pointer diamond", "extends fan-out", "extends chain",

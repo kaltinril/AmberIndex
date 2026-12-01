@@ -14,7 +14,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class TypedParseWorkTests
 {
-    private const int GuardSeconds = 20;
+    private const int GuardSeconds = Guard.HangSeconds;
     private const int Tokens = 400;
     private const int Names = 20_000;
 

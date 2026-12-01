@@ -237,7 +237,7 @@ public sealed class PointerErrorKindTests
     [InlineData("""{"c": {"$type": "border", "$value": {"a": {"$ref": "#/d"}}}, "d": {"$type": "border", "$value": {"a": {"$ref": "#/c"}}}}""", new[] { "c", "d" })]
     public void A_value_containing_its_own_token_is_circular(string json, string[] holders)
     {
-        var resolved = Support.Guard.Within(20, () => TypeDeterminationTests.Resolve(json));
+        var resolved = Support.Guard.Within(Support.Guard.HangSeconds, () => TypeDeterminationTests.Resolve(json));
 
         resolved.Errors.Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path).ShouldBe(holders.Select(h => (TokenErrorKind.CircularAlias, (string?)h)));
         resolved.Tokens.ShouldAllBe(t => t.IsBroken && t.IsInCycle);
