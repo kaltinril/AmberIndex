@@ -568,6 +568,26 @@ public sealed partial class TokenSet
     }
 
     // The value a read returns: the token's own, or, while it is broken, the last good value a previous state had.
+    /// <summary>
+    /// Returns one group of the set, as the set's current state holds it, to read its tokens by name (<see cref="TokenScope"/>).
+    /// </summary>
+    /// <param name="path">The group's dot path; the empty string for the root group.</param>
+    /// <returns>The scope; one that does not exist (<see cref="TokenScope.Exists"/> false) when no group has the path.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public TokenScope Scope(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var current = snapshot;
+        var group = path.Length == 0 ? current.Root : current.Find(path)?.Group;
+        return new TokenScope(current, group, group is null ? string.Empty : path);
+    }
+
+    // For TokenScope: a token's value with last good semantics, and the error at a path of a state.
+    internal static bool TryRead(ResolvedToken token, out TokenValueKind kind, out double number, out object? typed, out RawTokenValue raw) =>
+        TryValue(token, out kind, out number, out typed, out raw);
+
+    internal static TokenError? ErrorAt(object state, string path) => ((Snapshot)state).ErrorAt(path);
+
     private static bool TryValue(ResolvedToken token, out TokenValueKind kind, out double number, out object? typed, out RawTokenValue raw)
     {
         if (!token.IsBroken)

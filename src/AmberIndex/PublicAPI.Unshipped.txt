@@ -2,7 +2,15 @@
 AmberIndex.DoubleTokenHandle
 AmberIndex.Int32TokenHandle
 AmberIndex.Mapping.ITokenConverter<TModel, TValue>
+AmberIndex.Mapping.ITokenConverter<TModel, TValue>.FromToken(TValue value) -> TModel
 AmberIndex.Mapping.ITokenConverter<TModel, TValue>.ToToken(TModel value) -> TValue
+AmberIndex.Mapping.TokenBinding
+AmberIndex.Mapping.TokenBinding.Dispose() -> void
+AmberIndex.Mapping.TokenBinding.Initial.get -> AmberIndex.Mapping.TokenMappingResult
+AmberIndex.Mapping.TokenBinding.Last.get -> AmberIndex.Mapping.TokenMappingResult
+AmberIndex.Mapping.TokenBinding.TokenBinding(AmberIndex.TokenSet! set, System.Func<AmberIndex.TokenSetChangedEventArgs!, AmberIndex.Mapping.TokenMappingResult>! apply, AmberIndex.Mapping.TokenMappingResult initial) -> void
+AmberIndex.Mapping.TokenCaseInsensitiveAttribute
+AmberIndex.Mapping.TokenCaseInsensitiveAttribute.TokenCaseInsensitiveAttribute() -> void
 AmberIndex.Mapping.TokenConverterAttribute
 AmberIndex.Mapping.TokenConverterAttribute.ConverterType.get -> System.Type!
 AmberIndex.Mapping.TokenConverterAttribute.TokenConverterAttribute(System.Type! converterType) -> void
@@ -15,6 +23,46 @@ AmberIndex.Mapping.TokenDescriptionAttribute.Description.get -> string!
 AmberIndex.Mapping.TokenDescriptionAttribute.TokenDescriptionAttribute(string! description) -> void
 AmberIndex.Mapping.TokenIgnoreAttribute
 AmberIndex.Mapping.TokenIgnoreAttribute.TokenIgnoreAttribute() -> void
+AmberIndex.Mapping.TokenMappableAttribute
+AmberIndex.Mapping.TokenMappableAttribute.TokenMappableAttribute(System.Type! type) -> void
+AmberIndex.Mapping.TokenMappableAttribute.Type.get -> System.Type!
+AmberIndex.Mapping.TokenMappingCollector
+AmberIndex.Mapping.TokenMappingCollector.Failed(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, string! message) -> void
+AmberIndex.Mapping.TokenMappingCollector.Find(AmberIndex.TokenScope scope, string! name, string? alternative, bool ignoreCase, bool required, int ordinal, string! member, out string! found) -> bool
+AmberIndex.Mapping.TokenMappingCollector.Group(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out AmberIndex.TokenScope group) -> bool
+AmberIndex.Mapping.TokenMappingCollector.Read<T>(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out T value) -> bool
+AmberIndex.Mapping.TokenMappingCollector.ReadFontName(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out string! value) -> bool
+AmberIndex.Mapping.TokenMappingCollector.ReadNumber(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out double value) -> bool
+AmberIndex.Mapping.TokenMappingCollector.ReadRaw(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out AmberIndex.RawTokenValue value) -> bool
+AmberIndex.Mapping.TokenMappingCollector.ReadTimeSpan(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, out System.TimeSpan value) -> bool
+AmberIndex.Mapping.TokenMappingCollector.ToResult(AmberIndex.Mapping.TokenMappingShape! shape, AmberIndex.TokenScope scope) -> AmberIndex.Mapping.TokenMappingResult
+AmberIndex.Mapping.TokenMappingCollector.TokenMappingCollector() -> void
+AmberIndex.Mapping.TokenMappingCollector.TokenMappingCollector(AmberIndex.TokenSetChangedEventArgs? changes) -> void
+AmberIndex.Mapping.TokenMappingCollector.Unmatched(int ordinal, string! member) -> void
+AmberIndex.Mapping.TokenMappingCollector.Whole(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, double value, double min, double maxExclusive, string! type) -> bool
+AmberIndex.Mapping.TokenMappingCollector.Within(AmberIndex.TokenScope scope, string! name, int ordinal, string! member, double value, double limit, string! type) -> bool
+AmberIndex.Mapping.TokenMappingError
+AmberIndex.Mapping.TokenMappingError.Kind.get -> AmberIndex.Mapping.TokenMappingErrorKind
+AmberIndex.Mapping.TokenMappingError.Member.get -> string!
+AmberIndex.Mapping.TokenMappingError.Message.get -> string!
+AmberIndex.Mapping.TokenMappingError.Path.get -> string!
+AmberIndex.Mapping.TokenMappingError.TokenMappingError(AmberIndex.Mapping.TokenMappingErrorKind kind, string! path, string! member, string! message) -> void
+AmberIndex.Mapping.TokenMappingErrorKind
+AmberIndex.Mapping.TokenMappingErrorKind.Ambiguous = 3 -> AmberIndex.Mapping.TokenMappingErrorKind
+AmberIndex.Mapping.TokenMappingErrorKind.ConversionFailed = 1 -> AmberIndex.Mapping.TokenMappingErrorKind
+AmberIndex.Mapping.TokenMappingErrorKind.MissingRequired = 0 -> AmberIndex.Mapping.TokenMappingErrorKind
+AmberIndex.Mapping.TokenMappingErrorKind.TokenInError = 2 -> AmberIndex.Mapping.TokenMappingErrorKind
+AmberIndex.Mapping.TokenMappingResult
+AmberIndex.Mapping.TokenMappingResult.AppliedMembers.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.Mapping.TokenMappingResult.Errors.get -> System.Collections.Generic.IReadOnlyList<AmberIndex.Mapping.TokenMappingError!>!
+AmberIndex.Mapping.TokenMappingResult.Succeeded.get -> bool
+AmberIndex.Mapping.TokenMappingResult.ThrowIfFailed() -> void
+AmberIndex.Mapping.TokenMappingResult.TokenMappingResult() -> void
+AmberIndex.Mapping.TokenMappingResult.UnmatchedMembers.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.Mapping.TokenMappingResult.UnmatchedTokens.get -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.Mapping.TokenMappingShape
+AmberIndex.Mapping.TokenMappingShape.Members.get -> System.Collections.ObjectModel.ReadOnlyCollection<string!>!
+AmberIndex.Mapping.TokenMappingShape.TokenMappingShape(string![]! members, string?[]! names, string?[]! alternatives, AmberIndex.Mapping.TokenMappingShape?[]! groups, bool ignoreCase) -> void
 AmberIndex.Mapping.TokenNameAttribute
 AmberIndex.Mapping.TokenNameAttribute.Name.get -> string!
 AmberIndex.Mapping.TokenNameAttribute.TokenNameAttribute(string! name) -> void
@@ -26,6 +74,11 @@ AmberIndex.Mapping.TokenNamingPolicy.AsDeclared = 0 -> AmberIndex.Mapping.TokenN
 AmberIndex.Mapping.TokenNamingPolicy.CamelCase = 1 -> AmberIndex.Mapping.TokenNamingPolicy
 AmberIndex.Mapping.TokenNamingPolicy.KebabCase = 2 -> AmberIndex.Mapping.TokenNamingPolicy
 AmberIndex.Mapping.TokenNamingPolicy.SnakeCase = 3 -> AmberIndex.Mapping.TokenNamingPolicy
+AmberIndex.Mapping.TokenPathAttribute
+AmberIndex.Mapping.TokenPathAttribute.Path.get -> string!
+AmberIndex.Mapping.TokenPathAttribute.TokenPathAttribute(string! path) -> void
+AmberIndex.Mapping.TokenRequiredAttribute
+AmberIndex.Mapping.TokenRequiredAttribute.TokenRequiredAttribute() -> void
 AmberIndex.Mapping.TokenSerializableAttribute
 AmberIndex.Mapping.TokenSerializableAttribute.TokenSerializableAttribute(System.Type! type) -> void
 AmberIndex.Mapping.TokenSerializableAttribute.Type.get -> System.Type!
@@ -322,6 +375,18 @@ AmberIndex.TokenPath.SegmentEnumerator.SegmentEnumerator() -> void
 AmberIndex.TokenPath.Segments.get -> AmberIndex.TokenPath.SegmentEnumerator
 AmberIndex.TokenPath.Text.get -> string!
 AmberIndex.TokenPath.TokenPath() -> void
+AmberIndex.TokenScope
+AmberIndex.TokenScope.Exists.get -> bool
+AmberIndex.TokenScope.GetNames() -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.TokenScope.Group(string! name) -> AmberIndex.TokenScope
+AmberIndex.TokenScope.HasGroup(string! name) -> bool
+AmberIndex.TokenScope.MatchIgnoringCase(string! name, out string? match) -> int
+AmberIndex.TokenScope.Path.get -> string!
+AmberIndex.TokenScope.TokenScope() -> void
+AmberIndex.TokenScope.TryGet<T>(string! name, out T value) -> bool
+AmberIndex.TokenScope.TryGetDouble(string! name, out double value) -> bool
+AmberIndex.TokenScope.TryGetRaw(string! name, out AmberIndex.RawTokenValue value) -> bool
+AmberIndex.TokenScope.TryGetToken(string! name, out string? type, out AmberIndex.TokenValueKind kind, out AmberIndex.TokenError? error) -> bool
 AmberIndex.TokenSet
 AmberIndex.TokenSet.AddLayer(AmberIndex.TokenDocument! document) -> void
 AmberIndex.TokenSet.ApplyPendingChanges() -> void
@@ -391,6 +456,7 @@ AmberIndex.TokenSet.Reload(int layerIndex, System.IO.Stream! utf8Json) -> void
 AmberIndex.TokenSet.Reload(int layerIndex, string! json) -> void
 AmberIndex.TokenSet.RemoveLayer(int layerIndex) -> void
 AmberIndex.TokenSet.Rename(string! path, string! newName) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenSet.Scope(string! path) -> AmberIndex.TokenScope
 AmberIndex.TokenSet.SetLayers(System.Collections.Generic.IEnumerable<AmberIndex.TokenDocument!>! documents) -> void
 AmberIndex.TokenSet.Shadow(AmberIndex.TokenPath path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenShadow>!
 AmberIndex.TokenSet.Shadow(string! path) -> AmberIndex.TypedTokenHandle<AmberIndex.TokenShadow>!
@@ -527,6 +593,7 @@ AmberIndex.TypedTokenHandle<T>
 abstract AmberIndex.TokenHandle<T>.State.get -> AmberIndex.TokenHandleState<T>
 override AmberIndex.DoubleTokenHandle.State.get -> AmberIndex.TokenHandleState<double>
 override AmberIndex.Int32TokenHandle.State.get -> AmberIndex.TokenHandleState<int>
+override AmberIndex.Mapping.TokenMappingError.ToString() -> string!
 override AmberIndex.RawTokenHandle.State.get -> AmberIndex.TokenHandleState<AmberIndex.RawTokenValue>
 override AmberIndex.RawTokenValue.Equals(object? obj) -> bool
 override AmberIndex.RawTokenValue.GetHashCode() -> int

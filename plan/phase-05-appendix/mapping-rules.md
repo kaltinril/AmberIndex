@@ -46,6 +46,13 @@ A converter is `ITokenConverter<TModel, TValue>` (write side `TValue ToToken(TMo
 - `[TokenDescription("...")]` writes `$description`; `[TokenDeprecated]` or `[TokenDeprecated("reason")]` writes `$deprecated` (`true` or the reason). Both apply to tokens and groups.
 - `[TokenType("...")]` names the DTCG type for a member whose CLR type maps to more than one (a `string` to `fontFamily`), and is checked against the mapping (`AMB0508` when it does not fit).
 
+## Reading tokens into an object (Phase 06)
+
+- A member reads the token or group named as above, below the base path, or the absolute `[TokenPath("...")]`. Its declared (or `[TokenName]`) name is tried first, then its naming-policy name; with `[TokenCaseInsensitive]` on the context, then the one name equal to either ignoring case (two are an `Ambiguous` error).
+- A number converts only when it fits: an integer or enum member takes a whole number in its range (an enum, one of its defined values), `float` and `decimal` a number within their range; never truncated. Anything else is a `ConversionFailed` error naming the path and the member, and the member keeps its value.
+- A missing token leaves the member as it is (`Populate`) or at its default (`Create`), unless `[TokenRequired]`; a token in error is reported and the member keeps its value. Read-only members are listed as unmatched; computed properties are not mapped.
+- Members read: settable or init-only properties and auto properties with a public getter, and public fields. `bool`, `string` and `char` have no built-in read until Phase 18, except a `[TokenType("fontFamily")]` string, which reads a one-name family.
+
 ## Updating an existing document (Phase 05, F05.6)
 
 - A token whose value differs is edited with the typed or number `SetValue`, so only its value text changes.

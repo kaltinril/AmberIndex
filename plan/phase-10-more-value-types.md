@@ -86,7 +86,7 @@ One PR for all six types, after the single-value types they use: they share one 
 
 - [x] T10.6.1 Write the failing tests (change events): typed handles for each new type update on reload; Phase 06's mapper can target `TimeSpan`, dimension and color structs. **Accept:** red; requires Phase 07.
 - [x] T10.6.2 Implement. **Accept:** tests green; AOT smoke reads each new type.
-- Done: `TokenSet.Dimension`, `Duration`, `Color`, `FontWeight`, `FontFamily`, `CubicBezier`, `StrokeStyle`, `Border`, `Transition`, `Shadow`, `Gradient` and `Typography` (string and `TokenPath`) return a `TypedTokenHandle<T>` (`TokenSet.TypedHandles.cs`); tests in `Events/TypedHandleTests.cs` (red seen with the typed columns not refreshed); the AOT smoke reads a composite through typed handles that follow a typed edit. The Phase 06 mapper half of T10.6.1 has nothing to target yet: Phase 06 is in Planning, and its mapper takes the typed accessors and handles as they are.
+- Done: `TokenSet.Dimension`, `Duration`, `Color`, `FontWeight`, `FontFamily`, `CubicBezier`, `StrokeStyle`, `Border`, `Transition`, `Shadow`, `Gradient` and `Typography` (string and `TokenPath`) return a `TypedTokenHandle<T>` (`TokenSet.TypedHandles.cs`); tests in `Events/TypedHandleTests.cs` (red seen with the typed columns not refreshed); the AOT smoke reads a composite through typed handles that follow a typed edit. The Phase 06 mapper half: the generated mappers read `TimeSpan`, the value types (dimension, color, ...) and converter-mapped engine colors, and a binding follows a reload (`BossEnemyAnimationTests`).
 
 ## Done when
 

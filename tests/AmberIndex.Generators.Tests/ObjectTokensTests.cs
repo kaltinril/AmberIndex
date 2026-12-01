@@ -39,6 +39,8 @@ public sealed class ObjectTokensTests
             public sealed class RgbConverter : ITokenConverter<Rgb, TokenColor>
             {
                 public TokenColor ToToken(Rgb value) => new TokenColor(TokenColorSpace.Srgb, value.R / 255.0, value.G / 255.0, value.B / 255.0);
+
+                public Rgb FromToken(TokenColor value) => throw new NotSupportedException();
             }
 
             public sealed class Eye

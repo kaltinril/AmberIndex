@@ -3,7 +3,7 @@ using AmberIndex.Mapping;
 
 namespace AmberIndex.AotSmoke;
 
-// T05.4.4: a type written as tokens by code the object-to-token generator emits at compile time.
+// T05.4.4 and T06.6.4: a type written as tokens, and read back, by code the mapping generators emit at compile time.
 public sealed class SmokeEye
 {
     [TokenName("Spread")]
@@ -20,7 +20,9 @@ public sealed class SmokeBoss
     public SmokeEye Eye { get; set; } = new SmokeEye();
 }
 
+// T06.6.4: the same context reads a SmokeBoss back from a token set through generated code.
 [TokenSerializable(typeof(SmokeBoss))]
+[TokenMappable(typeof(SmokeBoss))]
 public static partial class SmokeTokenContext
 {
     // What ToDocument writes for a new SmokeBoss, the same on the JIT and under Native AOT.

@@ -130,7 +130,7 @@ internal static class ObjectTokensAnalyzer
         public Analysis(Compilation compilation, INamedTypeSymbol context)
         {
             this.compilation = compilation;
-            Policy = NamingPolicy(context);
+            Policy = MappingNames.Policy(context);
         }
 
         public List<Diagnostic> Diagnostics { get; } = [];
@@ -447,40 +447,9 @@ internal static class ObjectTokensAnalyzer
                 && type.ContainingNamespace?.ToDisplayString() is not ("System" or "AmberIndex");
         }
 
-        private string Apply(string name) => Policy switch
-        {
-            1 => name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1),
-            2 => Words(name, '-'),
-            3 => Words(name, '_'),
-            _ => name,
-        };
+        private string Apply(string name) => MappingNames.Apply(Policy, name);
 
-        // JumpHeight to jump-height; an acronym stays one word (UIScale to ui-scale).
-        private static string Words(string name, char separator)
-        {
-            var text = new StringBuilder();
-            for (var i = 0; i < name.Length; i++)
-            {
-                var c = name[i];
-                if (char.IsUpper(c) && i > 0 && (char.IsLower(name[i - 1]) || (i + 1 < name.Length && char.IsLower(name[i + 1]) && char.IsUpper(name[i - 1]))))
-                {
-                    text.Append(separator);
-                }
-
-                text.Append(char.ToLowerInvariant(c));
-            }
-
-            return text.ToString();
-        }
-
-        private static int NamingPolicy(INamedTypeSymbol context)
-        {
-            var attribute = context.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "AmberIndex.Mapping.TokenNamingAttribute");
-            return attribute is { ConstructorArguments.Length: 1 } && attribute.ConstructorArguments[0].Value is int policy ? policy : 0;
-        }
-
-        private static bool IsValidName(string name) =>
-            name.Length > 0 && name[0] != '$' && name.IndexOfAny(['{', '}', '.']) < 0;
+        private static bool IsValidName(string name) => MappingNames.IsValid(name);
 
         private static bool Has(IReadOnlyList<AttributeData> attributes, string name) =>
             attributes.Any(a => a.AttributeClass?.Name == name && a.AttributeClass.ContainingNamespace?.ToDisplayString() == "AmberIndex.Mapping");

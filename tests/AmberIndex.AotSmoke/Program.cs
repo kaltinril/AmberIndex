@@ -161,11 +161,28 @@ if (written.Errors.Count != 0 || !update.Applied || update.Changed.Count != 1
     return 1;
 }
 
+// T06.6.4: the written document read back into a new object, then kept up to date across a reload, by generated code.
+var mappedSet = new TokenSet();
+mappedSet.AddLayer(written);
+var readBack = AmberIndex.AotSmoke.SmokeTokenContext.Create(mappedSet, string.Empty, out var copy);
+var follower = new AmberIndex.AotSmoke.SmokeBoss();
+using (var binding = AmberIndex.AotSmoke.SmokeTokenContext.Bind(follower, mappedSet, string.Empty))
+{
+    mappedSet.Reload(0, written.ToString().Replace("\"$value\": 140,", "\"$value\": 160,"));
+    if (!readBack.Succeeded || copy.Speed != 140 || copy.Blink != TimeSpan.FromMilliseconds(250) || copy.Eye.SpreadRight != 1.5f
+        || follower.Speed != 160 || binding.Last.AppliedMembers.Count != 1)
+    {
+        Console.Error.WriteLine("AOT smoke FAILED: the generated object reader gave Speed=" + copy.Speed.ToString(CultureInfo.InvariantCulture)
+            + ", following Speed=" + follower.Speed.ToString(CultureInfo.InvariantCulture));
+        return 1;
+    }
+}
+
 var error = truncated.Errors[0];
 Console.WriteLine(
     "AOT smoke OK: valid document has 0 errors; truncated document has MalformedJson at line "
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
     + "; 5 edits saved byte for byte; a two-layer token set resolved Enemy.Speed=" + set.GetDouble("Enemy.Speed").ToString(CultureInfo.InvariantCulture)
     + ", Enemy.Base=" + baseValue.ToString(CultureInfo.InvariantCulture) + " (override), Enemy.Range=" + set.GetInt32("Enemy.Range").ToString(CultureInfo.InvariantCulture)
-    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; a typed edit reached typed handles; Enemy.Base renamed to Enemy.Floor in both layers; a reload raised " + string.Join("; ", events) + "; a created document edits; a generated object writer wrote and updated a document; generated accessors read Enemy.Speed=" + AmberIndex.AotSmoke.SmokeTokens.Enemy.Speed.Value.ToString(CultureInfo.InvariantCulture) + ".");
+    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; six typed values read; a typed edit reached typed handles; Enemy.Base renamed to Enemy.Floor in both layers; a reload raised " + string.Join("; ", events) + "; a created document edits; a generated object writer wrote and updated a document; a generated object reader created an object and followed a reload; generated accessors read Enemy.Speed=" + AmberIndex.AotSmoke.SmokeTokens.Enemy.Speed.Value.ToString(CultureInfo.InvariantCulture) + ".");
 return 0;
