@@ -132,17 +132,17 @@ public sealed class CompositeAccessorTests
         }
     }
 
-    // QA ruling S1 carried into composites: a sub-value in the pre-2025.10 string form keeps the composite raw, warned.
+    // Matrix A27 carried into composites (T10.10.1): a sub-value in the pre-2025.10 string form is read, warned.
     [Fact]
-    public void A_sub_value_in_the_older_string_form_keeps_the_composite_raw()
+    public void A_sub_value_in_the_older_string_form_is_read_with_a_warning()
     {
         var value = "{\"color\": \"#ff0000\", \"width\": " + Px1 + ", \"style\": \"solid\"}";
         var set = Set("{\"t\": {\"$type\": \"border\", \"$value\": " + value + "}}");
 
-        set.Errors.Select(e => (e.Kind, e.Severity, e.Path)).ShouldBe([(TokenErrorKind.TypeMismatch, TokenErrorSeverity.Warning, (string?)"t")]);
+        set.Errors.Select(e => (e.Kind, e.Severity, e.Path)).ShouldBe([(TokenErrorKind.LegacyValueForm, TokenErrorSeverity.Warning, (string?)"t")]);
         set.Errors[0].Message.ShouldContain("before the 2025.10 format", Case.Sensitive);
         set.GetRaw("t").GetRawText().ShouldBe(value);
-        set.TryGetBorder("t", out _).ShouldBeFalse();
+        set.GetBorder("t").Color.ShouldBe(new TokenColor(TokenColorSpace.Srgb, 1, 0, 0));
     }
 
     [Fact]

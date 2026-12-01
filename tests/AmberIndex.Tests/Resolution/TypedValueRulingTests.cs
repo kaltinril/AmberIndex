@@ -7,24 +7,22 @@ using static AmberIndex.Tests.Resolution.TokenSetLayerTests;
 namespace AmberIndex.Tests.Resolution;
 
 /// <summary>
-/// QA rulings on PR #44 for the typed single-value types. S1: until the <c>LegacyValueForm</c> reading, any JSON string
-/// for a <c>color</c>, <c>dimension</c> or <c>duration</c> keeps Phase 02's Violation and the raw value. S2: a token left
+/// QA rulings on PR #44 for the typed single-value types. S1, as narrowed by the pre-2025.10 reading (T10.10.1): a JSON
+/// string for a <c>color</c>, <c>dimension</c> or <c>duration</c> that is not that older form keeps Phase 02's Violation
+/// and the raw value. S2: a token left
 /// raw by a warning keeps its last good typed value for typed reads, while the raw read returns its current value. S3:
 /// a typed read that fails on a value kept raw names the finding that left it raw.
 /// </summary>
 public sealed class TypedValueRulingTests
 {
-    // S1: whether or not the pre-2025.10 reader could parse it.
+    // S1: a string the pre-2025.10 reader cannot parse (the ones it can are LegacyValueFormTests).
     [Theory]
     [InlineData("color", "\"rgba(0,0,0,.5)\"")]
     [InlineData("color", "\"red\"")]
-    [InlineData("color", "\"#ff0000\"")]
     [InlineData("dimension", "\"16\"")]
     [InlineData("dimension", "\"1.5em\"")]
     [InlineData("dimension", "\"16PX\"")]
-    [InlineData("dimension", "\"16px\"")]
     [InlineData("duration", "\"fast\"")]
-    [InlineData("duration", "\"200ms\"")]
     public void A_string_for_color_dimension_or_duration_keeps_the_older_string_form_warning_and_its_raw_value(string type, string value)
     {
         var json = "{\"t\": {\"$type\": \"" + type + "\", \"$value\": " + value + "}}";

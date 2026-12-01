@@ -294,10 +294,14 @@ public sealed class ResolverMutationTests
                 return !TypeDetermination.IsDefined(type);
             }
 
-            // QA S1: any string for a color, dimension or duration is the older string form, kept raw with a warning.
+            // A string for a color, dimension or duration is read in the pre-2025.10 form or kept raw with a warning; only a
+            // number in that form beyond double breaks the token (matrix A27).
             if (value.ValueKind == RawValueKind.String && type is "color" or "dimension" or "duration")
             {
-                return true;
+                var text = node.Raw(value.ValueSpan, value.ValueKind, type);
+                return type == "color" || (type == "dimension"
+                    ? TokenValueParsers.TryParseDimension(text, out _, out var dimensionError) || dimensionError != ValueParseError.NumberOutOfRange
+                    : TokenValueParsers.TryParseDuration(text, out _, out var durationError) || durationError != ValueParseError.NumberOutOfRange);
             }
 
             var raw = node.Raw(value.ValueSpan, value.ValueKind, type);

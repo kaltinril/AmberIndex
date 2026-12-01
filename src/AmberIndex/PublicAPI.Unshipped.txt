@@ -280,6 +280,7 @@ AmberIndex.TokenErrorKind.InvalidPointer = 24 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.InvalidPropertyValue = 15 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.InvalidRootToken = 11 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.InvalidUtf8 = 2 -> AmberIndex.TokenErrorKind
+AmberIndex.TokenErrorKind.LegacyValueForm = 42 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.MalformedJson = 0 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.MissingAliasTarget = 21 -> AmberIndex.TokenErrorKind
 AmberIndex.TokenErrorKind.MissingExtendsTarget = 29 -> AmberIndex.TokenErrorKind

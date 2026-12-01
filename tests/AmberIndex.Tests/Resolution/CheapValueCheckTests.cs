@@ -6,16 +6,17 @@ namespace AmberIndex.Tests.Resolution;
 
 /// <summary>
 /// What is left of Phase 02's cheap checks (T02.7.3) once Phase 10 types every official type: a string where a
-/// <c>color</c>, <c>dimension</c> or <c>duration</c> has an object, the pre-2025.10 form, keeps the
-/// <see cref="TokenErrorKind.TypeMismatch"/> Violation (a warning by default, an error under Strict) and the token keeps its
-/// raw value in both modes (QA ruling S1). Values of each type's shape report nothing.
+/// <c>color</c>, <c>dimension</c> or <c>duration</c> has an object, and that is not the pre-2025.10 form either (which is
+/// read, <see cref="LegacyValueFormTests"/>), keeps the <see cref="TokenErrorKind.TypeMismatch"/> Violation (a warning by
+/// default, an error under Strict) and the token keeps its raw value in both modes. Values of each type's shape report
+/// nothing.
 /// </summary>
 public sealed class CheapValueCheckTests
 {
     [Theory]
-    [InlineData("color", "\"#ff0000\"")]
-    [InlineData("dimension", "\"16px\"")]
-    [InlineData("duration", "\"200ms\"")]
+    [InlineData("color", "\"red\"")]
+    [InlineData("dimension", "\"16em\"")]
+    [InlineData("duration", "\"fast\"")]
     public void A_value_outside_its_official_type_is_a_Violation(string type, string value)
     {
         var json = "{\"t\": {\"$type\": \"" + type + "\", \"$value\": " + value + "}}";
@@ -52,13 +53,13 @@ public sealed class CheapValueCheckTests
         set.Errors.ShouldBeEmpty();
     }
 
-    // A string where the 2025.10 format has an object is most likely the older string form (spec 6.8, matrix A27), which
-    // Phase 10 reads; the message says so, so an older file gets a warning it can act on.
+    // A string where the 2025.10 format has an object, and not the older string form either (spec 6.8, matrix A27): the
+    // message says both, so the author gets a warning they can act on.
     [Theory]
-    [InlineData("color", "\"#ff0000\"")]
-    [InlineData("dimension", "\"16px\"")]
-    [InlineData("duration", "\"200ms\"")]
-    public void A_string_where_an_object_belongs_is_named_as_the_older_string_form(string type, string value)
+    [InlineData("color", "\"red\"")]
+    [InlineData("dimension", "\"16em\"")]
+    [InlineData("duration", "\"fast\"")]
+    public void A_string_where_an_object_belongs_is_named_against_the_older_string_form(string type, string value)
     {
         var set = new TokenSet();
         set.AddLayer(TokenDocument.Load("{\"t\": {\"$type\": \"" + type + "\", \"$value\": " + value + "}}"));
@@ -73,10 +74,10 @@ public sealed class CheapValueCheckTests
     public void An_alias_to_a_mis_shaped_token_reports_nothing_more()
     {
         var set = new TokenSet();
-        set.AddLayer(TokenDocument.Load("""{"$type": "dimension", "a": {"$value": "16px"}, "b": {"$value": "{a}"}}"""));
+        set.AddLayer(TokenDocument.Load("""{"$type": "dimension", "a": {"$value": "16em"}, "b": {"$value": "{a}"}}"""));
 
         set.Errors.Select(e => (e.Kind, e.Path)).ShouldBe([(TokenErrorKind.TypeMismatch, (string?)"a")]);
-        set.GetRaw("b").GetRawText().ShouldBe("\"16px\"");
+        set.GetRaw("b").GetRawText().ShouldBe("\"16em\"");
     }
 
     // Non-standard and vendor types are not official, so nothing is checked.
