@@ -25,6 +25,16 @@ AmberIndex.TokenBorder.Style.get -> AmberIndex.TokenStrokeStyle
 AmberIndex.TokenBorder.TokenBorder() -> void
 AmberIndex.TokenBorder.TokenBorder(AmberIndex.TokenColor color, AmberIndex.TokenDimension width, AmberIndex.TokenStrokeStyle style) -> void
 AmberIndex.TokenBorder.Width.get -> AmberIndex.TokenDimension
+AmberIndex.TokenChange
+AmberIndex.TokenChange.Kind.get -> AmberIndex.TokenChangeKind
+AmberIndex.TokenChange.NewValue.get -> AmberIndex.TokenValue?
+AmberIndex.TokenChange.OldValue.get -> AmberIndex.TokenValue?
+AmberIndex.TokenChange.Path.get -> string!
+AmberIndex.TokenChange.TokenChange() -> void
+AmberIndex.TokenChangeKind
+AmberIndex.TokenChangeKind.Added = 0 -> AmberIndex.TokenChangeKind
+AmberIndex.TokenChangeKind.Removed = 1 -> AmberIndex.TokenChangeKind
+AmberIndex.TokenChangeKind.Updated = 2 -> AmberIndex.TokenChangeKind
 AmberIndex.TokenColor
 AmberIndex.TokenColor.Alpha.get -> double
 AmberIndex.TokenColor.ColorSpace.get -> AmberIndex.TokenColorSpace
@@ -313,6 +323,12 @@ AmberIndex.TokenTypography.LetterSpacing.get -> AmberIndex.TokenDimension
 AmberIndex.TokenTypography.LineHeight.get -> double
 AmberIndex.TokenTypography.TokenTypography() -> void
 AmberIndex.TokenTypography.TokenTypography(AmberIndex.TokenFontFamily fontFamily, AmberIndex.TokenDimension fontSize, AmberIndex.TokenFontWeight fontWeight, AmberIndex.TokenDimension letterSpacing, double lineHeight) -> void
+AmberIndex.TokenValue
+AmberIndex.TokenValue.Kind.get -> AmberIndex.TokenValueKind
+AmberIndex.TokenValue.Number.get -> double
+AmberIndex.TokenValue.Raw.get -> AmberIndex.RawTokenValue
+AmberIndex.TokenValue.TokenValue() -> void
+AmberIndex.TokenValue.Type.get -> string?
 AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Number = 1 -> AmberIndex.TokenValueKind
 AmberIndex.TokenValueKind.Raw = 0 -> AmberIndex.TokenValueKind

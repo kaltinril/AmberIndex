@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TokenValue`, `TokenChange` and `TokenChangeKind`: one path's old and new resolved value, for the change events. Values compare by resolved value, never by text: numbers by value, raw values by their JSON with whitespace and comments removed.
 - Typed handles: `TokenSet.Single`, `Double`, `Int32` and `Raw` (by string or `TokenPath`) return the set's one handle per path and type (`SingleTokenHandle`, `DoubleTokenHandle`, `Int32TokenHandle`, `RawTokenHandle`, from `TokenHandle<T>`), whose `Value` and `State` (`TokenHandleState<T>`: value, error, generation) read the set's current state with no lock and no allocation. Creating one for a missing path throws, so a typo fails at startup; a token in error keeps its last good value.
 - MIT licence (`LICENSE`).
 - Solution scaffold: `AmberIndex.slnx`, the core project (`netstandard2.0;net10.0`), tests on `net10.0` and a `net48` `netstandard2.0` host, byte-exact fixture pipeline, Native AOT smoke project and CI workflow.

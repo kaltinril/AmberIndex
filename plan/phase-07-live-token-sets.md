@@ -1,6 +1,6 @@
 # Phase 07: Live token sets: handles, change events and hot reload
 
-> **Status**: In Progress (F07.1 done)
+> **Status**: In Progress (F07.1, F07.2 done)
 
 **Goal:** A game or tool reads token values every frame through cached handles, reloads files (from a watcher on desktop or a stream on web and mobile), switches the override stack, and gets change events for exactly the values that changed, while a broken reload never throws and handles keep their last good value.
 
@@ -35,9 +35,9 @@
 
 ### F07.2 Snapshot diff
 
-- [ ] T07.2.1 Write the failing tests (change events): diffing two snapshots yields exactly the changed paths with old and new values; a change in an alias target reports the target and every token that resolves through it; a text change that alters no resolved value (whitespace, description-only per decision, reordering) yields nothing; added and removed paths are reported with a missing old or new value. **Accept:** red; assertions compare the full set, never "contains".
-- [ ] T07.2.2 Implement the diff over resolved snapshots (not text). **Accept:** tests green.
-- [ ] T07.2.3 Pin how raw values compare (change events): write the failing tests first, then make them pass. A raw-typed token (for example a `color` or `shadow`) whose value text changes only in insignificant whitespace or comments raises no change; a change to its JSON structure or any member value raises one, with old and new raw values; `-0` and `0` compare equal (`project_decisions.md`, Architecture, raw lookup line; object model section 6). **Accept:** red, then green; assertions compare the full change set.
+- [x] T07.2.1 Write the failing tests (change events): diffing two snapshots yields exactly the changed paths with old and new values; a change in an alias target reports the target and every token that resolves through it; a text change that alters no resolved value (whitespace, description-only per decision, reordering) yields nothing; added and removed paths are reported with a missing old or new value. **Accept:** red; assertions compare the full set, never "contains".
+- [x] T07.2.2 Implement the diff over resolved snapshots (not text). **Accept:** tests green.
+- [x] T07.2.3 Pin how raw values compare (change events): write the failing tests first, then make them pass. A raw-typed token (for example a `color` or `shadow`) whose value text changes only in insignificant whitespace or comments raises no change; a change to its JSON structure or any member value raises one, with old and new raw values; `-0` and `0` compare equal (`project_decisions.md`, Architecture, raw lookup line; object model section 6). **Accept:** red, then green; assertions compare the full change set.
 
 ### F07.3 Reload from a stream
 
@@ -90,6 +90,10 @@
   - Creating a handle validates through the matching `Get*` (`GetSingle`, `GetDouble`, `GetInt32`, `GetRaw`), so it throws exactly what the draft's accessor table gives `Get*` and handle creation alike, every time it is asked, also for a path whose handle already exists. A token in error with a last good value gets a handle reading that value, in error, its `State.Error` the entry `Errors` holds at its path.
   - The snapshot carries the handle-state table (object model section 6): one column per handle type, indexed by the handle's slot, each entry value, error and generation together, so `State` is one volatile read of the set's snapshot plus one array read, with no lock and no allocation (measured by `Allocation.Least`; `benchmarks/README.md` records about 0.8 ns). A new handle publishes the same state with one more entry; every rebuild refreshes every handle, and one that can no longer read a value keeps its previous value and error until F07.3 adds the handle errors (`ConversionFailed`, a removed path).
   - `TokenSet` becomes `partial`; handles live in `TokenSet.Handles.cs`, so the parallel accessor work (Phase 10) and TokenSet-level edits (F03.7) touch different code.
+- F07.2 diff, decided by recommendation where the plan and the object model were silent:
+  - The diff (`Resolving/SnapshotDiff`) walks the two merged views together by name and compares each token's value as a read returns it: its own, or the last good value the set carries while it is in error, so a token that breaks raises no value change and one that comes back raises a change only if its value differs from the last good one (object model section 6). A token with no value on either side counts as absent, so a new token that is in error from the start is not `Added` until it has a value.
+  - Two values are the same when kind and type match and the number is equal (`-0` equals `0`), or, for a raw value, when its JSON is the same with insignificant whitespace and comments removed: token by token, strings by decoded text (`"srgb"` equals `"srgb"`), numbers inside by value. Member order counts, as the decided rule removes only whitespace and comments.
+  - A group at a token's path in the new state removes the token and adds the group's tokens. Changes come in the new state's listing order, then removed paths in the old state's order.
 - Handle identity and event order follow the public API draft (F01.3): a handle is a cached reference to one path, and within one write the set-wide event fires before the per-handle events, each carrying the snapshot `Generation`.
 
 ## Open questions
