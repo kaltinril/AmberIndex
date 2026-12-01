@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -68,6 +69,24 @@ if (set.Errors.Count != 0 || set.GetDouble("Enemy.Speed") != 140 || set.GetInt32
     return 1;
 }
 
+// T07.8.2: a handle, a reload from a stream, and the change events it raises.
+var range = set.Int32("Enemy.Range");
+var events = new List<string>();
+set.Changed += e =>
+{
+    foreach (var change in e.Changes)
+    {
+        events.Add(change.Path + " " + change.OldValue!.Value.Number.ToString(CultureInfo.InvariantCulture) + "->" + change.NewValue!.Value.Number.ToString(CultureInfo.InvariantCulture));
+    }
+};
+range.Changed += (old, now) => events.Add("handle " + old.ToString(CultureInfo.InvariantCulture) + "->" + now.ToString(CultureInfo.InvariantCulture));
+set.Reload(1, new MemoryStream(Encoding.UTF8.GetBytes("{\"Enemy\": {\"Base\": {\"$value\": 300}}}")));
+if (range.Value != 300 || string.Join("; ", events) != "Enemy.Base 250->300; Enemy.Range 250->300; handle 250->300")
+{
+    Console.Error.WriteLine("AOT smoke FAILED: the reload raised: " + string.Join("; ", events));
+    return 1;
+}
+
 var created = TokenDocument.Create(new TokenFormatting { Indent = "\t" });
 if (!created.AddGroup("a").Applied || created.ToString() != "{\n\t\"a\": {}\n}\n")
 {
@@ -81,5 +100,5 @@ Console.WriteLine(
     + error.Line.ToString(CultureInfo.InvariantCulture) + ", column " + error.Column.ToString(CultureInfo.InvariantCulture)
     + "; 5 edits saved byte for byte; a two-layer token set resolved Enemy.Speed=" + set.GetDouble("Enemy.Speed").ToString(CultureInfo.InvariantCulture)
     + ", Enemy.Base=" + baseValue.ToString(CultureInfo.InvariantCulture) + " (override), Enemy.Range=" + set.GetInt32("Enemy.Range").ToString(CultureInfo.InvariantCulture)
-    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; a created document edits.");
+    + " (alias after the merge), " + set.GetTokens().Count.ToString(CultureInfo.InvariantCulture) + " entries listed; a reload raised " + string.Join("; ", events) + "; a created document edits.");
 return 0;
