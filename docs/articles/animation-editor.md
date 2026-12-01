@@ -10,11 +10,11 @@ DTCG parsing, `$type` inherited from groups, alias, `$ref` and `$extends` resolu
 |---|---|
 | Parse a token file | `TokenDocument.Load` from a `Stream`, `string` or UTF-8 bytes ([Getting started](getting-started.md)) |
 | Resolve values | A `TokenSet` with the file as a layer; `GetSingle`, `GetDouble`, `GetInt32` and the typed reads for the other single-value types ([Value types](value-types.md)) |
-| Per-token errors | `TokenSet.Errors`, each with its path, kind, message, line and column; content problems never throw ([Errors and Strict](errors-and-strict.md)) |
+| Per-token errors | `TokenSet.Errors`, each with its path, kind, severity, message, line and column; content problems never throw. The list holds warnings too (a non-standard `boolean`, a plain `"comment"` member), so filter by `Severity == TokenErrorSeverity.Error` for what blocks a token ([Errors and Strict](errors-and-strict.md)) |
 | A token list for a picker | `TokenSet.GetTokens()` or `GetTokens(type)`, in document order, each with its type, description, deprecation and an in-error flag |
 | Override files | More layers on the same `TokenSet` ([Layers and overrides](layers.md)) |
 | Writing values back | `TokenDocument.SetValue`, `SetAlias`, `SetRawValue` and the structural edits, saving byte for byte ([Editing and saving](editing.md)) |
-| Reload on change | `TokenSet.Reload`, or a `TokenFileWatcher` with `ApplyPendingChanges` on the editor's thread; handles update in place and `Changed` lists what changed ([Hot reload and threading](hot-reload.md)) |
+| Reload on change | `TokenSet.Reload`, or a `TokenFileWatcher` with `ApplyPendingChanges` on the editor's thread; handles update in place and `Changed` lists what changed ([Hot reload and threading](hot-reload.md)). The watcher maps files to layers by `TokenDocument.SourcePath`, so load the watched files with `TokenDocument.LoadFile`, or pass `TokenLoadOptions.SourcePath` when loading from a stream; a watcher over a set with no such layer in its directory throws `InvalidOperationException` |
 
 A picker and an errors panel, for example:
 
@@ -40,10 +40,15 @@ A `.achx` reference resolves in two steps: the AnimationEditor maps the file ali
 
 ## Trying it
 
-Consumers reference AmberIndex as a NuGet package. To try a build from source, pack it into a local folder and add that folder as a package source:
+Consumers reference AmberIndex as a NuGet package. Once the first prerelease is published, add it from nuget.org:
+
+```bash
+dotnet add package AmberIndex --version 0.1.0-preview.1
+```
+
+To try an unreleased build from source, pack it into a local folder, add that folder as a package source, and reference the version the pack printed:
 
 ```bash
 dotnet pack src/AmberIndex/AmberIndex.csproj -c Release -o C:/packages/amberindex
 dotnet nuget add source C:/packages/amberindex --name amberindex-local
-dotnet add package AmberIndex --version <the Version in AmberIndex's Directory.Build.props>
 ```

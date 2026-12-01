@@ -9,6 +9,27 @@ AmberIndex is a .NET library that reads, resolves, writes and hot-reloads [DTCG 
 
 > AmberIndex is in early development. Until 1.0, the API may change between releases.
 
+## Quick start
+
+```bash
+dotnet add package AmberIndex --prerelease
+```
+
+```csharp
+using AmberIndex;
+
+var tokens = new TokenSet();
+tokens.AddLayer(TokenDocument.LoadFile("game.tokens.json"));  // or Load(stream) / Load(string)
+
+float speed = tokens.GetSingle("Enemy.Speed");                // a resolved DTCG number
+
+SingleTokenHandle jump = tokens.Single("Enemy.JumpHeight");   // throws now if the path is mistyped
+jump.Changed += (old, now) => Console.WriteLine($"JumpHeight {old} -> {now}");
+float height = jump.Value;                                    // per-frame read; follows reloads
+```
+
+Content problems are never thrown: they are `TokenError`s in `tokens.Errors`.
+
 Documentation, source and issues: <https://github.com/kaltinril/AmberIndex>
 
 Licensed under the MIT licence.
