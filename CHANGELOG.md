@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `TokenSet.Move` refuses a move that would change a token's type (into a group with another `$type`), with `TypeMismatch` naming the token and both types, even when every token still resolves.
 - `TokenFileWatcher` does not follow links: a layer whose file, or a folder between it and the watched directory, is a symbolic link or junction is not watched (on `netstandard2.0`, any reparse point).
 - A `TokenError.Message`, and the message of an exception a read throws (`KeyNotFoundException`, `FormatException`, `InvalidOperationException`), quotes a name, path, alias, pointer, `$type` or `$extends` longer than 80 characters by its first 64 characters and its length, so a message stays short however long the text it names; the full text is in the file at the error's position.
 - `TokenDocument.SetValue` types a group-typed token holding a literal from the written tree when no `$extends` is above it, so the common edit no longer resolves the whole document (on a 5.5 MB file it allocated about 64 MB per edit).
