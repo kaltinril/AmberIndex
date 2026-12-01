@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Phase 20: the optional, opt-in reflection package (project_decisions.md, Plan governance). It references the core;
+    the core never references it. It uses reflection, so it is NOT trim, Native AOT or IL2CPP safe: every public entry
+    point carries [RequiresUnreferencedCode] and [RequiresDynamicCode] (internal copies on netstandard2.0, which the trim
+    tools match by name), so a trimming or AOT consumer gets IL2026 and IL3050 at each call.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <RootNamespace>AmberIndex.Reflection</RootNamespace>
+    <AssemblyName>AmberIndex.Reflection</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!--
+    The trim and AOT analyzers run on the net10.0 build (the SDK does not support them on netstandard2.0), with warnings
+    as errors, so reflection outside an annotated type or member fails the build. They do not see a public method of
+    an annotated type that lost its own annotations; PackageTests checks every public method and constructor carries
+    both. Not IsAotCompatible: that would also mark the assembly trimmable, which it is not.
+  -->
+  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+  <!-- T01.3.5 as in the core: every public API change is recorded in PublicAPI.Unshipped.txt (RS0016/RS0017 are errors). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <GlobalAnalyzerConfigFiles Include="AmberIndex.Reflection.globalconfig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AmberIndex.Reflection.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup Label="Package">
+    <IsPackable>true</IsPackable>
+    <PackageId>AmberIndex.Reflection</PackageId>
+    <Description>Optional reflection-based object-to-token conversion and token-to-class mapping for AmberIndex, for tooling that cannot run a source generator. Not for Native AOT, trimming or Unity IL2CPP; the AmberIndex.Generators source generators are the recommended path.</Description>
+    <PackageTags>dtcg;design-tokens;tokens;reflection;mapping</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/kaltinril/AmberIndex</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/kaltinril/AmberIndex</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>AmberIndex-icon.png</PackageIcon>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../AmberIndex-icon.png" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>

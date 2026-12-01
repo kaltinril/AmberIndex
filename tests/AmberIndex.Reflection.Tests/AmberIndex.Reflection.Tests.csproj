@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Phase 20: AmberIndex.Reflection's tests. The model types are the Phase 05 and 06 generator test types, compiled here
+    with the in-repo generator (eng/AmberIndex.Generators.InRepo.targets), so each test runs the generated code and the
+    reflection route on the same types and compares their results. net48 (on Windows, as in AmberIndex.Tests) runs the
+    package's netstandard2.0 asset; set AmberIndexNetFrameworkHost=true to build it elsewhere, or false to skip it.
+  -->
+  <PropertyGroup>
+    <AmberIndexNetFrameworkHost Condition="'$(AmberIndexNetFrameworkHost)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</AmberIndexNetFrameworkHost>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(AmberIndexNetFrameworkHost)' == 'true'">$(TargetFrameworks);net48</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Reflection.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex.Reflection/AmberIndex.Reflection.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <AmberIndexReferenceGenerator>false</AmberIndexReferenceGenerator>
+    <!-- AMB0610: Models.NotCreatable has no constructor Create can use, on purpose; the generator's warning is expected. -->
+    <NoWarn>$(NoWarn);AMB0610</NoWarn>
+  </PropertyGroup>
+
+  <Import Project="../../eng/AmberIndex.Generators.InRepo.targets" />
+
+</Project>

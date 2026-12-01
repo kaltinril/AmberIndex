@@ -115,6 +115,8 @@ dotnet add package AmberIndex
 
 The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
 
+Tooling that cannot run a source generator can add the optional `AmberIndex.Reflection` package, which writes objects as tokens and maps tokens into objects through reflection, by the same rules and attributes as the generators. It is opt-in and **not for Native AOT, trimmed apps or Unity IL2CPP** (its entry points warn with IL2026 and IL3050); the `AmberIndex.Generators` source generators are the recommended path. See [Native AOT and trimming](docs/articles/aot-and-trimming.md#the-optional-reflection-package).
+
 ## Usage
 
 Load one or more token files into a `TokenSet` and read resolved values by dot path. A file comes from any `Stream`, a `string` or UTF-8 bytes:

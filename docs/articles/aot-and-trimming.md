@@ -30,3 +30,11 @@ In the browser there is no file system: load token files from a `Stream` or a `s
 ## Unity IL2CPP
 
 Unity uses the `netstandard2.0` build, which follows the same rules: no reflection and no runtime code generation, so IL2CPP at any managed stripping level needs no `link.xml`. See [Using AmberIndex in Unity](unity.md).
+
+## The optional reflection package
+
+`AmberIndex.Reflection` is a separate, opt-in package for tooling that cannot run a source generator, such as editor-time tools or plugins loaded at run time. Its `TokenReflectionContext` writes an object as tokens (`ToDocument`, `Update`) and reads tokens into an object (`Populate`, `Create`, `Bind`) through reflection, by the same mapping rules and attributes (`AmberIndex.Mapping`) as the generators, with the same documents and the same mapping results. `TokenReflectionContext.FromAttributes(typeof(MyContext))` takes the naming policy and case-insensitive matching from a generated context's attributes.
+
+It is **not for Native AOT, trimmed apps or Unity IL2CPP**: reflection reads members that those toolchains can remove. Every entry point is annotated `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`, on both target frameworks, so a project built with `IsAotCompatible`, `PublishTrimmed` or `PublishAot` gets IL2026 and IL3050 warnings where it calls them. The core never references the package, so the core alone stays free of these warnings. The source generators in the `AmberIndex.Generators` package are the recommended path: they run no reflection and report a type they cannot map at compile time, where the reflection package throws when the type is first used.
+
+Members are taken in declaration order, read from metadata. A computed or hand-written property (one with no compiler-generated backing field) is placed just before the next auto-implemented property declared after it, so a type that declares a public field between such a property and the next auto-implemented property writes its tokens in a different order from the generator's; declaring the field before the property, or making either one an auto-implemented property, gives the same order.

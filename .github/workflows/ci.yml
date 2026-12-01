@@ -73,6 +73,14 @@ jobs:
         shell: pwsh
         run: ./eng/Test-PackageDependencies.ps1 artifacts/package
 
+      # T20.3.1: the optional reflection package depends on AmberIndex alone, on both target frameworks.
+      - name: Check the reflection package dependencies
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: |
+          dotnet pack src/AmberIndex.Reflection/AmberIndex.Reflection.csproj -c Release --no-build -o artifacts/reflection-package
+          ./eng/Test-PackageDependencies.ps1 artifacts/reflection-package
+
       # T09.5.1: the generator package holds both builds, its dependencies and its buildTransitive files, and a consumer
       # restored from it alone builds with warnings as errors and runs.
       - name: Check the generator package
