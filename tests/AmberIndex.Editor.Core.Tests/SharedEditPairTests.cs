@@ -27,7 +27,7 @@ public sealed class SharedEditPairTests
     [InlineData("set-cr-only", "zIndex.modal", "150")]
     [InlineData("set-mixed-endings", "opacity.faint", "0.25")]
     [InlineData("set-value-extends", "base.speed", "140")]
-    [InlineData("set-raw-reindent", "brand.sunset", "[\r\n    {\r\n        \"color\": \"#ff0000\",\r\n        \"position\": 0\r\n    },\r\n    {\r\n        \"color\": \"#0000ff\",\r\n        \"position\": [1, 2]\r\n    }\r\n]")]
+    [InlineData("set-raw-reindent-gradient", "brand.sunset", "[\r\n    {\r\n        \"color\": {\"colorSpace\": \"srgb\", \"components\": [1, 0, 0]},\r\n        \"position\": 0\r\n    },\r\n    {\r\n        \"color\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 1]},\r\n        \"position\": 1\r\n    }\r\n]")]
     [InlineData("set-raw-multiline-crlf", "brand.primary", "{\n        \"colorSpace\": \"srgb\",\n        \"components\": [0, 0, 1]\n      }")]
     public async Task An_edit_through_the_editor_gives_the_pair_s_after_file(string pair, string path, string text)
     {

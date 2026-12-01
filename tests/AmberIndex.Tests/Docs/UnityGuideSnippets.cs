@@ -57,20 +57,31 @@ public sealed class UnityGuideSnippets
     }
 
     [Fact]
-    public void Reloading_builds_a_new_set_from_the_new_text()
+    public void A_handle_reads_per_frame_and_Reload_updates_it_with_events()
     {
         var tokens = new TokenSet();
         tokens.AddLayer(TokenDocument.Load(BaseText));
-        string downloaded = BaseText.Replace("3.5", "5");
+        var log = new List<string>();
 
-        // TokenReloader.Apply
-        var next = new TokenSet();
-        next.AddLayer(TokenDocument.Load(downloaded));
-        if (next.Errors.Count == 0)
+        // EnemyTuning.Awake's handle, and TokenReloader's events and Reload, with Debug.Log replaced.
+        SingleTokenHandle speed = tokens.Single("Enemy.Speed");
+        tokens.Changed += e =>
         {
-            tokens = next;
+            foreach (TokenChange change in e.Changes)
+            {
+                log.Add("Token changed: " + change.Path);
+            }
+        };
+        tokens.ErrorsChanged += e => log.Add("Token errors: " + e.Errors.Count);
+        using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(BaseText.Replace("3.5", "5"))))
+        {
+            tokens.Reload(0, stream);
         }
 
-        tokens.GetSingle("Enemy.Speed").ShouldBe(5f);
+        speed.Value.ShouldBe(5f);
+        log.ShouldBe(["Token changed: Enemy.Speed"]);
+        tokens.Reload(0, BaseText.Replace("3.5", "5"));
+        log.Count.ShouldBe(1);
+        Should.Throw<KeyNotFoundException>(() => tokens.Single("Enemy.Sped"));
     }
 }

@@ -135,14 +135,14 @@ public sealed class PointerErrorKindTests
     [Fact]
     public void Two_values_pointing_into_each_others_other_parts_resolve()
     {
-        const string C = """ "c": {"$type": "border", "$value": {"a": {"$ref": "#/d/$value/b"}, "b": 1}}""";
-        const string D = """ "d": {"$type": "border", "$value": {"a": {"$ref": "#/c/$value/b"}, "b": 2}}""";
+        const string C = """ "c": {"$type": "x-raw", "$value": {"a": {"$ref": "#/d/$value/b"}, "b": 1}}""";
+        const string D = """ "d": {"$type": "x-raw", "$value": {"a": {"$ref": "#/c/$value/b"}, "b": 2}}""";
 
         foreach (var json in new[] { "{" + C + "," + D + "}", "{" + D + "," + C + "}" })
         {
             var resolved = TypeDeterminationTests.Resolve(json);
 
-            resolved.Errors.ShouldBeEmpty();
+            resolved.Errors.Select(e => e.Kind).ShouldAllBe(k => k == TokenErrorKind.UnknownType);
             resolved.Tokens.ShouldAllBe(t => !t.IsBroken);
         }
     }
@@ -173,12 +173,13 @@ public sealed class PointerErrorKindTests
             ? """ "g": {"$type": "border", "b": {"$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}}"""
             : """ "b": {"$type": "border", "$value": {"color": "{c}", "width": {"value": 1, "unit": "px"}, "style": "solid"}}""";
         var pointer = " \"t\": {\"$type\": \"number\", \"$ref\": \"#/" + (groupTyped ? "g/b" : "b") + "/$value/color/k\"}";
-        const string Target = """ "c": {"$type": "border", "$value": {"k": 9}}""";
+        const string Target = """ "c": {"$type": "x-raw", "$value": {"k": 9}}""";
         var json = "{" + (pointerFirst ? pointer + "," + holder : holder + "," + pointer) + "," + Target + "}";
 
         var resolved = TypeDeterminationTests.Resolve(json);
 
-        resolved.Errors.ShouldBeEmpty();
+        // The walk does not depend on b's typed value: b's color alias names a token of another type (spec 9), which b reports.
+        resolved.Errors.Where(e => e.Path == "t").ShouldBeEmpty();
         resolved.TryGet("t", out var t).ShouldBeTrue();
         t.Value!.Value.GetRawText().ShouldBe("9");
     }
@@ -214,31 +215,32 @@ public sealed class PointerErrorKindTests
     public void A_pointer_into_a_value_resolves_even_when_its_token_is_broken()
     {
         const string Json = """
-            {"src": {"$type": "border", "$value": {"a": 2}}, "tm": {"$type": "color", "$ref": "#/src"}, "x": {"$value": {"a": 1}},
+            {"src": {"$type": "x-raw", "$value": {"a": 2}}, "tm": {"$type": "color", "$ref": "#/src"}, "x": {"$value": {"a": 1}},
              "p1": {"$type": "number", "$ref": "#/tm/$value/a"}, "p2": {"$type": "number", "$ref": "#/x/$value/a"}, "whole": {"$ref": "#/tm"}}
             """;
 
         var resolved = TypeDeterminationTests.Resolve(Json);
 
         resolved.Errors.Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path).ShouldBe(
-            [(TokenErrorKind.TypeMismatch, (string?)"tm"), (TokenErrorKind.DependsOnBrokenToken, "whole"), (TokenErrorKind.MissingType, "x")]);
+            [(TokenErrorKind.UnknownType, (string?)"src"), (TokenErrorKind.TypeMismatch, "tm"), (TokenErrorKind.DependsOnBrokenToken, "whole"), (TokenErrorKind.MissingType, "x")]);
         resolved.TryGet("p1", out var p1).ShouldBeTrue();
         p1.Value!.Value.GetRawText().ShouldBe("2");
         resolved.TryGet("p2", out var p2).ShouldBeTrue();
         p2.Value!.Value.GetRawText().ShouldBe("1");
     }
 
-    // Not covered in Phase 02 (Decisions; Phase 10 composite resolution must detect it): a value whose $ref names the token
-    // holding it, or two values naming each other's tokens, contain themselves. Resolution ends, reporting nothing.
+    // T10.4.3, spec 6.7.4: a value whose $ref names the token holding it, or two values naming each other's tokens, contain
+    // themselves once substituted: circular at every token holding part of the loop, whatever else is wrong with the
+    // value, and resolution ends.
     [Theory]
-    [InlineData("""{"h": {"$type": "border", "$value": {"x": {"$ref": "#/h"}}}}""")]
-    [InlineData("""{"c": {"$type": "border", "$value": {"a": {"$ref": "#/d"}}}, "d": {"$type": "border", "$value": {"a": {"$ref": "#/c"}}}}""")]
-    public void A_value_containing_its_own_token_ends_and_is_left_to_Phase_10(string json)
+    [InlineData("""{"h": {"$type": "border", "$value": {"x": {"$ref": "#/h"}}}}""", new[] { "h" })]
+    [InlineData("""{"c": {"$type": "border", "$value": {"a": {"$ref": "#/d"}}}, "d": {"$type": "border", "$value": {"a": {"$ref": "#/c"}}}}""", new[] { "c", "d" })]
+    public void A_value_containing_its_own_token_is_circular(string json, string[] holders)
     {
         var resolved = Support.Guard.Within(20, () => TypeDeterminationTests.Resolve(json));
 
-        resolved.Errors.ShouldBeEmpty();
-        resolved.Tokens.ShouldAllBe(t => !t.IsBroken);
+        resolved.Errors.Select(e => (e.Kind, e.Path)).OrderBy(e => e.Path).ShouldBe(holders.Select(h => (TokenErrorKind.CircularAlias, (string?)h)));
+        resolved.Tokens.ShouldAllBe(t => t.IsBroken && t.IsInCycle);
     }
 
     // A {"$ref"} or alias inside a value that names nothing is reported where the type is resolved (Phase 10's single-value

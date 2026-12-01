@@ -189,20 +189,16 @@ internal sealed class ResolvedToken : Resolvable
 
     internal int OwnSiteIndex { get; set; }
 
-    // For a typed token whose value is a place in another token's value: the {"$ref"} sites written inside that place,
-    // substituted into the typed value once resolved, and the next.
-    internal List<ValueSite>? LocationSites { get; set; }
+    // For a typed token: the references its value will substitute, found transitively through the places they stand for,
+    // the next to wait on, and the places already listed; dropped once the token is through them.
+    internal List<ValueSite>? SiteQueue { get; set; }
 
-    internal int LocationSiteIndex { get; set; }
+    internal int SiteIndex { get; set; }
 
-    // Whether the sites inside the arrays the value's sites stand for have been added to LocationSites.
-    internal bool SitesExpanded { get; set; }
+    internal HashSet<long>? SeenPlaces { get; set; }
 
     // The TypeMismatch message every token whose reference names this one reports, built once.
     internal string? MismatchMessage { get; set; }
-
-    // The composite sub-value aliases of this token's value by where they start, for a pointer walk landing on one.
-    internal Dictionary<int, ReferenceSite>? CurlySites { get; set; }
 
     // The message every token depending on this one reports, built once.
     internal string? DependentMessage { get; set; }

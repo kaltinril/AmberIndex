@@ -40,9 +40,13 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 | `TokenPathBenchmarks` | `TokenPath.TryParse` and `TryParseAlias` (2 and 8 segments), segment enumeration, `OrdinalComparer` equality and hash code |
 | `TokenPathLookupBenchmarks` | A hit lookup in a 5,000-entry `Dictionary<TokenPath, int>` (`OrdinalComparer`, the synthetic generator's paths), against a `Dictionary<string, int>` baseline |
 | `TokenSetReadBenchmarks` | `handle.Value` (a `Single` handle), `TokenSet.GetSingle` on a hit and `TryGetSingle` on a miss, over a three-level path |
-| `LoadBenchmarks` | `TokenDocument.Load` from a span, a `MemoryStream` and a string, lenient and `Strict`, over synthetic files of 100, 5,000 and 50,000 tokens (`Support/SyntheticTokenFile.cs`, seeded SplitMix64), the 5,000-token file with a comment and a trailing comma per ten tokens (`Trivia5000`, the trivia path), and the GitHub Primer fixture (165 KB); load only until resolution is on main |
+| `LoadBenchmarks` | `TokenDocument.Load` from a span, a `MemoryStream` and a string, lenient and `Strict`, over synthetic files of 100, 5,000 and 50,000 tokens (`Support/SyntheticTokenFile.cs`, seeded SplitMix64), the 5,000-token file with a comment and a trailing comma per ten tokens (`Trivia5000`, the trivia path), and the GitHub Primer fixture (165 KB) (load only; `ResolveBenchmarks` adds resolution) |
+| `ResolveBenchmarks` | Load plus resolve (`TokenSet.AddLayer` on a fresh document) and load, resolve and list (`GetTokens`), against the load alone, over the 100, 5,000 and 50,000-token files and Primer |
+| `ReadBenchmarks` | The per-frame reads on a resolved 5,000-token set, against a `Dictionary<string, double>` lookup: `handle.Value`, `ApplyPendingChanges` with nothing pending, `GetSingle` on a literal, an alias and by `TokenPath`, `TryGetSingle` on a miss, `GetDimension` and `GetColor` |
+| `EditBenchmarks` | `SetValue` from one number to another, `SetRawValue` of a `color` and `Save`, on the 5,000 and 50,000-token files (each edit alternates between two values, so every call applies) |
+| `ReloadBenchmarks` | `TokenSet.Reload` of the 5,000 and 50,000-token layer with one number changed (one set event and one handle event) and with the same bytes (no event) |
 
-Scenarios that wait for library code are listed in `AmberIndex.Benchmarks/PendingScenarios.cs` (TODO T14.1.1). `LoadBenchmarks` checks the synthetic generator in its `[GlobalSetup]` (a golden 12-token file, determinism, valid JSON, exact token count, aliases only to earlier tokens) and that every entry point loads its input with no errors (lenient), the expected `StrictJsonViolation` count (`Strict`) and the exact input bytes, and fails the run otherwise.
+Every T14.1.1 scenario has a benchmark (`AmberIndex.Benchmarks/PendingScenarios.cs` lists any that wait for library code). Each class checks in its `[GlobalSetup]` that it measures what it says (no errors, edits applied, the expected events), and `LoadBenchmarks` also checks the synthetic generator in its `[GlobalSetup]` (a golden 12-token file, determinism, valid JSON, exact token count, aliases only to earlier tokens) and that every entry point loads its input with no errors (lenient), the expected `StrictJsonViolation` count (`Strict`) and the exact input bytes; a failed check fails the run. `ReadBenchmarks`, `EditBenchmarks` and `ReloadBenchmarks` pick their tokens from the middle of the file by what the generator wrote there (`SyntheticTokenFile.FindFrom`).
 
 ## Baseline (AMD Ryzen 7 5800X, 2026-11-29)
 
@@ -233,3 +237,49 @@ A seekable stream now allocates within 1 KB of what the span route allocates (32
 | HandleValue | 0.8328 ns | 2.4616 ns | - |
 | GetSingleHit | 72.4380 ns | 32.0777 ns | - |
 | TryGetSingleMiss | 36.1441 ns | 110.2475 ns | - |
+
+### Token sets: reads, resolve, edits and reload (T14.1.1)
+
+`phase-14-benchmarks` on top of `develop` at 41d15be (Phases 02, 03, 07 and 10), 2026-11-30, the same machine as above with nothing else running. `ReadBenchmarks` ran with the default job (`DefaultJob`, .NET 10.0.15, X64 RyuJIT x86-64-v3, .NET SDK 10.0.404); the other classes with `--job short`. Each cell is Mean (Error); the reads allocate nothing on either target.
+
+`ReadBenchmarks`, a resolved 5,000-token set, ratio to a `Dictionary<string, double>` hit by the same path:
+
+| Method | net10.0 | net48 (`--job short`) |
+|---|---:|---:|
+| DictionaryHit | 10.57 ns (0.42 ns) | 29.28 ns (37.44 ns) |
+| HandleValue | 0.71 ns (0.08 ns), 0.07 | 3.08 ns (4.98 ns), 0.11 |
+| ApplyPendingChangesIdle | 3.30 ns (0.13 ns), 0.32 | 33.01 ns (125.18 ns), 1.13 |
+| GetSingleHit | 49.21 ns (1.39 ns), 4.72 | 149.04 ns (163.10 ns), 5.11 |
+| GetSingleAliasHit | 48.21 ns (1.82 ns), 4.63 | 145.72 ns (554.40 ns), 4.99 |
+| GetSingleTokenPathHit | 48.15 ns (1.76 ns), 4.62 | 159.96 ns (178.41 ns), 5.48 |
+| TryGetSingleMiss | 43.12 ns (1.98 ns), 4.14 | 134.39 ns (136.63 ns), 4.61 |
+| GetDimensionHit | 47.78 ns (1.82 ns), 4.59 | 151.77 ns (425.68 ns), 5.20 |
+| GetColorHit | 48.52 ns (2.02 ns), 4.66 | 160.24 ns (412.27 ns), 5.49 |
+
+A handle read is a field read plus a volatile load, as the open question recommends; a read by path walks the path one name at a time and costs about 4.7 times a dictionary lookup, outside the open question's suggested 2 times (the per-read budget is an owner question; a handle is the per-frame path).
+
+`ResolveBenchmarks`, ratio to the load alone, with what each allocates:
+
+| Method | Tokens100 | Tokens5000 | Tokens50000 | Primer |
+|---|---:|---:|---:|---:|
+| LoadOnly (net10.0) | 93.23 us, 114 KB | 4,691.90 us, 5,498 KB | 133,570.78 us, 54,998 KB | 1,167.28 us, 940 KB |
+| LoadAndResolve (net10.0) | 285.38 us, 3.06, 251 KB | 18,399.80 us, 3.96, 11,943 KB | 317,247.38 us, 2.38, 118,189 KB | 1,462.51 us, 1.26, 1,824 KB |
+| LoadResolveAndList (net10.0) | 270.60 us, 2.90, 264 KB | 24,540.29 us, 5.28, 12,635 KB | 262,081.57 us, 1.96, 124,856 KB | 1,630.11 us, 1.40, 1,911 KB |
+| LoadOnly (net48) | 277.6 us, 117 KB | 13,972.5 us, 5,629 KB | 207,925.1 us, 56,351 KB | 3,028.1 us, 961 KB |
+| LoadAndResolve (net48) | 714.3 us, 2.59, 261 KB | 44,314.5 us, 3.20, 12,438 KB | 475,118.1 us, 2.31, 123,107 KB | 5,201.9 us, 1.74, 1,902 KB |
+| LoadResolveAndList (net48) | 736.2 us, 2.67, 275 KB | 51,630.4 us, 3.73, 13,131 KB | 581,691.6 us, 2.83, 129,800 KB | 6,750.8 us, 2.26, 1,988 KB |
+
+The short job's error bars here are wide (for example 9,905 us on the 5,000-token `LoadOnly`); the allocations are exact. Load now builds the document tree, so it costs and allocates more than the load-only `LoadBenchmarks` baseline above, which predates the tree. Resolving adds about 2.2 times the load's allocation.
+
+`EditBenchmarks` and `ReloadBenchmarks`, per call:
+
+| Method | Tokens5000 net10.0 | Tokens50000 net10.0 | Tokens5000 net48 | Tokens50000 net48 |
+|---|---:|---:|---:|---:|
+| SetValue (number to number) | 7.57 ms, 5.6 MB | 141.83 ms, 56.3 MB | 21.01 ms, 5.8 MB | 240.74 ms, 57.7 MB |
+| SetRawValue (color) | 29.22 ms, 12.3 MB | 367.44 ms, 121.3 MB | 57.91 ms, 12.8 MB | 582.47 ms, 126.3 MB |
+| Save (into a reused stream) | 6.92 us, 0 B | 156.48 us, 0 B | 7.07 us, 0 B | 136.55 us, 0 B |
+| ToUtf8Bytes | 49.04 us, 381 KB | 746.86 us, 3.8 MB | 45.23 us, 381 KB | 2,816.31 us, 3.8 MB |
+| ReloadOneChange | 27.42 ms, 12.1 MB | 394.99 ms, 119.3 MB | 57.39 ms, 12.5 MB | 645.84 ms, 124.1 MB |
+| ReloadUnchanged | 28.28 ms, 12.1 MB | 412.58 ms, 119.3 MB | 61.34 ms, 12.5 MB | 726.73 ms, 124.1 MB |
+
+`Save` copies the document's bytes and allocates nothing. A `SetValue` from one number to another allocates about what loading the file does (56 MB for the 3.8 MB file, against 55 MB for `LoadOnly`), and a `SetRawValue` about what loading and resolving it does (121 MB against 118 MB), close to the cost of a reload. A reload with no change costs the same as one with a change; only the events differ. These are the F14.3 candidates if a consumer needs faster edits on very large files.

@@ -11,14 +11,20 @@ namespace AmberIndex.Tests.Conformance;
 /// T02.10.2: the vendored DTCG Format Module 2025.10 suite, driven by its manifest, through a token set (conformance
 /// matrix, "Running the official suite against AmberIndex"). Positive fixtures resolve with no error-severity entry in
 /// either mode. Each negative fixture is invalid under Strict for the recorded reason (kind and path), is one of the
-/// value checks Phase 10 makes (listed, never skipped silently), or is a recorded deliberate deviation.
+/// recorded deliberate deviation.
 /// </summary>
 public sealed class FormatSuiteResolutionTests
 {
     // The reason each negative is invalid: an error-severity entry under Strict. Phase 02 judges the structure and the
-    // references; Phase 10's typed values judge the single-value types (F10.1 to F10.9).
+    // references; Phase 10's typed values judge the value types (F10.1 to F10.9, and the composites, F10.4).
     private static readonly Dictionary<string, (TokenErrorKind Kind, string Path)> ExpectedNegatives = new(StringComparer.Ordinal)
     {
+        ["negative/borders/border-composite-color-wrong-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
+        ["negative/borders/border-missing-color.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
+        ["negative/borders/border-missing-style.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
+        ["negative/borders/border-missing-width.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
+        ["negative/borders/border-style-wrong-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
+        ["negative/borders/border-wrong-color-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
         ["negative/colors/color-alpha-out-of-range.json"] = (TokenErrorKind.TypeMismatch, "invalid-color"),
         ["negative/colors/color-component-out-of-range.json"] = (TokenErrorKind.TypeMismatch, "invalid-color"),
         ["negative/colors/color-components-not-array.json"] = (TokenErrorKind.TypeMismatch, "invalid-color"),
@@ -56,6 +62,10 @@ public sealed class FormatSuiteResolutionTests
         ["negative/fontWeight/fontWeight-wrong-case.json"] = (TokenErrorKind.TypeMismatch, "invalid-fontWeight"),
         ["negative/fontWeight/fontWeight-out-of-range-high.json"] = (TokenErrorKind.TypeMismatch, "invalid-fontWeight"),
         ["negative/fontWeight/fontWeight-out-of-range-low.json"] = (TokenErrorKind.TypeMismatch, "invalid-fontWeight"),
+        ["negative/gradients/gradient-empty-array.json"] = (TokenErrorKind.TypeMismatch, "invalid-gradient"),
+        ["negative/gradients/gradient-missing-color.json"] = (TokenErrorKind.TypeMismatch, "invalid-gradient"),
+        ["negative/gradients/gradient-missing-position.json"] = (TokenErrorKind.TypeMismatch, "invalid-gradient"),
+        ["negative/gradients/gradient-position-string.json"] = (TokenErrorKind.TypeMismatch, "invalid-gradient"),
         ["negative/group/both-value-and-children.json"] = (TokenErrorKind.ValueAndChildren, "invalid-group"),
         ["negative/group/circular-extends.json"] = (TokenErrorKind.CircularExtends, "circular-extends-a"),
         ["negative/group/extends-nonexistent.json"] = (TokenErrorKind.MissingExtendsTarget, "invalid-group"),
@@ -103,54 +113,38 @@ public sealed class FormatSuiteResolutionTests
         ["negative/references/duration-curly-brace-in-subvalue.json"] = (TokenErrorKind.TypeMismatch, "invalid-duration"),
         ["negative/references/color-curly-brace-in-subvalue.json"] = (TokenErrorKind.TypeMismatch, "invalid-color"),
         ["negative/references/cubicBezier-curly-brace-in-subvalue.json"] = (TokenErrorKind.TypeMismatch, "invalid-cubicBezier"),
+        ["negative/references/composite-json-pointer-missing-required.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/references/composite-ref-to-number-for-dimension.json"] = (TokenErrorKind.TypeMismatch, "invalid-border"),
+        ["negative/references/composite-ref-to-partial-color.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/references/composite-ref-wrong-subvalue-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/references/gradient-ref-to-non-gradient-stop.json"] = (TokenErrorKind.TypeMismatch, "invalid-gradient"),
+        ["negative/references/stroke-dashArray-ref-wrong-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-strokeStyle"),
+        ["negative/shadows/shadow-array-with-non-object.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/shadows/shadow-missing-blur.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/shadows/shadow-missing-color.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/shadows/shadow-missing-offsetX.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/shadows/shadow-missing-offsetY.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/shadows/shadow-missing-spread.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
+        ["negative/shadows/shadow-wrong-inset-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-shadow"),
         ["negative/strokeStyles/strokeStyle-unknown-string.json"] = (TokenErrorKind.TypeMismatch, "invalid-strokeStyle"),
+        ["negative/strokeStyles/strokeStyle-dashArray-non-dimension.json"] = (TokenErrorKind.TypeMismatch, "invalid-strokeStyle"),
+        ["negative/strokeStyles/strokeStyle-empty-dashArray.json"] = (TokenErrorKind.TypeMismatch, "invalid-strokeStyle"),
+        ["negative/strokeStyles/strokeStyle-missing-dashArray.json"] = (TokenErrorKind.TypeMismatch, "invalid-strokeStyle"),
+        ["negative/strokeStyles/strokeStyle-missing-lineCap.json"] = (TokenErrorKind.TypeMismatch, "invalid-strokeStyle"),
+        ["negative/strokeStyles/strokeStyle-wrong-lineCap.json"] = (TokenErrorKind.TypeMismatch, "invalid-strokeStyle"),
         ["negative/token-name/token-name-curly-brace.json"] = (TokenErrorKind.InvalidName, "group"),
         ["negative/token-name/token-name-period.json"] = (TokenErrorKind.InvalidName, "group"),
         ["negative/token-name/token-name-starts-with-dollar.json"] = (TokenErrorKind.UnknownProperty, "group"),
-    };
-
-    // Values of the composite types, kept raw until F10.4 resolves them: shapes below the cheap checks (T02.7.3), members
-    // and references inside them. CompositeTypeSuiteTests judges these through the value parsers.
-    private static readonly HashSet<string> Phase10Negatives = new(StringComparer.Ordinal)
-    {
-        "negative/borders/border-composite-color-wrong-type.json",
-        "negative/borders/border-missing-color.json",
-        "negative/borders/border-missing-style.json",
-        "negative/borders/border-missing-width.json",
-        "negative/borders/border-style-wrong-type.json",
-        "negative/borders/border-wrong-color-type.json",
-        "negative/gradients/gradient-empty-array.json",
-        "negative/gradients/gradient-missing-color.json",
-        "negative/gradients/gradient-missing-position.json",
-        "negative/gradients/gradient-position-string.json",
-        "negative/references/composite-json-pointer-missing-required.json",
-        "negative/references/composite-ref-to-number-for-dimension.json",
-        "negative/references/composite-ref-to-partial-color.json",
-        "negative/references/composite-ref-wrong-subvalue-type.json",
-        "negative/references/gradient-ref-to-non-gradient-stop.json",
-        "negative/references/stroke-dashArray-ref-wrong-type.json",
-        "negative/shadows/shadow-array-with-non-object.json",
-        "negative/shadows/shadow-missing-blur.json",
-        "negative/shadows/shadow-missing-color.json",
-        "negative/shadows/shadow-missing-offsetX.json",
-        "negative/shadows/shadow-missing-offsetY.json",
-        "negative/shadows/shadow-missing-spread.json",
-        "negative/shadows/shadow-wrong-inset-type.json",
-        "negative/strokeStyles/strokeStyle-dashArray-non-dimension.json",
-        "negative/strokeStyles/strokeStyle-empty-dashArray.json",
-        "negative/strokeStyles/strokeStyle-missing-dashArray.json",
-        "negative/strokeStyles/strokeStyle-missing-lineCap.json",
-        "negative/strokeStyles/strokeStyle-wrong-lineCap.json",
-        "negative/transitions/transition-missing-delay.json",
-        "negative/transitions/transition-missing-duration.json",
-        "negative/transitions/transition-missing-timingFunction.json",
-        "negative/typography/typography-composite-dimension-wrong-type.json",
-        "negative/typography/typography-lineHeight-wrong-type.json",
-        "negative/typography/typography-missing-fontFamily.json",
-        "negative/typography/typography-missing-fontSize.json",
-        "negative/typography/typography-missing-fontWeight.json",
-        "negative/typography/typography-missing-letterSpacing.json",
-        "negative/typography/typography-missing-lineHeight.json",
+        ["negative/transitions/transition-missing-delay.json"] = (TokenErrorKind.TypeMismatch, "invalid-transition"),
+        ["negative/transitions/transition-missing-duration.json"] = (TokenErrorKind.TypeMismatch, "invalid-transition"),
+        ["negative/transitions/transition-missing-timingFunction.json"] = (TokenErrorKind.TypeMismatch, "invalid-transition"),
+        ["negative/typography/typography-composite-dimension-wrong-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-typography"),
+        ["negative/typography/typography-lineHeight-wrong-type.json"] = (TokenErrorKind.TypeMismatch, "invalid-typography"),
+        ["negative/typography/typography-missing-fontFamily.json"] = (TokenErrorKind.TypeMismatch, "invalid-typography"),
+        ["negative/typography/typography-missing-fontSize.json"] = (TokenErrorKind.TypeMismatch, "invalid-typography"),
+        ["negative/typography/typography-missing-fontWeight.json"] = (TokenErrorKind.TypeMismatch, "invalid-typography"),
+        ["negative/typography/typography-missing-letterSpacing.json"] = (TokenErrorKind.TypeMismatch, "invalid-typography"),
+        ["negative/typography/typography-missing-lineHeight.json"] = (TokenErrorKind.TypeMismatch, "invalid-typography"),
     };
 
     // Deliberate deviations, each with the ruling it follows.
@@ -186,9 +180,9 @@ public sealed class FormatSuiteResolutionTests
         }
         else
         {
-            // Phase 10's or a deviation: resolving it must not report an error-severity entry Phase 02 would own, so a change
-            // that starts catching one moves it to ExpectedNegatives on purpose.
-            errors.ShouldBeEmpty($"{input} is recorded as {(Deviations.ContainsKey(input) ? "a deviation" : "Phase 10's")}: {Describe(errors)}");
+            // A deviation: resolving it must not report an error-severity entry, so a change that starts catching one moves
+            // it to ExpectedNegatives on purpose.
+            errors.ShouldBeEmpty($"{input} is recorded as a deviation: {Describe(errors)}");
         }
     }
 
@@ -199,11 +193,11 @@ public sealed class FormatSuiteResolutionTests
         var negatives = DtcgFormatSuite.Manifest.Where(t => !t.Positive).Select(t => t.Input).ToList();
         foreach (var input in negatives)
         {
-            new[] { ExpectedNegatives.ContainsKey(input), Phase10Negatives.Contains(input), Deviations.ContainsKey(input) }
+            new[] { ExpectedNegatives.ContainsKey(input), Deviations.ContainsKey(input) }
                 .Count(recorded => recorded).ShouldBe(1, input);
         }
 
-        ExpectedNegatives.Keys.Concat(Phase10Negatives).Concat(Deviations.Keys).OrderBy(i => i, StringComparer.Ordinal)
+        ExpectedNegatives.Keys.Concat(Deviations.Keys).OrderBy(i => i, StringComparer.Ordinal)
             .ShouldBe(negatives.OrderBy(i => i, StringComparer.Ordinal));
     }
 
