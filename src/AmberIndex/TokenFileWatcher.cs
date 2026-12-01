@@ -38,6 +38,7 @@ public sealed class TokenFileWatcher : IDisposable
     private readonly string directory;
     private readonly object registeredLock = new();
     private readonly List<TokenDocument> registered = [];
+    private volatile bool disposed;
 
     /// <summary>Starts watching <paramref name="directory"/> and its subdirectories for the files of the set's layers.</summary>
     /// <param name="tokens">The set whose layers are watched.</param>
@@ -119,6 +120,7 @@ public sealed class TokenFileWatcher : IDisposable
     /// <summary>Stops watching and removes the watcher's layers from the set's pending sources. Calling it again does nothing.</summary>
     public void Dispose()
     {
+        disposed = true;
         watcher.Dispose();
         lock (registeredLock)
         {
@@ -169,6 +171,12 @@ public sealed class TokenFileWatcher : IDisposable
     {
         lock (registeredLock)
         {
+            if (disposed)
+            {
+                // An event that was in flight when the watcher was disposed: hand back a source that is not registered.
+                return new PendingSource(document, Opener(file)) { Detached = true };
+            }
+
             if (!registered.Contains(document))
             {
                 registered.Add(document);

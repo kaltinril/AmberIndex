@@ -172,6 +172,20 @@ public sealed class PendingChangesTests
         tokens.SourceCount.ShouldBe(0);
     }
 
+    // Hostile-input check (a check-then-act race): a source flagged after it left the set (a watcher event in flight while
+    // the document is removed) leaves nothing pending, so the apply stays idle.
+    [Fact]
+    public void A_source_flagged_after_it_left_leaves_nothing_pending()
+    {
+        var (tokens, first, _) = Two();
+        var source = tokens.Watch(first, new FakeSource(Base).Open);
+        tokens.RemoveLayer(0);
+
+        tokens.Flag(source);
+
+        tokens.PendingCount.ShouldBe(0);
+    }
+
     // Done when: ApplyPendingChanges with nothing pending allocates nothing (Phase 14, T14.2.1).
     [Fact]
     public void An_idle_apply_allocates_nothing()

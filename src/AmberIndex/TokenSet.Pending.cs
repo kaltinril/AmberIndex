@@ -151,6 +151,9 @@ public sealed partial class TokenSet
                 return;
             }
 
+            // Marked first, then the flag taken: a Flag racing this either sees the mark and takes its own flag back, or its
+            // flag is taken here; either way it is counted off exactly once.
+            Volatile.Write(ref sources[index].Detached, true);
             if (Interlocked.Exchange(ref sources[index].Flagged, 0) == 1)
             {
                 Interlocked.Decrement(ref pending);
@@ -169,6 +172,11 @@ public sealed partial class TokenSet
         if (Interlocked.Exchange(ref source.Flagged, 1) == 0)
         {
             Interlocked.Increment(ref pending);
+            if (Volatile.Read(ref source.Detached) && Interlocked.Exchange(ref source.Flagged, 0) == 1)
+            {
+                // The source left the set (Unwatch) while it was being flagged: nothing will ever apply it.
+                Interlocked.Decrement(ref pending);
+            }
         }
     }
 }
@@ -188,4 +196,7 @@ internal sealed class PendingSource
 
     // 1 while flagged; changed with Interlocked only.
     public int Flagged;
+
+    // Set once the source has left the set, so a late flag is not counted (TokenSet.Unwatch, TokenSet.Flag).
+    public bool Detached;
 }
