@@ -10,7 +10,10 @@
       - the dependency groups are exactly the allowed ones: for AmberIndex, net10.0 (empty) and
         .NETStandard2.0 (System.Text.Json only); for AmberIndex.Reflection, net10.0 and .NETStandard2.0
         (AmberIndex only);
-      - there are no ungrouped dependencies, framework assemblies or framework references.
+      - there are no ungrouped dependencies, framework assemblies or framework references;
+      - AmberIndex's System.Text.Json dependency is major version 10 or lower. net8.0 and net9.0 consumers get the
+        netstandard2.0 asset and this dependency, and System.Text.Json 11.0.0 and its dependencies warn "doesn't support
+        net8.0" (and net9.0), which fails a consumer built with warnings as errors (project_facts.md, Stack).
     A new PackageReference without PrivateAssets="all", a new target framework or a dropped one all fail it,
     and so does a package ID the check does not know.
 
@@ -46,6 +49,12 @@ $allowedByPackage = @{
         'net10.0'         = @('AmberIndex')
         '.NETStandard2.0' = @('AmberIndex')
     }
+}
+
+# The highest major version allowed for a dependency, per package ID. System.Text.Json 11 dropped net8.0 and net9.0, the
+# frameworks that get the core's netstandard2.0 asset; 8.0.x, 9.0.x and 10.0.x build clean there (project_facts.md, Stack).
+$maxMajorByPackage = @{
+    'AmberIndex' = @{ 'System.Text.Json' = 10 }
 }
 
 function Read-NuspecText([string] $packagePath) {
@@ -111,6 +120,7 @@ if ($knownIds.Count -ne 1) {
     throw "The nuspec in '$resolved' is for package '$packageId', which this check does not know; known: $(@($allowedByPackage.Keys) -join ', ')."
 }
 $allowed = $allowedByPackage[$knownIds[0]]
+$maxMajor = if ($maxMajorByPackage.ContainsKey($knownIds[0])) { $maxMajorByPackage[$knownIds[0]] } else { @{} }
 Write-Host "Package '$packageId'"
 
 foreach ($forbidden in @('frameworkAssemblies', 'frameworkReferences')) {
@@ -134,7 +144,23 @@ foreach ($dependency in $ungrouped) {
 $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($group in $groups) {
     $framework = $group.GetAttribute('targetFramework')
-    $ids = @(@($group.SelectNodes("*[local-name()='dependency']")) | ForEach-Object { $_.GetAttribute('id') })
+    $dependencyNodes = @($group.SelectNodes("*[local-name()='dependency']"))
+    $ids = @($dependencyNodes | ForEach-Object { $_.GetAttribute('id') })
+    foreach ($node in $dependencyNodes) {
+        $limitKey = @($maxMajor.Keys | Where-Object { [string]::Equals($_, $node.GetAttribute('id'), [System.StringComparison]::OrdinalIgnoreCase) })
+        if ($limitKey.Count -eq 0) { continue }
+
+        # A nuspec version is a minimum ("10.0.15") or a range ("[10.0.15, )"); its lower bound is what NuGet resolves.
+        $version = $node.GetAttribute('version')
+        $lower = $version.Trim().TrimStart('[', '(').Split(',')[0].Trim()
+        $major = 0
+        if (-not [int]::TryParse($lower.Split('.')[0], [ref] $major)) {
+            $problems.Add("Dependency group '$framework' lists '$($node.GetAttribute('id'))' with version '$version', which has no readable major version.")
+        }
+        elseif ($major -gt $maxMajor[$limitKey[0]]) {
+            $problems.Add("Dependency group '$framework' depends on '$($node.GetAttribute('id'))' $version; the highest allowed major version is $($maxMajor[$limitKey[0]]), because later versions warn on the net8.0 and net9.0 consumers that get this asset.")
+        }
+    }
     $shown = if ($ids.Count -eq 0) { '(none)' } else { $ids -join ', ' }
     Write-Host "Dependency group '$framework': $shown"
 
