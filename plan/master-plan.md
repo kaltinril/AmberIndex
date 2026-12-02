@@ -96,9 +96,14 @@ None at present.
 
 ## Open questions
 
-Questions that span phases. A question that belongs to one phase lives in that phase's doc. Owner questions are numbered across the whole plan (the last is Q32): Q29 (wide-gamut color mapping) is in [done/phase-10-more-value-types.md](done/phase-10-more-value-types.md), Open questions; Q31 (the public API trim before `0.1.0` final) is in [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md), Open questions.
+Questions that span phases. A question that belongs to one phase lives in that phase's doc. Owner questions are numbered across the whole plan (the last is Q35): Q29 (wide-gamut color mapping) is in [done/phase-10-more-value-types.md](done/phase-10-more-value-types.md), Open questions; Q31 (the public API trim before `0.1.0` final) is in [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md), Open questions.
 
 - [x] **Q30** Reload threading: may `TokenFileWatcher` read, parse and resolve on its own thread, with only the snapshot publish on the caller's thread? Owner (2026-12-01): no. Hot reload is the design doc's request, not the spec's; the watcher stays optional and separately constructed, parse and resolve stay on the caller's thread, and the design doc's Threading rule stands. No phase follows.
 - [x] **Q32** Commit the 2026-12-01 review as the record? Owner: yes; answered in [../REVIEW-2026-12-01.md](../REVIEW-2026-12-01.md).
+- [x] **Q33** Phase order after Phase 04? Owner (2026-12-02): finish Phase 21 first, then Phase 12; Phases 11 and 19 wait.
+- [x] **Q34** Start the Phase 12 CLI, with its own NuGet package ID and its own required checks on `main`? Owner (2026-12-02): yes.
+- [x] **Q35** Editor downloads? Owner (2026-12-02): built only on GitHub Actions, so every download has a record that is not the owner's machine, and attached to the GitHub Release; unsigned until code signing is set up.
+
+- Token-to-class mapping (Phases 05, 06 and 20): a readonly struct with only a parameterized constructor is created at its default, with every member unmatched (found in the 2026-12-01 review). Supporting constructor binding would be new behavior; raise it with the owner before building it.
 
 - Phase 02 is complete with owner questions still open, each built as recommended and pinned by a test, so an answer is a small, local change: listed in [done/phase-02-read.md](done/phase-02-read.md), Open questions (`$value: null` on non-standard types, N4; whether `Strict` on any layer makes the whole set strict, N6; a token against a group at one path, `$extends` set in several layers, and the merged listing order, F02.8). They touch Phases 03, 07, 10 and 18.

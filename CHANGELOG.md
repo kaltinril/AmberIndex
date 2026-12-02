@@ -43,7 +43,7 @@ Performance:
 - A mapped `float` member now accepts every number `GetSingle` accepts, including values just above `float.MaxValue` that round to it (such as `3.4028235e38`), in the generator and in `AmberIndex.Reflection`; only a true overflow (such as `1e39`) is `ConversionFailed`.
 - `AmberIndex.Reflection`'s `Create` now sets a C# `required` member that is also a constructor parameter from its token after construction, as generated code does, so the token's value stands instead of what the constructor made of it.
 
-## [0.1.0-preview.1] - 2026-11-30
+## [0.1.0-preview.1] - 2026-12-01
 
 ### Added
 
