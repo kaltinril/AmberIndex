@@ -46,6 +46,8 @@ internal sealed class EditorView : IUserPrompt
     private const float ApplyWidth = 100;
     private const float PromptWidth = 520;
     private const float PanePadding = 12;
+    private const float AddNameWidth = 200;
+    private const float AddTypeWidth = 180;
     private const string NoFile = "No token file open. Choose New to start one or Open to pick one.";
 
     private readonly EditorViewModel editor;
@@ -77,6 +79,16 @@ internal sealed class EditorView : IUserPrompt
     private readonly Button keepButton;
     private TaskCompletionSource<bool>? pendingPrompt;
     private readonly Label messageLabel;
+    private readonly TextBox renameBox;
+    private readonly Button renameButton;
+    private readonly Button deleteButton;
+    private readonly Label addLabel;
+    private readonly TextBox addNameBox;
+    private readonly TextBox addTypeBox;
+    private readonly TextBox addValueBox;
+    private readonly TextBox addDescriptionBox;
+    private readonly Button addTokenButton;
+    private readonly Button addGroupButton;
     private readonly TextRuntime errorsLabel;
     private readonly ListBox errorList;
     private List<TreeRow> treeRows = [];
@@ -148,6 +160,22 @@ internal sealed class EditorView : IUserPrompt
         Size(applyButton, ApplyWidth, 32);
         valueRow.AddChild(applyButton);
         messageLabel = NewLabel(details, DetailsInnerWidth);
+
+        // Structural edits sit under the value editor, so the edit message above serves them too: rename and delete act on
+        // the selection, and the add form adds to the selected group (EditorViewModel.AddParent).
+        var renameRow = AddRow(details);
+        renameBox = AddTextBox(renameRow, DetailsInnerWidth - (2 * (ApplyWidth + Margin)), "New name");
+        renameButton = AddButton(renameRow, "Rename");
+        deleteButton = AddButton(renameRow, "Delete");
+        addLabel = NewLabel(details, DetailsInnerWidth);
+        var addRow = AddRow(details);
+        addNameBox = AddTextBox(addRow, AddNameWidth, "Name");
+        addTypeBox = AddTextBox(addRow, AddTypeWidth, "Type, such as number");
+        addValueBox = AddTextBox(addRow, DetailsInnerWidth - AddNameWidth - AddTypeWidth - (2 * Margin), "Value: one JSON value or {alias}");
+        var addButtons = AddRow(details);
+        addDescriptionBox = AddTextBox(addButtons, DetailsInnerWidth - (2 * (ApplyWidth + Margin)), "Description (optional)");
+        addTokenButton = AddButton(addButtons, "Add token");
+        addGroupButton = AddButton(addButtons, "Add group");
         AddTitle(screen, "PROBLEMS", Margin, ErrorsTop);
         errorsLabel = EditorVisuals.Text(string.Empty, DarkProStyling.ActiveStyle.Colors.Muted, fontSize: 12);
         errorsLabel.X = Margin + 90;
@@ -184,6 +212,10 @@ internal sealed class EditorView : IUserPrompt
         tree.ItemClicked += OnTreeItemClicked;
         errorList.ItemClicked += OnErrorClicked;
         applyButton.Click += OnApplyClicked;
+        renameButton.Click += OnRenameClicked;
+        deleteButton.Click += OnDeleteClicked;
+        addTokenButton.Click += OnAddTokenClicked;
+        addGroupButton.Click += OnAddGroupClicked;
         saveButton.Click += OnSaveClicked;
         saveAsButton.Click += OnSaveAsClicked;
         newButton.Click += (_, _) => New();
@@ -292,6 +324,32 @@ internal sealed class EditorView : IUserPrompt
             OnApplyClicked(this, EventArgs.Empty);
         }
 
+        if (snapshot.AddGroup is { } group)
+        {
+            addNameBox.Text = group;
+            OnAddGroupClicked(this, EventArgs.Empty);
+        }
+
+        if (snapshot.AddToken is { } token)
+        {
+            addNameBox.Text = token;
+            addTypeBox.Text = snapshot.TokenType ?? string.Empty;
+            addValueBox.Text = snapshot.TokenValue ?? string.Empty;
+            addDescriptionBox.Text = snapshot.TokenDescription ?? string.Empty;
+            OnAddTokenClicked(this, EventArgs.Empty);
+        }
+
+        if (snapshot.Rename is { } newName)
+        {
+            renameBox.Text = newName;
+            OnRenameClicked(this, EventArgs.Empty);
+        }
+
+        if (snapshot.Delete)
+        {
+            OnDeleteClicked(this, EventArgs.Empty);
+        }
+
         if (snapshot.SaveAs)
         {
             await SaveAsync(saveAs: true);
@@ -398,6 +456,23 @@ internal sealed class EditorView : IUserPrompt
             valueBox.IsEnabled = kind != ValueEditKind.None;
             applyButton.IsEnabled = kind != ValueEditKind.None;
             messageLabel.Text = editor.EditMessage ?? string.Empty;
+            var selected = editor.SelectedNode is not null;
+            renameBox.IsEnabled = selected;
+            renameButton.IsEnabled = selected;
+            deleteButton.IsEnabled = selected;
+            var open = editor.AddParent is not null;
+            addLabel.Text = editor.AddParent switch
+            {
+                null => "Start or open a file to add tokens and groups",
+                "" => "Add to the top level of the file",
+                var parent => "Add to " + parent,
+            };
+            addNameBox.IsEnabled = open;
+            addTypeBox.IsEnabled = open;
+            addValueBox.IsEnabled = open;
+            addDescriptionBox.IsEnabled = open;
+            addTokenButton.IsEnabled = open;
+            addGroupButton.IsEnabled = open;
         }
 
         if (errorsStale)
@@ -416,6 +491,10 @@ internal sealed class EditorView : IUserPrompt
                 break;
             case nameof(EditorViewModel.FileName) or nameof(EditorViewModel.IsUntitled):
                 fileStale = true;
+                break;
+            case nameof(EditorViewModel.Document):
+                // AddParent follows the document as well as the selection.
+                editStale = true;
                 break;
             case nameof(EditorViewModel.VisibleNodes):
                 treeStale = true;
@@ -447,6 +526,7 @@ internal sealed class EditorView : IUserPrompt
         // A new selection (or a new state of the selected token after an edit) starts the editor from its value: an alias as
         // written, so applying it unchanged keeps the alias; the details show the value it resolves to.
         valueBox.Text = editor.Details?.Alias ?? editor.Details?.Value ?? string.Empty;
+        renameBox.Text = editor.SelectedNode?.Name ?? string.Empty;
     }
 
     private void ShowPage()
@@ -552,6 +632,54 @@ internal sealed class EditorView : IUserPrompt
         }
     }
 
+    private void OnRenameClicked(object? sender, EventArgs e)
+    {
+        if (editor.SelectedNode is not null)
+        {
+            Edited(editor.RenameSelected(renameBox.Text ?? string.Empty));
+        }
+    }
+
+    private void OnDeleteClicked(object? sender, EventArgs e)
+    {
+        if (editor.SelectedNode is not null)
+        {
+            Edited(editor.DeleteSelected());
+        }
+    }
+
+    private void OnAddTokenClicked(object? sender, EventArgs e)
+    {
+        if (editor.Document is not null
+            && Edited(editor.AddToken(addNameBox.Text ?? string.Empty, addTypeBox.Text, addValueBox.Text ?? string.Empty, addDescriptionBox.Text)))
+        {
+            // The type stays, for adding several tokens of one type.
+            addNameBox.Text = string.Empty;
+            addValueBox.Text = string.Empty;
+            addDescriptionBox.Text = string.Empty;
+        }
+    }
+
+    private void OnAddGroupClicked(object? sender, EventArgs e)
+    {
+        if (editor.Document is not null && Edited(editor.AddGroup(addNameBox.Text ?? string.Empty)))
+        {
+            addNameBox.Text = string.Empty;
+        }
+    }
+
+    // An applied edit replaces the last save's outcome, a failure included, with the unsaved-changes marker.
+    private bool Edited(bool applied)
+    {
+        if (applied)
+        {
+            saveNote = null;
+            fileStale = true;
+        }
+
+        return applied;
+    }
+
     private void ShowDetails(TokenDetails? details)
     {
         foreach (var row in detailsShown)
@@ -633,6 +761,30 @@ internal sealed class EditorView : IUserPrompt
         label.Width = width;
         parent.AddChild(label);
         return label;
+    }
+
+    private static StackPanel AddRow(FrameworkElement parent)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Margin };
+        row.Visual.WidthUnits = DimensionUnitType.RelativeToChildren;
+        parent.AddChild(row);
+        return row;
+    }
+
+    private static TextBox AddTextBox(FrameworkElement row, float width, string placeholder)
+    {
+        var box = new TextBox { Placeholder = placeholder };
+        Size(box, width, ValueBoxHeight);
+        row.AddChild(box);
+        return box;
+    }
+
+    private static Button AddButton(FrameworkElement row, string text)
+    {
+        var button = new Button { Text = text };
+        Size(button, ApplyWidth, ValueBoxHeight);
+        row.AddChild(button);
+        return button;
     }
 
     private static ListBox AddList(FrameworkElement screen, float x, float y, float width, float height)

@@ -138,6 +138,7 @@ Decisions made, with the why; consult before re-litigating anything. One per lin
 - The desktop editor opens files with the OS's own dialog through per-OS code, not a dialog package, so it takes no new package, and prompts about unsaved changes on its in-app Open and Close, because KNI cannot cancel a window close.
 - The editor saves in place with a hidden backup (`InPlaceFileWriter`), not by writing a sibling and moving it over, because the move drops ACLs, owner, mode and hard links and turns a symbolic link into a plain file (phase-04-editor-ui-gum.md, Decisions).
 - The editor's New is the document `TokenDocument.Create()` returns, named `untitled.tokens.json` until its first save, and Save on it asks where (Save As), not a format of the editor's own, so a new file is exactly what the library writes; the editor core runs one file command at a time, because the system dialogs leave the window live and the file-system head saves into the file it last opened or saved as (phase-21-finish-the-editor.md, Decisions).
+- The editor's add, delete and rename are controls in the details pane that act on the selection (add into the selected group, `AddParent`) and go through `AddToken`, `AddGroup`, `Delete` and `TokenSet.Rename` only, rebuilding the tree after each since an empty group's add or delete raises no set event; a delete asks nothing, because the file changes only on Save (phase-21-finish-the-editor.md, Decisions).
 
 ## Process and infrastructure
 

@@ -1,6 +1,6 @@
 # Token editor
 
-> **Experimental.** The token editor works for creating, opening, browsing, editing values and saving, but it is minimal, and it is
+> **Experimental.** The token editor works for creating, opening, browsing, adding, deleting, renaming, editing values and saving, but it is minimal, and it is
 > still being checked by hand on each operating system. Richer editing is planned in Phase 19.
 
 The token editor is a small standalone app for looking at and changing a DTCG token file without opening it as JSON. It
@@ -17,6 +17,9 @@ It is built with [Gum](https://github.com/vchelaru/Gum) on KNI and runs on the d
 - **Shows the selected token or group:** its path, type, value, `$description`, whether it is deprecated and why, its `$extensions` as JSON (read-only), and its problems. A `number` shows its resolved value. Any other type shows its value as JSON, as written. An inherited token says where to edit it instead.
 - **Lists every problem in the file,** the same list `TokenSet.Errors` gives (see [Errors and Strict](errors-and-strict.md)). Clicking a problem selects its token.
 - **Edits values.** A `number` token takes a number in a field that refuses anything else. Every other token takes one JSON value. **Apply** changes only that value's text in the file. An edit the library refuses, such as one that would leave invalid JSON or an alias pointing nowhere, shows the library's reason and leaves the file unchanged.
+- **Adds tokens and groups.** The add form under the value editor adds to the selected group, to the group of the selected token, or to the top level of the file when nothing is selected; the line above it says which. A token takes a name, a type (such as `number`), a value (one JSON value, or an alias such as `{Enemy.Speed}`) and an optional description; **Add group** takes only the name. The new token or group is written like its neighbours and selected.
+- **Deletes and renames.** **Delete** removes the selected token, or the selected group with everything in it, and selects its neighbour. **Rename** gives it the name in the box beside the button and rewrites every alias, `$ref` and `$extends` in the file that names it or anything in it.
+- **Refuses what the library refuses.** An add, delete or rename that would break the file, such as a name already taken, an invalid name, or a delete that would leave an alias pointing nowhere, shows the library's reason and leaves the file unchanged.
 - **Saves in place.** **Save** writes the file over the one it opened, keeping a backup beside it until the write has finished. The file line marks unsaved changes, and **New**, **Open...** and **Close** ask before discarding them.
 - **Saves under a new name.** **Save as...** shows the operating system's save dialog, which asks before replacing an existing file, and later saves go to the file you chose. **Save** on a new file that was never saved does the same.
 
@@ -48,7 +51,8 @@ repository's [apps README](https://github.com/kaltinril/AmberIndex/blob/main/app
 
 ## Limits
 
-- **Values only.** It edits token values, so a new file stays empty for now. It does not add, delete, rename or move tokens or groups, and does not edit `$type`, `$description` or other properties.
+- **No move, and no property editing.** It does not move a token or group into another group, and does not edit an existing token's `$type`, `$description` or other properties.
+- **Delete does not ask, and there is no undo.** A deleted token or group is gone from the open file at once; the file on disk changes only when you save, so to get it back, **Close**, discard the changes and open the file again.
 - **One file at a time.** It opens a single file, not a stack of [layers](layers.md).
 - **An alias shows its target's value.** Applying that value unchanged keeps the alias. Applying a different value writes that value in place of the alias.
 - **Types other than `number` are edited as JSON.** A color, a dimension or any other type is typed as its JSON value.

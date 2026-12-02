@@ -31,13 +31,13 @@
 
 ### F21.2 Add and delete
 
-- [ ] T21.2.1 Write the failing tests (editor unit tests, edit before/after): adding a token under the selected group with a type, value and description, and adding a group, give `AddToken`'s and `AddGroup`'s bytes; deleting a token or group gives `Delete`'s bytes; a refused add or delete (an existing path, a referenced token) shows the library's error and changes nothing. **Accept:** red.
-- [ ] T21.2.2 Implement the add and delete commands and their forms in the editor core and the desktop head, keeping the selection on the new node or the deleted node's neighbour. **Accept:** tests green.
+- [x] T21.2.1 Write the failing tests (editor unit tests, edit before/after): adding a token under the selected group with a type, value and description, and adding a group, give `AddToken`'s and `AddGroup`'s bytes; deleting a token or group gives `Delete`'s bytes; a refused add or delete (an existing path, a referenced token) shows the library's error and changes nothing. **Accept:** red.
+- [x] T21.2.2 Implement the add and delete commands and their forms in the editor core and the desktop head, keeping the selection on the new node or the deleted node's neighbour. **Accept:** tests green.
 
 ### F21.3 Rename
 
-- [ ] T21.3.1 Write the failing tests (editor unit tests, edit before/after): renaming a token or group gives `TokenSet.Rename`'s bytes with every alias rewritten; a refused rename (an existing path, an invalid name) shows the error and changes nothing. **Accept:** red.
-- [ ] T21.3.2 Implement rename in the editor core and the desktop head. **Accept:** tests green.
+- [x] T21.3.1 Write the failing tests (editor unit tests, edit before/after): renaming a token or group gives `TokenSet.Rename`'s bytes with every alias rewritten; a refused rename (an existing path, an invalid name) shows the error and changes nothing. **Accept:** red.
+- [x] T21.3.2 Implement rename in the editor core and the desktop head. **Accept:** tests green.
 
 ### F21.4 Theme
 
@@ -55,8 +55,7 @@
 - Structural edits go only through the core's existing `AddToken`, `AddGroup`, `Delete` and `Rename`; the editor never writes token text itself (as in Phase 04).
 - New shows the document `TokenDocument.Create()` returns (not its bytes reloaded), so later adds use its default formatting (two-space indent, LF). It is named `untitled.tokens.json` (`IsUntitled`) until its first save, and Save on it asks where, as Save As does.
 - The editor core runs one file command at a time (open, new, close, save, save as); one asked for meanwhile returns `false`. The system dialogs leave the window live, and the file-system head saves into the file it last opened or saved as, so an open or save as finishing inside another command could point later saves at a file other than the one shown.
+- Add, delete and rename live in the details pane, under the value editor, not in the tree or the top bar (the open question's recommendation): one place shares the edit message line, and the top bar is full. Rename and delete act on the selection; add puts the new token or group in the selected group, the selected token's group, or the top level (`EditorViewModel.AddParent`), and takes the value as the value box does (one JSON value, or `{alias}`, written as its JSON string); an empty type or description writes none.
+- After an add or a rename the new path is selected, and a renamed group keeps its own and its groups' expanded state; after a delete the next item in its group is selected, else the one before, else its group. Delete asks nothing: the file changes only on Save, as for value edits.
+- Every structural edit rebuilds the tree when it returns, whether or not the set raised an event, because adding or deleting an empty group changes no resolved value and raises none.
 - Save As onto an existing file writes into it in place (`InPlaceFileWriter.Write`, keeping attributes and links); a new name is created with `FileMode.CreateNew` (`InPlaceFileWriter.Create`). The system's save dialog asks before replacing a file; the Windows dialog sets no default extension, because the documented `lpstrDefExt` appends only three characters.
-
-## Open questions
-
-- [ ] Rename in place in the tree, or a name field in the details pane? Recommendation: the details pane first (it shares the add form's code path).

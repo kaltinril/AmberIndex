@@ -99,7 +99,7 @@ dotnet tool restore && dotnet docfx docs/docfx.json --warningsAsErrors
 
 ## Editor checks
 
-For any change under `apps/` or `src/AmberIndex.Editor.Core/`. CI's `editor.yml` runs only on PRs into `main`, so a feature branch into `develop` runs these locally. The full commands, the snapshot flags (`--select`, `--edit`, `--save`, `--new`, `--save-as`) and the AOT warning gate are in `apps/README.md`; the editor core tests run in the normal solution test run.
+For any change under `apps/` or `src/AmberIndex.Editor.Core/`. CI's `editor.yml` runs only on PRs into `main`, so a feature branch into `develop` runs these locally. The full commands, the snapshot flags (`--select`, `--jump-error`, `--edit`, `--add-group`, `--add-token` with `--type`, `--value` and `--description`, `--rename`, `--delete`, `--save`, `--new`, `--save-as`) and the AOT warning gate are in `apps/README.md`; the editor core tests run in the normal solution test run.
 
 ```bash
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json   # must print []
