@@ -150,7 +150,7 @@ public sealed partial class TokenDocument
             var current = state;
             if (current.Root is not null && path.Length == 0)
             {
-                return TokenEditResult.Refused(Unplaced(TokenErrorKind.PathNotFound, path, "The root group cannot be deleted."));
+                return TokenEditResult.Refused(Refusal(TokenErrorKind.PathNotFound, path, "The root group cannot be deleted."));
             }
 
             if (FindObject(current, path, out var node) is { } refusal)
@@ -295,13 +295,13 @@ public sealed partial class TokenDocument
             var what = token is null ? "group" : "token";
             if (!TokenPath.TryParse(path, out var parsed))
             {
-                return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidName, path, $"'{Excerpt.Of(path)}' is not a valid path for a new {what}: names are not empty, hold no brace or period, and do not start with $, except a final $root (spec 5.1.1, 6.2)."));
+                return TokenEditResult.Refused(Refusal(TokenErrorKind.InvalidName, path, $"'{Excerpt.Of(path)}' is not a valid path for a new {what}: names are not empty, hold no brace or period, and do not start with $, except a final $root (spec 5.1.1, 6.2)."));
             }
 
             var names = parsed.GetSegments();
             if (token is null && names[names.Count - 1] == RootName)
             {
-                return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidRootToken, path, $"'{Excerpt.Of(path)}' cannot be a group: $root names a group's root token (spec 6.2)."));
+                return TokenEditResult.Refused(Refusal(TokenErrorKind.InvalidRootToken, path, $"'{Excerpt.Of(path)}' cannot be a group: $root names a group's root token (spec 6.2)."));
             }
 
             // Checked before the walk: only a member whose name is written with an escaped unpaired surrogate keeps one, and
@@ -311,7 +311,7 @@ public sealed partial class TokenDocument
             {
                 if (JsonText.QuoteOrNull(name) is not { } written)
                 {
-                    return TokenEditResult.Refused(Unplaced(TokenErrorKind.InvalidUtf8, path, $"A name in the path of the new {what} holds an unpaired surrogate, which UTF-8 cannot encode."));
+                    return TokenEditResult.Refused(Refusal(TokenErrorKind.InvalidUtf8, path, $"A name in the path of the new {what} holds an unpaired surrogate, which UTF-8 cannot encode."));
                 }
 
                 quoted.Add(written);
@@ -325,7 +325,7 @@ public sealed partial class TokenDocument
             var position = group!.Members.Count;
             if (index >= 0 && !TryPosition(group, index, ref position))
             {
-                return TokenEditResult.Refused(Unplaced(TokenErrorKind.PathNotFound, path, $"The position {index} does not exist in {Named(group.Path)}: a position counts its tokens and groups, from 0 to their count."));
+                return TokenEditResult.Refused(Refusal(TokenErrorKind.PathNotFound, path, $"The position {index} does not exist in {Named(group.Path)}: a position counts its tokens and groups, from 0 to their count."));
             }
 
             var formatting = DocumentFormatting.Infer(current.Source, defaults);
@@ -430,7 +430,7 @@ public sealed partial class TokenDocument
         var after = views.After;
         if (!after.TryGet(path, out var token))
         {
-            return Unplaced(TokenErrorKind.PathNotFound, path, $"The new token '{Excerpt.Of(path)}' is not reachable by its path.");
+            return Refusal(TokenErrorKind.PathNotFound, path, $"The new token '{Excerpt.Of(path)}' is not reachable by its path.");
         }
 
         // A later layer that defines the same path replaces the new token in the merged view (D-05); the pairing checks it.
@@ -442,15 +442,15 @@ public sealed partial class TokenDocument
         if (token.IsBroken)
         {
             var cause = BreakingError(after, token);
-            return Unplaced(cause.Kind, path, $"The new token '{Excerpt.Of(path)}' would not resolve: {cause.Message}");
+            return Refusal(cause.Kind, path, $"The new token '{Excerpt.Of(path)}' would not resolve: {cause.Message}");
         }
 
         var problem = LiteralProblem(path, token) ?? DanglingValueAlias(after, token, path);
-        return problem is { } found ? Unplaced(found.Kind, path, found.Message) : null;
+        return problem is { } found ? Refusal(found.Kind, path, found.Message) : null;
     }
 
     // A refusal about text that is not in the document yet, so it has no line and column.
-    internal static TokenError Unplaced(TokenErrorKind kind, string path, string message) =>
+    internal static TokenError Refusal(TokenErrorKind kind, string path, string message) =>
         new(kind, TokenErrorSeverity.Error, path, message, line: 0, column: 0);
 
     // The parts of a token to add, checked and written as JSON members.
@@ -474,12 +474,12 @@ public sealed partial class TokenDocument
             {
                 if (string.IsNullOrWhiteSpace(type))
                 {
-                    return Unplaced(TokenErrorKind.InvalidPropertyValue, path, $"The $type of the new token '{Excerpt.Of(path)}' is empty; pass null to write no $type.");
+                    return Refusal(TokenErrorKind.InvalidPropertyValue, path, $"The $type of the new token '{Excerpt.Of(path)}' is empty; pass null to write no $type.");
                 }
 
                 if (JsonText.QuoteOrNull(type) is not { } quotedType)
                 {
-                    return Unplaced(TokenErrorKind.InvalidUtf8, path, $"The $type of the new token '{Excerpt.Of(path)}' holds an unpaired surrogate, which UTF-8 cannot encode.");
+                    return Refusal(TokenErrorKind.InvalidUtf8, path, $"The $type of the new token '{Excerpt.Of(path)}' holds an unpaired surrogate, which UTF-8 cannot encode.");
                 }
 
                 members.Add(("\"$type\"", quotedType));
@@ -488,7 +488,7 @@ public sealed partial class TokenDocument
             var read = JsonText.TryReadRawValue(valueJson, newline, indentUnit, strict, out var layout, out _, out _);
             if (RawTextRefusal(read, path) is { } invalid)
             {
-                return Unplaced(invalid.Kind, path, invalid.Message);
+                return Refusal(invalid.Kind, path, invalid.Message);
             }
 
             members.Add(("\"$value\"", layout));
@@ -496,7 +496,7 @@ public sealed partial class TokenDocument
             {
                 if (JsonText.QuoteOrNull(description) is not { } quotedDescription)
                 {
-                    return Unplaced(TokenErrorKind.InvalidUtf8, path, $"The description of the new token '{Excerpt.Of(path)}' holds an unpaired surrogate, which UTF-8 cannot encode.");
+                    return Refusal(TokenErrorKind.InvalidUtf8, path, $"The description of the new token '{Excerpt.Of(path)}' holds an unpaired surrogate, which UTF-8 cannot encode.");
                 }
 
                 members.Add(("\"$description\"", quotedDescription));

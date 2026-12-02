@@ -1,0 +1,44 @@
+name: Develop
+
+# The one light check for a pull request into develop: restore, build and the full dotnet test on one runner (net10.0).
+# The net48 host, the Native AOT and browser-wasm smokes, the package checks and the editor publish run only in ci.yml
+# and editor.yml, on pull requests into main and pushes to main. Nothing runs on a plain push to develop.
+on:
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: develop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build-test:
+    name: Build and test (develop)
+    runs-on: ubuntu-latest
+    # A hang (for example a broken exact-arithmetic loop) fails fast instead of running for hours.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dotnet-cached
+        with:
+          cache-name: develop
+
+      - name: Restore
+        run: dotnet restore AmberIndex.slnx
+
+      - name: Build (warnings are errors)
+        run: dotnet build AmberIndex.slnx --no-restore
+
+      - name: Test
+        run: dotnet test --solution AmberIndex.slnx --no-build

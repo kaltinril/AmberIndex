@@ -181,8 +181,9 @@ public sealed class TokenReflectionContext
     /// <returns>What was read, what did not match and the problems; problems in the tokens never throw.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> or <paramref name="basePath"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The rules cannot map <typeparamref name="T"/>, or it has no constructor a creation can use (the generator's
-    /// <c>AMB0610</c>: no public parameterless constructor and no public constructor whose parameters all match mapped members).
+    /// The rules cannot map <typeparamref name="T"/>, or a creation cannot use it, as the generator warns: no public
+    /// parameterless constructor and no public constructor whose parameters all match mapped members (<c>AMB0610</c>), or
+    /// a C# <c>required</c> member that is not mapped and no constructor marked <c>[SetsRequiredMembers]</c> (<c>AMB0614</c>).
     /// </exception>
     [RequiresUnreferencedCode(Unreferenced)]
     [RequiresDynamicCode(Dynamic)]
@@ -190,9 +191,9 @@ public sealed class TokenReflectionContext
     {
         Check(set, basePath);
         var type = reader.For(typeof(T));
-        if (!type.CanCreate)
+        if (type.CreateProblem is { } problem)
         {
-            throw new InvalidOperationException("AMB0610: The type '" + MappingRules.Display(typeof(T)) + "' has no public parameterless constructor and no public constructor whose parameters all match mapped members, so it cannot be created; populate an instance instead.");
+            throw new InvalidOperationException(problem);
         }
 
         var scope = set.Scope(basePath);

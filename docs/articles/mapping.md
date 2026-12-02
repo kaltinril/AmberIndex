@@ -75,7 +75,7 @@ Here the boss's tokens are in a `Boss` group of a larger file:
 
 [!code-csharp[](../../tests/AmberIndex.Reflection.Tests/Docs/MappingSnippets.cs#populate)]
 
-`Create` does the same with a new object. The type needs a public parameterless constructor, or a public constructor whose parameters all match mapped members. The generator reports `AMB0610` when it has neither, and the context gets no `Create` for it.
+`Create` does the same with a new object. The type needs a public parameterless constructor, or a public constructor whose parameters all match mapped members; a struct is created with its parameterless constructor (its default value when it declares none) and never a parameterized one. The generator reports `AMB0610` when a class has neither, and the context gets no `Create` for it. A C# `required` member must be set by `Create`, so one that is not mapped (`[TokenIgnore]`) also leaves the type without `Create`, with `AMB0614`, unless the constructor is marked `[SetsRequiredMembers]`.
 
 [!code-csharp[](../../tests/AmberIndex.Reflection.Tests/Docs/MappingSnippets.cs#create)]
 
@@ -127,6 +127,7 @@ Give `[TokenMappable]` the token file and the group the type is read from, and m
 | AMB0611 | A member has no token in the file. |
 | AMB0612 | A token's type does not fit its member. |
 | AMB0613 | No `AdditionalFiles` item matches `File`. |
+| AMB0615 | More than one `AdditionalFiles` item ends with `File`; give it more of the path. |
 
 The check changes nothing at run time. `Populate` still reads whatever set and base path you give it.
 
@@ -178,7 +179,7 @@ A dictionary key is checked when the object is written, because the generator ca
 | `[TokenDeprecated]`, `[TokenDeprecated("reason")]` | a member | Writes `$deprecated` as `true` or the reason. |
 | `[TokenType("...")]` | a member | Names the DTCG type when the member's type alone does not say. The generator checks that it fits. |
 | `[TokenPath("Shared.Gravity")]` | a member | Reads the member from that absolute path instead of below the base path. |
-| `[TokenRequired]` | a member | Makes a missing token a `MissingRequired` problem. |
+| `[TokenRequired]` | a member | Makes a missing token a `MissingRequired` problem. A C# `required` member is required in the same way; `Create` gives it its default value when the token is missing. |
 
 ## Generators or reflection
 

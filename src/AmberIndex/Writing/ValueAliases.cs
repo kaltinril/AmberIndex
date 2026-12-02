@@ -91,7 +91,7 @@ internal static class ValueAliases
                 if (position.Syntax == ValueReferenceSyntax.Curly)
                 {
                     var reader = new Utf8JsonReader(raw.Utf8.Span.Slice(position.Start, position.Length));
-                    if (reader.Read() && TryGetString(ref reader, out var text) && AliasSyntax.Parse(text, out _, out _) == CurlyReferenceKind.Reference)
+                    if (reader.Read() && JsonStrings.TryGetStringOrEmpty(ref reader, out var text) && AliasSyntax.Parse(text, out _, out _) == CurlyReferenceKind.Reference)
                     {
                         sites.Add(new ReferenceText(new TextSpan(offset + position.Start, position.Length), text, isPointer: false));
                     }
@@ -119,7 +119,7 @@ internal static class ValueAliases
                     sites.Add(pointer);
                 }
                 else if (reader.TokenType == JsonTokenType.String && aliases && IsBraced(ref reader)
-                    && TryGetString(ref reader, out var text) && AliasSyntax.Parse(text, out _, out _) == CurlyReferenceKind.Reference)
+                    && JsonStrings.TryGetStringOrEmpty(ref reader, out var text) && AliasSyntax.Parse(text, out _, out _) == CurlyReferenceKind.Reference)
                 {
                     sites.Add(new ReferenceText(new TextSpan(offset + (int)reader.TokenStartIndex, reader.ValueSpan.Length + 2), text, isPointer: false));
                 }
@@ -136,7 +136,7 @@ internal static class ValueAliases
     {
         pointer = default;
         if (!(probe.Read() && probe.TokenType == JsonTokenType.PropertyName && JsonStrings.TextEquals(ref probe, "$ref"u8)
-            && probe.Read() && probe.TokenType == JsonTokenType.String && TryGetString(ref probe, out var text)))
+            && probe.Read() && probe.TokenType == JsonTokenType.String && JsonStrings.TryGetStringOrEmpty(ref probe, out var text)))
         {
             return false;
         }
@@ -153,15 +153,6 @@ internal static class ValueAliases
 
     private static bool IsBraced(ref Utf8JsonReader reader)
     {
-        var raw = reader.ValueSpan;
-        return reader.ValueIsEscaped || (raw.Length >= 2 && raw[0] == (byte)'{' && raw[raw.Length - 1] == (byte)'}');
-    }
-
-    // An escaped unpaired surrogate has no string form, and such a string is no reference.
-    private static bool TryGetString(ref Utf8JsonReader reader, out string text)
-    {
-        var decoded = JsonStrings.TryGetString(ref reader, out var value);
-        text = value ?? string.Empty;
-        return decoded;
+        return reader.ValueIsEscaped || AliasSyntax.IsBraced(reader.ValueSpan);
     }
 }

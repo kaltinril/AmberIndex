@@ -3,60 +3,63 @@ using System.Globalization;
 namespace AmberIndex;
 
 /// <summary>
-/// The names of <see cref="TokenErrorKind"/> and <see cref="TokenErrorSeverity"/> values for messages, from a switch:
+/// The names of <see cref="TokenErrorKind"/> and <see cref="TokenErrorSeverity"/> values for messages, from a table:
 /// never <c>Enum.ToString</c>, which needs reflection metadata that trimming and Native AOT may remove (object model
 /// section 5).
 /// </summary>
 internal static class TokenErrorNames
 {
-    public static string Of(TokenErrorKind kind) => kind switch
-    {
-        TokenErrorKind.MalformedJson => "MalformedJson",
-        TokenErrorKind.MissingRootValue => "MissingRootValue",
-        TokenErrorKind.InvalidUtf8 => "InvalidUtf8",
-        TokenErrorKind.UnsupportedEncoding => "UnsupportedEncoding",
-        TokenErrorKind.StrictJsonViolation => "StrictJsonViolation",
-        TokenErrorKind.NestingTooDeep => "NestingTooDeep",
-        TokenErrorKind.DuplicateKey => "DuplicateKey",
-        TokenErrorKind.InvalidName => "InvalidName",
-        TokenErrorKind.CaseOnlyNameCollision => "CaseOnlyNameCollision",
-        TokenErrorKind.EmptyName => "EmptyName",
-        TokenErrorKind.ValueAndChildren => "ValueAndChildren",
-        TokenErrorKind.InvalidRootToken => "InvalidRootToken",
-        TokenErrorKind.IncompleteToken => "IncompleteToken",
-        TokenErrorKind.InvalidMember => "InvalidMember",
-        TokenErrorKind.UnknownProperty => "UnknownProperty",
-        TokenErrorKind.InvalidPropertyValue => "InvalidPropertyValue",
-        TokenErrorKind.MissingType => "MissingType",
-        TokenErrorKind.UnknownType => "UnknownType",
-        TokenErrorKind.TypeMismatch => "TypeMismatch",
-        TokenErrorKind.NumberOutOfRange => "NumberOutOfRange",
-        TokenErrorKind.InvalidAliasSyntax => "InvalidAliasSyntax",
-        TokenErrorKind.MissingAliasTarget => "MissingAliasTarget",
-        TokenErrorKind.AliasToGroup => "AliasToGroup",
-        TokenErrorKind.CircularAlias => "CircularAlias",
-        TokenErrorKind.InvalidPointer => "InvalidPointer",
-        TokenErrorKind.PointerTargetNotToken => "PointerTargetNotToken",
-        TokenErrorKind.RefAndValue => "RefAndValue",
-        TokenErrorKind.MissingPointerTarget => "MissingPointerTarget",
-        TokenErrorKind.ExternalReference => "ExternalReference",
-        TokenErrorKind.MissingExtendsTarget => "MissingExtendsTarget",
-        TokenErrorKind.ExtendsTargetNotGroup => "ExtendsTargetNotGroup",
-        TokenErrorKind.CircularExtends => "CircularExtends",
-        TokenErrorKind.ExtendsTooLarge => "ExtendsTooLarge",
-        TokenErrorKind.DependsOnBrokenToken => "DependsOnBrokenToken",
-        TokenErrorKind.PathNotFound => "PathNotFound",
-        TokenErrorKind.UnknownUnit => "UnknownUnit",
-        TokenErrorKind.UnknownColorSpace => "UnknownColorSpace",
-        TokenErrorKind.InvalidColorHex => "InvalidColorHex",
-        TokenErrorKind.ReadFailed => "ReadFailed",
-        TokenErrorKind.ConversionFailed => "ConversionFailed",
-        TokenErrorKind.FileTooLarge => "FileTooLarge",
-        TokenErrorKind.AliasChainTooLong => "AliasChainTooLong",
-        TokenErrorKind.LegacyValueForm => "LegacyValueForm",
-        // A value this build does not name prints as its number, so TokenError.ToString never throws.
-        _ => ((int)kind).ToString(CultureInfo.InvariantCulture),
-    };
+    // Indexed by the kind's value, in declaration order.
+    private static readonly string[] Kinds =
+    [
+        "MalformedJson",
+        "MissingRootValue",
+        "InvalidUtf8",
+        "UnsupportedEncoding",
+        "StrictJsonViolation",
+        "NestingTooDeep",
+        "DuplicateKey",
+        "InvalidName",
+        "CaseOnlyNameCollision",
+        "EmptyName",
+        "ValueAndChildren",
+        "InvalidRootToken",
+        "IncompleteToken",
+        "InvalidMember",
+        "UnknownProperty",
+        "InvalidPropertyValue",
+        "MissingType",
+        "UnknownType",
+        "TypeMismatch",
+        "NumberOutOfRange",
+        "InvalidAliasSyntax",
+        "MissingAliasTarget",
+        "AliasToGroup",
+        "CircularAlias",
+        "InvalidPointer",
+        "PointerTargetNotToken",
+        "RefAndValue",
+        "MissingPointerTarget",
+        "ExternalReference",
+        "MissingExtendsTarget",
+        "ExtendsTargetNotGroup",
+        "CircularExtends",
+        "ExtendsTooLarge",
+        "DependsOnBrokenToken",
+        "PathNotFound",
+        "UnknownUnit",
+        "UnknownColorSpace",
+        "InvalidColorHex",
+        "ReadFailed",
+        "ConversionFailed",
+        "FileTooLarge",
+        "AliasChainTooLong",
+        "LegacyValueForm",
+    ];
+
+    // A value this build does not name prints as its number, so TokenError.ToString never throws.
+    public static string Of(TokenErrorKind kind) =>
+        (uint)kind < (uint)Kinds.Length ? Kinds[(int)kind] : ((int)kind).ToString(CultureInfo.InvariantCulture);
 
     public static string Of(TokenErrorSeverity severity) => severity == TokenErrorSeverity.Error ? "Error" : "Warning";
 }

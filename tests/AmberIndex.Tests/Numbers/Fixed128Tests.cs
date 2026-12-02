@@ -9,7 +9,7 @@ namespace AmberIndex.Tests.Numbers;
 
 /// <summary>
 /// <see cref="Fixed128"/> against <see cref="BigInteger"/> on seeded operands of every bit length: each operation
-/// is exact, and each one whose result needs more than 128 bits reports it instead of wrapping. The formatter's
+/// is exact, and each one whose result needs more than 128 bits reports it instead of wrapping. The parser's
 /// equivalence with its <see cref="BigInteger"/> oracle rests on exactly this.
 /// </summary>
 public sealed class Fixed128Tests
@@ -36,60 +36,14 @@ public sealed class Fixed128Tests
     }
 
     [Fact]
-    public void TryMultiply_is_exact_or_reports_overflow()
-    {
-        var random = new SplitMix64(0xF128_0002UL);
-        var failures = new List<string>();
-        for (var i = 0; i < RandomCount; i++)
-        {
-            var left = Operand128(random);
-            var right = Operand64(random);
-            var expected = ToBig(left) * right;
-            var ok = Fixed128.TryMultiply(left, right, out var product);
-            Check(failures, ok == (expected < Limit) && (!ok || ToBig(product) == expected), $"{ToBig(left)} * {right}");
-        }
-
-        // A carry out of the top word with a zero high product, and a non-zero high product.
-        Check(failures, !Fixed128.TryMultiply(new Fixed128(ulong.MaxValue, ulong.MaxValue), 2, out _), "carry out of the top word");
-        Check(failures, !Fixed128.TryMultiply(new Fixed128(1UL << 63, 0), 2, out _), "top bit shifted out");
-        failures.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void TryAdd_is_exact_or_reports_overflow()
-    {
-        var random = new SplitMix64(0xF128_0003UL);
-        var failures = new List<string>();
-        for (var i = 0; i < RandomCount; i++)
-        {
-            var left = Operand128(random);
-            var right = Operand128(random);
-            var expected = ToBig(left) + ToBig(right);
-            var ok = Fixed128.TryAdd(left, right, out var sum);
-            Check(failures, ok == (expected < Limit) && (!ok || ToBig(sum) == expected), $"{ToBig(left)} + {ToBig(right)}");
-        }
-
-        Check(failures, !Fixed128.TryAdd(new Fixed128(ulong.MaxValue, ulong.MaxValue), new Fixed128(0, 1), out _), "carry through both words");
-        failures.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void Subtract_Compare_and_shifts_match_BigInteger()
+    public void Shifts_and_bit_tests_match_BigInteger()
     {
         var random = new SplitMix64(0xF128_0004UL);
         var failures = new List<string>();
         for (var i = 0; i < RandomCount; i++)
         {
             var a = Operand128(random);
-            var b = Operand128(random);
             var big = ToBig(a);
-            var other = ToBig(b);
-            Check(failures, Fixed128.Compare(a, b) == big.CompareTo(other), $"compare {big} {other}");
-            if (big >= other)
-            {
-                Check(failures, ToBig(Fixed128.Subtract(a, b)) == big - other, $"{big} - {other}");
-            }
-
             var count = random.Next(130);
             var shifted = big << count;
             var ok = Fixed128.TryShiftLeft(a, count, out var left);

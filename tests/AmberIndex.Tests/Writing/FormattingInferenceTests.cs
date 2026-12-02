@@ -14,14 +14,13 @@ namespace AmberIndex.Tests.Writing;
 public sealed class FormattingInferenceTests
 {
     [Fact]
-    public void Default_profile_is_two_space_lf_with_a_final_newline()
+    public void Default_profile_is_two_space_lf()
     {
         var profile = FormattingProfile.Default;
 
         profile.IndentUnit.ShouldBe("  ");
         profile.Newline.ShouldBe("\n");
         profile.NameSeparator.ShouldBe(": ");
-        profile.FinalNewline.ShouldBeTrue();
         profile.Compact.ShouldBeFalse();
         profile.TrailingCommas.ShouldBeFalse();
     }
@@ -61,7 +60,6 @@ public sealed class FormattingInferenceTests
         formatting.Profile.IndentUnit.ShouldBe("    ");
         formatting.Profile.Newline.ShouldBe("\r\n");
         formatting.Profile.NameSeparator.ShouldBe(": ");
-        formatting.Profile.FinalNewline.ShouldBeFalse();
         formatting.Profile.Compact.ShouldBeFalse();
 
         // The root brace follows the BOM, which is not indentation.
@@ -81,7 +79,6 @@ public sealed class FormattingInferenceTests
 
         formatting.Profile.IndentUnit.ShouldBe("  ");
         formatting.Profile.Newline.ShouldBe("\n");
-        formatting.Profile.FinalNewline.ShouldBeTrue();
         formatting.ForInsertion(OffsetOf(source, "\"large\": {")).MemberIndent.ShouldBe("      ");
     }
 
@@ -128,16 +125,6 @@ public sealed class FormattingInferenceTests
     }
 
     [Theory]
-    [InlineData("\n", true)]
-    [InlineData("", false)]
-    public void Final_newline_is_inferred(string end, bool expected)
-    {
-        var source = Bytes.Utf8("{\n  \"a\": 1\n}" + end);
-
-        DocumentFormatting.Infer(source).Profile.FinalNewline.ShouldBe(expected);
-    }
-
-    [Theory]
     [InlineData(":")]
     [InlineData(": ")]
     [InlineData(" : ")]
@@ -173,7 +160,6 @@ public sealed class FormattingInferenceTests
         formatting.Profile.Compact.ShouldBeTrue();
         formatting.Profile.NameSeparator.ShouldBe(":");
         formatting.Profile.InlineGap.ShouldBe(string.Empty);
-        formatting.Profile.FinalNewline.ShouldBeFalse();
 
         var root = formatting.ForInsertion(0);
         root.ContainerIsSingleLine.ShouldBeTrue();

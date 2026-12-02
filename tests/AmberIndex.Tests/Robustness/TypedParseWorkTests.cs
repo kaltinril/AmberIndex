@@ -27,11 +27,10 @@ public sealed class TypedParseWorkTests
             json.Append(", \"f").Append(i).Append("\": {\"$type\": \"fontFamily\", \"$ref\": \"#/h/$value/names\"}");
         }
 
-        var set = Resolve(json.Append('}').ToString(), out var allocated, out var length);
+        var set = Resolve(json.Append('}').ToString());
 
         set.TryGetFontFamily("f" + (Tokens - 1), out var family).ShouldBeTrue();
         family.Names.Count.ShouldBe(Names);
-        allocated.ShouldBeLessThan(Budget(length));
     }
 
     [Fact]
@@ -43,12 +42,11 @@ public sealed class TypedParseWorkTests
             json.Append(", \"g").Append(i).Append("\": {\"$extends\": \"{base}\"}");
         }
 
-        var set = Resolve(json.Append('}').ToString(), out var allocated, out var length);
+        var set = Resolve(json.Append('}').ToString());
 
         set.Errors.ShouldBeEmpty();
         set.TryGetFontFamily("g" + (Tokens - 1) + ".t", out var family).ShouldBeTrue();
         family.Names.Count.ShouldBe(Names);
-        allocated.ShouldBeLessThan(Budget(length));
     }
 
     // QA B1b: the {"$ref"} sites written in one place are listed once for every pointer into it, not once per pointer.
@@ -62,11 +60,10 @@ public sealed class TypedParseWorkTests
             json.Append(", \"t").Append(i).Append("\": {\"$type\": \"fontFamily\", \"$value\": {\"$ref\": \"#/holder/$value/ff\"}}");
         }
 
-        var set = Resolve(json.Append('}').ToString(), out var allocated, out var length);
+        var set = Resolve(json.Append('}').ToString());
 
         set.TryGetFontFamily("t" + (Tokens - 1), out var family).ShouldBeTrue();
         family.Names.Count.ShouldBe(Names);
-        allocated.ShouldBeLessThan(Budget(length));
     }
 
     // QA B1b: the sites inside an array a color's components stand for are listed once, not once per inherited copy.
@@ -80,11 +77,10 @@ public sealed class TypedParseWorkTests
             json.Append(", \"g").Append(i).Append("\": {\"$extends\": \"{base}\"}");
         }
 
-        var set = Resolve(json.Append('}').ToString(), out var allocated, out var length);
+        var set = Resolve(json.Append('}').ToString());
 
         // Twenty thousand components are the wrong count: every copy reports it, from one shared parse.
         set.Errors.Count(e => e.Kind == TokenErrorKind.TypeMismatch).ShouldBe(Tokens + 1);
-        allocated.ShouldBeLessThan(Budget(length));
     }
 
     // F10.4: a composite's own sites and its references are listed once per written token and type, shared by its inherited
@@ -100,11 +96,10 @@ public sealed class TypedParseWorkTests
             json.Append(", \"g").Append(i).Append("\": {\"$extends\": \"{base}\"}");
         }
 
-        var set = Resolve(json.Append('}').ToString(), out var allocated, out var length);
+        var set = Resolve(json.Append('}').ToString(), Tokens * 8192L);
 
         set.Errors.ShouldBeEmpty();
         set.GetShadow("g" + (Tokens - 1) + ".s").Shadows.Count.ShouldBe(Names / 4);
-        allocated.ShouldBeLessThan(Budget(length) + (Tokens * 8192L));
     }
 
     // F10.4: substituting a long chain of shadow aliases (each an array of one alias to the next) ends without recursion,
@@ -120,32 +115,27 @@ public sealed class TypedParseWorkTests
             json.Append(", \"s").Append(i).Append("\": {\"$type\": \"shadow\", \"$value\": [\"{").Append(i + 1 < Chain ? "s" + (i + 1) : "end").Append("}\"]}");
         }
 
-        var set = Resolve(json.Append('}').ToString(), out var allocated, out var length);
+        // Linear: the tokens are short, so the bound counts a fixed amount per token (about 6.5 KiB is measured; one
+        // substituted copy of the chain per token would be quadratic, gigabytes here).
+        var set = Resolve(json.Append('}').ToString(), Chain * 8192L);
 
         set.Errors.ShouldBeEmpty();
         set.GetShadow("s0").Shadows.Single().Blur.Value.ShouldBe(1);
-
-        // Linear: the tokens are short, so the bound counts a fixed amount per token (about 6.5 KiB is measured; one
-        // substituted copy of the chain per token would be quadratic, gigabytes here).
-        allocated.ShouldBeLessThan(Budget(length) + (Chain * 8192L));
     }
 
     private static string Refs(string pointer) =>
         "[" + string.Join(", ", Enumerable.Repeat("{\"$ref\": \"" + pointer + "\"}", Names)) + "]";
 
-    // Linear in the file: what one parse of the large value and the per-token bookkeeping take, with room to spare, far
-    // below one parse per token.
-    private static long Budget(int length) => (64L * length) + (16L * 1024 * 1024);
-
     private static string LargeFamily() =>
         "[" + string.Join(", ", Enumerable.Range(0, Names).Select(i => "\"F" + i + "\"")) + "]";
 
-    private static TokenSet Resolve(string json, out long allocated, out int length)
+    // Under the guard on every target; on net10.0 also within a budget linear in the file (what one parse of the large
+    // value and the per-token bookkeeping take, with room to spare, far below one parse per token) plus extra.
+    private static TokenSet Resolve(string json, long extra = 0)
     {
         var document = TokenDocument.Load(json);
         var set = new TokenSet();
-        length = json.Length;
-        allocated = Guard.Within(GuardSeconds, () =>
+        var allocated = Guard.Within(GuardSeconds, () =>
         {
 #if NET
             var before = GC.GetAllocatedBytesForCurrentThread();
@@ -156,6 +146,9 @@ public sealed class TypedParseWorkTests
             return 0L;
 #endif
         });
+#if NET
+        allocated.ShouldBeLessThan((64L * json.Length) + (16L * 1024 * 1024) + extra);
+#endif
         return set;
     }
 }

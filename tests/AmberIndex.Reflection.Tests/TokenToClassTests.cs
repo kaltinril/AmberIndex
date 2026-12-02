@@ -17,6 +17,7 @@ using NotCreatable = AmberIndex.Reflection.Tests.Models.NotCreatable;
 using ReadOverrides = AmberIndex.Reflection.Tests.Models.ReadOverrides;
 using Policy = AmberIndex.Reflection.Tests.Models.Policy;
 using Records = AmberIndex.Reflection.Tests.Models.Records;
+using Required = AmberIndex.Reflection.Tests.Models.Required;
 using Snapshot = AmberIndex.Reflection.Tests.Models.Snapshot;
 using Typed = AmberIndex.Reflection.Tests.Models.Typed;
 using Unreadable = AmberIndex.Reflection.Tests.Models.Unreadable;
@@ -139,6 +140,25 @@ public sealed class TokenToClassTests
             case "Wide": Both(new Conversion.WideBox(), new Conversion.WideBox(), (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty); break;
             default: Both(new Conversion.NullableFloatBox(), new Conversion.NullableFloatBox(), (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty); break;
         }
+    }
+
+    // A float member reads the float the token's text rounds to through both routes, as TokenSet.GetSingle does: rounding
+    // the double again gives 1f for this text, one float below.
+    [Fact]
+    public void A_float_member_reads_the_float_its_text_rounds_to_as_generated_code_reads_it()
+    {
+        var set = Set("""{"Value": {"$type": "number", "$value": 1.00000005960464477550}}""");
+        var (reflectedFloat, generatedFloat) = (new Conversion.FloatBox(), new Conversion.FloatBox());
+        var (reflectedNullable, generatedNullable) = (new Conversion.NullableFloatBox(), new Conversion.NullableFloatBox());
+
+        var (floatResult, _) = Both(reflectedFloat, generatedFloat, (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty);
+        var (nullableResult, _) = Both(reflectedNullable, generatedNullable, (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty);
+
+        floatResult.Errors.ShouldBeEmpty();
+        nullableResult.Errors.ShouldBeEmpty();
+        reflectedFloat.Value.ShouldBe(set.GetSingle("Value"));
+        reflectedFloat.Value.ShouldBe(1.0000001f);
+        reflectedNullable.Value.ShouldBe(1.0000001f);
     }
 
     // A long or ulong reads from the token's digits through both routes, never through a double: exact past 2^53, and a
@@ -382,6 +402,72 @@ public sealed class TokenToClassTests
 
         // The boss also writes as the generator writes it (it is a [TokenSerializable] type too).
         Reflection.ToDocument(reflectedBoss).ToString().ShouldBe(Boss.GameTokenContext.ToDocument(generatedBoss).ToString());
+    }
+
+    // TokenMappingTests.Create_sets_required_members_and_a_required_member_is_a_required_token: a C# required member is a
+    // required token through both routes and gets its default when the token is missing; [SetsRequiredMembers] lets
+    // Create keep what the constructor gave an ignored one.
+    [Fact]
+    public void Required_members_are_required_tokens_and_get_their_default_without_one_as_generated_code_gives_it()
+    {
+        var set = Set("""{"Speed": {"$type": "number", "$value": 3}}""");
+
+        var reflectedCreate = Reflection.Create(set, string.Empty, out Required.Boss reflected);
+        var generatedCreate = Required.Context.Create(set, string.Empty, out Required.Boss generated);
+        Same.Result(reflectedCreate, generatedCreate);
+        Same.State(reflected, generated);
+        (reflected.Speed, reflected.Armor, reflected.Health).ShouldBe((3d, 0d, 10d));
+        reflectedCreate.Errors.Select(e => (e.Kind, e.Member)).ShouldBe([(TokenMappingErrorKind.MissingRequired, "Boss.Armor")]);
+
+        var (populated, _) = Both(new Required.Boss { Speed = 1, Armor = 2 }, new Required.Boss { Speed = 1, Armor = 2 }, (t, b) => Reflection.Populate(t, set, b), (t, b) => Required.Context.Populate(t, set, b), string.Empty);
+        populated.AppliedMembers.ShouldBe(["Boss.Speed"]);
+        populated.Errors.Select(e => e.Kind).ShouldBe([TokenMappingErrorKind.MissingRequired]);
+
+        Same.Result(Reflection.Create(set, string.Empty, out Required.Seeded reflectedSeeded), Required.Context.Create(set, string.Empty, out Required.Seeded generatedSeeded));
+        Same.State(reflectedSeeded, generatedSeeded);
+        reflectedSeeded.Seed.ShouldBe(7);
+    }
+
+    // TokenMappingTests.A_required_member_create_cannot_set_is_a_warning_unless_the_constructor_sets_required_members:
+    // Populate works, Create throws naming the member.
+    [Fact]
+    public void A_required_member_create_cannot_set_populates_and_refuses_create()
+    {
+        var set = Set("""{"Speed": {"$type": "number", "$value": 2}}""");
+        var target = new Unreadable.UnsetRequired { Seed = 1 };
+
+        Reflection.Populate(target, set, string.Empty).AppliedMembers.ShouldBe(["UnsetRequired.Speed"]);
+        target.Speed.ShouldBe(2);
+        var error = Should.Throw<InvalidOperationException>(() => Reflection.Create(set, string.Empty, out Unreadable.UnsetRequired _));
+        error.Message.ShouldContain("AMB0614:", Case.Sensitive);
+        error.Message.ShouldContain("'Seed'", Case.Sensitive);
+    }
+
+    // TokenMappingTests.A_policy_name_another_member_reads_is_a_duplicate.
+    [Fact]
+    public void A_policy_name_another_member_reads_throws_the_duplicate_diagnostic()
+    {
+        var context = new TokenReflectionContext(TokenNamingPolicy.CamelCase, ignoreCase: false);
+
+        var error = Should.Throw<InvalidOperationException>(() => context.Populate(new Unreadable.PolicyTwins(), Set("{}"), string.Empty));
+
+        error.Message.ShouldContain("AMB0608:", Case.Sensitive);
+        error.Message.ShouldContain("'Speed' and 'Other'", Case.Sensitive);
+        error.Message.ShouldContain("both read 'speed'", Case.Sensitive);
+    }
+
+    // TokenMappingTests.Create_builds_a_struct_with_its_parameterless_constructor_never_a_parameterized_one.
+    [Fact]
+    public void A_struct_is_created_with_its_parameterless_constructor_as_generated_code_creates_it()
+    {
+        var set = Set("""{"Width": {"$type": "number", "$value": 3}, "Height": {"$type": "number", "$value": 4}}""");
+
+        var reflectedCreate = Reflection.Create(set, string.Empty, out Records.Size reflected);
+
+        Same.Result(reflectedCreate, Records.Context.Create(set, string.Empty, out Records.Size generated));
+        Same.State(reflected, generated);
+        reflected.ShouldBe(default(Records.Size));
+        reflectedCreate.UnmatchedMembers.ShouldBe(["Size.Width", "Size.Height"]);
     }
 
     // TokenMappingTests.A_type_with_no_constructor_create_can_use_gets_populate_and_a_warning: Populate works, Create throws.

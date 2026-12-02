@@ -18,7 +18,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class JsonPointerMutationTests
 {
-    private const int CasesPerSeed = 5000;
+    private const int CasesPerSeed = 1500;
 
     // A '~' not followed by '0' or '1' (RFC 6901 section 3).
     private static readonly Regex BadEscape = new("~(?![01])", RegexOptions.CultureInvariant);

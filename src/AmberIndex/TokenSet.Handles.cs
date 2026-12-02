@@ -201,14 +201,14 @@ public sealed partial class TokenSet
 
     private static bool ReadSingle(ResolvedToken token, out float value)
     {
-        var read = ReadDouble(token, out var number) && !float.IsInfinity((float)number);
-        value = read ? (float)number : 0;
+        var read = TryValue(token, out var kind, out _, out value, out _, out _) && kind == TokenValueKind.Number && !float.IsInfinity(value);
+        value = read ? value : 0;
         return read;
     }
 
     private static bool ReadDouble(ResolvedToken token, out double value)
     {
-        var read = TryValue(token, out var kind, out value, out _, out _) && kind == TokenValueKind.Number;
+        var read = TryValue(token, out var kind, out value, out _, out _, out _) && kind == TokenValueKind.Number;
         value = read ? value : 0;
         return read;
     }
@@ -220,7 +220,7 @@ public sealed partial class TokenSet
         return read;
     }
 
-    private static bool ReadRaw(ResolvedToken token, out RawTokenValue value) => TryValue(token, out _, out _, out _, out value);
+    private static bool ReadRaw(ResolvedToken token, out RawTokenValue value) => TryValue(token, out _, out _, out _, out _, out value);
 
     /// <summary>One handle type's live handles, by slot and by path; changed only under the set's writer lock.</summary>
     private sealed class HandleColumn<THandle>

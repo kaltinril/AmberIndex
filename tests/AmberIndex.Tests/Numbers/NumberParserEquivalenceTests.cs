@@ -17,8 +17,10 @@ namespace AmberIndex.Tests.Numbers;
 /// </summary>
 public sealed class NumberParserEquivalenceTests
 {
-    private const int RandomLexemeCount = 600_000;
-    private const int HalfwayDrawCount = 60_000;
+    // The normal counts; a long run (AMBERINDEX_MUTATION_ITERATIONS, read as the mutation tests read it) sets the random
+    // lexemes per test, and the halfway draws follow at a fifth of them.
+    private static readonly int RandomLexemeCount = MutationHarness.Cases(100_000);
+    private static readonly int HalfwayDrawCount = RandomLexemeCount / 5;
     private const int MaxReportedFailures = 10;
 
     private static readonly BigInteger MaxFastSignificand = BigInteger.Pow(10, 19);

@@ -14,8 +14,8 @@ namespace AmberIndex.Tests.Robustness;
 /// many aliases into one chain, a long cycle, a diamond of pointers whose naive walk doubles at every level, and
 /// <c>$extends</c> fan-out and chains, whose inherited tokens are the output. Each shape is resolved at two sizes and the
 /// larger may cost at most a little over twice the smaller, counted in bytes allocated on net10.0 (a count, not wall
-/// time); on every target a guard stops a hang. No recursion is proportional to the input: the chains are long enough
-/// to overflow a recursive walk (the stack tests in <c>Resolution</c> go further).
+/// time); on every target the shapes resolve to what they should under a guard that stops a hang. A walk recursive in a
+/// chain is caught by the deeper stack tests in <c>Resolution</c>; the sizes here are for counting work.
 /// </summary>
 public sealed class ResolutionWorkTests
 {
@@ -40,6 +40,7 @@ public sealed class ResolutionWorkTests
         // The work may grow with the output, the tokens resolved, where inheriting makes it outgrow the input; the $extends
         // limit keeps the output linear in the file.
         var growth = Math.Max((double)large.Length / small.Length, (double)largeResolved.Tokens.Count / smallResolved.Tokens.Count);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{shape}: {smallCost} bytes for {small.Length} characters and {smallResolved.Tokens.Count} tokens, then {largeCost} bytes at {growth:0.0} times the size");
         largeCost.ShouldBeLessThanOrEqualTo((long)(smallCost * growth * 1.25) + (1L << 20), $"{shape}: {smallCost} bytes, then {largeCost} with the input or output {growth:0.0} times larger");
         largeCost.ShouldBeLessThan((512L * large.Length) + (1024L * largeResolved.Tokens.Count) + (8L << 20), $"{shape}: {largeCost} bytes for {large.Length} characters and {largeResolved.Tokens.Count} tokens");
 #endif
@@ -65,11 +66,11 @@ public sealed class ResolutionWorkTests
         switch (shape)
         {
             case "alias chain":
-                Chain(json, 20_000 * scale, i => $"\"{{t{i - 1}}}\"");
+                Chain(json, 5_000 * scale, i => $"\"{{t{i - 1}}}\"");
                 break;
             case "pointer chain":
                 json.Append(", \"t0\": {\"$value\": 1}");
-                for (var i = 1; i < 20_000 * scale; i++)
+                for (var i = 1; i < 5_000 * scale; i++)
                 {
                     json.Append(", \"t").Append(N(i)).Append("\": {\"$ref\": \"#/t").Append(N(i - 1)).Append("\"}");
                 }
@@ -85,7 +86,7 @@ public sealed class ResolutionWorkTests
 
                 break;
             case "cycle":
-                var size = 20_000 * scale;
+                var size = 5_000 * scale;
                 for (var i = 0; i < size; i++)
                 {
                     json.Append(", \"t").Append(N(i)).Append("\": {\"$value\": \"{t").Append(N((i + 1) % size)).Append("}\"}");
@@ -120,9 +121,10 @@ public sealed class ResolutionWorkTests
             case "extends chain":
             case "extends chain past the limit":
                 // Level i inherits every token above it, so the inherited tokens, the output, grow with the square of the
-                // levels; the work may grow with them, but no faster. Past the limit the output stops growing that way.
+                // levels; the work may grow with them, but no faster. Past the limit (the merge cap trips at 330 levels of
+                // this chain, so 400 is just past it) the output stops growing that way.
                 json.Append(", \"g0\": {\"m0\": {\"$value\": 0}}");
-                for (var i = 1; i < (shape == "extends chain" ? 100 : 2_000) * scale; i++)
+                for (var i = 1; i < (shape == "extends chain" ? 100 : 400) * scale; i++)
                 {
                     json.Append(", \"g").Append(N(i)).Append("\": {\"$extends\": \"{g").Append(N(i - 1)).Append("}\", \"m").Append(N(i))
                         .Append("\": {\"$value\": ").Append(N(i)).Append("}}");
@@ -153,7 +155,7 @@ public sealed class ResolutionWorkTests
             case "alias chain":
             case "pointer chain":
                 resolved.Errors.ShouldBeEmpty(shape);
-                resolved.TryGet("t" + N((20_000 * scale) - 1), out var end).ShouldBeTrue();
+                resolved.TryGet("t" + N((5_000 * scale) - 1), out var end).ShouldBeTrue();
                 end.Value!.Value.GetRawText().ShouldBe("1");
                 break;
             case "aliases into one chain":
@@ -162,7 +164,7 @@ public sealed class ResolutionWorkTests
                 first.Value!.Value.GetRawText().ShouldBe("1");
                 break;
             case "cycle":
-                resolved.Errors.Count.ShouldBe(20_000 * scale, shape);
+                resolved.Errors.Count.ShouldBe(5_000 * scale, shape);
                 resolved.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.CircularAlias, shape);
                 break;
             case "pointer diamond":

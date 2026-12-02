@@ -352,9 +352,8 @@ public sealed class TokenFileWatcher : IDisposable
         exception is IOException or UnauthorizedAccessException or ArgumentException or ObjectDisposedException
             or InvalidOperationException or PlatformNotSupportedException or System.ComponentModel.Win32Exception;
 
-    // A file the watcher watches: inside the directory, and reached without following a link (accepted by default,
-    // 2026-11-30: symbolic links are not followed), so the watcher never reads a file a link inside the directory points
-    // at, wherever that is.
+    // A file the watcher watches: inside the directory, and reached without following a link (symbolic links are not
+    // followed), so the watcher never reads a file a link inside the directory points at, wherever that is.
     private bool IsWatchable(string file) => IsInside(file) && !ThroughLink(file);
 
     // Whether the file, or a folder between it and the watched directory, is a link: any reparse point, on both targets. On

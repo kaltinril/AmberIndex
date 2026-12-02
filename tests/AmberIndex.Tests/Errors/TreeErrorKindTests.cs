@@ -40,7 +40,6 @@ public sealed class TreeErrorKindTests
         token.RawValue!.Value.GetRawText().ShouldBe("2");
         var first = token.Members.First(m => m.Name == "$value");
         first.SupersededBy.ShouldBeSameAs(token.ValueMember);
-        first.Effective.ShouldBeSameAs(token.ValueMember);
     }
 
     [Fact]

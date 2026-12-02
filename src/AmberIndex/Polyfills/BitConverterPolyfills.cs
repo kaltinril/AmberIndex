@@ -1,4 +1,4 @@
-// T01.4.4 polyfill: BitConverter.SingleToUInt32Bits and UInt32BitsToSingle (.NET 6) for the netstandard2.0
+// Polyfill: BitConverter.SingleToUInt32Bits and UInt32BitsToSingle (.NET 6) for the netstandard2.0
 // build, as C# 14 static extension members on BitConverter. Call sites are identical on every target:
 // net10.0 binds to the BCL members, netstandard2.0 to these. Both reinterpret the same 32 bits.
 #if !NET

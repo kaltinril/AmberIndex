@@ -54,6 +54,27 @@ public sealed class TokenMappingCollectorTests
         default(TokenScope).GetNames().ShouldBeEmpty();
     }
 
+    // One value, many systems: a float member of a mapper reads the float TokenSet.GetSingle reads, rounded once from the
+    // written text (rounding the double again gives 1f here), and a number past float's range is refused alike.
+    [Fact]
+    public void A_scope_and_the_collector_read_the_float_GetSingle_reads()
+    {
+        var set = Set("""{"Boss": {"$type": "number", "Spread": {"$value": 1.00000005960464477550}, "Huge": {"$value": 1e39}}}""");
+        var boss = set.Scope("Boss");
+        var c = new TokenMappingCollector(null);
+
+        boss.TryGetSingle("Spread", out var scoped).ShouldBeTrue();
+        c.ReadSingle(boss, "Spread", 0, "Boss.Spread", out var collected).ShouldBeTrue();
+
+        set.GetSingle("Boss.Spread").ShouldBe(1.0000001f);
+        scoped.ShouldBe(set.GetSingle("Boss.Spread"));
+        collected.ShouldBe(set.GetSingle("Boss.Spread"));
+        set.TryGetSingle("Boss.Huge", out _).ShouldBeFalse();
+        boss.TryGetSingle("Huge", out _).ShouldBeFalse();
+        c.ReadSingle(boss, "Huge", 1, "Boss.Huge", out _).ShouldBeFalse();
+        boss.TryGetSingle("Missing", out _).ShouldBeFalse();
+    }
+
     [Fact]
     public void Find_prefers_the_exact_name_then_the_alternative_then_one_name_ignoring_case()
     {

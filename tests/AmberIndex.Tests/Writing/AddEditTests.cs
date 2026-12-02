@@ -67,7 +67,7 @@ public sealed class AddEditTests
         document.AddToken("Enemy.Range", "dimension", "{\"value\": 4, \"unit\": \"px\"}", "Says \"far\".").Error.ShouldBeNull();
 
         var token = document.FindNode("Enemy.Range").ShouldNotBeNull();
-        token.TypeText.ShouldBe("dimension");
+        token.TypeMember!.Text.ShouldBe("dimension");
         token.Description.ShouldBe("Says \"far\".");
         token.RawValue!.Value.GetRawText().ShouldBe("{\"value\": 4, \"unit\": \"px\"}");
     }

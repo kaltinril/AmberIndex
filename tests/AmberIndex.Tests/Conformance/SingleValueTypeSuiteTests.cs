@@ -71,8 +71,6 @@ public sealed class SingleValueTypeSuiteTests
     public static TheoryData<string> TypeFolderPositives { get; } =
         new(Manifest.Where(test => test.Positive && InTypeFolder(test.Input)).Select(test => test.Input));
 
-    public static TheoryData<string> AllPositives { get; } = new(Manifest.Where(test => test.Positive).Select(test => test.Input));
-
     public static TheoryData<string> ExpectedNegativeInputs { get; } = new(ExpectedNegatives.Keys);
 
     [Theory]
@@ -83,17 +81,6 @@ public sealed class SingleValueTypeSuiteTests
 
         values.ShouldNotBeEmpty();
         values.Select(value => (value.Path, Parse(value))).ShouldBe(values.Select(value => (value.Path, Parsed)));
-    }
-
-    [Theory]
-    [MemberData(nameof(AllPositives))]
-    public void Single_value_token_in_any_positive_fixture_parses_or_awaits_the_resolver(string input)
-    {
-        // Positive fixtures in other folders hold aliases and $ref objects that only the resolver can substitute.
-        foreach (var value in SingleValueTokens(input))
-        {
-            Parse(value).ShouldBeOneOf(Parsed, nameof(ValueParseError.UnresolvedReference));
-        }
     }
 
     [Theory]

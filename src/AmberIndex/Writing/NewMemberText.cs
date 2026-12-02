@@ -6,8 +6,8 @@ using AmberIndex.Reading;
 namespace AmberIndex.Writing;
 
 /// <summary>
-/// Writes the text of a new member: a token, an empty group, or either inside new groups, laid out like its neighbours
-/// (F03.4). Groups follow the container they are added to: on one line in a single-line container or a compact document,
+/// Writes the text of a new member: a token, an empty group, or either inside new groups, laid out like its neighbours.
+/// Groups follow the container they are added to: on one line in a single-line container or a compact document,
 /// otherwise one member per line, one indent unit deeper per level. A token follows the nearest token beside it in that
 /// container (on one line or expanded, its padding, separator, indent and trailing comma), else the groups' layout.
 /// </summary>
@@ -187,19 +187,8 @@ internal sealed class NewMemberText
             close--;
         }
 
-        var openPad = source[open] == (byte)'"' ? Ascii(source, span.Start + 1, open) : string.Empty;
-        var closePad = close > open ? Ascii(source, close, span.End - 1) : string.Empty;
+        var openPad = source[open] == (byte)'"' ? JsonText.Ascii(source.AsSpan(span.Start + 1, open - span.Start - 1)) : string.Empty;
+        var closePad = close > open ? JsonText.Ascii(source.AsSpan(close, span.End - 1 - close)) : string.Empty;
         return (openPad, closePad);
-    }
-
-    private static string Ascii(byte[] source, int start, int end)
-    {
-        var chars = new char[end - start];
-        for (var i = 0; i < chars.Length; i++)
-        {
-            chars[i] = (char)source[start + i];
-        }
-
-        return new string(chars);
     }
 }

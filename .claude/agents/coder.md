@@ -40,7 +40,7 @@ Before starting, read `CLAUDE.md` (purpose, coding conventions, TDD) and the rel
 2. **Check conventions**: look at 2-3 nearby files for naming, patterns and style.
 3. **Red**: write the failing test first and run it against the unmodified code; confirm it fails for the expected reason.
 4. **Green**: make the minimal change; re-run the test.
-5. **Verify**: build and run the full `dotnet test` when touching the reader, writer, resolver, layers, handles or events.
+5. **Verify**: build, then run `dotnet test --solution AmberIndex.slnx` (about 30 s) before every commit; for the reader, writer, resolver, layers, handles or events it is the full run, never a filtered subset. CI's full matrix runs on the PR into `main`.
 6. **If the build fails**: read the error carefully, fix it, rebuild. Never leave broken code.
 
 ## Coding standards

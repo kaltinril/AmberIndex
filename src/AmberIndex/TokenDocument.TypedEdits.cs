@@ -11,7 +11,7 @@ using AmberIndex.Writing;
 namespace AmberIndex;
 
 /// <content>
-/// Typed value edits (F10.5): <c>SetValue</c> with a value of an official type changes only the text of the parts of the
+/// Typed value edits: <c>SetValue</c> with a value of an official type changes only the text of the parts of the
 /// <c>$value</c> that differ, keeping the value's member order, formatting and unknown members where its shape is
 /// unchanged, and an alias or <c>$ref</c> inside it whose resolved value is unchanged.
 /// </content>

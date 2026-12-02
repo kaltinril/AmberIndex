@@ -17,29 +17,6 @@ internal enum NodeKind
     Reference,
 }
 
-/// <summary>A token's or group's own <c>$deprecated</c>, or the one it inherits (spec 5.2.4, 6.3.1).</summary>
-internal readonly struct DeprecationInfo
-{
-    public DeprecationInfo(bool isDeprecated, string? reason, Member origin, string originPath)
-    {
-        IsDeprecated = isDeprecated;
-        Reason = reason;
-        Origin = origin;
-        OriginPath = originPath;
-    }
-
-    public bool IsDeprecated { get; }
-
-    /// <summary>Gets the reason given by the string form, or null for the boolean form.</summary>
-    public string? Reason { get; }
-
-    /// <summary>Gets the <c>$deprecated</c> member that decides, or null when no node on the way up has one.</summary>
-    public Member? Origin { get; }
-
-    /// <summary>Gets the path of the token or group whose <c>$deprecated</c> decides, or null when none does.</summary>
-    public string? OriginPath { get; }
-}
-
 /// <summary>
 /// A group, token or reference object: its members in source order, located by spans over the document's source
 /// (object model section 1). The tree only indexes the source; it never holds a re-serialized copy.
@@ -51,7 +28,7 @@ internal sealed class ObjectNode
     private readonly byte[] source;
 
     // Built on first use and kept: a path repeats every ancestor's name, so building it for every node would copy a long
-    // group name once per node under it (Phase 13, the long-name class). Only nodes something reports on, or looks up by
+    // group name once per node under it. Only nodes something reports on, or looks up by
     // path, pay for theirs. Read and written through Volatile: readers on other threads may build it at once, and on a weak
     // memory model (Mono or IL2CPP on ARM) a plain write could publish the reference before the string's characters.
     private string? path;
@@ -134,9 +111,6 @@ internal sealed class ObjectNode
 
     public Member? RefMember => Kind == NodeKind.Group ? null : Find("$ref");
 
-    /// <summary>Gets the unescaped <c>$type</c> string, or null when absent, not a string or not decodable.</summary>
-    public string? TypeText => TypeMember?.Text;
-
     /// <summary>Gets the unescaped <c>$description</c> string, or null when absent, not a string or not decodable.</summary>
     public string? Description => DescriptionMember?.Text;
 
@@ -148,38 +122,6 @@ internal sealed class ObjectNode
 
     /// <summary>Gets <c>$extensions</c> as written, whatever its JSON kind; null when absent.</summary>
     public RawTokenValue? Extensions => ExtensionsMember is { } extensions ? Raw(extensions) : null;
-
-    /// <summary>Gets this object's own <c>$deprecated</c> when it is <c>true</c>, <c>false</c> or a string; default otherwise.</summary>
-    public DeprecationInfo OwnDeprecation => DeprecatedMember is { } member
-        ? member.ValueKind switch
-        {
-            RawValueKind.True => new DeprecationInfo(true, null, member, Path),
-            RawValueKind.False => new DeprecationInfo(false, null, member, Path),
-            RawValueKind.String => new DeprecationInfo(true, member.Text, member, Path),
-            _ => default,
-        }
-        : default;
-
-    /// <summary>
-    /// Gets the deprecation that applies: the nearest valid <c>$deprecated</c> on this object or a group above it, so
-    /// a group's flag cascades to its children and a child's own <c>false</c> overrides it (spec 6.3.1).
-    /// </summary>
-    public DeprecationInfo Deprecation
-    {
-        get
-        {
-            for (var node = this; node is not null; node = node.Parent)
-            {
-                var own = node.OwnDeprecation;
-                if (own.Origin is not null)
-                {
-                    return own;
-                }
-            }
-
-            return default;
-        }
-    }
 
     /// <summary>Returns the last member with this name, which reads use (D-07), or null.</summary>
     public Member? Find(string name) => lastByName.TryGetValue(name, out var member) ? member : null;

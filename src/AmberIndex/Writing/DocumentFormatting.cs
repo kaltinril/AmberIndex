@@ -6,7 +6,7 @@ using AmberIndex.Reading;
 namespace AmberIndex.Writing;
 
 /// <summary>
-/// Infers how new text should look from a document's source bytes alone (F03.4): the document's
+/// Infers how new text should look from a document's source bytes alone: the document's
 /// <see cref="FormattingProfile"/> and, for every object and array, what its own members show. Containers are keyed by the
 /// byte offset of their opening brace or bracket, so the token tree can ask about any container it holds a span for.
 /// </summary>
@@ -43,7 +43,7 @@ internal sealed class DocumentFormatting
 
     /// <summary>
     /// Infers the formatting of <paramref name="source"/>, taking from <paramref name="fallback"/> every style the bytes
-    /// give no sample of (the formatting a created document was given, F03.9).
+    /// give no sample of (the formatting a created document was given).
     /// </summary>
     public static DocumentFormatting Infer(ReadOnlySpan<byte> source, FormattingProfile fallback)
     {
@@ -106,7 +106,7 @@ internal sealed class DocumentFormatting
                         break;
                 }
 
-                previousEnd = start + TokenLength(ref reader);
+                previousEnd = start + DocumentReader.TokenLength(ref reader);
             }
         }
         catch (JsonException)
@@ -179,15 +179,13 @@ internal sealed class DocumentFormatting
         // A file with no same-line comma to copy writes one like its colon: "a": 1, "b" or "a":1,"b".
         var inlineGap = state.InlineGaps.Winner() ?? (separator.EndsWith(" ", StringComparison.Ordinal) ? " " : string.Empty);
         var root = state.Root;
-        var last = source.Length > 0 ? source[source.Length - 1] : (byte)0;
         return new FormattingProfile(
             state.IndentUnits.Winner() ?? defaults.IndentUnit,
             NewlineVote(source).Winner() ?? defaults.Newline,
             separator,
             inlineGap,
             compact: root is not null && root.MemberCount > 0 && root.SingleLine,
-            trailingCommas: (state.TrailingCommas.Winner() ?? WithoutComma) == WithComma,
-            finalNewline: last is (byte)'\n' or (byte)'\r');
+            trailingCommas: (state.TrailingCommas.Winner() ?? WithoutComma) == WithComma);
     }
 
     private static Tally NewlineVote(ReadOnlySpan<byte> source)
@@ -330,7 +328,7 @@ internal sealed class DocumentFormatting
     {
         var gap = content.Slice(gapStart, closeStart - gapStart);
         container.Newline = LastNewline(gap) ?? container.Newline;
-        container.TrailingComma = container.MemberCount > 0 && HasCommaOutsideComments(gap);
+        container.TrailingComma = container.MemberCount > 0 && DocumentReader.IndexOfCommaInGap(gap, 0, gap.Length) >= 0;
         container.SingleLine = state.Lines == container.LinesAtOpen;
         container.Closed = true;
         if (StartsLine(content, closeStart, state))
@@ -391,49 +389,6 @@ internal sealed class DocumentFormatting
 
         return gap[i] == (byte)'\r' ? Cr : i > 0 && gap[i - 1] == (byte)'\r' ? CrLf : Lf;
     }
-
-    // A gap between tokens holds only whitespace, commas, colons and comments, so a slash always starts a comment.
-    private static bool HasCommaOutsideComments(ReadOnlySpan<byte> gap)
-    {
-        for (var i = 0; i < gap.Length; i++)
-        {
-            if (gap[i] == (byte)',')
-            {
-                return true;
-            }
-
-            if (gap[i] == (byte)'/' && i + 1 < gap.Length)
-            {
-                if (gap[i + 1] == (byte)'/')
-                {
-                    while (i < gap.Length && gap[i] is not ((byte)'\n' or (byte)'\r'))
-                    {
-                        i++;
-                    }
-                }
-                else if (gap[i + 1] == (byte)'*')
-                {
-                    i += 2;
-                    while (i + 1 < gap.Length && !(gap[i] == (byte)'*' && gap[i + 1] == (byte)'/'))
-                    {
-                        i++;
-                    }
-
-                    i++;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    // Spans end at TokenStartIndex plus the value length (plus the quotes of strings and names), never at BytesConsumed.
-    private static int TokenLength(ref Utf8JsonReader reader) => reader.TokenType switch
-    {
-        JsonTokenType.String or JsonTokenType.PropertyName => reader.ValueSpan.Length + 2,
-        JsonTokenType.StartObject or JsonTokenType.EndObject or JsonTokenType.StartArray or JsonTokenType.EndArray => 1,
-        _ => reader.ValueSpan.Length,
-    };
 
     // One object or array: fixed at its opening brace, filled in by its members (each sample is its last member's) and
     // completed at its closing brace.
@@ -523,13 +478,7 @@ internal sealed class DocumentFormatting
                 return text;
             }
 
-            var chars = new char[ascii.Length];
-            for (var i = 0; i < chars.Length; i++)
-            {
-                chars[i] = (char)ascii[i];
-            }
-
-            text = new string(chars);
+            text = JsonText.Ascii(ascii);
             texts[hash] = text;
             return text;
         }

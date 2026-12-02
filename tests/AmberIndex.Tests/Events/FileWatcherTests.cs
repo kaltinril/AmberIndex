@@ -18,6 +18,11 @@ public sealed class FileWatcherTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
 
+    // macOS delivers the parent directory's events through FSEvents, with a latency and coalescing a delete and a create
+    // of the same path, so watching a recreated directory again can take far longer there than seeing a file change; a
+    // bound against a hang, not a timing.
+    private static readonly TimeSpan RewatchTimeout = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? TimeSpan.FromSeconds(90) : Timeout;
+
     private readonly string directory = Path.Combine(Path.GetTempPath(), "AmberIndex-watch-" + Guid.NewGuid().ToString("N"));
 
     public FileWatcherTests() => Directory.CreateDirectory(directory);
@@ -291,7 +296,7 @@ public sealed class FileWatcherTests : IDisposable
         Directory.Delete(directory, recursive: true);
         Directory.CreateDirectory(directory);
         File.WriteAllText(file, """{"$type": "number", "a": {"$value": 2}}""");
-        rewatched.Wait(Timeout, TestContext.Current.CancellationToken).ShouldBeTrue("the watcher did not watch the recreated directory in time");
+        rewatched.Wait(RewatchTimeout, TestContext.Current.CancellationToken).ShouldBeTrue("the watcher did not watch the recreated directory in time");
         tokens.ApplyPendingChanges();
         tokens.GetDouble("a").ShouldBe(2);
 

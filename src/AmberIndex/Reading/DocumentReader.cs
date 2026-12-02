@@ -31,7 +31,7 @@ internal static class DocumentReader
         }
 
         // Utf8JsonReader rejects a BOM, so it reads only the bytes after it; every offset stays relative to source.
-        var contentStart = HasUtf8Bom(source) ? 3 : 0;
+        var contentStart = BomLength(source);
 
         var invalid = Utf8Validator.IndexOfInvalid(source);
         if (invalid >= 0)
@@ -56,11 +56,11 @@ internal static class DocumentReader
 
     /// <summary>The error for string input holding an unpaired surrogate at <paramref name="byteOffset"/> of its replacement-encoded bytes.</summary>
     public static TokenError UnpairedSurrogate(byte[] source, int byteOffset) =>
-        Fatal(TokenErrorKind.InvalidUtf8, "The text contains an unpaired surrogate, which has no UTF-8 form.", source, HasUtf8Bom(source) ? 3 : 0, byteOffset);
+        Fatal(TokenErrorKind.InvalidUtf8, "The text contains an unpaired surrogate, which has no UTF-8 form.", source, BomLength(source), byteOffset);
 
     /// <summary>The 1-based line and UTF-16 column of a byte offset in a document's source, as a <see cref="TokenError"/> reports it.</summary>
     public static (int Line, int Column) PositionOf(byte[] source, int offset) =>
-        TextPosition.FromOffset(source, HasUtf8Bom(source) ? 3 : 0, offset);
+        TextPosition.FromOffset(source, BomLength(source), offset);
 
     private static (TokenError[] Errors, ObjectNode? Root) Parse(byte[] source, int contentStart, bool strict)
     {
@@ -194,11 +194,23 @@ internal static class DocumentReader
 
     // Spans end at TokenStartIndex plus the value length (plus the quotes of strings and names), never at
     // BytesConsumed, which includes the colon after a name.
-    private static int TokenLength(ref Utf8JsonReader reader) => reader.TokenType switch
+    internal static int TokenLength(ref Utf8JsonReader reader) => reader.TokenType switch
     {
         JsonTokenType.String or JsonTokenType.PropertyName => reader.ValueSpan.Length + 2,
         JsonTokenType.StartObject or JsonTokenType.EndObject or JsonTokenType.StartArray or JsonTokenType.EndArray => 1,
         _ => reader.ValueSpan.Length,
+    };
+
+    /// <summary>The kind of the value whose first token <paramref name="type"/> is.</summary>
+    internal static RawValueKind ValueKindOf(JsonTokenType type) => type switch
+    {
+        JsonTokenType.StartObject => RawValueKind.Object,
+        JsonTokenType.StartArray => RawValueKind.Array,
+        JsonTokenType.String => RawValueKind.String,
+        JsonTokenType.Number => RawValueKind.Number,
+        JsonTokenType.True => RawValueKind.True,
+        JsonTokenType.False => RawValueKind.False,
+        _ => RawValueKind.Null,
     };
 
     // The offset of what makes a gap holding a comment invalid, or -1: after a name only a value may follow, with no comma
@@ -234,7 +246,7 @@ internal static class DocumentReader
     }
 
     // The gap between two tokens holds only whitespace, commas, colons and comments the reader has accepted.
-    private static int IndexOfCommaInGap(ReadOnlySpan<byte> content, int from, int to)
+    internal static int IndexOfCommaInGap(ReadOnlySpan<byte> content, int from, int to)
     {
         var i = from;
         while (i < to)
@@ -277,7 +289,7 @@ internal static class DocumentReader
     }
 
     // The offset after the comment that starts at i, capped at to; i when no comment starts there.
-    private static int EndOfComment(ReadOnlySpan<byte> content, int i, int to)
+    internal static int EndOfComment(ReadOnlySpan<byte> content, int i, int to)
     {
         if (content[i] != (byte)'/' || i + 1 >= to)
         {
@@ -351,14 +363,18 @@ internal static class DocumentReader
         return null;
     }
 
-    internal static bool HasUtf8Bom(byte[] source) =>
-        source.Length >= 3 && source[0] == 0xEF && source[1] == 0xBB && source[2] == 0xBF;
+    /// <summary>The length of the UTF-8 byte order mark <paramref name="source"/> starts with: 3, or 0 when it has none.</summary>
+    internal static int BomLength(byte[] source) =>
+        source.Length >= 3 && source[0] == 0xEF && source[1] == 0xBB && source[2] == 0xBF ? 3 : 0;
+
+    /// <summary>Whether <paramref name="b"/> is RFC 8259 insignificant whitespace.</summary>
+    internal static bool IsJsonWhitespace(byte b) => b is (byte)' ' or (byte)'\t' or (byte)'\n' or (byte)'\r';
 
     private static bool IsJsonWhitespace(ReadOnlySpan<byte> content)
     {
         foreach (var b in content)
         {
-            if (b != (byte)' ' && b != (byte)'\t' && b != (byte)'\n' && b != (byte)'\r')
+            if (!IsJsonWhitespace(b))
             {
                 return false;
             }

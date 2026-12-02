@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using AmberIndex.Internal;
 using AmberIndex.Internal.Numbers;
@@ -97,6 +98,29 @@ public struct TokenMappingCollector
 
         Mismatch(scope, name, ordinal, member, type, "number");
         return false;
+    }
+
+    /// <summary>
+    /// Reads a <c>number</c> token into a <see cref="float"/>: the float its written number rounds to, as
+    /// <see cref="TokenSet.GetSingle(string)"/> reads it, never its <see cref="double"/> rounded again. A magnitude
+    /// beyond <see cref="float.MaxValue"/> is a <see cref="TokenMappingErrorKind.ConversionFailed"/> error.
+    /// </summary>
+    /// <param name="scope">The member's group.</param>
+    /// <param name="name">The token's name.</param>
+    /// <param name="ordinal">The member's ordinal.</param>
+    /// <param name="member">The member, as <c>Type.Member</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>True when the value was read.</returns>
+    public bool ReadSingle(TokenScope scope, string name, int ordinal, string member, out float value)
+    {
+        value = 0;
+        if (!ReadNumber(scope, name, ordinal, member, out var number) || !Within(scope, name, ordinal, member, number, float.MaxValue, "float"))
+        {
+            return false;
+        }
+
+        // A double within float.MaxValue never has a text that rounds to an infinite float, so this read succeeds.
+        return scope.TryGetSingle(name, out value);
     }
 
     /// <summary>
@@ -417,12 +441,9 @@ public struct TokenMappingCollector
             return false;
         }
 
-        if (!scope.TryGetRaw(name, out text))
-        {
-            Failed(scope, name, ordinal, member, "The token has no value.");
-            return false;
-        }
-
+        // The token ReadNumber just read as a number, in the same scope, always has its text.
+        var read = scope.TryGetRaw(name, out text);
+        Debug.Assert(read, "A number token has a raw value.");
         whole = WholeNumber(text.Utf8.Span, out negative, out magnitude);
         return true;
     }
@@ -537,8 +558,6 @@ public struct TokenMappingCollector
     // A token's number is always finite; a caller's need not be.
     private static string Text(double value) => double.IsNaN(value) || double.IsInfinity(value) ? "The value" : JsonNumber.FormatDouble(value);
 
-    private static string Join(TokenScope scope, string name) => scope.Path.Length == 0 ? name : scope.Path + "." + name;
-
     // A token in error keeps the member's value (its last good value stays on the member, as on a handle).
     private bool Usable(TokenScope scope, string name, int ordinal, string member, out string? type)
     {
@@ -565,7 +584,7 @@ public struct TokenMappingCollector
     private void Error(int ordinal, TokenMappingErrorKind kind, TokenScope scope, string name, string member, string message)
     {
         Skip(ordinal);
-        (errors ??= []).Add(new TokenMappingError(kind, Join(scope, name), member, message));
+        (errors ??= []).Add(new TokenMappingError(kind, scope.Join(name), member, message));
     }
 
     private void Skip(int ordinal)

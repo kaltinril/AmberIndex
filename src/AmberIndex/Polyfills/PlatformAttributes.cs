@@ -1,4 +1,4 @@
-// T01.4.4 polyfill: the platform-compatibility attributes (.NET 5) for the netstandard2.0 build,
+// Polyfill: the platform-compatibility attributes (.NET 5) for the netstandard2.0 build,
 // internal and in the BCL namespace, as dotnet/runtime does for its own downlevel builds. They let
 // TokenFileWatcher carry [UnsupportedOSPlatform("browser")] on every target; the platform analyzer
 // (CA1416) matches them by name. No runtime behavior.

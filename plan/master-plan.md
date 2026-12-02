@@ -1,6 +1,6 @@
 # AmberIndex: Master Plan
 
-> **Status**: In Progress. Phases 01, 02, 06, 07 and 20 are Complete (archived in `done/`); Phases 05, 08 and 09 are done except owner items; each open phase's status is in the tables below.
+> **Status**: In Progress. Complete phases are archived in `done/`; Phases 04, 15 and 16 are Partial, with their deferred items named in their rows; Phase 08 is done except owner items; the rest are Future.
 
 This is the top-level index. Each phase is detailed in its own document; how phases, features and tasks are organized (file naming, IDs, status values, the phase template) is in [README.md](README.md).
 
@@ -26,7 +26,10 @@ Architecture decisions and their rationale, including every place the owner over
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
-| 08 | [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md) | First prerelease NuGet package plus a consumer spike; one value read by several consumers; Gum, FRB2 runtime, FRB editor, ShadowDusk and KernSmith adoption paths. Victor owns the AnimationEditor's adoption | Done except owner items: publishing `0.1.0-preview` (T08.6.2), handing Victor the adoption note and the Gum list (T08.6.3, T08.3.2), and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2) |
+| 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI: load, browse a tree, view, edit values, save; Native AOT desktop on Windows, Linux and macOS. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Partial: the WebAssembly head is blocked upstream by KNI's browser layer (T04.2.4, T04.9.3); T04.9.1 and T04.9.2 wait on the upstream AOT warning list |
+| 08 | [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md) | First prerelease NuGet package plus a consumer spike; one value read by several consumers; Gum, FRB2 runtime, FRB editor, ShadowDusk and KernSmith adoption paths. Victor owns the AnimationEditor's adoption | Done except owner items: the Gum list for Victor (T08.3.2) and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2) |
+| 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console and KNI desktop samples, README placeholders replaced | Partial: the browser build and the KNI web sample are blocked upstream (with T04.2.4) |
+| 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing (`0.1.0-preview.1` published), manual Unity smoke check | Partial: the Unity smoke has not run (T16.5.2, T16.5.5; Unity 2022.3.5f1 is installed, the Hub is not logged in), Unity CI automation (T16.5.4), and the editor zips are not attached to the GitHub Release (T16.3.1) |
 
 ## Ordering and parallel work
 
@@ -46,7 +49,7 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
   +--> after 03 (+07): 04 Minimal Gum editor | 05 Object to token | 06 Token to class | 09 Typed accessors   (parallel)
   +--> after 05 and 06: 20 Optional reflection package (AmberIndex.Reflection)
   +--> after 02/03/07: 13 Hardening | 14 Benchmarks | 15 Docs and samples                                  (parallel)
-  +--> Future: 19 Editor UI expansion (after 04), 11 Avalonia panel (after 03 + 04 editor core),
+  +--> Future: 19 Editor UI expansion and 21 Finish the editor (after 04), 11 Avalonia panel (after 03 + 04 editor core),
   |            12 CLI (after 03, 07), 17 Resolver Module documents, 18 Non-standard type extensions
 ```
 
@@ -63,6 +66,7 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
 | 17 | [phase-17-resolver-module-spec-versions.md](phase-17-resolver-module-spec-versions.md) | Reading DTCG Resolver Module documents (sets, modifiers) into layer stacks, and a policy for future Format Module versions. Un-defer when the owner decides to lift the design doc's v1 non-goal (Victor may weigh in through a GitHub issue) | Future |
 | 18 | [phase-18-non-standard-type-extensions.md](phase-18-non-standard-type-extensions.md) | **Non-standard type extensions**: `boolean` and `string` (not DTCG types; Terrazzo and others add them), resolved with `GetBoolean`/`GetString`. Un-defer when the owner approves | Future |
 | 19 | [phase-19-editor-ui-expansion.md](phase-19-editor-ui-expansion.md) | Editor UI expansion beyond Phase 04's minimal editor: undo and redo, layer stacks, smart search, two-way references, rich previews, structural editing, external-change reload, visual regression. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Future |
+| 21 | [phase-21-finish-the-editor.md](phase-21-finish-the-editor.md) | Finish the standalone editor to the owner's bar ("load, edit, create and save token files in an easy-to-use UI"): create a new file, add, delete and rename tokens and groups through the core's structural edits, and a decent theme. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Future |
 
 ## On hold phases
 
@@ -79,7 +83,6 @@ None at present.
 | 01 | [phase-01-design.md](done/phase-01-design.md) | Spec conformance matrix, object model, public API draft, layout, packaging, testing, AOT and Unity strategy, decision records D-01 to D-12, and the solution-scaffold step (F01.9) |
 | 02 | [phase-02-read.md](done/phase-02-read.md) | Parse DTCG files into the document model; `$type` inheritance, aliases, `$ref`, `$extends`, `$root`; `number` resolution (every other type kept raw); layers merged as the Resolver Module defines; dot-path queries, `TokenError`s, conformance suite |
 | 03 | [phase-03-write.md](done/phase-03-write.md) | Byte-identical save; value edits; structural edits (add, delete, rename, move with alias rewriting); atomic edits; new documents |
-| 04 | [phase-04-editor-ui-gum.md](done/phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI (Native AOT desktop on Windows, Linux, macOS, plus a WebAssembly head): load, browse a tree, view, edit values, save. Beyond design doc; owner-approved (Victor may raise GitHub issues) |
 | 05 | [phase-05-object-to-token.md](done/phase-05-object-to-token.md) | Convert any object into a DTCG document or update an existing file in place, through a source generator. Beyond design doc; owner-approved (Victor may raise GitHub issues) |
 | 06 | [phase-06-token-to-class-mapping.md](done/phase-06-token-to-class-mapping.md) | Populate a consumer's class (for example `BossEnemyAnimation`) from a token set through generated code: matching rules, attributes, conversions, missing/extra data, live binding. Beyond design doc; owner-approved (Victor may raise GitHub issues) |
 | 07 | [phase-07-live-token-sets.md](done/phase-07-live-token-sets.md) | Handles, snapshot diff, `Reload`, layer switching, `Changed`/`Errors` events, `TokenFileWatcher` and `ApplyPendingChanges` |
@@ -87,14 +90,15 @@ None at present.
 | 10 | [phase-10-more-value-types.md](done/phase-10-more-value-types.md) | The remaining official DTCG types in order: `dimension`, `duration`, `color`, `fontWeight`, `fontFamily`, `cubicBezier`, then the composite types; accessors, edits, handles |
 | 13 | [phase-13-robustness-hardening.md](done/phase-13-robustness-hardening.md) | Limits, algorithmic safety, mutation testing, watcher path handling for untrusted token files |
 | 14 | [phase-14-benchmarks-performance.md](done/phase-14-benchmarks-performance.md) | BenchmarkDotNet baselines, zero-allocation guards for per-frame paths, regression check |
-| 15 | [phase-15-docs-and-samples.md](done/phase-15-docs-and-samples.md) | Docfx site, articles, console/MonoGame/KNI web samples, README placeholders replaced |
-| 16 | [phase-16-ci-release-nuget.md](done/phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing, manual Unity smoke check |
 | 20 | [phase-20-reflection-package.md](done/phase-20-reflection-package.md) | Optional `AmberIndex.Reflection` package: reflection-based object-to-token conversion and token-to-class mapping for consumers that cannot run a source generator, annotated `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]` and not for Native AOT or IL2CPP; the core stays reflection-free and the Phase 05 and 06 generators stay the recommended path. Owner decision (overrides the design doc's "no reflection serialization" for this package only) |
 
 ---
 
 ## Open questions
 
-Questions that span phases. A question that belongs to one phase lives in that phase's doc.
+Questions that span phases. A question that belongs to one phase lives in that phase's doc. Owner questions are numbered across the whole plan (the last is Q31): Q29 (wide-gamut color mapping) is in [done/phase-10-more-value-types.md](done/phase-10-more-value-types.md), Open questions; Q31 (the public API trim before `0.1.0` final) is in [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md), Open questions.
+
+- [ ] **Q30** Reload threading: may `TokenFileWatcher` read, parse and resolve on its own thread, with only the snapshot publish on the caller's thread? It changes the design doc's "apply on the caller's thread, no I/O in the core" rule (Threading), so a yes makes it a later phase held under *On hold phases* until the owner lifts that rule. Open, for the owner.
+  Recommendation: yes, as a later phase.
 
 - Phase 02 is complete with owner questions still open, each built as recommended and pinned by a test, so an answer is a small, local change: listed in [done/phase-02-read.md](done/phase-02-read.md), Open questions (`$value: null` on non-standard types, N4; whether `Strict` on any layer makes the whole set strict, N6; a token against a group at one path, `$extends` set in several layers, and the merged listing order, F02.8). They touch Phases 03, 07, 10 and 18.

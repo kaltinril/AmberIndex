@@ -1,6 +1,6 @@
 # Phase 15: Documentation site and samples
 
-> **Status**: Complete (deferred: the Unity guide's check in a real Unity Editor, with T16.5.2, until Unity is installed or a Unity consumer exists; the KNI web sample, blocked upstream by KNI's browser layer). The docs site deploys to https://kaltinril.github.io/AmberIndex/ on every push to `main`.
+> **Status**: Partial. Deferred: the browser build and the KNI web sample (blocked upstream by KNI's browser layer, Phase 04 T04.2.4), and the Unity guide's check in a real Unity Editor (with T16.5.2). The docs site deploys to https://kaltinril.github.io/AmberIndex/ on every push to `main`.
 
 **Goal:** A new user installs the package, follows a getting-started page, and has layered tokens with hot reload running in a console app, a MonoGame/KNI game and a browser build, with an API reference generated from the XML docs.
 

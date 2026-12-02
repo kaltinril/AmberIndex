@@ -1,4 +1,4 @@
-// T01.4.4 polyfill: compiler-required types from System.Runtime.CompilerServices (.NET Core 3.0 /
+// Polyfill: compiler-required types from System.Runtime.CompilerServices (.NET Core 3.0 /
 // .NET 5) for the netstandard2.0 build, internal and in the BCL namespace. IsExternalInit enables
 // `init` accessors and records; CallerArgumentExpressionAttribute feeds the argument-check helpers.
 #if !NET

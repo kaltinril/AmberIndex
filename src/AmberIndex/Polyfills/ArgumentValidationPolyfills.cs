@@ -1,4 +1,4 @@
-// T01.4.4 polyfill: the argument-check helpers ArgumentNullException.ThrowIfNull (.NET 6) and
+// Polyfill: the argument-check helpers ArgumentNullException.ThrowIfNull (.NET 6) and
 // ArgumentException.ThrowIfNullOrEmpty (.NET 7) for the netstandard2.0 build, as C# 14 static
 // extension members on the BCL exception types (the pattern dotnet/runtime uses downlevel). Call sites
 // are identical on every target: net10.0 binds to the BCL members, netstandard2.0 to these. The

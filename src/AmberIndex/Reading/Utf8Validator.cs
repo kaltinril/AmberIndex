@@ -5,13 +5,22 @@ namespace AmberIndex.Reading;
 /// <summary>
 /// Strict UTF-8 validation (RFC 3629): no overlong forms, no surrogates, nothing above U+10FFFF, no truncated
 /// sequences. Utf8JsonReader does not check strings, names or comments, and <c>Utf8.IsValid</c> does not exist
-/// on netstandard2.0, so every target uses this one implementation.
+/// on netstandard2.0, so every target has this one byte walk, which also finds where the first bad sequence is; on
+/// .NET the runtime's vectorized check answers first for the well-formed text, which is nearly all of it.
 /// </summary>
 internal static class Utf8Validator
 {
     /// <summary>Returns the offset of the first byte that does not start a well-formed sequence, or -1.</summary>
     public static int IndexOfInvalid(ReadOnlySpan<byte> bytes)
     {
+#if NET
+        // The same well-formedness rules (the Unicode standard's, RFC 3629), so the walk below gives the same answer; it
+        // runs only to position the error.
+        if (System.Text.Unicode.Utf8.IsValid(bytes))
+        {
+            return -1;
+        }
+#endif
         var i = 0;
         while (i < bytes.Length)
         {

@@ -44,4 +44,4 @@
 
 ## Open questions
 
-- [x] Which Avalonia version does the Gum tool pin? The package must match the host's major version. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): match the Gum tool's Avalonia major version when Phase 11 starts (the coordinator's recommendation; none was recorded).
+- [x] Which Avalonia version does the Gum tool pin? The package must match the host's major version. Accepted by default 2026-11-30 (owner bulk-accepted the recorded recommendation; not a deliberate owner decision; revisit freely): match the Gum tool's Avalonia major version when Phase 11 starts (the session's recommendation; none was recorded).

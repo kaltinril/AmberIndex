@@ -5,8 +5,8 @@ namespace AmberIndex.Resolving;
 
 /// <summary>
 /// The children of one group by name, looked up by a string or by a slice of a dot path, so a query walks a path one name
-/// at a time without building a substring or a full-path key (T02.8.3; a full-path map would copy every ancestor's name
-/// into every key, T13.2.4). Ordinal and case-sensitive on every target.
+/// at a time without building a substring or a full-path key (a full-path map would copy every ancestor's name into
+/// every key). Ordinal and case-sensitive on every target.
 /// </summary>
 internal sealed class NameTable<T>
     where T : class
@@ -71,7 +71,7 @@ internal sealed class NameTable<T>
     }
 
     // Names come from untrusted files, so the hash is randomized per process and its low bits, which pick the bucket,
-    // depend on every bit (QA on PR #39, S1): names built to collide in an unseeded hash would make every lookup linear.
+    // depend on every bit: names built to collide in an unseeded hash would make every lookup linear.
     // The same for a string and for a slice holding the same text.
 #if NET
     private static int Hash(ReadOnlySpan<char> name) => string.GetHashCode(name, StringComparison.Ordinal) & 0x7FFFFFFF;

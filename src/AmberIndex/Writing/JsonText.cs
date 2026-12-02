@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
 using AmberIndex.Internal;
+using AmberIndex.Reading;
 
 namespace AmberIndex.Writing;
 
@@ -110,6 +111,18 @@ internal static class JsonText
     /// <summary>Encodes text the writer built, which holds no unpaired surrogate, as UTF-8.</summary>
     public static byte[] Utf8(string text) => StrictUtf8.GetBytes(text);
 
+    /// <summary>Returns ASCII bytes as a string, one char per byte.</summary>
+    public static string Ascii(ReadOnlySpan<byte> ascii)
+    {
+        var chars = new char[ascii.Length];
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = (char)ascii[i];
+        }
+
+        return new string(chars);
+    }
+
     /// <summary>
     /// Checks that <paramref name="json"/> is exactly one strict JSON value that adds no finding when read into a document,
     /// and lays it out for the writer: <paramref name="layout"/> is the value without its surrounding whitespace, with
@@ -149,7 +162,7 @@ internal static class JsonText
                 var type = reader.TokenType;
                 if (first)
                 {
-                    kind = KindOf(type);
+                    kind = DocumentReader.ValueKindOf(type);
                     first = false;
                 }
 
@@ -229,17 +242,6 @@ internal static class JsonText
     // An escaped unpaired surrogate (\ud800) is valid JSON with no string form.
     private static string? DecodeOrNull(ref Utf8JsonReader reader) =>
         JsonStrings.TryGetString(ref reader, out var text) ? text : null;
-
-    private static RawValueKind KindOf(JsonTokenType type) => type switch
-    {
-        JsonTokenType.StartObject => RawValueKind.Object,
-        JsonTokenType.StartArray => RawValueKind.Array,
-        JsonTokenType.String => RawValueKind.String,
-        JsonTokenType.Number => RawValueKind.Number,
-        JsonTokenType.True => RawValueKind.True,
-        JsonTokenType.False => RawValueKind.False,
-        _ => RawValueKind.Null,
-    };
 
     // The value without its surrounding whitespace. A line break can only stand between tokens (a JSON string holds none),
     // so each one ends a line, which is written again as newline plus one indent unit per container still open at the
@@ -331,5 +333,5 @@ internal static class JsonText
         }
     }
 
-    private static bool IsWhitespace(byte b) => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
+    private static bool IsWhitespace(byte b) => DocumentReader.IsJsonWhitespace(b);
 }

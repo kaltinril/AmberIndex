@@ -92,6 +92,11 @@ internal static class TokenMappingAnalyzer
         "The type '{0}' has no public parameterless constructor and no public constructor whose parameters all match mapped members, so only Populate is generated for it",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor RequiredNotSet = new(
+        "AMB0614", "Create cannot set a required member",
+        "The type '{0}' has the required member '{1}', which is not mapped, so Create has no value to give it and only Populate is generated; map the member, or mark the constructor [SetsRequiredMembers]",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
     public static TokenMappingModel Analyze(INamedTypeSymbol context, Compilation compilation)
     {
         var hintName = context.ToDisplayString().Replace('<', '_').Replace('>', '_') + ".TokenMapping.g.cs";
@@ -109,7 +114,9 @@ internal static class TokenMappingAnalyzer
                 {
                     if (!mapped.CanCreate)
                     {
-                        analysis.Warnings.Add(DiagnosticInfo.Create(NotCreatable, location, type.ToDisplayString()));
+                        analysis.Warnings.Add(mapped.Constructor is null && !type.IsValueType
+                            ? DiagnosticInfo.Create(NotCreatable, location, type.ToDisplayString())
+                            : DiagnosticInfo.Create(RequiredNotSet, location, type.ToDisplayString(), mapped.UnsetRequired));
                     }
 
                     roots.Add(mapped);
@@ -175,7 +182,11 @@ internal static class TokenMappingAnalyzer
         // The constructor Create calls; null for a struct with none declared, or when no constructor fits.
         public IMethodSymbol? Constructor { get; set; }
 
-        public bool CanCreate => Constructor is not null || Type.IsValueType;
+        // A required member (C# 11) outside the mapping that the constructor does not set: Create would have to leave it
+        // out of its object initializers, which the compiler refuses (CS9035). Null when there is none.
+        public string? UnsetRequired { get; set; }
+
+        public bool CanCreate => (Constructor is not null || Type.IsValueType) && UnsetRequired is null;
 
         public string ReaderBody { get; set; } = string.Empty;
 
@@ -207,7 +218,12 @@ internal static class TokenMappingAnalyzer
 
         public string? AbsoluteGroup { get; set; }
 
+        // The token is required: [TokenRequired], or the C# required modifier (the author insists on a value, and only
+        // the token can give one).
         public bool Required { get; set; }
+
+        // The C# required modifier: the member must be set in every object initializer Create writes.
+        public bool RequiredMember { get; set; }
 
         public int Offset { get; set; }
 
@@ -365,6 +381,7 @@ internal static class TokenMappingAnalyzer
             }
 
             result.Constructor = Constructor(type, result.Members);
+            result.UnsetRequired = UnsetRequired(type, result);
             result.ReaderBody = ReaderBody(result);
             if (result.CanCreate)
             {
@@ -424,13 +441,15 @@ internal static class TokenMappingAnalyzer
             }
 
             var type = symbol is IPropertySymbol property ? property.Type : ((IFieldSymbol)symbol).Type;
+            var requiredMember = IsRequiredMember(symbol);
             var member = new Member(symbol, type, owner.Name + "." + symbol.Name)
             {
-                Required = Has(attributes, "TokenRequiredAttribute"),
+                Required = requiredMember || Has(attributes, "TokenRequiredAttribute"),
+                RequiredMember = requiredMember,
                 Settable = symbol is IPropertySymbol settable
-                    ? settable.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } && !IsRequiredMember(symbol)
-                    : !((IFieldSymbol)symbol).IsReadOnly && !IsRequiredMember(symbol),
-                InitOnly = symbol is IPropertySymbol { SetMethod: { DeclaredAccessibility: Accessibility.Public, IsInitOnly: true } } || IsRequiredMember(symbol),
+                    ? settable.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false }
+                    : !((IFieldSymbol)symbol).IsReadOnly,
+                InitOnly = symbol is IPropertySymbol { SetMethod: { DeclaredAccessibility: Accessibility.Public, IsInitOnly: true } } || requiredMember,
             };
 
             if (absolute is not null)
@@ -456,13 +475,21 @@ internal static class TokenMappingAnalyzer
                     return null;
                 }
 
-                if (names.TryGetValue(member.Name, out var twin))
+                // Two members read one name when either name of one (given or declared, and the policy's) is a name of the other.
+                foreach (var read in new[] { member.Name, member.Alternative })
                 {
-                    Diagnostics.Add(DiagnosticInfo.Create(DuplicateName, location, twin.Name, symbol.Name, owner.Name, member.Name));
-                    return null;
+                    if (read is not null && names.TryGetValue(read, out var twin))
+                    {
+                        Diagnostics.Add(DiagnosticInfo.Create(DuplicateName, location, twin.Name, symbol.Name, owner.Name, read));
+                        return null;
+                    }
                 }
 
                 names[member.Name] = symbol;
+                if (member.Alternative is not null)
+                {
+                    names[member.Alternative] = symbol;
+                }
             }
 
             return Shape(member, attributes, path, location) ? member : null;
@@ -584,7 +611,8 @@ internal static class TokenMappingAnalyzer
                 case SpecialType.System_Double:
                     return ("number", new Leaf(Call("ReadNumber"), v => v));
                 case SpecialType.System_Single:
-                    return ("number", new Leaf(Within("3.4028234663852886E+38d", "float"), v => "(float)" + v));
+                    // The float the token's text rounds to, as GetSingle reads it, never the double rounded again.
+                    return ("number", new Leaf(Call("ReadSingle"), v => v));
                 case SpecialType.System_Decimal:
                     // The largest double below 2^96; a decimal holds less than 2^96.
                     return ("number", new Leaf(Within("79228162514264328797450928128d", "decimal"), v => "(decimal)" + v));
@@ -693,8 +721,10 @@ internal static class TokenMappingAnalyzer
             };
         }
 
-        // The constructor Create uses: a public parameterless one, else the public one with the most parameters that all
-        // match mapped members by name (ignoring case, as record parameters do) and type. A struct needs neither.
+        // The constructor Create uses: a public parameterless one, else, for a class, the public one with the most
+        // parameters that all match mapped members by name (ignoring case, as record parameters do) and type. A struct
+        // always has a parameterless constructor (Roslyn lists one even when none is declared) and never uses a
+        // parameterized one; AmberIndex.Reflection's ObjectReader applies the same rule to runtime types.
         private static IMethodSymbol? Constructor(INamedTypeSymbol type, List<Member> members)
         {
             if (type.IsAbstract)
@@ -704,10 +734,34 @@ internal static class TokenMappingAnalyzer
 
             var constructors = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToList();
             return constructors.FirstOrDefault(c => c.Parameters.Length == 0)
-                ?? constructors
+                ?? (type.IsValueType ? null : constructors
                     .Where(c => c.Parameters.All(p => MemberFor(p, members) is not null))
                     .OrderByDescending(c => c.Parameters.Length)
-                    .FirstOrDefault();
+                    .FirstOrDefault());
+        }
+
+        // The first required member (C# 11) that is not mapped, unless the constructor carries [SetsRequiredMembers], in
+        // which case the compiler asks for none of them. Matched by name: an override of a required member is required too.
+        private static string? UnsetRequired(INamedTypeSymbol type, Mapped mapped)
+        {
+            if (mapped.Constructor is { } constructor
+                && constructor.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"))
+            {
+                return null;
+            }
+
+            for (var current = type; current is not null; current = current.BaseType)
+            {
+                foreach (var member in current.GetMembers())
+                {
+                    if (!member.IsStatic && IsRequiredMember(member) && mapped.Members.All(m => m.Symbol.Name != member.Name))
+                    {
+                        return member.Name;
+                    }
+                }
+            }
+
+            return null;
         }
 
         private static Member? MemberFor(IParameterSymbol parameter, List<Member> members) =>
@@ -763,26 +817,49 @@ internal static class TokenMappingAnalyzer
                 return code.ToString();
             }
 
+            // The object initializer: each init member from its token, else from a plain construction (__defaults), which
+            // keeps what the constructor and initializers give it; and each required member, which the compiler demands in
+            // every initializer (CS9035), from its token, else its default (there is no value to keep: __defaults has to set
+            // it too), or the constructor's argument when it took it.
             var arguments = string.Join(", ", byParameter.Select(m => locals[m]));
-            var inits = type.Members.Where(m => locals.ContainsKey(m) && !byParameter.Contains(m)).ToList();
-            if (inits.Count == 0)
+            var inits = new List<string>();
+            var requireds = new List<string>();
+            var needsDefaults = false;
+            foreach (var member in type.Members)
             {
-                code.Line("var value = new " + type.Name + "(" + arguments + ");");
-            }
-            else
-            {
-                // An init member with no token keeps what the constructor and initializers give it.
-                code.Line("var __defaults = new " + type.Name + "(" + arguments + ");");
-                code.Line("var value = new " + type.Name + "(" + arguments + ")");
-                code.Line("{");
-                foreach (var init in inits)
+                if (!locals.TryGetValue(member, out var local))
                 {
-                    var local = locals[init];
-                    code.Line("    " + init.Symbol.Name + " = " + local + "h ? " + local + " : __defaults." + init.Symbol.Name + ",");
+                    continue;
                 }
 
-                code.Line("};");
+                var name = member.Symbol.Name;
+                if (byParameter.Contains(member))
+                {
+                    if (member.RequiredMember)
+                    {
+                        inits.Add(name + " = " + local);
+                        requireds.Add(name + " = " + local);
+                    }
+                }
+                else if (member.RequiredMember)
+                {
+                    var fallback = "default(" + member.Type.ToDisplayString(TypeFormat) + ")!";
+                    inits.Add(name + " = " + local + "h ? " + local + " : " + fallback);
+                    requireds.Add(name + " = " + fallback);
+                }
+                else
+                {
+                    inits.Add(name + " = " + local + "h ? " + local + " : __defaults." + name);
+                    needsDefaults = true;
+                }
             }
+
+            if (needsDefaults)
+            {
+                Construct(code, "__defaults", type, arguments, requireds);
+            }
+
+            Construct(code, "value", type, arguments, inits);
 
             foreach (var member in type.Members)
             {
@@ -794,6 +871,24 @@ internal static class TokenMappingAnalyzer
 
             code.Line("return value;");
             return code.ToString();
+        }
+
+        private static void Construct(Code code, string variable, Mapped type, string arguments, List<string> initializer)
+        {
+            if (initializer.Count == 0)
+            {
+                code.Line("var " + variable + " = new " + type.Name + "(" + arguments + ");");
+                return;
+            }
+
+            code.Line("var " + variable + " = new " + type.Name + "(" + arguments + ")");
+            code.Line("{");
+            foreach (var entry in initializer)
+            {
+                code.Line("    " + entry + ",");
+            }
+
+            code.Line("};");
         }
 
         // The statements that read one member into target.Member, or into a constructor local when local is set (with a

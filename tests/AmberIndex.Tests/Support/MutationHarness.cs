@@ -15,8 +15,9 @@ namespace AmberIndex.Tests.Support;
 /// <remarks>
 /// <para>
 /// The normal suite runs <see cref="Seeds"/> with a small case count per property test. A long run sets
-/// <see cref="IterationsVariable"/> to the number of cases per property test (spread over the seeds), and optionally
-/// <see cref="SeedVariable"/> to explore cases no earlier run drew. The commands are in <c>CLAUDE.md</c>, Build and Test.
+/// <see cref="IterationsVariable"/> to the number of cases per property test (spread over the seeds, or all of them for
+/// a test with one seed), and optionally <see cref="SeedVariable"/> to explore cases no earlier run drew. The commands
+/// are in <c>.claude/skills/local-test/SKILL.md</c>.
 /// </para>
 /// <para>
 /// Bounded work is checked by counting, not timing: on net10.0 the bytes a case allocates must stay under
@@ -25,8 +26,7 @@ namespace AmberIndex.Tests.Support;
 /// cases a larger budget (<see cref="MutationCase{T}.AllocationBudget"/>), still linear, with the measurement that
 /// justifies it. Wall time only catches a hang: every case must finish within
 /// <see cref="CaseTimeBudget"/>, thousands of times the normal cost of a case (microseconds to a few milliseconds), so a
-/// parallel full suite on a loaded machine never trips it. A case over it is re-run once on the same input and fails
-/// only if the re-run is over it too. The allocation is measured on the first run only.
+/// parallel full suite on a loaded machine never trips it.
 /// </para>
 /// </remarks>
 internal static class MutationHarness
@@ -63,15 +63,19 @@ internal static class MutationHarness
 
     /// <summary>Returns the cases each seed runs: <paramref name="normal"/>, or the long-run count split over the seeds.</summary>
     /// <exception cref="InvalidOperationException">The variable is set but is not a positive integer.</exception>
-    public static int CasesPerSeed(int normal) => CasesPerSeed(normal, Environment.GetEnvironmentVariable(IterationsVariable));
+    public static int CasesPerSeed(int normal) => LongRunCases() is { } total ? Math.Max(1, total / Seeds.Count) : normal;
 
-    /// <summary>Returns the cases each seed runs when <see cref="IterationsVariable"/> holds <paramref name="text"/>.</summary>
-    /// <exception cref="InvalidOperationException"><paramref name="text"/> is set but is not a positive integer.</exception>
-    internal static int CasesPerSeed(int normal, string? text)
+    /// <summary>Returns the cases a property test with one seed runs: <paramref name="normal"/>, or the long-run count.</summary>
+    /// <exception cref="InvalidOperationException">The variable is set but is not a positive integer.</exception>
+    public static int Cases(int normal) => LongRunCases() ?? normal;
+
+    // The long run's cases per property test, or null when the variable is not set.
+    private static int? LongRunCases()
     {
+        var text = Environment.GetEnvironmentVariable(IterationsVariable);
         if (string.IsNullOrWhiteSpace(text))
         {
-            return normal;
+            return null;
         }
 
         if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var total) || total <= 0)
@@ -79,7 +83,7 @@ internal static class MutationHarness
             throw new InvalidOperationException($"{IterationsVariable} must be a positive integer, but is '{text}'.");
         }
 
-        return Math.Max(1, total / Seeds.Count);
+        return total;
     }
 
     /// <summary>Returns the bytes a case over an input of <paramref name="size"/> elements may allocate.</summary>
@@ -90,15 +94,7 @@ internal static class MutationHarness
     /// own case seed, and fails with every problem found. <paramref name="check"/> throws to report a broken property
     /// and returns whether the code under test accepted the input, so the caller can prove the run was not vacuous.
     /// </summary>
-    public static MutationResult Run<T>(ulong seed, int cases, Func<Mutator, MutationCase<T>> draw, Func<T, bool> check) =>
-        Run(seed, cases, draw, check, StartStopwatch);
-
-    /// <summary>
-    /// Runs like <see cref="Run{T}(ulong, int, Func{Mutator, MutationCase{T}}, Func{T, bool})"/>, timing each run of
-    /// <paramref name="check"/> with <paramref name="startClock"/>, which starts a clock and returns its elapsed-time reader.
-    /// </summary>
-    internal static MutationResult Run<T>(
-        ulong seed, int cases, Func<Mutator, MutationCase<T>> draw, Func<T, bool> check, Func<Func<TimeSpan>> startClock)
+    public static MutationResult Run<T>(ulong seed, int cases, Func<Mutator, MutationCase<T>> draw, Func<T, bool> check)
     {
         var runSeed = seed ^ ExtraSeed();
         var failures = new List<string>();
@@ -112,7 +108,7 @@ internal static class MutationHarness
             var drawn = draw(new Mutator(caseSeed));
             string? problem = null;
             var allocatedBefore = AllocatedBytes();
-            var elapsed = startClock();
+            var stopwatch = Stopwatch.StartNew();
             try
             {
                 if (check(drawn.Input))
@@ -125,27 +121,11 @@ internal static class MutationHarness
                 problem = Describe(exception);
             }
 
-            var took = elapsed();
+            var took = stopwatch.Elapsed;
             var allocated = AllocatedBytes() - allocatedBefore;
             if (problem is null && took > CaseTimeBudget)
             {
-                var firstTook = took;
-                var rerun = startClock();
-                try
-                {
-                    check(drawn.Input);
-                }
-                catch (Exception exception)
-                {
-                    problem = $"re-run after taking {firstTook.TotalMilliseconds:F0} ms threw " + Describe(exception);
-                }
-
-                took = rerun();
-                if (problem is null && took > CaseTimeBudget)
-                {
-                    problem = $"took {firstTook.TotalMilliseconds:F0} ms, then {took.TotalMilliseconds:F0} ms on a re-run, "
-                        + $"both over the {CaseTimeBudget.TotalMilliseconds:F0} ms budget";
-                }
+                problem = $"took {took.TotalMilliseconds:F0} ms, over the {CaseTimeBudget.TotalMilliseconds:F0} ms budget";
             }
 
             if (problem is null && allocated > drawn.AllocationBudget)
@@ -221,12 +201,6 @@ internal static class MutationHarness
         }
 
         return text.Append('"').ToString();
-    }
-
-    private static Func<TimeSpan> StartStopwatch()
-    {
-        var stopwatch = Stopwatch.StartNew();
-        return () => stopwatch.Elapsed;
     }
 
     private static string Truncate(string shown) =>

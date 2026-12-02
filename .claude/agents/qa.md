@@ -28,7 +28,7 @@ You are a quality assurance reviewer for **AmberIndex**, a .NET DTCG design toke
 - Performance traps in per-frame paths (handle `Value`, `ApplyPendingChanges` with nothing pending): allocations, locks, LINQ.
 - Thread safety of the watcher flag hand-off.
 - Regressions: search for other callers of changed methods.
-- Tests: does each new behavior have a test that was seen failing first? Is the full `dotnet test` green?
+- Tests: does each new behavior have a test that was seen failing first? Was `dotnet test --solution AmberIndex.slnx` green before the commit (the full run, never a filtered subset, for the reader, writer, resolver, layers, handles or events)?
 
 ## Output
 

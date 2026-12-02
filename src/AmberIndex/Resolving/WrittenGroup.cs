@@ -44,9 +44,9 @@ internal readonly struct LayerMember
 
 /// <summary>
 /// A group of the layers' written trees merged by path, as the DTCG Resolver Module 2025.10 merges sources (§6.2; D-05):
-/// the most recent occurrence wins. Groups merge by path, a later token at a path replaces whatever was there whole
-/// (question 14), new paths are added, and each group property is the one the latest layer writing it sets (question
-/// 14). <c>$extends</c> and references then resolve over this merged tree (§6.3; question 25).
+/// the most recent occurrence wins. Groups merge by path, a later token at a path replaces whatever was there whole, new
+/// paths are added, and each group property is the one the latest layer writing it sets. <c>$extends</c> and references
+/// then resolve over this merged tree (§6.3).
 /// </summary>
 internal sealed class WrittenGroup
 {
@@ -54,18 +54,12 @@ internal sealed class WrittenGroup
     private readonly List<WrittenChild> children = [];
     private readonly NameTable<WrittenChild> byName = new();
 
-    private WrittenGroup(WrittenGroup? parent, string name)
+    private WrittenGroup(string name)
     {
-        Parent = parent;
         Name = name;
     }
 
-    public WrittenGroup? Parent { get; }
-
     public string Name { get; }
-
-    /// <summary>Gets the written group at this path in each layer that has one, in layer order.</summary>
-    public IReadOnlyList<(ObjectNode Node, int Layer)> Nodes => nodes;
 
     /// <summary>Gets the children in listing order: the first layer's in document order, then each later layer's new ones.</summary>
     public IReadOnlyList<WrittenChild> Children => children;
@@ -118,7 +112,7 @@ internal sealed class WrittenGroup
                 continue;
             }
 
-            root ??= new WrittenGroup(null, string.Empty);
+            root ??= new WrittenGroup(string.Empty);
             open.Add((root, source, layer));
             while (open.Count > 0)
             {
@@ -136,7 +130,7 @@ internal sealed class WrittenGroup
                     if (child.Kind == NodeKind.Group)
                     {
                         var existing = target.Find(member.Name)?.Group;
-                        var merged = existing ?? new WrittenGroup(target, member.Name);
+                        var merged = existing ?? new WrittenGroup(member.Name);
                         target.Put(new WrittenChild(member.Name, merged, null, index));
                         open.Add((merged, child, index));
                     }

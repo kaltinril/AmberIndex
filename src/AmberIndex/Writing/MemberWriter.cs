@@ -128,8 +128,7 @@ internal static class MemberWriter
         var startsLine = StartsLine(source, start);
         var lineEnd = AfterLineBreak(source, end);
 
-        // A comment on the lines directly above a member that starts its line belongs to it, and goes with it (accepted by
-        // default, 2026-11-30).
+        // A comment on the lines directly above a member that starts its line belongs to it, and goes with it.
         var above = CommentStart(source, container, index);
         if (startsLine && lineEnd >= 0)
         {
@@ -182,7 +181,7 @@ internal static class MemberWriter
             {
                 i++;
             }
-            else if (IsComment(source, i, out var commentEnd))
+            else if (DocumentReader.EndOfComment(source, i, source.Length) is var commentEnd && commentEnd > i)
             {
                 i = commentEnd;
             }
@@ -211,7 +210,7 @@ internal static class MemberWriter
             {
                 return i;
             }
-            else if (IsComment(source, i, out var end))
+            else if (DocumentReader.EndOfComment(source, i, source.Length) is var end && end > i)
             {
                 if (source[i + 1] == (byte)'/')
                 {
@@ -228,41 +227,6 @@ internal static class MemberWriter
         }
 
         return anchor;
-    }
-
-    // A comment starting at i, and the offset after it: a line comment ends before its line break.
-    private static bool IsComment(byte[] source, int i, out int end)
-    {
-        end = i;
-        if (source[i] != (byte)'/' || i + 1 >= source.Length)
-        {
-            return false;
-        }
-
-        if (source[i + 1] == (byte)'/')
-        {
-            end = i + 2;
-            while (end < source.Length && !IsBreak(source[end]))
-            {
-                end++;
-            }
-
-            return true;
-        }
-
-        if (source[i + 1] == (byte)'*')
-        {
-            end = i + 2;
-            while (end + 1 < source.Length && !(source[end] == (byte)'*' && source[end + 1] == (byte)'/'))
-            {
-                end++;
-            }
-
-            end = Math.Min(end + 2, source.Length);
-            return true;
-        }
-
-        return false;
     }
 
     private static int SkipSpaces(byte[] source, int offset)
@@ -452,13 +416,7 @@ internal static class MemberWriter
             end++;
         }
 
-        var chars = new char[end - start];
-        for (var i = 0; i < chars.Length; i++)
-        {
-            chars[i] = (char)source[start + i];
-        }
-
-        return new string(chars);
+        return JsonText.Ascii(source.AsSpan(start, end - start));
     }
 
     private static int LineStart(byte[] source, int offset)

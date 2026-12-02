@@ -134,6 +134,11 @@ internal static class MappingFileCheck
         "The token file '{0}' is not an AdditionalFiles item of the project, so its members are not checked",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor ManyFiles = new(
+        "AMB0615", "Token file matches more than one additional file",
+        "The token file '{0}' matches more than one AdditionalFiles item ({1}), so its members are not checked; give File more of the path",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
     public static MappingOutput Finish(TokenMappingModel model, IEnumerable<AdditionalText> files, System.Threading.CancellationToken cancellationToken)
     {
         if (model.Checks.Length == 0 || model.Output.Source is null)
@@ -145,8 +150,14 @@ internal static class MappingFileCheck
         var seen = new HashSet<DiagnosticInfo>();
         foreach (var check in model.Checks)
         {
-            var file = files.FirstOrDefault(f => Names(f.Path, check.File));
-            if (file?.GetText(cancellationToken)?.ToString() is not { } text)
+            var matches = files.Where(f => Names(f.Path, check.File)).ToList();
+            if (matches.Count > 1)
+            {
+                warnings.Add(DiagnosticInfo.Create(ManyFiles, check.Spot, check.File, string.Join(", ", matches.Select(f => "'" + f.Path + "'"))));
+                continue;
+            }
+
+            if (matches.FirstOrDefault()?.GetText(cancellationToken)?.ToString() is not { } text)
             {
                 warnings.Add(DiagnosticInfo.Create(NoFile, check.Spot, check.File));
                 continue;
@@ -166,8 +177,8 @@ internal static class MappingFileCheck
         return new MappingOutput(model.Output.HintName, model.Output.Source, warnings.ToArray());
     }
 
-    // Whether a path ends with the given file path at a folder boundary, ignoring the separator kind.
-    private static bool Names(string path, string file)
+    /// <summary>Whether a path ends with the given file path at a folder boundary, ignoring the separator kind.</summary>
+    public static bool Names(string path, string file)
     {
         var full = path.Replace('\\', '/');
         var tail = file.Replace('\\', '/').TrimStart('/');

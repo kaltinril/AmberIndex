@@ -5,7 +5,7 @@ using AmberIndex.Reading;
 namespace AmberIndex.Writing;
 
 /// <summary>
-/// One rename or move of a token or group (F03.7): the old and new paths, and the rewrite of a reference that names the
+/// One rename or move of a token or group: the old and new paths, and the rewrite of a reference that names the
 /// item or anything inside it.
 /// </summary>
 /// <remarks>

@@ -9,7 +9,7 @@ namespace AmberIndex;
 
 public sealed partial class TokenSet
 {
-    // A test seam (T03.7.3): a refusal injected for one layer after its edit is computed, to show no layer changes.
+    // A test seam: a refusal injected for one layer after its edit is computed, to show no layer changes.
     internal Func<int, TokenError?>? LayerCheckForTests { get; set; }
 
     /// <summary>
@@ -73,8 +73,8 @@ public sealed partial class TokenSet
         return Relocate(path, newName: null, newParentPath);
     }
 
-    private static TokenEditResult Refused(TokenErrorKind kind, string path, string message) =>
-        TokenEditResult.Refused(TokenDocument.Unplaced(kind, path, message));
+    private static TokenEditResult Refuse(TokenErrorKind kind, string path, string message) =>
+        TokenEditResult.Refused(TokenDocument.Refusal(kind, path, message));
 
     private static ResolvedTokens ResolveStates(TokenDocument[] documents, TokenDocument.DocumentState[] states)
     {
@@ -88,7 +88,7 @@ public sealed partial class TokenSet
     }
 
     // The edit is evaluated and published inside every layer's edit lock, taken in layer order, so the layers change
-    // together or not at all (T03.7.3).
+    // together or not at all.
     private TokenEditResult Relocate(string path, string? newName, string? newParent)
     {
         PendingEvents? events = null;
@@ -134,7 +134,7 @@ public sealed partial class TokenSet
 
         if (!TokenPath.TryParse(path, out var from))
         {
-            return Refused(TokenErrorKind.PathNotFound, path, $"No token or group has the path '{Excerpt.Of(path)}'.");
+            return Refuse(TokenErrorKind.PathNotFound, path, $"No token or group has the path '{Excerpt.Of(path)}'.");
         }
 
         var name = from.Text.Substring(from.Text.LastIndexOf('.') + 1);
@@ -144,12 +144,12 @@ public sealed partial class TokenSet
         {
             if (name == "$root")
             {
-                return Refused(TokenErrorKind.InvalidRootToken, path, $"'{Excerpt.Of(path)}' is its group's root token, whose name is $root (spec 6.2).");
+                return Refuse(TokenErrorKind.InvalidRootToken, path, $"'{Excerpt.Of(path)}' is its group's root token, whose name is $root (spec 6.2).");
             }
 
             if (!TokenPath.IsValidName(newName.AsSpan(), out _))
             {
-                return Refused(TokenErrorKind.InvalidName, path, $"'{Excerpt.Of(newName)}' is not a valid name: names are not empty, hold no brace or period, and do not start with $ (spec 5.1.1).");
+                return Refuse(TokenErrorKind.InvalidName, path, $"'{Excerpt.Of(newName)}' is not a valid name: names are not empty, hold no brace or period, and do not start with $ (spec 5.1.1).");
             }
 
             toText = parentText.Length == 0 ? newName : parentText + "." + newName;
@@ -158,12 +158,12 @@ public sealed partial class TokenSet
         {
             if (newParent!.Length != 0 && !TokenPath.TryParse(newParent, out _))
             {
-                return Refused(TokenErrorKind.PathNotFound, path, $"No group has the path '{Excerpt.Of(newParent)}'.");
+                return Refuse(TokenErrorKind.PathNotFound, path, $"No group has the path '{Excerpt.Of(newParent)}'.");
             }
 
             if (newParent == from.Text || newParent.StartsWith(from.Text + ".", StringComparison.Ordinal))
             {
-                return Refused(TokenErrorKind.PathNotFound, path, $"'{Excerpt.Of(path)}' cannot move into itself.");
+                return Refuse(TokenErrorKind.PathNotFound, path, $"'{Excerpt.Of(path)}' cannot move into itself.");
             }
 
             toText = newParent.Length == 0 ? name : newParent + "." + name;
@@ -172,12 +172,12 @@ public sealed partial class TokenSet
         var before = ResolveStates(documents, states);
         if (TokenResolver.Navigate(before.Root, from) is not { } item)
         {
-            return Refused(TokenErrorKind.PathNotFound, path, $"No token or group has the path '{Excerpt.Of(path)}'.");
+            return Refuse(TokenErrorKind.PathNotFound, path, $"No token or group has the path '{Excerpt.Of(path)}'.");
         }
 
         if (newParent is { Length: > 0 } && (!TokenPath.TryParse(newParent, out var parentPath) || before.FindGroup(parentPath) is null))
         {
-            return Refused(TokenErrorKind.PathNotFound, path, $"'{Excerpt.Of(newParent)}' is not a group, so '{Excerpt.Of(path)}' cannot move into it.");
+            return Refuse(TokenErrorKind.PathNotFound, path, $"'{Excerpt.Of(newParent)}' is not a group, so '{Excerpt.Of(path)}' cannot move into it.");
         }
 
         if (toText == from.Text)
@@ -188,7 +188,7 @@ public sealed partial class TokenSet
         TokenPath.TryParse(toText, out var to);
         if (TokenResolver.Navigate(before.Root, to) is not null)
         {
-            return Refused(TokenErrorKind.DuplicateKey, path, $"'{Excerpt.Of(toText)}' already exists.");
+            return Refuse(TokenErrorKind.DuplicateKey, path, $"'{Excerpt.Of(toText)}' already exists.");
         }
 
         var written = false;
@@ -199,7 +199,7 @@ public sealed partial class TokenSet
 
         if (!written)
         {
-            return Refused(TokenErrorKind.PathNotFound, path, $"No layer writes '{Excerpt.Of(path)}'; it exists only by inheritance through $extends, so rename or move it where it is defined.");
+            return Refuse(TokenErrorKind.PathNotFound, path, $"No layer writes '{Excerpt.Of(path)}'; it exists only by inheritance through $extends, so rename or move it where it is defined.");
         }
 
         var relocation = new Relocation(from, to, isMove: newParent is not null);
@@ -223,7 +223,7 @@ public sealed partial class TokenSet
 
                 if (TokenDocument.FirstNewError(states[i].Errors, errors) is { } added)
                 {
-                    return Refused(added.Kind, path, $"The edit would add an error to layer {i}: {added.Message}");
+                    return Refuse(added.Kind, path, $"The edit would add an error to layer {i}: {added.Message}");
                 }
 
                 edited[i] = new TokenDocument.DocumentState(bytes, errors, root, states[i].Version + 1);
@@ -272,15 +272,15 @@ public sealed partial class TokenSet
         if (other is not null)
         {
             var cause = TokenDocument.BreakingError(after, other);
-            return TokenDocument.Unplaced(cause.Kind, path, $"The edit to '{Excerpt.Of(path)}' would stop '{Excerpt.Of(other.Path)}' from resolving: {cause.Message}");
+            return TokenDocument.Refusal(cause.Kind, path, $"The edit to '{Excerpt.Of(path)}' would stop '{Excerpt.Of(other.Path)}' from resolving: {cause.Message}");
         }
 
-        // Accepted by default (2026-11-30): a move never retypes a token, even when everything still resolves.
+        // A move never retypes a token, even when everything still resolves.
         var retyped = (after.Root is not null && before.Root is not null ? TokenDocument.FirstRetyped(before.Root, after.Root) : null)
             ?? (TokenResolver.Navigate(after.Root, relocation.To) is { } landed ? TokenDocument.FirstRetyped(item, landed) : null);
         if (retyped is { } pair)
         {
-            return TokenDocument.Unplaced(TokenErrorKind.TypeMismatch, path, $"The edit to '{Excerpt.Of(path)}' would change the type of '{Excerpt.Of(pair.After.Path)}' from '{Excerpt.Of(pair.Before.Type)}' to '{Excerpt.Of(pair.After.Type)}'; move it to a group of its type, or give it its own $type first.");
+            return TokenDocument.Refusal(TokenErrorKind.TypeMismatch, path, $"The edit to '{Excerpt.Of(path)}' would change the type of '{Excerpt.Of(pair.After.Path)}' from '{Excerpt.Of(pair.Before.Type)}' to '{Excerpt.Of(pair.After.Type)}'; move it to a group of its type, or give it its own $type first.");
         }
 
         var from = relocation.From.Text;
@@ -296,7 +296,7 @@ public sealed partial class TokenSet
             errorPath => errorPath == from ? to : errorPath.StartsWith(under, StringComparison.Ordinal) ? to + errorPath.Substring(from.Length) : errorPath);
         return broken is null
             ? null
-            : TokenDocument.Unplaced(broken.Kind, path, $"The edit would add an error to the resolved tokens: {broken.Message}");
+            : TokenDocument.Refusal(broken.Kind, path, $"The edit would add an error to the resolved tokens: {broken.Message}");
     }
 
     private static bool WrittenAnywhere(TokenDocument.DocumentState[] states, string path)

@@ -6,7 +6,7 @@ namespace AmberIndex.Internal;
 
 /// <summary>
 /// Decodes JSON strings and property names without the exception <see cref="Utf8JsonReader.GetString"/> throws for an
-/// escaped unpaired surrogate (<c>"\ud800"</c>): valid JSON grammar, already past the UTF-8 check, but no text (T13.2.3).
+/// escaped unpaired surrogate (<c>"\ud800"</c>): valid JSON grammar, already past the UTF-8 check, but no text.
 /// </summary>
 /// <remarks>
 /// A file can hold a million such strings, and one caught exception each costs seconds in all, so the escaped bytes are
@@ -28,6 +28,14 @@ internal static class JsonStrings
 
         text = reader.GetString()!;
         return true;
+    }
+
+    /// <summary><see cref="TryGetString"/> with the empty string, not null, when the escapes hold an unpaired surrogate.</summary>
+    public static bool TryGetStringOrEmpty(ref Utf8JsonReader reader, out string text)
+    {
+        var decoded = TryGetString(ref reader, out var value);
+        text = value ?? string.Empty;
+        return decoded;
     }
 
     /// <summary>
@@ -101,5 +109,6 @@ internal static class JsonStrings
         return high;
     }
 
-    private static int Hex(byte digit) => digit <= (byte)'9' ? digit - '0' : (digit | 0x20) - 'a' + 10;
+    /// <summary>The value of one hex digit the JSON reader has already validated.</summary>
+    public static int Hex(byte digit) => digit <= (byte)'9' ? digit - '0' : (digit | 0x20) - 'a' + 10;
 }
