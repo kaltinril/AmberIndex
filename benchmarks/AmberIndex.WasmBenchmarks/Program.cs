@@ -36,7 +36,6 @@ internal static class Program
         "ApplyPendingChangesIdle",
         "GetSingleHit",
         "GetSingleAliasHit",
-        "GetSingleTokenPathHit",
         "TryGetSingleMiss",
         "GetDimensionHit",
         "GetColorHit",
@@ -48,7 +47,6 @@ internal static class Program
     private static string _alias = string.Empty;
     private static string _dimension = string.Empty;
     private static string _color = string.Empty;
-    private static TokenPath _numberPath;
     private static SingleTokenHandle _handle = null!;
 
     // Every loop adds its results here, so no build can drop the reads as dead code.
@@ -179,11 +177,6 @@ internal static class Program
         _alias = SyntheticTokenFile.FindFrom(bytes, 2_500, SyntheticTokenKind.NumberAlias);
         _dimension = SyntheticTokenFile.FindFrom(bytes, 2_500, SyntheticTokenKind.Dimension);
         _color = SyntheticTokenFile.FindFrom(bytes, 2_500, SyntheticTokenKind.Color);
-        if (!TokenPath.TryParse(_number, out _numberPath))
-        {
-            throw new InvalidOperationException("The number token's path does not parse.");
-        }
-
         _handle = Tokens.Single(_number);
         foreach (var info in Tokens.GetTokens("number"))
         {
@@ -223,10 +216,9 @@ internal static class Program
         3 => ColdApplyPendingChangesIdle(),
         4 => ColdGetSingleHit(),
         5 => ColdGetSingleAliasHit(),
-        6 => ColdGetSingleTokenPathHit(),
-        7 => ColdTryGetSingleMiss(),
-        8 => ColdGetDimensionHit(),
-        9 => ColdGetColorHit(),
+        6 => ColdTryGetSingleMiss(),
+        7 => ColdGetDimensionHit(),
+        8 => ColdGetColorHit(),
         _ => throw new ArgumentOutOfRangeException(nameof(index), index, "No such read."),
     };
 
@@ -243,8 +235,6 @@ internal static class Program
     private static double ColdGetSingleHit() => Tokens.GetSingle(_number);
 
     private static double ColdGetSingleAliasHit() => Tokens.GetSingle(_alias);
-
-    private static double ColdGetSingleTokenPathHit() => Tokens.GetSingle(_numberPath);
 
     private static double ColdTryGetSingleMiss() => Tokens.TryGetSingle("g24.s9.missing", out var value) ? value : 1;
 
@@ -304,25 +294,18 @@ internal static class Program
             case 6:
                 for (var i = 0; i < iterations; i++)
                 {
-                    sum += Tokens.GetSingle(_numberPath);
+                    sum += Tokens.TryGetSingle("g24.s9.missing", out var value) ? value : i;
                 }
 
                 break;
             case 7:
                 for (var i = 0; i < iterations; i++)
                 {
-                    sum += Tokens.TryGetSingle("g24.s9.missing", out var value) ? value : i;
-                }
-
-                break;
-            case 8:
-                for (var i = 0; i < iterations; i++)
-                {
                     sum += Tokens.GetDimension(_dimension).Value;
                 }
 
                 break;
-            case 9:
+            case 8:
                 for (var i = 0; i < iterations; i++)
                 {
                     sum += Tokens.GetColor(_color).Alpha;

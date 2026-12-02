@@ -56,8 +56,7 @@ public sealed class TypedHandleTests
         tokens.Shadow("raised").Value.Shadows[0].Blur.Value.ShouldBe(8);
         tokens.Gradient("fade").Value.Stops.Count.ShouldBe(2);
         tokens.Typography("body").Value.FontSize.Value.ShouldBe(8);
-        TokenPath.TryParse("size", out var size).ShouldBeTrue();
-        tokens.Dimension(size).ShouldBeSameAs(tokens.Dimension("size"));
+        tokens.Dimension("size").ShouldBeSameAs(tokens.Dimension("size"));
         tokens.Dimension("size").State.IsInError.ShouldBeFalse();
     }
 

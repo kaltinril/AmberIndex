@@ -98,7 +98,7 @@ None at present.
 
 Questions that span phases. A question that belongs to one phase lives in that phase's doc. Owner questions are numbered across the whole plan (the last is Q31): Q29 (wide-gamut color mapping) is in [done/phase-10-more-value-types.md](done/phase-10-more-value-types.md), Open questions; Q31 (the public API trim before `0.1.0` final) is in [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md), Open questions.
 
-- [ ] **Q30** Reload threading: may `TokenFileWatcher` read, parse and resolve on its own thread, with only the snapshot publish on the caller's thread? It changes the design doc's "apply on the caller's thread, no I/O in the core" rule (Threading), so a yes makes it a later phase held under *On hold phases* until the owner lifts that rule. Open, for the owner.
+- [x] **Q30** Reload threading: may `TokenFileWatcher` read, parse and resolve on its own thread, with only the snapshot publish on the caller's thread? Owner (2026-12-01): no. Hot reload is the design doc's request, not the spec's; the watcher stays optional and separately constructed, parse and resolve stay on the caller's thread, and the design doc's Threading rule stands. No phase follows.
   Recommendation: yes, as a later phase.
 
 - Phase 02 is complete with owner questions still open, each built as recommended and pinned by a test, so an answer is a small, local change: listed in [done/phase-02-read.md](done/phase-02-read.md), Open questions (`$value: null` on non-standard types, N4; whether `Strict` on any layer makes the whole set strict, N6; a token against a group at one path, `$extends` set in several layers, and the merged listing order, F02.8). They touch Phases 03, 07, 10 and 18.

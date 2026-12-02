@@ -33,10 +33,9 @@ public sealed class FontFamilyAccessorTests
         Tokens.GetFontFamily("font.alias").ShouldBe(new TokenFontFamily("Inter", "Helvetica Neue", "sans-serif"));
         Tokens.GetFontFamily("font.pointer").ShouldBe(new TokenFontFamily("Inter"));
         Tokens.GetFontFamily("font.ref").Names.ShouldBe(["Inter", "sans-serif"]);
-        Tokens.GetFontFamily(P("font.body")).ShouldBe(new TokenFontFamily("Inter"));
+        Tokens.GetFontFamily("font.body").ShouldBe(new TokenFontFamily("Inter"));
         Tokens.TryGetFontFamily("font.stack", out var stack).ShouldBeTrue();
         stack.Names.Count.ShouldBe(3);
-        Tokens.TryGetFontFamily(P("font.stack"), out _).ShouldBeTrue();
         Info(Tokens, "font.stack").Kind.ShouldBe(TokenValueKind.FontFamily);
         Tokens.GetRaw("font.ref").GetRawText().ShouldBe("""[{"$ref": "#/font/body/$value"}, {"$ref": "#/font/stack/$value/2"}]""");
     }
@@ -85,11 +84,5 @@ public sealed class FontFamilyAccessorTests
 
         set.GetFontFamily("f").Names.ShouldBe(["Inter", "Arial"]);
         set.Errors.Select(e => (e.Kind, e.LayerIndex)).ShouldBe([(TokenErrorKind.TypeMismatch, (int?)1)]);
-    }
-
-    private static TokenPath P(string text)
-    {
-        TokenPath.TryParse(text, out var path).ShouldBeTrue();
-        return path;
     }
 }

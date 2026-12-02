@@ -36,10 +36,9 @@ public sealed class FontWeightAccessorTests
         bold.Keyword.ShouldBe("bold");
         Tokens.GetFontWeight("weight.alias").Keyword.ShouldBe("bold");
         Tokens.GetFontWeight("weight.pointer").Value.ShouldBe(400);
-        Tokens.GetFontWeight(P("weight.body")).Keyword.ShouldBeNull();
+        Tokens.GetFontWeight("weight.body").Keyword.ShouldBeNull();
         Tokens.TryGetFontWeight("weight.bold", out var tried).ShouldBeTrue();
         tried.ShouldBe(bold);
-        Tokens.TryGetFontWeight(P("weight.bold"), out _).ShouldBeTrue();
         Info(Tokens, "weight.bold").Kind.ShouldBe(TokenValueKind.FontWeight);
     }
 
@@ -121,11 +120,5 @@ public sealed class FontWeightAccessorTests
 
         set.GetFontWeight("w").Keyword.ShouldBe("bold");
         set.Errors.Select(e => (e.Kind, e.LayerIndex)).ShouldBe([(TokenErrorKind.TypeMismatch, (int?)1)]);
-    }
-
-    private static TokenPath P(string text)
-    {
-        TokenPath.TryParse(text, out var path).ShouldBeTrue();
-        return path;
     }
 }

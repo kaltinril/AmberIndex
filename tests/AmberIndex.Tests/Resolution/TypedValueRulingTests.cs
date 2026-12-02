@@ -109,7 +109,6 @@ public sealed class TypedValueRulingTests
              "f": {"$type": "fontFamily", "$value": ["Inter", "Arial"]}, "c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}},
              "e": {"$type": "cubicBezier", "$value": [0.25, 0.1, 0.25, 1]}}
             """);
-        TokenPath.TryParse("e", out var bezier).ShouldBeTrue();
         var total = 0d;
 
         var allocated = Support.Allocation.Least(() =>
@@ -121,7 +120,7 @@ public sealed class TypedValueRulingTests
                 total += tokens.TryGetFontWeight("w", out var weight) ? weight.Value : 0;
                 total += tokens.GetFontFamily("f").Names.Count;
                 total += tokens.TryGetColor("c", out var color) ? color.Alpha : 0;
-                total += tokens.GetCubicBezier(bezier).Y2;
+                total += tokens.GetCubicBezier("e").Y2;
             }
         });
 

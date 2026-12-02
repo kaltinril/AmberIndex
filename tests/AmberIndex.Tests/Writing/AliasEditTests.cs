@@ -36,14 +36,6 @@ public sealed class AliasEditTests
         EditAssert.ConfinedTo(before, document.ToUtf8Bytes(), span.Start, span.Length, Bytes.Utf8("\"{Base.Speed}\""));
     }
 
-    [Fact]
-    public void TokenPath_overload_writes_the_same_alias()
-    {
-        TokenPath.TryParse("Base.Speed", out var target).ShouldBeTrue();
-
-        EditPairs.Check("set-alias", d => d.SetAlias("Enemy.Speed", target));
-    }
-
     [Theory]
     [InlineData("{\"a\": {\"$type\": \"number\", \"$value\": 1}, \"b\": {\"$type\": \"number\", \"$value\": 2}}", "b", "a", "\"{a}\"")]
     [InlineData("{\"acc\": {\"$root\": {\"$type\": \"number\", \"$value\": 1}}, \"b\": {\"$type\": \"number\", \"$value\": 2}}", "b", "acc.$root", "\"{acc.$root}\"")]
@@ -123,14 +115,6 @@ public sealed class AliasEditTests
     }
 
     [Fact]
-    public void Default_TokenPath_is_a_malformed_target()
-    {
-        var document = TokenDocument.Load("{\"$type\": \"number\", \"a\": {\"$value\": 1}}");
-
-        EditAssert.Refused(document, d => d.SetAlias("a", default(TokenPath)), TokenErrorKind.InvalidAliasSyntax);
-    }
-
-    [Fact]
     public void Alias_whose_target_type_differs_from_the_tokens_own_type_is_refused()
     {
         var document = TokenDocument.Load("{\"c\": {\"$type\": \"color\", \"$value\": {\"colorSpace\": \"srgb\", \"components\": [0, 0, 0]}}, \"n\": {\"$type\": \"number\", \"$value\": 1}}");
@@ -181,6 +165,5 @@ public sealed class AliasEditTests
 
         Should.Throw<ArgumentNullException>(() => document.SetAlias(null!, "a")).ParamName.ShouldBe("path");
         Should.Throw<ArgumentNullException>(() => document.SetAlias("a", (string)null!)).ParamName.ShouldBe("targetPath");
-        Should.Throw<ArgumentNullException>(() => document.SetAlias(null!, default(TokenPath))).ParamName.ShouldBe("path");
     }
 }

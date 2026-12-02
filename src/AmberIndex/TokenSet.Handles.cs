@@ -33,9 +33,6 @@ public sealed partial class TokenSet
         }
     }
 
-    /// <inheritdoc cref="Single(string)"/>
-    public SingleTokenHandle Single(TokenPath path) => Single(path.Text);
-
     /// <summary>Returns the set's handle reading a <c>number</c> token as a <see cref="double"/>, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
@@ -51,9 +48,6 @@ public sealed partial class TokenSet
             return doubles.Find(path) ?? Publish(doubles.Add(path, new DoubleTokenHandle(this, path, doubles.Count)), value);
         }
     }
-
-    /// <inheritdoc cref="Double(string)"/>
-    public DoubleTokenHandle Double(TokenPath path) => Double(path.Text);
 
     /// <summary>Returns the set's handle reading a <c>number</c> token as an <see cref="int"/>, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
@@ -72,9 +66,6 @@ public sealed partial class TokenSet
         }
     }
 
-    /// <inheritdoc cref="Int32(string)"/>
-    public Int32TokenHandle Int32(TokenPath path) => Int32(path.Text);
-
     /// <summary>Returns the set's handle reading a token's value as written where it resolves, for any type, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>color.accent</c>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
@@ -90,9 +81,6 @@ public sealed partial class TokenSet
             return raws.Find(path) ?? Publish(raws.Add(path, new RawTokenHandle(this, path, raws.Count)), value);
         }
     }
-
-    /// <inheritdoc cref="Raw(string)"/>
-    public RawTokenHandle Raw(TokenPath path) => Raw(path.Text);
 
     // A new handle joins the current state: the same resolution and generation, one more entry in its column.
     private SingleTokenHandle Publish(SingleTokenHandle handle, float value)

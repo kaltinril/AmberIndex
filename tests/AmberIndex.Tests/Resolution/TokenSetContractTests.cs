@@ -9,8 +9,8 @@ namespace AmberIndex.Tests.Resolution;
 
 /// <summary>
 /// The set's contract from the public API draft (sections 1.3, 2, 3) and object model section 6 (QA on PR #39): layer
-/// membership, the read-only layer list, last good values carried across rebuilds, the TokenPath overloads and
-/// TryGetInfo, the one rule for IsInError, and edits reaching the set (F07.5).
+/// membership, the read-only layer list, last good values carried across rebuilds, TryGetInfo,
+/// the one rule for IsInError, and edits reaching the set (F07.5).
 /// </summary>
 public sealed class TokenSetContractTests
 {
@@ -109,29 +109,6 @@ public sealed class TokenSetContractTests
         set.TryGetDouble("a", out _).ShouldBeFalse();
     }
 
-    // S6, API draft 1.3: the same reads by TokenPath, and metadata by path.
-    [Fact]
-    public void Reads_by_TokenPath_match_reads_by_string()
-    {
-        var set = Set("""{"$type": "number", "g": {"$description": "G", "a": {"$value": 1.5}, "i": {"$value": 3}}}""");
-
-        set.GetDouble(P("g.a")).ShouldBe(1.5);
-        set.GetSingle(P("g.a")).ShouldBe(1.5f);
-        set.GetInt32(P("g.i")).ShouldBe(3);
-        set.GetRaw(P("g.a")).GetRawText().ShouldBe("1.5");
-        set.TryGetDouble(P("g.a"), out var d).ShouldBeTrue();
-        d.ShouldBe(1.5);
-        set.TryGetSingle(P("g.a"), out var f).ShouldBeTrue();
-        f.ShouldBe(1.5f);
-        set.TryGetInt32(P("g.i"), out var i).ShouldBeTrue();
-        i.ShouldBe(3);
-        set.TryGetRaw(P("g.a"), out var raw).ShouldBeTrue();
-        raw.GetRawText().ShouldBe("1.5");
-        set.TryGetInt32(P("g.a"), out _).ShouldBeFalse();
-        Should.Throw<KeyNotFoundException>(() => set.GetDouble(default(TokenPath)));
-        Should.Throw<KeyNotFoundException>(() => set.GetDouble(P("g")));
-    }
-
     [Fact]
     public void TryGetInfo_finds_a_token_or_a_group()
     {
@@ -139,11 +116,12 @@ public sealed class TokenSetContractTests
 
         set.TryGetInfo("g.a", out var token).ShouldBeTrue();
         (token!.Path, token.IsGroup, token.Type, token.DeprecationReason).ShouldBe(("g.a", false, (string?)"number", (string?)"old"));
-        set.TryGetInfo(P("g"), out var group).ShouldBeTrue();
+        set.TryGetInfo("g", out var group).ShouldBeTrue();
         (group!.Path, group.IsGroup, group.Description).ShouldBe(("g", true, (string?)"G"));
         set.TryGetInfo("g.missing", out var missing).ShouldBeFalse();
         missing.ShouldBeNull();
         set.TryGetInfo("", out _).ShouldBeFalse();
+        Should.Throw<KeyNotFoundException>(() => set.GetDouble(""));
         Should.Throw<ArgumentNullException>(() => set.TryGetInfo((string)null!, out _));
     }
 
@@ -265,11 +243,5 @@ public sealed class TokenSetContractTests
         var set = Set("{\"a\": ");
         set.GetTokens().ShouldBeEmpty();
         set.Errors.Select(e => e.Kind).ShouldBe([TokenErrorKind.MalformedJson]);
-    }
-
-    private static TokenPath P(string text)
-    {
-        TokenPath.TryParse(text, out var path).ShouldBeTrue(text);
-        return path;
     }
 }

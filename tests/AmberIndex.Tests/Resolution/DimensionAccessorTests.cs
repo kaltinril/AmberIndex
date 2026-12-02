@@ -41,8 +41,8 @@ public sealed class DimensionAccessorTests
         Tokens.GetDimension("size.extra").ShouldBe(new TokenDimension(4, TokenDimensionUnit.Px));
         Tokens.TryGetDimension("size.rem", out var rem).ShouldBeTrue();
         rem.ShouldBe(new TokenDimension(1.5, TokenDimensionUnit.Rem));
-        Tokens.GetDimension(P("size.px")).ShouldBe(new TokenDimension(16, TokenDimensionUnit.Px));
-        Tokens.TryGetDimension(P("size.px"), out var px).ShouldBeTrue();
+        Tokens.GetDimension("size.px").ShouldBe(new TokenDimension(16, TokenDimensionUnit.Px));
+        Tokens.TryGetDimension("size.px", out var px).ShouldBeTrue();
         px.Unit.ShouldBe(TokenDimensionUnit.Px);
         Info(Tokens, "size.px").Kind.ShouldBe(TokenValueKind.Dimension);
         Info(Tokens, "size.alias").Kind.ShouldBe(TokenValueKind.Dimension);
@@ -195,7 +195,7 @@ public sealed class DimensionAccessorTests
     public void A_hit_does_not_allocate()
     {
 #if NET
-        var path = P("size.rem");
+        var path = "size.rem";
         var total = 0d;
 
         var allocated = Support.Allocation.Least(() =>
@@ -214,12 +214,6 @@ public sealed class DimensionAccessorTests
 #endif
     }
 
-    private static double Read(TokenPath path) =>
+    private static double Read(string path) =>
         Tokens.GetDimension("size.rem").Value + (Tokens.TryGetDimension(path, out var value) ? value.Value : 0);
-
-    private static TokenPath P(string text)
-    {
-        TokenPath.TryParse(text, out var path).ShouldBeTrue();
-        return path;
-    }
 }
