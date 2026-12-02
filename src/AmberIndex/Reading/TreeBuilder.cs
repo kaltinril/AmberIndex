@@ -85,7 +85,7 @@ internal sealed class TreeBuilder
     {
         var keySpan = new TextSpan(offset, reader.ValueSpan.Length + 2);
         var frame = Top;
-        var decoded = TryGetString(ref reader, out var name);
+        var decoded = JsonStrings.TryGetStringOrEmpty(ref reader, out var name);
         var key = name;
         if (!decoded)
         {
@@ -187,14 +187,7 @@ internal sealed class TreeBuilder
         pending = null;
         var isString = reader.TokenType == JsonTokenType.String;
         member.ValueSpan = new TextSpan(offset, reader.ValueSpan.Length + (isString ? 2 : 0));
-        member.ValueKind = reader.TokenType switch
-        {
-            JsonTokenType.String => RawValueKind.String,
-            JsonTokenType.Number => RawValueKind.Number,
-            JsonTokenType.True => RawValueKind.True,
-            JsonTokenType.False => RawValueKind.False,
-            _ => RawValueKind.Null,
-        };
+        member.ValueKind = DocumentReader.ValueKindOf(reader.TokenType);
 
         if (!isString)
         {
@@ -204,7 +197,7 @@ internal sealed class TreeBuilder
         switch (member.Name)
         {
             case Type or Description or Deprecated or Ref or Extends:
-                if (TryGetString(ref reader, out var text))
+                if (JsonStrings.TryGetStringOrEmpty(ref reader, out var text))
                 {
                     member.Text = text;
                 }
@@ -217,12 +210,12 @@ internal sealed class TreeBuilder
 
             // Alias detection reads every whole $value string unescaped (object model section 3), so one that cannot be
             // unescaped is reported here, once. Only a string wholly in braces can be an alias, so only that one is kept.
-            case Value when reader.ValueIsEscaped || IsBraced(reader.ValueSpan):
-                if (!TryGetString(ref reader, out var value))
+            case Value when reader.ValueIsEscaped || AliasSyntax.IsBraced(reader.ValueSpan):
+                if (!JsonStrings.TryGetStringOrEmpty(ref reader, out var value))
                 {
                     errors.Add(TokenErrorKind.InvalidUtf8, offset, node, SurrogateMessage);
                 }
-                else if (value.Length >= 2 && value[0] == '{' && value[value.Length - 1] == '}')
+                else if (AliasSyntax.IsBraced(value.AsSpan()))
                 {
                     member.Text = value;
                 }
@@ -230,9 +223,6 @@ internal sealed class TreeBuilder
                 break;
         }
     }
-
-    private static bool IsBraced(ReadOnlySpan<byte> text) =>
-        text.Length >= 2 && text[0] == (byte)'{' && text[text.Length - 1] == (byte)'}';
 
     private void Push(ObjectNode? node, Member? holder, ObjectNode owner, bool isObject)
     {
@@ -433,11 +423,8 @@ internal sealed class TreeBuilder
         return member.Name switch
         {
             Value => MemberRole.Value,
-            Type => MemberRole.Type,
-            Description => MemberRole.Description,
-            Deprecated => MemberRole.Deprecated,
-            Extensions => MemberRole.Extensions,
-            Extends when node.Kind == NodeKind.Group => MemberRole.Extends,
+            Type or Description or Deprecated or Extensions => MemberRole.Property,
+            Extends when node.Kind == NodeKind.Group => MemberRole.Property,
             RootKey when node.Kind == NodeKind.Group => MemberRole.RootToken,
             Ref when node.Kind != NodeKind.Group => MemberRole.Ref,
             _ => MemberRole.UnknownProperty,
@@ -490,7 +477,7 @@ internal sealed class TreeBuilder
                 var unit = 0;
                 for (var digit = backslash + 2; digit < backslash + 6; digit++)
                 {
-                    unit = (unit << 4) | HexValue(source[digit]);
+                    unit = (unit << 4) | JsonStrings.Hex(source[digit]);
                 }
 
                 text.Append((char)unit);
@@ -512,17 +499,6 @@ internal sealed class TreeBuilder
         }
 
         return text.ToString();
-    }
-
-    private static int HexValue(byte digit) => digit <= (byte)'9' ? digit - '0' : (digit | 0x20) - 'a' + 10;
-
-    // Utf8JsonReader throws InvalidOperationException for an escaped unpaired surrogate ("\ud800"): valid JSON
-    // grammar, already past the UTF-8 check, but no text. A load never throws, so that becomes a finding.
-    private static bool TryGetString(ref Utf8JsonReader reader, out string text)
-    {
-        var decoded = JsonStrings.TryGetString(ref reader, out var value);
-        text = value ?? string.Empty;
-        return decoded;
     }
 
     private sealed class Frame

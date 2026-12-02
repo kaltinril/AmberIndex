@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AmberIndex.Resolving;
 
 namespace AmberIndex;
@@ -12,29 +13,17 @@ namespace AmberIndex;
 public sealed class TokenInfo
 {
     // The resolved token or group the entry describes; its path is built from it on first read, so a listing does not copy
-    // a long group name into every entry under it (T13.2.4).
+    // a long group name into every entry under it.
     private readonly object source;
 
+    // source is the ResolvedToken or the EffectiveGroup the entry describes.
     internal TokenInfo(
-        ResolvedToken token, string? type, TokenValueKind kind, string? description, bool isDeprecated,
-        string? deprecationReason, RawTokenValue? extensions, int layerIndex, bool isInherited, bool isInError)
-        : this((object)token, isGroup: false, type, kind, description, isDeprecated, deprecationReason, extensions, layerIndex, isInherited, isInError)
-    {
-    }
-
-    internal TokenInfo(
-        EffectiveGroup group, string? type, string? description, bool isDeprecated,
-        string? deprecationReason, RawTokenValue? extensions, int layerIndex, bool isInherited, bool isInError)
-        : this((object)group, isGroup: true, type, TokenValueKind.Raw, description, isDeprecated, deprecationReason, extensions, layerIndex, isInherited, isInError)
-    {
-    }
-
-    private TokenInfo(
-        object source, bool isGroup, string? type, TokenValueKind kind, string? description, bool isDeprecated,
+        object source, string? type, TokenValueKind kind, string? description, bool isDeprecated,
         string? deprecationReason, RawTokenValue? extensions, int layerIndex, bool isInherited, bool isInError)
     {
+        Debug.Assert(source is ResolvedToken or EffectiveGroup, "A listing entry describes a token or a group.");
         this.source = source;
-        IsGroup = isGroup;
+        IsGroup = source is EffectiveGroup;
         Type = type;
         Kind = kind;
         Description = description;

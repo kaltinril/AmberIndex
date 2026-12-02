@@ -1,9 +1,9 @@
 name: Benchmarks
 
-# T14.4.1: the benchmark regression check. Run by hand (Actions > Benchmarks > Run workflow), before a release (the
-# /release skill) or after a change to a hot path; it costs CI time only when run. It compares allocations (exact) and
-# per-frame read time ratios with benchmarks/regression-baseline.json, within the tolerances eng/Test-BenchmarkRegression.ps1
-# states, so a different runner than the one the baseline came from does not matter.
+# T14.4.1: the benchmark allocation check, a /release step and on demand (Actions > Benchmarks > Run workflow) after a
+# change to a hot path; it costs CI time only when run. It compares allocated bytes per operation (deterministic)
+# with benchmarks/regression-baseline.json, within the tolerance eng/Test-BenchmarkRegression.ps1 states; times are not
+# compared, because short-job timings on a shared runner are too noisy for a gate.
 on:
   workflow_dispatch:
 

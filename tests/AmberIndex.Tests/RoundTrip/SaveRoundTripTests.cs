@@ -11,7 +11,8 @@ namespace AmberIndex.Tests.RoundTrip;
 /// The untouched round trip (T03.1.1, design "Untouched round trip is byte-identical"): every fixture, vendored corpus
 /// included, loads and saves to exactly its input bytes through <see cref="TokenDocument.Save(Stream)"/>,
 /// <see cref="TokenDocument.ToUtf8Bytes"/> and <see cref="TokenDocument.ToString"/>, in both modes, compared as raw
-/// bytes and never as parsed JSON. A document that cannot be read saves its original bytes too (object model section 2).
+/// bytes and never as parsed JSON (the load from a stream is in <see cref="FixturePipelineTests"/>). A document that
+/// cannot be read saves its original bytes too (object model section 2).
 /// </summary>
 public sealed class SaveRoundTripTests
 {
@@ -32,21 +33,6 @@ public sealed class SaveRoundTripTests
             Saved(document).ShouldBe(input, $"Save, Strict = {strict}");
             document.ToUtf8Bytes().ShouldBe(input, $"ToUtf8Bytes, Strict = {strict}");
         }
-    }
-
-    [Theory]
-    [MemberData(nameof(AllFixtures))]
-    public void Every_fixture_loaded_from_a_stream_saves_its_exact_bytes(string name)
-    {
-        var input = Fixture.ReadBytes(name);
-
-        TokenDocument document;
-        using (var stream = Fixture.OpenRead(name))
-        {
-            document = TokenDocument.Load(stream);
-        }
-
-        Saved(document).ShouldBe(input);
     }
 
     [Theory]

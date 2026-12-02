@@ -9,9 +9,8 @@ namespace AmberIndex.Tests.Resolution;
 
 /// <summary>
 /// The document tree (T02.2.1, T02.2.4, T02.2.5): groups and tokens with their dot paths (spec 5.1, 6.1, 6.7.2),
-/// reference objects recorded but not resolved (conformance matrix A07), <c>$description</c>, <c>$deprecated</c>
-/// and <c>$extensions</c> exposed without interpretation (spec 5.2), group deprecation cascading (spec 6.3.1), and
-/// unknown <c>$</c> properties and note members kept raw and exposed through <see cref="TokenDocument.GetExtraMembers(string)"/>.
+/// reference objects recorded but not resolved (conformance matrix A07), <c>$description</c> and <c>$extensions</c>
+/// exposed without interpretation (spec 5.2), and unknown <c>$</c> properties and note members kept raw and exposed through <see cref="TokenDocument.GetExtraMembers(string)"/>.
 /// </summary>
 public sealed class DocumentTreeTests
 {
@@ -47,8 +46,8 @@ public sealed class DocumentTreeTests
 
         var group = Node(document, "g");
         group.Members.Select(m => m.Role).ShouldBe(
-            [MemberRole.Type, MemberRole.Description, MemberRole.Extends, MemberRole.ChildToken, MemberRole.ChildGroup]);
-        group.TypeText.ShouldBe("number");
+            [MemberRole.Property, MemberRole.Property, MemberRole.Property, MemberRole.ChildToken, MemberRole.ChildGroup]);
+        group.TypeMember!.Text.ShouldBe("number");
         group.Description.ShouldBe("Sizes");
         group.ExtendsMember.ShouldNotBeNull();
     }
@@ -122,58 +121,12 @@ public sealed class DocumentTreeTests
         document.Errors.ShouldBeEmpty();
         var token = Node(document, "t");
         token.Description.ShouldBe("Boss speed \u00E9");
-        token.TypeText.ShouldBe("number");
-        var deprecation = token.Deprecation;
-        deprecation.IsDeprecated.ShouldBeTrue();
-        deprecation.Reason.ShouldBe("Use Enemy.Fast");
-        deprecation.Origin.ShouldBeSameAs(token.Find("$deprecated"));
+        token.TypeMember!.Text.ShouldBe("number");
+        token.DeprecatedMember.ShouldBeSameAs(token.Find("$deprecated"));
         var extensions = token.Extensions.ShouldNotBeNull();
         extensions.GetRawText().ShouldBe("{\"org.tool\": {\"a\": [1, 2]}}");
         extensions.Kind.ShouldBe(RawValueKind.Object);
         extensions.Type.ShouldBeNull();
-    }
-
-    [Theory]
-    [InlineData("true", true)]
-    [InlineData("false", false)]
-    public void Spec_5_2_4_DeprecatedBooleanIsExposed(string flag, bool expected)
-    {
-        var document = TokenDocument.Load("{\"t\": {\"$value\": 1, \"$type\": \"number\", \"$deprecated\": " + flag + "}}");
-
-        var deprecation = Node(document, "t").Deprecation;
-        deprecation.IsDeprecated.ShouldBe(expected);
-        deprecation.Reason.ShouldBeNull();
-        deprecation.Origin.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void A_token_with_no_deprecated_anywhere_is_not_deprecated()
-    {
-        var deprecation = Node(TokenDocument.Load("{\"g\": {\"t\": {\"$value\": 1, \"$type\": \"number\"}}}"), "g.t").Deprecation;
-
-        deprecation.IsDeprecated.ShouldBeFalse();
-        deprecation.Origin.ShouldBeNull();
-    }
-
-    [Fact]
-    public void Spec_6_3_1_GroupDeprecationCascadesUnlessOverridden()
-    {
-        var document = TokenDocument.Load(
-            "{\"old\": {\"$deprecated\": \"Use new\", \"$type\": \"number\", \"a\": {\"$value\": 1}, \"b\": {\"$value\": 2, \"$deprecated\": false}, \"inner\": {\"c\": {\"$value\": 3}}}}");
-
-        document.Errors.ShouldBeEmpty();
-        var groupFlag = Node(document, "old").Find("$deprecated");
-        var a = Node(document, "old.a").Deprecation;
-        (a.IsDeprecated, a.Reason).ShouldBe((true, "Use new"));
-        a.Origin.ShouldBeSameAs(groupFlag);
-        var c = Node(document, "old.inner.c").Deprecation;
-        (c.IsDeprecated, c.Reason).ShouldBe((true, "Use new"));
-        c.Origin.ShouldBeSameAs(groupFlag);
-        var b = Node(document, "old.b").Deprecation;
-        b.IsDeprecated.ShouldBeFalse();
-        b.Origin.ShouldBeSameAs(Node(document, "old.b").Find("$deprecated"));
-        (a.OriginPath, c.OriginPath, b.OriginPath).ShouldBe(("old", "old", "old.b"));
-        Node(document, "old").Parent!.Deprecation.OriginPath.ShouldBeNull();
     }
 
     [Fact]

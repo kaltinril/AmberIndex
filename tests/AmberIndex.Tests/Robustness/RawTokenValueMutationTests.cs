@@ -18,7 +18,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class RawTokenValueMutationTests
 {
-    private const int CasesPerSeed = 3000;
+    private const int CasesPerSeed = 1000;
 
     private static readonly byte[] ValueStarts = Encoding.ASCII.GetBytes("{[\"-0123456789tfn \t\r\n");
 

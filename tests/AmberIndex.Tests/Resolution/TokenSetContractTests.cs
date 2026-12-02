@@ -180,14 +180,18 @@ public sealed class TokenSetContractTests
         set.TryGetInt32("n", out _).ShouldBeFalse();
     }
 
-    // Just below the midpoint between float.MaxValue and 2^128 rounds to float.MaxValue; the midpoint rounds to even,
-    // which is past the range.
+    // Just below the midpoint between float.MaxValue and 2^128 rounds to float.MaxValue; the midpoint itself (2^128 - 2^103,
+    // written out) rounds to even, which is past the range. The float is rounded once, from the written text:
+    // 3.4028235677973366e38 is the shortest text of the double on the midpoint, but as written it is below the midpoint, so
+    // it fits, where rounding through that double would round again, to even, and overflow.
     [Theory]
     [InlineData("3.4028234663852886e38", true)]
     [InlineData("3.4028235677973362e38", true)]
     [InlineData("-3.4028235677973362e38", true)]
-    [InlineData("3.4028235677973366e38", false)]
-    [InlineData("-3.4028235677973366e38", false)]
+    [InlineData("3.4028235677973366e38", true)]
+    [InlineData("340282356779733661637539395458142568448", false)]
+    [InlineData("-340282356779733661637539395458142568448", false)]
+    [InlineData("3.40282356779733661637539395458142568449e38", false)]
     public void GetSingle_at_the_float_bounds(string lexeme, bool fits)
     {
         var set = Set("""{"n": {"$type": "number", "$value": """ + lexeme + "}}");

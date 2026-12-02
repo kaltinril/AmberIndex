@@ -18,8 +18,6 @@ namespace AmberIndex.Reflection.Internal;
 [RequiresDynamicCode(TokenReflectionContext.Dynamic)]
 internal sealed class ObjectReader
 {
-    private const double FloatLimit = 3.4028234663852886E+38d;
-
     // The largest double below 2^96; a decimal holds less than 2^96.
     private const double DecimalLimit = 79228162514264328797450928128d;
 
@@ -118,12 +116,14 @@ internal sealed class ObjectReader
         value = Construct(type, arguments);
         if (inits.Count > 0)
         {
-            // An init member with no token keeps what the constructor and initializers give it.
-            var defaults = Construct(type, arguments);
+            // An init member with no token keeps what the constructor and initializers give it; a required member (C# 11)
+            // with none gets its default, as generated code gives it (the compiler makes that code set every required
+            // member in each initializer, so there is no value to keep).
+            var defaults = inits.Any(init => !init.RequiredMember) ? Construct(type, arguments) : null;
             foreach (var init in inits)
             {
                 var local = locals[init];
-                MappingRules.Set(init.Symbol, value, local.Has ? local.Value : MappingRules.Get(init.Symbol, defaults));
+                MappingRules.Set(init.Symbol, value, local.Has ? local.Value : init.RequiredMember ? MappingRules.Default(init.Type) : MappingRules.Get(init.Symbol, defaults!));
             }
         }
 
@@ -287,7 +287,10 @@ internal sealed class ObjectReader
         // The constructor a creation calls; null for a struct's default value (or when none fits, with CanCreate false).
         public ConstructorInfo? Constructor { get; set; }
 
-        public bool CanCreate { get; set; }
+        // Why the type cannot be created, as the generator's warning (AMB0610, AMB0614) says it; null when it can.
+        public string? CreateProblem { get; set; }
+
+        public bool CanCreate => CreateProblem is null;
 
         // The member each constructor parameter takes, in parameter order.
         public List<ReadMember> ByParameter { get; set; } = [];
@@ -318,7 +321,12 @@ internal sealed class ObjectReader
 
         public string? AbsoluteGroup { get; set; }
 
+        // The token is required: [TokenRequired], or the C# required modifier (the author insists on a value, and only
+        // the token can give one).
         public bool Required { get; set; }
+
+        // The C# required modifier: Create sets the member in its initializer, as generated code must.
+        public bool RequiredMember { get; set; }
 
         public int Offset { get; set; }
 
@@ -468,19 +476,22 @@ internal sealed class ObjectReader
             }
         }
 
-        // A required member (C# 11) is set by an initializer, as an init member is.
+        // A required member (C# 11) is set by Create's initializer, as an init member is, and its token is required.
         private static bool IsRequired(MemberInfo member) =>
             member.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.RequiredMemberAttribute");
 
         private static bool IsInitOnly(MethodInfo setter) =>
             setter.ReturnParameter.GetRequiredCustomModifiers().Any(t => t.FullName == "System.Runtime.CompilerServices.IsExternalInit");
 
-        // The constructor a creation uses: a public parameterless one, else the public one with the most parameters that
-        // all match mapped members by name (ignoring case, as record parameters do) and type. A struct needs neither.
+        // The constructor a creation uses: a public parameterless one, else, for a class, the public one with the most
+        // parameters that all match mapped members by name (ignoring case, as record parameters do) and type. A struct
+        // never uses a parameterized one (the generator sees a parameterless constructor on every struct), so with none
+        // declared it is its default value.
         private static void Constructor(ReadType type)
         {
             if (type.Type.IsAbstract)
             {
+                type.CreateProblem = NotCreatable(type.Type);
                 return;
             }
 
@@ -491,8 +502,40 @@ internal sealed class ObjectReader
                     .OrderByDescending(c => c.GetParameters().Length)
                     .FirstOrDefault());
             type.Constructor = chosen;
-            type.CanCreate = chosen is not null || type.Type.IsValueType;
             type.ByParameter = chosen is null ? [] : chosen.GetParameters().Select(p => MemberFor(p, type.Members)!).ToList();
+            if (chosen is null && !type.Type.IsValueType)
+            {
+                type.CreateProblem = NotCreatable(type.Type);
+            }
+            else if (UnsetRequired(type) is { } unset)
+            {
+                type.CreateProblem = "AMB0614: The type '" + MappingRules.Display(type.Type) + "' has the required member '" + unset
+                    + "', which is not mapped, so Create has no value to give it and it cannot be created; map the member, mark the constructor [SetsRequiredMembers], or populate an instance instead.";
+            }
+        }
+
+        private static string NotCreatable(Type type) =>
+            "AMB0610: The type '" + MappingRules.Display(type) + "' has no public parameterless constructor and no public constructor whose parameters all match mapped members, so it cannot be created; populate an instance instead.";
+
+        // The first required member (C# 11) that is not mapped, unless the constructor carries [SetsRequiredMembers], in
+        // which case the compiler asks generated code for none of them. By name, as the generator finds it.
+        private static string? UnsetRequired(ReadType type)
+        {
+            if (type.Constructor is { } constructor
+                && constructor.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"))
+            {
+                return null;
+            }
+
+            foreach (var member in MappingRules.MembersInOrder(type.Type, out _))
+            {
+                if (IsRequired(member) && type.Members.All(m => m.Symbol.Name != member.Name))
+                {
+                    return member.Name;
+                }
+            }
+
+            return null;
         }
 
         private static ReadMember? MemberFor(ParameterInfo parameter, List<ReadMember> members) =>
@@ -529,15 +572,16 @@ internal sealed class ObjectReader
                 return null;
             }
 
-            var required = IsRequired(symbol);
+            var requiredMember = IsRequired(symbol);
             var setter = (symbol as PropertyInfo)?.SetMethod is { IsPublic: true } publicSetter ? publicSetter : null;
             var member = new ReadMember(symbol, MappingRules.TypeOf(symbol), MappingRules.SimpleName(mapped) + "." + symbol.Name)
             {
-                Required = MappingRules.Attribute<TokenRequiredAttribute>(symbol) is not null,
+                Required = requiredMember || MappingRules.Attribute<TokenRequiredAttribute>(symbol) is not null,
+                RequiredMember = requiredMember,
                 Settable = symbol is PropertyInfo
-                    ? setter is not null && !IsInitOnly(setter) && !required
-                    : !((FieldInfo)symbol).IsInitOnly && !required,
-                InitOnly = (setter is not null && IsInitOnly(setter)) || required,
+                    ? setter is not null && !IsInitOnly(setter)
+                    : !((FieldInfo)symbol).IsInitOnly,
+                InitOnly = (setter is not null && IsInitOnly(setter)) || requiredMember,
             };
 
             if (absolute is not null)
@@ -563,13 +607,21 @@ internal sealed class ObjectReader
                     return null;
                 }
 
-                if (names.TryGetValue(member.Name, out var twin))
+                // Two members read one name when either name of one (given or declared, and the policy's) is a name of the other.
+                foreach (var read in new[] { member.Name, member.Alternative })
                 {
-                    Problems.Add("AMB0608", "The members '" + twin.Name + "' and '" + symbol.Name + "' of '" + MappingRules.SimpleName(mapped) + "' both read '" + member.Name + "'.");
-                    return null;
+                    if (read is not null && names.TryGetValue(read, out var twin))
+                    {
+                        Problems.Add("AMB0608", "The members '" + twin.Name + "' and '" + symbol.Name + "' of '" + MappingRules.SimpleName(mapped) + "' both read '" + read + "'.");
+                        return null;
+                    }
                 }
 
                 names[member.Name] = symbol;
+                if (member.Alternative is not null)
+                {
+                    names[member.Alternative] = symbol;
+                }
             }
 
             return Shape(member, path) ? member : null;
@@ -706,14 +758,9 @@ internal sealed class ObjectReader
             {
                 return ("number", (ref c, s, n, o, m, out v) =>
                 {
-                    v = null;
-                    if (!c.ReadNumber(s, n, o, m, out var number) || !c.Within(s, n, o, m, number, FloatLimit, "float"))
-                    {
-                        return false;
-                    }
-
-                    v = (float)number;
-                    return true;
+                    var read = c.ReadSingle(s, n, o, m, out var number);
+                    v = read ? number : null;
+                    return read;
                 });
             }
 

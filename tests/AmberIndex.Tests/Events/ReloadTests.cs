@@ -45,6 +45,24 @@ public sealed class ReloadTests
         document.Version.ShouldBe(1);
     }
 
+    // Both numbers read as the double 1 + 2^-24, the midpoint between two floats, but their texts round to different floats
+    // (the first just above the midpoint, the second just below), so the float a handle reads changes and the set reports it.
+    [Fact]
+    public void A_reload_that_changes_only_the_float_a_number_rounds_to_raises_both_events()
+    {
+        var (tokens, _) = Set("""{"$type": "number", "n": {"$value": 1.00000005960464477550}}""");
+        var n = tokens.Single("n");
+        var log = new List<string>();
+        tokens.Changed += e => log.Add("set " + string.Join(",", e.Changes.Select(x => x.Path)));
+        n.Changed += (old, now) => log.Add(FormattableString.Invariant($"n {old:R}->{now:R}"));
+
+        tokens.Reload(0, """{"$type": "number", "n": {"$value": 1.0000000596046447}}""");
+
+        tokens.GetDouble("n").ShouldBe(1.00000005960464477550);
+        log.ShouldBe(["set n", FormattableString.Invariant($"n {1.0000001f:R}->{1f:R}")]);
+        n.Value.ShouldBe(1f);
+    }
+
     [Fact]
     public void Reload_from_a_string_is_the_same()
     {
@@ -286,6 +304,53 @@ public sealed class ReloadTests
         (changed, reported.Count).ShouldBe((0, 1));
     }
 
+    // The stream is read outside the writer lock, so another thread may move the layer meanwhile: the content belongs to
+    // the document the index named when the reload began, wherever it sits now, never to the document that took its index.
+    [Fact]
+    public void A_layer_moved_while_its_stream_is_read_receives_the_content_at_its_new_place()
+    {
+        var a = TokenDocument.Load("""{"$type": "number", "a": {"$value": 1}}""");
+        var b = TokenDocument.Load("""{"$type": "number", "b": {"$value": 2}}""");
+        var tokens = new TokenSet();
+        tokens.AddLayer(a);
+        tokens.AddLayer(b);
+        var changes = new List<TokenChange>();
+        tokens.Changed += e => changes.AddRange(e.Changes);
+
+        tokens.Reload(0, new ActingStream("""{"$type": "number", "a": {"$value": 10}}""", () => tokens.MoveLayer(0, 1)));
+
+        tokens.Layers.ShouldBe([b, a]);
+        a.ToString().ShouldBe("""{"$type": "number", "a": {"$value": 10}}""");
+        b.ToString().ShouldBe("""{"$type": "number", "b": {"$value": 2}}""");
+        (tokens.GetDouble("a"), tokens.GetDouble("b")).ShouldBe((10d, 2d));
+        tokens.Errors.ShouldBeEmpty();
+        changes.Select(x => (x.Path, x.Kind)).ShouldBe([("a", TokenChangeKind.Updated)]);
+    }
+
+    // A layer removed meanwhile has no place in the set to receive the content: the set and the document are unchanged,
+    // as ApplyPendingChanges leaves a flagged document that left the set.
+    [Fact]
+    public void A_layer_removed_while_its_stream_is_read_is_not_reloaded()
+    {
+        var a = TokenDocument.Load("""{"$type": "number", "a": {"$value": 1}}""");
+        var b = TokenDocument.Load("""{"$type": "number", "b": {"$value": 2}}""");
+        var tokens = new TokenSet();
+        tokens.AddLayer(a);
+        tokens.AddLayer(b);
+        var changed = 0;
+        tokens.Changed += _ => changed++;
+
+        tokens.Reload(0, new ActingStream("""{"$type": "number", "a": {"$value": 10}}""", () => tokens.RemoveLayer(0)));
+
+        tokens.Layers.ShouldBe([b]);
+        a.ToString().ShouldBe("""{"$type": "number", "a": {"$value": 1}}""");
+        a.Version.ShouldBe(0);
+        b.ToString().ShouldBe("""{"$type": "number", "b": {"$value": 2}}""");
+        tokens.GetDouble("b").ShouldBe(2);
+        tokens.Errors.ShouldBeEmpty();
+        changed.ShouldBe(1);
+    }
+
     private static (TokenSet Tokens, TokenDocument Document) Set(string json)
     {
         var document = TokenDocument.Load(json);
@@ -295,6 +360,44 @@ public sealed class ReloadTests
     }
 
     private static MemoryStream Stream(string json) => new(Encoding.UTF8.GetBytes(json));
+
+    // The content, read like a file, with an action that runs once, on the first read: what another thread does meanwhile.
+    private sealed class ActingStream(string json, Action onFirstRead) : Stream
+    {
+        private readonly MemoryStream content = Stream(json);
+        private Action? pending = onFirstRead;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (pending is { } action)
+            {
+                pending = null;
+                action();
+            }
+
+            return content.Read(buffer, offset, count);
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 
     private sealed class FailingStream(bool canRead = true, Exception? failure = null) : Stream
     {

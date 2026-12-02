@@ -163,7 +163,7 @@ dotnet tool restore
 dotnet docfx docs/docfx.json --warningsAsErrors
 ```
 
-The standalone token editor has its own solution and instructions in [`apps/README.md`](apps/README.md). The Native AOT, browser-wasm and package-dependency checks are listed in [`CLAUDE.md`](CLAUDE.md) under *Build & Test*.
+The standalone token editor has its own solution and instructions in [`apps/README.md`](apps/README.md). The Native AOT, browser-wasm and package checks are listed in the [`local-test` skill](.claude/skills/local-test/SKILL.md).
 
 ## Repository layout
 
@@ -191,5 +191,5 @@ MIT. See [`LICENSE`](LICENSE).
 Before changing code:
 
 - Read [`CLAUDE.md`](CLAUDE.md) (the project's purpose and its rules, including test-first development) and [`project_rules.md`](project_rules.md) (naming, code, the testing bar, docs and plan process). Scope comes from [`design-token-library.md`](design-token-library.md); a feature it does not mention is raised with the owner first.
-- Build and run the full test suite as in [Building from source](#building-from-source). A change to the reader, writer, resolver, layers, handles or events needs the full `dotnet test --solution AmberIndex.slnx`, never a filtered run; the other checks (Native AOT, browser-wasm, the package checks) are listed in [`CLAUDE.md`](CLAUDE.md) under *Build & Test*.
+- Build and run the full test suite as in [Building from source](#building-from-source). Run `dotnet test --solution AmberIndex.slnx` before every commit; for the reader, writer, resolver, layers, handles or events it is that full run, never a filtered one. The other checks (Native AOT, browser-wasm, the package checks) are listed in the [`local-test` skill](.claude/skills/local-test/SKILL.md).
 - Load then save must stay byte-identical, so never change the bytes or line endings of a file under `tests/AmberIndex.Tests/Fixtures/`.

@@ -91,3 +91,5 @@ Errors unless marked; the reflection route throws `InvalidOperationException` na
 | `AMB0508` | `AMB0609` | `[TokenType]` does not fit the member or its converter |
 | | `AMB0610` (warning) | No constructor `Create` can use |
 | | `AMB0611` to `AMB0613` (warnings) | The `File` check: a member with no token, a token of the wrong type, a file that is not an additional file |
+| | `AMB0614` (warning) | `Create` cannot set a required member: a `required` member that is not mapped, and no `[SetsRequiredMembers]` on the chosen constructor; the type gets `Populate` and `Bind` only |
+| | `AMB0615` (warning) | The token file matches more than one additional file: lists every matching path and skips the `File` check |

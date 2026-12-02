@@ -401,7 +401,7 @@ public sealed partial class TokenDocument
     // JSON number within double range. A whole-value reference takes its target's type and is checked by resolution.
     private static (TokenErrorKind Kind, string Message)? LiteralProblem(string path, ResolvedToken token)
     {
-        if (token.Type != NumberType || token.Node.ValueMember is not { } value || IsWholeReference(token))
+        if (token.Type != TypedValues.NumberType || token.Node.ValueMember is not { } value || IsWholeReference(token))
         {
             return null;
         }
@@ -429,7 +429,7 @@ public sealed partial class TokenDocument
         return false;
     }
 
-    // T03.3.2: a value edit must not leave the edited token with a broken alias, must not break a token that resolved before
+    // A value edit must not leave the edited token with a broken alias, must not break a token that resolved before
     // it (written or inherited, paired by path), and must not write an alias inside an object or array value that names no
     // token. A token that was already broken for another reason (no type) may stay so; the edit does not make it worse.
     private TokenError? VerifyValueEdit(CheckViews views, string path, int offset)
@@ -467,7 +467,7 @@ public sealed partial class TokenDocument
     }
 
     // The resolver reports no error for an alias inside an object or array value, and records one only where the value's
-    // type parses (F02.4); every such alias that names no token is refused here, at the positions ValueAliases reads for
+    // type parses; every such alias that names no token is refused here, at the positions ValueAliases reads for
     // the token's type (matrix A18). Pointers are checked by resolution, which reports a dangling one.
     private static (TokenErrorKind Kind, string Message)? DanglingValueAlias(ResolvedTokens resolved, ResolvedToken token, string path)
     {

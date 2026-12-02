@@ -124,6 +124,18 @@ public sealed class ErrorReportingTests
         new TokenError((TokenErrorKind)999, TokenErrorSeverity.Error, "t", "m", line: 1, column: 2).ToString()
             .ShouldBe("999 (Error) at 't', line 1, column 2: m");
 
+    [Fact]
+    public void ToString_prints_a_negative_kind_as_its_number() =>
+        new TokenError((TokenErrorKind)(-1), TokenErrorSeverity.Error, "t", "m", line: 1, column: 2).ToString()
+            .ShouldBe("-1 (Error) at 't', line 1, column 2: m");
+
+    // The names come from a table, never Enum.ToString (trimming and AOT may remove its metadata); here, where reflection
+    // is fine, every kind's name must be its member name.
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void Every_kind_is_named_as_its_member(TokenErrorKind kind) =>
+        TokenErrorNames.Of(kind).ShouldBe(kind.ToString());
+
     // API draft 1.1: Options is a private copy, so changing it does not change the document's mode.
     [Fact]
     public void Options_is_a_copy_of_the_load_options()

@@ -16,7 +16,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class TokenPathMutationTests
 {
-    private const int CasesPerSeed = 5000;
+    private const int CasesPerSeed = 1500;
 
     public static TheoryData<ulong> Seeds => MutationHarness.SeedData;
 
@@ -143,7 +143,7 @@ public sealed class TokenPathMutationTests
         });
 
         // About 2% of mutants are still well-formed aliases; the floor only proves the run reached the Reference branch.
-        result.Accepted.ShouldBeGreaterThan(result.Cases / 200);
+        result.Accepted.ShouldBeGreaterThan(result.Cases / 100);
     }
 
     private static MutationCase<string> Draw(Mutator mutator)

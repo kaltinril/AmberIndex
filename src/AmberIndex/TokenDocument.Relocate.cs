@@ -10,8 +10,8 @@ namespace AmberIndex;
 
 public sealed partial class TokenDocument
 {
-    // What a token set's rename or move needs of each of its layers (F03.7): the set holds every layer's edit lock while
-    // it plans, checks and publishes, so all layers change together or none does (T03.7.3).
+    // What a token set's rename or move needs of each of its layers: the set holds every layer's edit lock while it
+    // plans, checks and publishes, so all layers change together or none does.
     internal object EditLock => editLock;
 
     internal DocumentState CurrentState => state;
@@ -55,7 +55,7 @@ public sealed partial class TokenDocument
         var rewrites = Rewrites(current, relocation, before, layer);
         if (rewrites is null)
         {
-            return Unplaced(TokenErrorKind.InvalidUtf8, path, $"A reference to '{Excerpt.Of(path)}' cannot be rewritten: a name holds an unpaired surrogate.");
+            return Refusal(TokenErrorKind.InvalidUtf8, path, $"A reference to '{Excerpt.Of(path)}' cannot be rewritten: a name holds an unpaired surrogate.");
         }
 
         var source = current.Source;
@@ -75,7 +75,7 @@ public sealed partial class TokenDocument
 
             if (JsonText.QuoteOrNull(relocation.NewName) is not { } key)
             {
-                return Unplaced(TokenErrorKind.InvalidUtf8, path, "The new name holds an unpaired surrogate, which UTF-8 cannot encode.");
+                return Refusal(TokenErrorKind.InvalidUtf8, path, "The new name holds an unpaired surrogate, which UTF-8 cannot encode.");
             }
 
             rewrites.Add(new Splice(holderMember.KeySpan, JsonText.Utf8(key)));
@@ -93,14 +93,14 @@ public sealed partial class TokenDocument
         {
             if (JsonText.QuoteOrNull(relocation.ToNames[i]) is not { } name)
             {
-                return Unplaced(TokenErrorKind.InvalidUtf8, path, "A name on the new path holds an unpaired surrogate, which UTF-8 cannot encode.");
+                return Refusal(TokenErrorKind.InvalidUtf8, path, "A name on the new path holds an unpaired surrogate, which UTF-8 cannot encode.");
             }
 
             quoted.Add(name);
         }
 
         // The item's own text travels with its inner rewrites applied, and with the comment directly above it, which belongs
-        // to it (accepted by default, 2026-11-30); the rest are splices of the layer.
+        // to it; the rest are splices of the layer.
         var parent = node.Parent!;
         var start = MemberWriter.CommentStart(source, parent, IndexOf(parent, holderMember));
         var end = holderMember.ValueSpan.End;
@@ -133,7 +133,7 @@ public sealed partial class TokenDocument
         var (_, root) = DocumentReader.Read(removed, strict, maxFileSize);
         if (FindNode(root, string.Join(".", relocation.ToNames, 0, depth)) is not { } container)
         {
-            return Unplaced(TokenErrorKind.PathNotFound, path, $"The group the item moves into is no longer found once the item is removed.");
+            return Refusal(TokenErrorKind.PathNotFound, path, $"The group the item moves into is no longer found once the item is removed.");
         }
 
         edited = TextSplice.Replace(removed, [Insertion(removed, container, quoted, memberBytes, oldIndent)]);

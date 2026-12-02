@@ -94,7 +94,7 @@ public sealed partial class TokenDocument
     private bool editApplied;
 
     // The path of a number set over a number by the edit in the current scope, so the owner set may patch its state for it
-    // instead of resolving every layer (T14.3.2); null for every other edit.
+    // instead of resolving every layer; null for every other edit.
     private string? editNumberPath;
 
     // Makes the set this document's owner when it has none; returns the owner it had, null when the claim succeeded.
@@ -269,7 +269,7 @@ public sealed partial class TokenDocument
             throw new ArgumentException("The line break must be \"\\n\", \"\\r\\n\" or \"\\r\".", nameof(formatting));
         }
 
-        var profile = new Writing.FormattingProfile(indent, newline, ": ", " ", compact: false, trailingCommas: false, finalNewline: true);
+        var profile = new Writing.FormattingProfile(indent, newline, ": ", " ", compact: false, trailingCommas: false);
         var source = Writing.JsonText.Utf8("{}" + newline);
         var options = new TokenLoadOptions();
         var (errors, root) = DocumentReader.Read(source, strict: false, options.MaxFileSize);
@@ -301,15 +301,8 @@ public sealed partial class TokenDocument
     /// <remarks>An exception the stream throws while being read propagates unchanged.</remarks>
     public static TokenDocument Load(Stream utf8Json, TokenLoadOptions options)
     {
-        if (utf8Json is null)
-        {
-            throw new ArgumentNullException(nameof(utf8Json));
-        }
-
-        if (options is null)
-        {
-            throw new ArgumentNullException(nameof(options));
-        }
+        ArgumentNullException.ThrowIfNull(utf8Json);
+        ArgumentNullException.ThrowIfNull(options);
 
         if (!utf8Json.CanRead)
         {
@@ -364,15 +357,8 @@ public sealed partial class TokenDocument
     /// </remarks>
     public static TokenDocument Load(string json, TokenLoadOptions options)
     {
-        if (json is null)
-        {
-            throw new ArgumentNullException(nameof(json));
-        }
-
-        if (options is null)
-        {
-            throw new ArgumentNullException(nameof(options));
-        }
+        ArgumentNullException.ThrowIfNull(json);
+        ArgumentNullException.ThrowIfNull(options);
 
         try
         {
@@ -403,10 +389,7 @@ public sealed partial class TokenDocument
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public static TokenDocument Load(ReadOnlySpan<byte> utf8Json, TokenLoadOptions options)
     {
-        if (options is null)
-        {
-            throw new ArgumentNullException(nameof(options));
-        }
+        ArgumentNullException.ThrowIfNull(options);
 
         return FromSource(utf8Json.ToArray(), options);
     }

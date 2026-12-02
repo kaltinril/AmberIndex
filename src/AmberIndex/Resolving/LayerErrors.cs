@@ -35,7 +35,7 @@ internal sealed class LayerErrors
         for (var i = 0; i < errors.Length; i++)
         {
             var source = layers[i].Source;
-            errors[i] = collectors[i].ToErrors(source, DocumentReader.HasUtf8Bom(source) ? 3 : 0);
+            errors[i] = collectors[i].ToErrors(source, DocumentReader.BomLength(source));
         }
 
         return errors;

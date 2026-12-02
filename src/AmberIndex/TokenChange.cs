@@ -3,10 +3,11 @@ namespace AmberIndex;
 /// <summary>One resolved value as a change event carries it.</summary>
 public readonly struct TokenValue
 {
-    internal TokenValue(TokenValueKind kind, double number, RawTokenValue raw, object? typed = null)
+    internal TokenValue(TokenValueKind kind, double number, float single, RawTokenValue raw, object? typed = null)
     {
         Kind = kind;
         Number = number;
+        Single = single;
         Raw = raw;
         Typed = typed;
     }
@@ -19,6 +20,9 @@ public readonly struct TokenValue
 
     /// <summary>Gets the number when <see cref="Kind"/> is <see cref="TokenValueKind.Number"/>.</summary>
     public double Number { get; }
+
+    // The float the number's text rounds to (ResolvedToken.Single): two texts can read as one double but different floats.
+    internal float Single { get; }
 
     /// <summary>Gets the value as written where it resolves; always set.</summary>
     public RawTokenValue Raw { get; }

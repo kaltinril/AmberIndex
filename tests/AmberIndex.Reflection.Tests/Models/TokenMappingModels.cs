@@ -3,6 +3,7 @@
 // the reflection route read the same type. Keep them in step with those files: a type added there gets its mirror here.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using AmberIndex.Mapping;
 
 namespace AmberIndex.Reflection.Tests.Models.Matching
@@ -342,6 +343,20 @@ namespace AmberIndex.Reflection.Tests.Models.Records
         public double Y;
     }
 
+    // A struct is created with its parameterless constructor (here the default value), never a parameterized one.
+    public readonly struct Size
+    {
+        public Size(double width, double height)
+        {
+            Width = width;
+            Height = height;
+        }
+
+        public double Width { get; }
+
+        public double Height { get; }
+    }
+
     public sealed class Body
     {
         public Limb? Arm { get; set; }
@@ -355,7 +370,42 @@ namespace AmberIndex.Reflection.Tests.Models.Records
 
     [TokenMappable(typeof(Limb))]
     [TokenMappable(typeof(Point))]
+    [TokenMappable(typeof(Size))]
     [TokenMappable(typeof(Body))]
+    public static partial class Context
+    {
+    }
+}
+
+// TokenMappingTests.Create_sets_required_members_and_a_required_member_is_a_required_token, and the constructor that
+// sets required members, which lets Create leave an ignored one alone.
+namespace AmberIndex.Reflection.Tests.Models.Required
+{
+    public sealed class Boss
+    {
+        public required double Speed { get; set; }
+
+        public required double Armor { get; init; } = 4;
+
+        public double Health { get; init; } = 10;
+    }
+
+    public sealed class Seeded
+    {
+        [SetsRequiredMembers]
+        public Seeded()
+        {
+            Seed = 7;
+        }
+
+        [TokenIgnore]
+        public required double Seed { get; set; }
+
+        public double Speed { get; set; }
+    }
+
+    [TokenMappable(typeof(Boss))]
+    [TokenMappable(typeof(Seeded))]
     public static partial class Context
     {
     }
@@ -595,6 +645,24 @@ namespace AmberIndex.Reflection.Tests.Models.Unreadable
 
         [TokenName("Twin")]
         public double Other { get; set; }
+    }
+
+    // Under a camelCase policy, Speed also reads "speed", which Other reads.
+    public class PolicyTwins
+    {
+        public double Speed { get; set; }
+
+        [TokenName("speed")]
+        public double Other { get; set; }
+    }
+
+    // A required member that is not mapped, and no constructor that sets required members: Create has no value for it.
+    public class UnsetRequired
+    {
+        [TokenIgnore]
+        public required double Seed { get; set; }
+
+        public double Speed { get; set; }
     }
 
     public class Mistyped

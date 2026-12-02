@@ -207,7 +207,7 @@ public readonly struct TokenMappingResult
                     }
                     else if (!read)
                     {
-                        open.Push((default, null, group.Path.Length == 0 ? name : group.Path + "." + name));
+                        open.Push((default, null, group.Join(name)));
                     }
                 }
             }

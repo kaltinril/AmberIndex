@@ -75,6 +75,42 @@ public sealed class MappingFileCheckTests
         diagnostics.Select(d => d.Id).ShouldBe(["AMB0613"]);
     }
 
+    // Two AdditionalFiles items ending in the requested path: neither is chosen, and the warning names both.
+    [Fact]
+    public void A_file_that_matches_two_additional_files_is_a_warning_naming_both()
+    {
+        var diagnostics = Diagnostics(Models, new TokenFile("C:/game/tokens/game.tokens.json", Tokens), new TokenFile("C:/game/hard/tokens/game.tokens.json", Tokens));
+
+        diagnostics.Select(d => (d.Id, d.Severity)).ShouldBe([("AMB0615", DiagnosticSeverity.Warning)]);
+        var message = diagnostics.Single().GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        message.ShouldContain("tokens/game.tokens.json", Case.Sensitive);
+        message.ShouldContain("C:/game/tokens/game.tokens.json", Case.Sensitive);
+        message.ShouldContain("C:/game/hard/tokens/game.tokens.json", Case.Sensitive);
+    }
+
+    // Only the additional files a context names reach the file check, so a change to any other leaves it cached.
+    [Fact]
+    public void A_change_to_an_additional_file_no_context_names_leaves_the_file_check_cached()
+    {
+        var file = new TokenFile("C:/game/tokens/game.tokens.json", Tokens);
+        var other = new TokenFile("C:/game/notes.txt", "first");
+        var compilation = Compilation(Usings + Models);
+        var driver = CSharpGeneratorDriver.Create(
+                [new TokenMappingGenerator().AsSourceGenerator()],
+                [file, other],
+                new CSharpParseOptions(LanguageVersion.CSharp9),
+                OptionsFor(file, other),
+                new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true))
+            .RunGenerators(compilation, TestContext.Current.CancellationToken);
+
+        driver = driver.ReplaceAdditionalText(other, new TokenFile("C:/game/notes.txt", "second")).RunGenerators(compilation, TestContext.Current.CancellationToken);
+
+        var steps = driver.GetRunResult().Results.Single().TrackedSteps[TokenMappingGenerator.FileCheckStep];
+        var reasons = steps.SelectMany(step => step.Outputs).Select(output => output.Reason).ToArray();
+        reasons.ShouldNotBeEmpty();
+        reasons.ShouldAllBe(reason => reason == IncrementalStepRunReason.Cached);
+    }
+
     [Fact]
     public void Without_a_file_nothing_is_checked()
     {
@@ -109,13 +145,13 @@ public sealed class MappingFileCheckTests
         }
     }
 
-    private static ImmutableArray<Diagnostic> Diagnostics(string models, TokenFile file)
+    private static ImmutableArray<Diagnostic> Diagnostics(string models, params TokenFile[] files)
     {
         CSharpGeneratorDriver.Create(
                 [new TokenMappingGenerator().AsSourceGenerator()],
-                [file],
+                files,
                 new CSharpParseOptions(LanguageVersion.CSharp9),
-                OptionsFor(file))
+                OptionsFor(files))
             .RunGeneratorsAndUpdateCompilation(Compilation(Usings + models), out _, out var diagnostics, TestContext.Current.CancellationToken);
         return diagnostics;
     }

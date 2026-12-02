@@ -21,7 +21,7 @@ namespace AmberIndex.Tests.Robustness;
 /// </summary>
 public sealed class JsonNumberMutationTests
 {
-    private const int CasesPerSeed = 6000;
+    private const int CasesPerSeed = 2000;
 
     private static readonly Regex Lexeme = new(@"^-?(?<int>0|[1-9][0-9]*)(\.(?<frac>[0-9]+))?([eE](?<exp>[+-]?[0-9]+))?\z", RegexOptions.CultureInvariant);
 

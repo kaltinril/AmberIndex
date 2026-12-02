@@ -43,9 +43,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@v6
+      - uses: ./.github/actions/setup-dotnet-cached
         with:
-          dotnet-version: 10.0.x
+          cache-name: editor
 
       # gumcli is a local tool pinned in .config/dotnet-tools.json.
       - name: Restore tools
@@ -78,9 +78,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@v6
+      - uses: ./.github/actions/setup-dotnet-cached
         with:
-          dotnet-version: 10.0.x
+          cache-name: editor-aot-${{ matrix.rid }}
 
       - name: Install Native AOT prerequisites
         if: runner.os == 'Linux'

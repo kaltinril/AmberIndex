@@ -1,0 +1,59 @@
+# Phase 21: Finish the standalone editor
+
+> **Status**: Future
+
+**Goal:** The standalone editor meets the owner's bar, "load, edit, create and save token files in an easy-to-use UI": a user creates a new token file, adds, deletes and renames tokens and groups, edits values and saves, in a decent theme. Today it loads, browses, edits values and saves (Phase 04).
+
+**Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Writing token files ("structural edits with the editor panel"). Beyond design doc; owner-approved (Victor may review it through a GitHub issue), like Phase 04.
+
+**Depends on:** Phase 04 (the editor core and the desktop head); Phase 03's structural edits (`TokenDocument.Create`, `AddToken`, `AddGroup`, `Delete`, `TokenSet.Rename`), which exist.
+
+**Can run in parallel with:** Phases 19 and 11; logic lands in `AmberIndex.Editor.Core` first so both reuse it.
+
+## Scope
+
+- Create a new, empty token file and save it where the user chooses.
+- Add a token (path, type, value, optional description) and a group; delete a token or group; rename a token or group, the library rewriting the aliases.
+- A decent theme: readable layout, spacing, focus and hover states and dialogs on the Dark Pro base the editor already uses.
+
+### Out of scope
+
+- The rest of Phase 19: undo and redo, layer stacks, search, references, rich previews, external-change reload, visual regression, and F19.6's remaining parts (description editing, the alias picker, move with a preview, multi-layer rename).
+- The Avalonia panel (Phase 11) and the browser head (blocked upstream, Phase 04 T04.2.4).
+- Any token-file semantics: the editor calls the library's edit API and never writes token text itself.
+
+## Features
+
+### F21.1 New file
+
+- [ ] T21.1.1 Write the failing tests (editor unit tests): a new document opens empty and clean; Save As writes `TokenDocument.Create()`'s bytes through `IFileAccess`; reopening it gives the same bytes. **Accept:** red.
+- [ ] T21.1.2 Implement New and Save As in the editor core (`IFileAccess` gains a save-as pick) and the desktop head (a native save dialog beside the open dialog). **Accept:** tests green; a file created and saved from the desktop head loads in the library.
+
+### F21.2 Add and delete
+
+- [ ] T21.2.1 Write the failing tests (editor unit tests, edit before/after): adding a token under the selected group with a type, value and description, and adding a group, give `AddToken`'s and `AddGroup`'s bytes; deleting a token or group gives `Delete`'s bytes; a refused add or delete (an existing path, a referenced token) shows the library's error and changes nothing. **Accept:** red.
+- [ ] T21.2.2 Implement the add and delete commands and their forms in the editor core and the desktop head, keeping the selection on the new node or the deleted node's neighbour. **Accept:** tests green.
+
+### F21.3 Rename
+
+- [ ] T21.3.1 Write the failing tests (editor unit tests, edit before/after): renaming a token or group gives `TokenSet.Rename`'s bytes with every alias rewritten; a refused rename (an existing path, an invalid name) shows the error and changes nothing. **Accept:** red.
+- [ ] T21.3.2 Implement rename in the editor core and the desktop head. **Accept:** tests green.
+
+### F21.4 Theme
+
+- [ ] T21.4.1 Decide the look within the Dark Pro theme (spacing, type scale, focus and hover states, the add and rename dialogs), with a `--snapshot` of each screen before and after. **Accept:** decision recorded in Decisions below.
+- [ ] T21.4.2 Apply it to every screen and dialog of the desktop head. **Accept:** snapshots match the decision; no new trim or AOT warnings.
+
+## Done when
+
+- From an empty start the desktop head creates a file, adds groups and tokens, renames and deletes some, edits values and saves; the saved bytes equal what the library's edits produce.
+- Editor-core tests cover every command; full `dotnet test` green; the desktop AOT publish stays green on all three RIDs.
+- `docs/articles/editor.md` drops its "values only" limit; `CHANGELOG.md` `[Unreleased]` notes the editor.
+
+## Decisions
+
+- Structural edits go only through the core's existing `AddToken`, `AddGroup`, `Delete` and `Rename`; the editor never writes token text itself (as in Phase 04).
+
+## Open questions
+
+- [ ] Rename in place in the tree, or a name field in the details pane? Recommendation: the details pane first (it shares the add form's code path).

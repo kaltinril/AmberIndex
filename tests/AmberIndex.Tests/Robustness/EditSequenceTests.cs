@@ -19,7 +19,7 @@ namespace AmberIndex.Tests.Robustness;
 /// parent group; a rename or move also rewrites references elsewhere, so it is not bounded this way), leaves the model
 /// its saved bytes load as, with the same findings, and moves the version only when the bytes changed; and no edit adds
 /// an error-severity finding. A failure names the seed, the case and the edit sequence; a long run uses the mutation
-/// knobs (CLAUDE.md).
+/// knobs (.claude/skills/local-test/SKILL.md).
 /// </summary>
 public sealed class EditSequenceTests
 {

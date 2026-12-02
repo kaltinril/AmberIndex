@@ -21,7 +21,7 @@ namespace AmberIndex.Resolving;
 /// </para>
 /// <para>
 /// A merge can still grow much faster than the file: groups that extend groups that each hold extending groups double the
-/// result at every level. The inherited entries it may add are capped in proportion to the file (T13.1.1), and the first
+/// result at every level. The inherited entries it may add are capped in proportion to the file, and the first
 /// one past the cap stops inheriting and is reported once.
 /// </para>
 /// </remarks>
@@ -65,8 +65,13 @@ internal sealed class ExtendsMerge
             merge.ResolveTarget(group);
         }
 
-        merge.BreakCycles(groups);
-        top = new EffectiveGroup(root, merge.BasesOf(root, [], string.Empty), parent: null, string.Empty, listed: true);
+        // Only an $extends can close a cycle: the groups alone, by containment, form a tree.
+        if (merge.targets.Count > 0)
+        {
+            merge.BreakCycles(groups);
+        }
+
+        top = new EffectiveGroup(root, merge.BasesOf(root, [], string.Empty), parent: null, string.Empty);
         return merge;
     }
 
@@ -118,7 +123,7 @@ internal sealed class ExtendsMerge
             foreach (var child in local.Children)
             {
                 group.Add(child.Group is { } written
-                    ? new EffectiveEntry(child.Name, null, 0, new EffectiveGroup(written, BasesOf(written, group.Bases, child.Name), group, child.Name, group.Listed))
+                    ? new EffectiveEntry(child.Name, null, 0, new EffectiveGroup(written, BasesOf(written, group.Bases, child.Name), group, child.Name))
                     : new EffectiveEntry(child.Name, child.Token, child.Layer, null));
             }
         }
@@ -149,7 +154,7 @@ internal sealed class ExtendsMerge
                         }
                     }
 
-                    group.Add(new EffectiveEntry(entry.Name, null, 0, new EffectiveGroup(null, bases, group, entry.Name, group.Listed)));
+                    group.Add(new EffectiveEntry(entry.Name, null, 0, new EffectiveGroup(null, bases, group, entry.Name)));
                 }
                 else
                 {
@@ -218,7 +223,7 @@ internal sealed class ExtendsMerge
         {
             var node = chain[i];
             var bases = targets.TryGetValue(node, out var next) ? new List<EffectiveGroup> { standalone[next] } : [];
-            standalone[node] = new EffectiveGroup(node, bases, parent: null, node.Name, listed: false);
+            standalone[node] = new EffectiveGroup(node, bases, parent: null, node.Name);
         }
 
         return standalone[group];

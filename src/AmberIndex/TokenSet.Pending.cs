@@ -91,7 +91,7 @@ public sealed partial class TokenSet
     }
 
     // Any exception reading a layer's new content is a read failure, reported, never thrown, except the runtime's own fatal
-    // ones (object model section 5; QA on PR #46, S3 and S4).
+    // ones (object model section 5).
     internal static bool IsReadFailure(Exception exception) =>
         exception is not (OutOfMemoryException or ThreadAbortException or StackOverflowException);
 

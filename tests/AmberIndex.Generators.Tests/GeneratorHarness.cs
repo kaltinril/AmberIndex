@@ -23,10 +23,13 @@ internal static class GeneratorHarness
         MetadataReference.CreateFromFile(typeof(TokenSet).Assembly.Location),
     ];
 
-    public static CSharpCompilation Compilation(params string[] sources) =>
+    public static CSharpCompilation Compilation(params string[] sources) => Compilation(LanguageVersion.CSharp9, sources);
+
+    /// <summary>A compilation of the consumer's sources at the given language version (C# 9, which Unity compiles, unless a test needs a newer feature).</summary>
+    public static CSharpCompilation Compilation(LanguageVersion version, params string[] sources) =>
         CSharpCompilation.Create(
             "Game",
-            sources.Select(source => CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp9))),
+            sources.Select(source => CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(version))),
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 

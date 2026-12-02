@@ -38,6 +38,32 @@ public sealed class TokenSetQueryTests
         Tokens.GetSingle("Enemy.Fine").ShouldBe(0.1f);
     }
 
+    // A float is rounded once, from the written number: 1.00000005960464477550 sits just above the midpoint between 1 and
+    // the next float, so it reads as the next float. Its nearest double sits exactly on that midpoint, so rounding the
+    // double to a float would give 1, the wrong neighbour.
+    [Fact]
+    public void GetSingle_rounds_the_written_number_once_not_through_its_double()
+    {
+        var document = TokenDocument.Load("""{"$type": "number", "n": {"$value": 1.00000005960464477550}, "m": {"$value": 1}}""");
+        var tokens = new TokenSet();
+        tokens.AddLayer(document);
+        var n = tokens.Single("n");
+        var m = tokens.Single("m");
+
+        tokens.GetSingle("n").ShouldBe(1.0000001f);
+        tokens.TryGetSingle("n", out var single).ShouldBeTrue();
+        single.ShouldBe(1.0000001f);
+        n.Value.ShouldBe(1.0000001f);
+
+        // The shortest text of the double on the midpoint is just above it too; the set patches this edit in place.
+        document.SetValue("m", 1.0000000596046448).Applied.ShouldBeTrue();
+
+        tokens.GetRaw("m").GetRawText().ShouldBe("1.0000000596046448");
+        tokens.PatchedEdits.ShouldBe(1);
+        tokens.GetSingle("m").ShouldBe(1.0000001f);
+        m.Value.ShouldBe(1.0000001f);
+    }
+
     // T01.3.2: GetInt32 never truncates; GetSingle fails only outside float's finite range.
     [Theory]
     [InlineData("Enemy.Spread")]

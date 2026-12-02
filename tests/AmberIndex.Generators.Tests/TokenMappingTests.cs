@@ -199,6 +199,22 @@ public sealed class TokenMappingTests
         }
     }
 
+    // A float member reads the float the token's text rounds to, as TokenSet.GetSingle does: rounding the double again
+    // gives 1f for this text, one float below.
+    [Theory]
+    [InlineData("float")]
+    [InlineData("float?")]
+    public void A_float_member_reads_the_float_its_text_rounds_to(string type)
+    {
+        var models = "namespace Game { public sealed class Boss { public " + type + " Value { get; set; } } [TokenMappable(typeof(Boss))] public static partial class Context { } }";
+        const string Tokens = """{"Value": {"$type": "number", "$value": 1.00000005960464477550}}""";
+
+        var (target, result) = Populate(models, Tokens, "Game.Boss", string.Empty);
+
+        result.Errors.ShouldBeEmpty();
+        ((float)target.Value).ShouldBe(1.0000001f);
+    }
+
     [Fact]
     public void Typed_raw_duration_and_font_tokens_read_into_their_members()
     {
@@ -381,6 +397,117 @@ public sealed class TokenMappingTests
         output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
     }
 
+    // A C# 11 required member must be set in every object initializer Create writes, is a required token (the author
+    // insists on a value, and only its token can give one), and gets its default and a MissingRequired problem when the
+    // token is missing. A required member with a set accessor is settable by Populate like any other.
+    [Fact]
+    public void Create_sets_required_members_and_a_required_member_is_a_required_token()
+    {
+        const string Models = """
+            namespace Game
+            {
+                public sealed class Boss
+                {
+                    public required double Speed { get; set; }
+                    public required double Armor { get; init; } = 4;
+                    public double Health { get; init; } = 10;
+                }
+                [TokenMappable(typeof(Boss))] public static partial class Context { }
+            }
+            """;
+        var context = Compile(Models, LanguageVersion.CSharp11).GetType("Game.Context")!;
+        var bossType = context.Assembly.GetType("Game.Boss")!;
+
+        object?[] create = [Set("""{"Speed": {"$type": "number", "$value": 3}}"""), string.Empty, null];
+        var created = (TokenMappingResult)Method(context, "Create", typeof(TokenSet), typeof(string), bossType.MakeByRefType()).Invoke(null, create)!;
+        dynamic boss = create[2]!;
+
+        ((double)boss.Speed).ShouldBe(3);
+        ((double)boss.Armor).ShouldBe(0);
+        ((double)boss.Health).ShouldBe(10);
+        created.Errors.Select(e => (e.Kind, e.Path, e.Member)).ShouldBe([(TokenMappingErrorKind.MissingRequired, "Armor", "Boss.Armor")]);
+        created.UnmatchedMembers.ShouldBe(["Boss.Health"]);
+
+        var tokens = Set("""{"Speed": {"$type": "number", "$value": 9}, "Armor": {"$type": "number", "$value": 1}}""");
+        var populated = (TokenMappingResult)Method(context, "Populate", bossType, typeof(TokenSet), typeof(string)).Invoke(null, [boss, tokens, string.Empty])!;
+
+        ((double)boss.Speed).ShouldBe(9);
+        ((double)boss.Armor).ShouldBe(0);
+        populated.Errors.ShouldBeEmpty();
+        populated.AppliedMembers.ShouldBe(["Boss.Speed"]);
+        populated.UnmatchedMembers.ShouldBe(["Boss.Armor", "Boss.Health"]);
+    }
+
+    // A required member that is not mapped has no value Create could give it, so the type gets Populate only and a
+    // warning naming the member, unless the constructor Create uses carries [SetsRequiredMembers].
+    [Fact]
+    public void A_required_member_create_cannot_set_is_a_warning_unless_the_constructor_sets_required_members()
+    {
+        const string Ignored = "namespace Game { public sealed class Model { [TokenIgnore] public required double Seed { get; set; } public double Speed { get; set; } } [TokenMappable(typeof(Model))] public static partial class Context { } }";
+        var (sources, output, diagnostics) = Run(Usings + Ignored, LanguageVersion.CSharp11);
+
+        diagnostics.Select(d => (d.Id, d.Severity)).ShouldBe([("AMB0614", DiagnosticSeverity.Warning)]);
+        diagnostics.Single().GetMessage(System.Globalization.CultureInfo.InvariantCulture).ShouldContain("'Seed'", Case.Sensitive);
+        sources.Single().Value.ShouldContain(" Populate(", Case.Sensitive);
+        sources.Single().Value.ShouldNotContain(" Create(", Case.Sensitive);
+        output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+
+        const string Sets = "namespace Game { public sealed class Model { [System.Diagnostics.CodeAnalysis.SetsRequiredMembers] public Model() { Seed = 7; } [TokenIgnore] public required double Seed { get; set; } public double Speed { get; set; } } [TokenMappable(typeof(Model))] public static partial class Context { } }";
+        var context = Compile(Sets, LanguageVersion.CSharp11).GetType("Game.Context")!;
+        object?[] create = [Set("""{"Speed": {"$type": "number", "$value": 3}}"""), string.Empty, null];
+        var created = (TokenMappingResult)Method(context, "Create", typeof(TokenSet), typeof(string), context.Assembly.GetType("Game.Model")!.MakeByRefType()).Invoke(null, create)!;
+        dynamic model = create[2]!;
+
+        created.Errors.ShouldBeEmpty();
+        ((double)model.Seed).ShouldBe(7);
+        ((double)model.Speed).ShouldBe(3);
+    }
+
+    // AMB0608 covers the policy name too: under a policy, Speed also reads "speed", which [TokenName("speed")] reads.
+    [Fact]
+    public void A_policy_name_another_member_reads_is_a_duplicate()
+    {
+        var (_, _, diagnostics) = Run(Usings + "namespace Game { public class Model { public double Speed { get; set; } [TokenName(\"speed\")] public double Other { get; set; } } [TokenMappable(typeof(Model)), TokenNaming(TokenNamingPolicy.CamelCase)] public static partial class Context { } }");
+
+        diagnostics.Select(d => d.Id).ShouldBe(["AMB0608"]);
+        var message = diagnostics.Single().GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        message.ShouldContain("'Speed' and 'Other'", Case.Sensitive);
+        message.ShouldContain("both read 'speed'", Case.Sensitive);
+    }
+
+    // A struct is created with its parameterless constructor (declared, else its default value) and never a parameterized
+    // one, so a get-only member of a struct is unmatched; AmberIndex.Reflection follows the same rule.
+    [Fact]
+    public void Create_builds_a_struct_with_its_parameterless_constructor_never_a_parameterized_one()
+    {
+        const string Models = """
+            namespace Game
+            {
+                public readonly struct Size
+                {
+                    public Size(double width, double height) { Width = width; Height = height; }
+                    public double Width { get; }
+                    public double Height { get; }
+                }
+                [TokenMappable(typeof(Size))] public static partial class Context { }
+            }
+            """;
+        var (sources, _, diagnostics) = Run(Usings + Models);
+        diagnostics.ShouldBeEmpty();
+        sources.Single().Value.ShouldContain("var value = new global::Game.Size();", Case.Sensitive);
+        sources.Single().Value.ShouldNotContain("new global::Game.Size(__a", Case.Sensitive);
+
+        var context = Compile(Models).GetType("Game.Context")!;
+        object?[] create = [Set("""{"Width": {"$type": "number", "$value": 3}, "Height": {"$type": "number", "$value": 4}}"""), string.Empty, null];
+        var created = (TokenMappingResult)Method(context, "Create", typeof(TokenSet), typeof(string), context.Assembly.GetType("Game.Size")!.MakeByRefType()).Invoke(null, create)!;
+        dynamic size = create[2]!;
+
+        ((double)size.Width).ShouldBe(0);
+        ((double)size.Height).ShouldBe(0);
+        created.Errors.ShouldBeEmpty();
+        created.UnmatchedMembers.ShouldBe(["Size.Width", "Size.Height"]);
+    }
+
     // T06.6.1: the generated source, pinned.
     [Fact]
     public void The_generated_source_is_pinned()
@@ -507,9 +634,9 @@ public sealed class TokenMappingTests
                 private static void __Read1(global::Game.Eye target, global::AmberIndex.TokenSet set, global::AmberIndex.TokenScope scope, int at, ref global::AmberIndex.Mapping.TokenMappingCollector c)
                 {
                     {
-                        if (c.Find(scope, "Spread", null, false, false, at, "Eye.SpreadRight", out var __n) && c.ReadNumber(scope, __n, at, "Eye.SpreadRight", out var __v) && c.Within(scope, __n, at, "Eye.SpreadRight", __v, 3.4028234663852886E+38d, "float"))
+                        if (c.Find(scope, "Spread", null, false, false, at, "Eye.SpreadRight", out var __n) && c.ReadSingle(scope, __n, at, "Eye.SpreadRight", out var __v))
                         {
-                            target.SpreadRight = (float)__v;
+                            target.SpreadRight = __v;
                         }
                     }
                 }
@@ -555,9 +682,9 @@ public sealed class TokenMappingTests
         }
         """;
 
-    internal static Assembly Compile(string models)
+    internal static Assembly Compile(string models, LanguageVersion version = LanguageVersion.CSharp9)
     {
-        var (_, output, diagnostics) = Run(Usings + models);
+        var (_, output, diagnostics) = Run(Usings + models, version);
         diagnostics.ShouldBeEmpty();
         using var stream = new MemoryStream();
         var emitted = output.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);
@@ -590,10 +717,12 @@ public sealed class TokenMappingTests
         return (target, result);
     }
 
-    private static (System.Collections.Generic.Dictionary<string, string> Sources, Compilation Output, ImmutableArray<Diagnostic> Diagnostics) Run(string source)
+    // C# 9 (which Unity compiles) unless a test needs a newer feature in the consumer's source; a compilation holds one
+    // language version, so the generated source is parsed at the same one.
+    private static (System.Collections.Generic.Dictionary<string, string> Sources, Compilation Output, ImmutableArray<Diagnostic> Diagnostics) Run(string source, LanguageVersion version = LanguageVersion.CSharp9)
     {
-        var driver = CSharpGeneratorDriver.Create([new TokenMappingGenerator().AsSourceGenerator()], parseOptions: new CSharpParseOptions(LanguageVersion.CSharp9))
-            .RunGeneratorsAndUpdateCompilation(GeneratorHarness.Compilation(source), out var output, out var diagnostics, TestContext.Current.CancellationToken);
+        var driver = CSharpGeneratorDriver.Create([new TokenMappingGenerator().AsSourceGenerator()], parseOptions: new CSharpParseOptions(version))
+            .RunGeneratorsAndUpdateCompilation(GeneratorHarness.Compilation(version, source), out var output, out var diagnostics, TestContext.Current.CancellationToken);
         var sources = driver.GetRunResult().Results.Single().GeneratedSources.ToDictionary(s => s.HintName, s => s.SourceText.ToString());
         return (sources, output, diagnostics);
     }

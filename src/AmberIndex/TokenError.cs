@@ -15,7 +15,7 @@ namespace AmberIndex;
 /// </remarks>
 public sealed class TokenError : IEquatable<TokenError>
 {
-    // The path, or what builds it on first read: the tree node or resolved token or group the problem is at (T13.2.4), so
+    // The path, or what builds it on first read: the tree node or resolved token or group the problem is at, so
     // many problems under a long-named group do not each copy its name unless their paths are read.
     private object? pathSource;
     private string? path;

@@ -12,10 +12,7 @@ internal static class ValueLists
     /// <exception cref="ArgumentException"><paramref name="items"/> is empty.</exception>
     public static ReadOnlyCollection<T> CopyNonEmpty<T>(IEnumerable<T> items, string parameterName)
     {
-        if (items is null)
-        {
-            throw new ArgumentNullException(parameterName);
-        }
+        ArgumentNullException.ThrowIfNull(items, parameterName);
 
         var copy = new List<T>(items);
         return copy.Count == 0

@@ -1,10 +1,9 @@
 namespace AmberIndex.Internal.Numbers;
 
 /// <summary>
-/// An unsigned 128-bit integer for the parser's and formatter's fast paths (System.UInt128 is missing on
-/// netstandard2.0). Every operation is exact: one whose result does not fit returns false instead of wrapping, so
-/// a fast path built on it either computes exactly the integers the <see cref="System.Numerics.BigInteger"/> path
-/// computes or reports that it cannot.
+/// An unsigned 128-bit integer for the parser's fast path (System.UInt128 is missing on netstandard2.0). Every
+/// operation is exact: one whose result does not fit returns false instead of wrapping, so the fast path either
+/// computes exactly the integers the <see cref="System.Numerics.BigInteger"/> path computes or reports that it cannot.
 /// </summary>
 internal readonly struct Fixed128
 {
@@ -36,45 +35,6 @@ internal readonly struct Fixed128
         var middle = (lowLow >> 32) + (uint)highLow + lowHigh;
         return new Fixed128((leftHigh * rightHigh) + (highLow >> 32) + (middle >> 32), (middle << 32) | (uint)lowLow);
 #endif
-    }
-
-    public static bool TryMultiply(Fixed128 left, ulong right, out Fixed128 product)
-    {
-        var low = Multiply(left.Low, right);
-        var high = Multiply(left.High, right);
-        var top = high.Low + low.High;
-        if (high.High != 0 || top < high.Low)
-        {
-            product = default;
-            return false;
-        }
-
-        product = new Fixed128(top, low.Low);
-        return true;
-    }
-
-    public static bool TryAdd(Fixed128 left, Fixed128 right, out Fixed128 sum)
-    {
-        var low = left.Low + right.Low;
-        var carry = low < left.Low ? 1UL : 0UL;
-        var high = left.High + right.High;
-        var top = high + carry;
-        if (high < left.High || top < high)
-        {
-            sum = default;
-            return false;
-        }
-
-        sum = new Fixed128(top, low);
-        return true;
-    }
-
-    /// <summary>Returns <paramref name="left"/> - <paramref name="right"/>; the caller guarantees left &gt;= right.</summary>
-    public static Fixed128 Subtract(Fixed128 left, Fixed128 right)
-    {
-        var low = left.Low - right.Low;
-        var borrow = left.Low < right.Low ? 1UL : 0UL;
-        return new Fixed128(left.High - right.High - borrow, low);
     }
 
     public static bool TryShiftLeft(Fixed128 value, int count, out Fixed128 result)
@@ -125,16 +85,6 @@ internal readonly struct Fixed128
         }
 
         return (Low & ((1UL << count) - 1)) == 0;
-    }
-
-    public static int Compare(Fixed128 left, Fixed128 right)
-    {
-        if (left.High != right.High)
-        {
-            return left.High < right.High ? -1 : 1;
-        }
-
-        return left.Low == right.Low ? 0 : left.Low < right.Low ? -1 : 1;
     }
 
     /// <summary>
