@@ -65,10 +65,12 @@
 
     <!--
       F16.2: pack validates the package (for example that the net10.0 asset keeps every netstandard2.0
-      API). No baseline version yet because nothing has shipped; set PackageValidationBaselineVersion
-      once 0.1 is on nuget.org.
+      API) and compares it with the previous version on nuget.org. An intentional break is recorded in
+      CompatibilitySuppressions.xml (regenerate with /p:GenerateCompatibilitySuppressionFile=true);
+      /release moves the baseline to the version just shipped.
     -->
     <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>0.1.0-preview.1</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

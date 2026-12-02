@@ -404,8 +404,20 @@ namespace AmberIndex.Reflection.Tests.Models.Required
         public double Speed { get; set; }
     }
 
+    // TokenMappingTests.A_required_member_that_is_a_constructor_parameter_takes_its_token_over_the_constructor.
+    public sealed class Doubled
+    {
+        public Doubled(int x)
+        {
+            X = x * 2;
+        }
+
+        public required int X { get; init; }
+    }
+
     [TokenMappable(typeof(Boss))]
     [TokenMappable(typeof(Seeded))]
+    [TokenMappable(typeof(Doubled))]
     public static partial class Context
     {
     }

@@ -112,7 +112,9 @@ internal sealed class ObjectReader
         }
 
         var arguments = type.ByParameter.Select(m => locals[m].Value).ToArray();
-        var inits = type.Members.Where(m => locals.ContainsKey(m) && !type.ByParameter.Contains(m)).ToList();
+        // A required member is set after construction even when the constructor took it, as generated code must set it in
+        // the initializer: its token's value stands, not what the constructor made of it.
+        var inits = type.Members.Where(m => locals.ContainsKey(m) && (!type.ByParameter.Contains(m) || m.RequiredMember)).ToList();
         value = Construct(type, arguments);
         if (inits.Count > 0)
         {
@@ -123,7 +125,7 @@ internal sealed class ObjectReader
             foreach (var init in inits)
             {
                 var local = locals[init];
-                MappingRules.Set(init.Symbol, value, local.Has ? local.Value : init.RequiredMember ? MappingRules.Default(init.Type) : MappingRules.Get(init.Symbol, defaults!));
+                MappingRules.Set(init.Symbol, value, local.Has || type.ByParameter.Contains(init) ? local.Value : init.RequiredMember ? MappingRules.Default(init.Type) : MappingRules.Get(init.Symbol, defaults!));
             }
         }
 

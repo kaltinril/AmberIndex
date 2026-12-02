@@ -13,7 +13,7 @@ Source of truth for statements about the project. One short fact per line. Updat
 - The library is **AmberIndex** (capital A, capital I); the name answers the design doc's "Library name" open question.
 - Owner and author: Jeremy Swartwood (GitHub `kaltinril`). The design doc, [design-token-library.md](design-token-library.md), is by Victor Chelaru (`vchelaru`, author of Gum and FlatRedBall); it is his original and is not edited, overrides live in `project_decisions.md`.
 - Remote `origin`: `https://github.com/kaltinril/AmberIndex.git`. Licence: MIT ([LICENSE](LICENSE), copyright Jeremy Swartwood), like the sibling projects.
-- Package ID and root namespace: `AmberIndex`. Version source of truth: `<Version>` in `Directory.Build.props`. `0.1.0-preview.1` is on nuget.org; phase status is in `plan/master-plan.md`.
+- Package ID and root namespace: `AmberIndex`. Version source of truth: `<Version>` in `Directory.Build.props`, currently `0.1.0-preview.2`; `0.1.0-preview.1` is on nuget.org. Phase status is in `plan/master-plan.md`.
 
 ## Consumers
 
@@ -28,7 +28,7 @@ Source of truth for statements about the project. One short fact per line. Updat
 - A Unity 2021.2+ consumer ships five of those DLLs, about 0.93 MiB: `System.Text.Json`, `System.Text.Encodings.Web`, `System.IO.Pipelines`, `Microsoft.Bcl.AsyncInterfaces` (its `netstandard2.1` build) and `System.Runtime.CompilerServices.Unsafe`; the other four are in Unity's .NET Standard 2.1 profile and a second copy breaks compilation. Unity 2021.1 and older need all nine. A project keeps exactly one `System.Runtime.CompilerServices.Unsafe.dll` (some Unity packages ship their own).
 - Library code uses a modern C# `LangVersion` on every target; only source-generator output is limited by the consumer's language version.
 - Tests: xUnit v3 + Shouldly in Microsoft.Testing.Platform mode (`--project`/`--solution`; no VSTest flags such as `--logger`), on `net10.0` and `net48`. `net48` is the `netstandard2.0` host: `AmberIndexUseNetStandardAssets` swaps `System.Text.Json` and its closure to their `lib/netstandard2.0` builds (NuGet would pick `lib/net462`), asserted by `TargetAssetTests`; the benchmark project does the same except `System.Buffers`. `net48` is added only on Windows by default (`-p:AmberIndexNetFrameworkHost=true|false` overrides).
-- Pinned: SDK 10.0.100 (`global.json`, rollForward `latestFeature`); System.Text.Json 10.0.15 (the generator bundles 11.0.0 beside its Roslyn 4.4 build); xunit.v3 4.0.3; Shouldly 4.3.0; BenchmarkDotNet 0.15.8; BannedApiAnalyzers and PublicApiAnalyzers 5.6.0 (build-only, core only). Versions live in `Directory.Packages.props`.
+- Pinned: SDK 10.0.100 (`global.json`, rollForward `latestFeature`); System.Text.Json 10.0.15 (the generator bundles 11.0.0 beside its Roslyn 4.4 build); xunit.v3 4.0.3; Shouldly 4.3.0; BenchmarkDotNet 0.15.8; BannedApiAnalyzers and PublicApiAnalyzers 5.6.0 (build-only; BannedApiAnalyzers in the core, PublicApiAnalyzers in the core and AmberIndex.Reflection). Versions live in `Directory.Packages.props`.
 
 ## Packages and projects
 

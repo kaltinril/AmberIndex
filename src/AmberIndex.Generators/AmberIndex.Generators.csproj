@@ -69,8 +69,8 @@
   <PropertyGroup Label="Package" Condition="'$(AmberIndexRoslyn)' != '3.8'">
     <IsPackable>true</IsPackable>
     <PackageId>AmberIndex.Generators</PackageId>
-    <Description>Source generators for AmberIndex: turns a DTCG design token file into typed accessors (GameTokens.Enemy.Speed) over AmberIndex handles, so a renamed or deleted token is a compile error.</Description>
-    <PackageTags>dtcg;design-tokens;tokens;source-generator;gamedev;unity</PackageTags>
+    <Description>Source generators for AmberIndex: typed accessors (GameTokens.Enemy.Speed) over handles from a DTCG token file, so a renamed or deleted token is a compile error, and reflection-free object-to-token ([TokenSerializable]) and token-to-class ([TokenMappable]) mapping.</Description>
+    <PackageTags>dtcg;design-tokens;tokens;source-generator;mapping;gamedev;unity</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/kaltinril/AmberIndex</PackageProjectUrl>
     <RepositoryUrl>https://github.com/kaltinril/AmberIndex</RepositoryUrl>

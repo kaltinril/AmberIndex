@@ -75,6 +75,25 @@ public sealed class TokenMappingCollectorTests
         boss.TryGetSingle("Missing", out _).ShouldBeFalse();
     }
 
+    // 3.4028235e38 (how .NET prints float.MaxValue) is a double just above float.MaxValue that rounds to it as a float:
+    // only a text that rounds to an infinite float is out of range.
+    [Fact]
+    public void The_collector_reads_a_number_just_above_float_MaxValue_as_GetSingle_does()
+    {
+        var set = Set("""{"Boss": {"$type": "number", "Spread": {"$value": 3.4028235e38}, "Huge": {"$value": 1e39}}}""");
+        var c = new TokenMappingCollector(null);
+
+        c.ReadSingle(set.Scope("Boss"), "Spread", 0, "Boss.Spread", out var f).ShouldBeTrue();
+        c.ReadSingle(set.Scope("Boss"), "Huge", 1, "Boss.Huge", out _).ShouldBeFalse();
+
+        f.ShouldBe(set.GetSingle("Boss.Spread"));
+        f.ShouldBe(float.MaxValue);
+        var error = c.ToResult(Shape(2), set.Scope("Boss")).Errors.ShouldHaveSingleItem();
+        error.Kind.ShouldBe(TokenMappingErrorKind.ConversionFailed);
+        error.Path.ShouldBe("Boss.Huge");
+        error.Message.ShouldContain("out of the range of a 'float'", Case.Sensitive);
+    }
+
     [Fact]
     public void Find_prefers_the_exact_name_then_the_alternative_then_one_name_ignoring_case()
     {

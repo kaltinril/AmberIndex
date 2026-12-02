@@ -16,7 +16,7 @@ internal static partial class TokenResolver
         // its composite type lets stand for a sub-value (matrix A18), so a loop through one makes its holder circular. One
         // list per written token and type, shared by its inherited copies. The value's own root, when it is a {"$ref"}
         // object, is the token's whole-value reference, not a site inside it.
-        private List<ValueSite> OwnSites(ResolvedToken token)
+        private IReadOnlyList<ValueSite> OwnSites(ResolvedToken token)
         {
             var type = HolderType(token);
             var sites = RefSitesIn(token);
@@ -32,20 +32,20 @@ internal static partial class TokenResolver
             }
 
             // Merged in source order, so the first looping reference is the first in the value.
-            sites = new List<ValueSite>(sites);
+            var merged = new List<ValueSite>(sites);
             foreach (var reference in aliases.Values)
             {
-                sites.Add(AliasSite(reference, token));
+                merged.Add(AliasSite(reference, token));
             }
 
-            sites.Sort((a, b) => a.ReferenceAt.CompareTo(b.ReferenceAt));
-            ownSiteLists[(token.Node, type)] = sites;
-            return sites;
+            merged.Sort((a, b) => a.ReferenceAt.CompareTo(b.ReferenceAt));
+            ownSiteLists[(token.Node, type)] = merged;
+            return merged;
         }
 
         // Every reference a typed value substitutes inside one place of a holder's value: its {"$ref"} objects and the aliases
         // its composite type lets stand there. One list per place, shared.
-        private List<ValueSite> ExpansionSitesIn(ResolvedToken holder, TextSpan span)
+        private IReadOnlyList<ValueSite> ExpansionSitesIn(ResolvedToken holder, TextSpan span)
         {
             var key = Key(holder.Layer, span.Start);
             if (expansionSites.TryGetValue(key, out var known))
@@ -76,7 +76,7 @@ internal static partial class TokenResolver
 
         // The {"$ref"} sites written inside one place of a holder's value, found by binary search in the holder's sites
         // (in source order) and listed once per place.
-        private List<ValueSite> SitesIn(ResolvedToken holder, TextSpan span)
+        private IReadOnlyList<ValueSite> SitesIn(ResolvedToken holder, TextSpan span)
         {
             var key = Key(holder.Layer, span.Start);
             if (placeSites.TryGetValue(key, out var known))
@@ -105,12 +105,26 @@ internal static partial class TokenResolver
                 end++;
             }
 
-            known = end == low ? NoSites : all.GetRange(low, end - low);
+            if (end == low)
+            {
+                known = NoSites;
+            }
+            else
+            {
+                var range = new List<ValueSite>(end - low);
+                for (var k = low; k < end; k++)
+                {
+                    range.Add(all[k]);
+                }
+
+                known = range;
+            }
+
             placeSites[key] = known;
             return known;
         }
 
-        private List<ValueSite> RefSitesIn(ResolvedToken token)
+        private IReadOnlyList<ValueSite> RefSitesIn(ResolvedToken token)
         {
             var node = token.Node;
 

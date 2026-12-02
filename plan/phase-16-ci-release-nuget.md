@@ -2,7 +2,7 @@
 
 > **Status**: Partial. `0.1.0-preview.1` is published through `release.yml`. Deferred: the Unity smoke has not run (T16.5.2, T16.5.5: Unity 2022.3.5f1 is installed, but the Unity Hub is not logged in, so the Editor cannot run in batch mode), Unity CI automation (T16.5.4), and the editor zips on the GitHub Release (T16.3.1)
 
-**Goal:** Every push is built and tested on `net10.0` (Windows, Linux, macOS) and on the `net48` `netstandard2.0` host (Windows), the AOT and browser smoke tests run, Unity reach is checked by a documented manual smoke check, and a release publishes the packages to nuget.org through Trusted Publishing.
+**Goal:** Every pull request into and push to `main` is built and tested on `net10.0` (Windows, Linux, macOS) and on the `net48` `netstandard2.0` host (Windows), and every pull request into `develop` gets the light build-and-test job; the AOT and browser smoke tests run, Unity reach is checked by a documented manual smoke check, and a release publishes the packages to nuget.org through Trusted Publishing.
 
 **Design doc:** Platform requirements ("Runs on every .NET platform"; "Native AOT and trimming safe"); Testing, Platforms ("tests run on ... a `netstandard2.0` host, plus a Native AOT publish smoke test"). Owner overrides: targets `netstandard2.0;net10.0`, tests on `net10.0` plus a `net48` host (see `project_decisions.md`, Platforms and targets).
 

@@ -1,6 +1,6 @@
 # Using AmberIndex in Unity
 
-> The IL2CPP and stripping statements describe how AmberIndex is built; the manual Unity smoke check (planned, F16.5) has not yet confirmed them in a Unity build. The package versions in the tables are those of the `System.Text.Json` version AmberIndex is built against.
+> The IL2CPP and stripping statements describe how AmberIndex is built; the manual Unity smoke check (`samples/Unity/README.md`, F16.5) exists but has not yet run, so it has not confirmed them. The package versions in the tables are those of the `System.Text.Json` version AmberIndex is built against.
 
 This guide shows you how to add AmberIndex to a Unity project, load a DTCG token file from a `TextAsset`, read values, and reload tokens while the game runs, including on WebGL.
 
@@ -19,11 +19,11 @@ You need:
 | Unity version | API compatibility level | Status |
 |---|---|---|
 | 2021.2 and later (2021 LTS, 2022 LTS, Unity 6) | **.NET Standard 2.1** (the default) or **.NET Framework** | Supported. Follow the steps below. |
-| 2021.1 and older | .NET Standard 2.0 or .NET 4.x | Needs extra DLLs. Not part of the planned smoke check, so untested. |
+| 2021.1 and older | .NET Standard 2.0 or .NET 4.x | Needs extra DLLs. Not part of the smoke check, so untested. |
 
 AmberIndex is a `netstandard2.0` plug-in, and Unity supports `netstandard2.0` plug-ins under both API compatibility levels ([Unity manual: .NET profile support](https://docs.unity3d.com/Manual/dotnet-profile-support.html)). You do not need to change the API compatibility level.
 
-The planned smoke check (F16.5) is a manual Unity build. It covers Unity 2021.3 or 2022.3 and Unity 6, on the Mono and IL2CPP scripting backends, at the **High** managed stripping level.
+The smoke check (F16.5) is a manual Unity build. It covers Unity 2021.3 or 2022.3 and Unity 6, on the Mono and IL2CPP scripting backends, at the **High** managed stripping level.
 
 ## Step 1: Check your Unity version and API compatibility level
 
@@ -64,7 +64,7 @@ The five dependency DLLs add about 0.93 MiB with System.Text.Json 10.0.15, plus 
 Notes:
 
 - **Microsoft.Bcl.AsyncInterfaces is required.** `System.Text.Json`'s writer needs it.
-- **System.IO.Pipelines:** copy it. AmberIndex never calls it, but whether IL2CPP and the Unity linker accept the project without it is unverified; the planned smoke check (F16.5) will show.
+- **System.IO.Pipelines:** copy it. AmberIndex never calls it, but whether IL2CPP and the Unity linker accept the project without it is unverified; the smoke check (F16.5) will show.
 
 ### Do not copy these on Unity 2021.2 and later
 
@@ -93,7 +93,7 @@ Older Unity versions use the .NET Standard 2.0 and .NET 4.x profiles, which lack
 | System.Numerics.Vectors | 4.6.1 |
 | System.Threading.Tasks.Extensions | 4.6.3 |
 
-All nine dependency DLLs together add about 1.28 MiB. This setup is not part of the planned smoke check.
+All nine dependency DLLs together add about 1.28 MiB. This setup is not part of the smoke check.
 
 <!-- Screenshot: Project window showing Assets/Plugins/AmberIndex/ with AmberIndex.dll and the System.Text.Json dependency DLLs for Unity 2021.2+. -->
 
@@ -186,7 +186,7 @@ AmberIndex is built for this:
 
 - **No reflection, no `Reflection.Emit`, no runtime code generation.** All the code it uses is statically reachable.
 - **No `link.xml` needed.** You don't need to preserve anything for AmberIndex.
-- **Managed Stripping Level High is supported** (**Edit > Project Settings > Player > Other Settings > Optimization > Managed Stripping Level**). The planned smoke check (F16.5) builds at High to confirm this.
+- **Managed Stripping Level High is supported** (**Edit > Project Settings > Player > Other Settings > Optimization > Managed Stripping Level**). The smoke check (F16.5) builds at High to confirm this.
 - **Concrete accessors** (`GetSingle`, `GetDimension`, `GetColor` and the rest) instead of generic virtual methods over value types. Unity 2021.3's IL2CPP throws `ExecutionEngineException` for those.
 
 The defaults are **Disabled** stripping on Mono and **Minimal** on IL2CPP ([configure managed code stripping](https://docs.unity3d.com/Manual/managed-code-stripping-configure.html)).
@@ -195,7 +195,7 @@ If an IL2CPP player behaves differently from the Editor, see [Missing types or m
 
 ## Step 7 (optional): Reload tokens while the game runs
 
-In Unity, hot reload goes through `TokenSet.Reload(layerIndex, stream)`, not the file watcher: `FileSystemWatcher`, which `TokenFileWatcher` uses, is missing or unreliable on some Unity players (WebGL, mobile, consoles), and the watcher in the Unity Editor is not part of the planned smoke check. `Reload` works the same on every platform. You decide when to reload, for example after downloading new values, from a debug menu, or after reading a file yourself:
+In Unity, hot reload goes through `TokenSet.Reload(layerIndex, stream)`, not the file watcher: `FileSystemWatcher`, which `TokenFileWatcher` uses, is missing or unreliable on some Unity players (WebGL, mobile, consoles), and the watcher in the Unity Editor is not part of the smoke check. `Reload` works the same on every platform. You decide when to reload, for example after downloading new values, from a debug menu, or after reading a file yourself:
 
 ```csharp
 using System.Collections;

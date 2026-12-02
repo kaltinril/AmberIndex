@@ -161,6 +161,23 @@ public sealed class TokenToClassTests
         reflectedNullable.Value.ShouldBe(1.0000001f);
     }
 
+    // 3.4028235e38 is a double above float.MaxValue whose float is float.MaxValue: both routes read what GetSingle reads.
+    [Fact]
+    public void A_float_member_reads_a_number_just_above_float_MaxValue_as_GetSingle_does()
+    {
+        var set = Set("""{"Value": {"$type": "number", "$value": 3.4028235e38}}""");
+        var (reflectedFloat, generatedFloat) = (new Conversion.FloatBox(), new Conversion.FloatBox());
+        var (reflectedNullable, generatedNullable) = (new Conversion.NullableFloatBox(), new Conversion.NullableFloatBox());
+
+        var (floatResult, _) = Both(reflectedFloat, generatedFloat, (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty);
+        var (nullableResult, _) = Both(reflectedNullable, generatedNullable, (t, b) => Reflection.Populate(t, set, b), (t, b) => Conversion.Context.Populate(t, set, b), string.Empty);
+
+        floatResult.Errors.ShouldBeEmpty();
+        nullableResult.Errors.ShouldBeEmpty();
+        reflectedFloat.Value.ShouldBe(set.GetSingle("Value"));
+        reflectedNullable.Value.ShouldBe(set.GetSingle("Value"));
+    }
+
     // A long or ulong reads from the token's digits through both routes, never through a double: exact past 2^53, and a
     // fraction or a value past the type's range is a ConversionFailed error, never rounded.
     [Theory]
@@ -426,6 +443,22 @@ public sealed class TokenToClassTests
         Same.Result(Reflection.Create(set, string.Empty, out Required.Seeded reflectedSeeded), Required.Context.Create(set, string.Empty, out Required.Seeded generatedSeeded));
         Same.State(reflectedSeeded, generatedSeeded);
         reflectedSeeded.Seed.ShouldBe(7);
+    }
+
+    // TokenMappingTests.A_required_member_that_is_a_constructor_parameter_takes_its_token_over_the_constructor: generated
+    // code must also set the required member in the initializer, so its token wins over what the constructor made of it.
+    [Fact]
+    public void A_required_member_that_is_a_constructor_parameter_takes_its_token_as_generated_code_gives_it()
+    {
+        var set = Set("""{"X": {"$type": "number", "$value": 3}}""");
+
+        var reflectedCreate = Reflection.Create(set, string.Empty, out Required.Doubled reflected);
+        var generatedCreate = Required.Context.Create(set, string.Empty, out Required.Doubled generated);
+
+        reflectedCreate.Errors.ShouldBeEmpty();
+        Same.Result(reflectedCreate, generatedCreate);
+        generated.X.ShouldBe(3);
+        reflected.X.ShouldBe(3);
     }
 
     // TokenMappingTests.A_required_member_create_cannot_set_is_a_warning_unless_the_constructor_sets_required_members:

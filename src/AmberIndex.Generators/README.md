@@ -1,10 +1,17 @@
 # AmberIndex.Generators
 
-A C# source generator for [AmberIndex](https://www.nuget.org/packages/AmberIndex): it turns a DTCG design token file into
-typed accessors over AmberIndex handles, so `GameTokens.Enemy.Speed` reads a token, follows reloads, and a renamed or
-deleted token is a compile error instead of a runtime throw.
+C# source generators for [AmberIndex](https://www.nuget.org/packages/AmberIndex):
 
-Add the package, then mark the token file with one piece of metadata:
+- Typed accessors over AmberIndex handles, from a DTCG design token file: `GameTokens.Enemy.Speed` reads a token, follows
+  reloads, and a renamed or deleted token is a compile error instead of a runtime throw.
+- Object-to-token (`[TokenSerializable]`) and token-to-class (`[TokenMappable]`) mapping with no reflection, using the
+  attributes in `AmberIndex.Mapping`.
+
+```bash
+dotnet add package AmberIndex.Generators --prerelease
+```
+
+For typed accessors, mark the token file with one piece of metadata:
 
 ```xml
 <ItemGroup>
@@ -19,4 +26,4 @@ GameTokens.Initialize(tokens);
 float speed = GameTokens.Enemy.Speed.Value;
 ```
 
-The guide, with the naming rules and every diagnostic, is at https://github.com/kaltinril/AmberIndex.
+The guides, with the naming rules, the mapping attributes and every diagnostic, are at https://github.com/kaltinril/AmberIndex.
