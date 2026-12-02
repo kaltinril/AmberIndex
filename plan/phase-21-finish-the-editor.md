@@ -1,6 +1,6 @@
 # Phase 21: Finish the standalone editor
 
-> **Status**: Future
+> **Status**: In Progress
 
 **Goal:** The standalone editor meets the owner's bar, "load, edit, create and save token files in an easy-to-use UI": a user creates a new token file, adds, deletes and renames tokens and groups, edits values and saves, in a decent theme. Today it loads, browses, edits values and saves (Phase 04).
 

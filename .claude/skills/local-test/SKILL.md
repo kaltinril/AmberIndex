@@ -97,6 +97,20 @@ docfx is a local tool; output goes to `docs/_site`. Any warning, including a bro
 dotnet tool restore && dotnet docfx docs/docfx.json --warningsAsErrors
 ```
 
+## Editor checks
+
+For any change under `apps/` or `src/AmberIndex.Editor.Core/`. CI's `editor.yml` runs only on PRs into `main`, so a feature branch into `develop` runs these locally. The full commands, the snapshot flags (`--select`, `--edit`, `--save`, `--new`, `--save-as`) and the AOT warning gate are in `apps/README.md`; the editor core tests run in the normal solution test run.
+
+```bash
+dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json   # must print []
+dotnet build apps/AmberIndex.Editor.slnx
+dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -r win-x64 -o artifacts/editor-aot | tee publish.log
+bash apps/aot-warning-gate.sh publish.log                                               # no warning outside aot-known-warnings.txt
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/file.tokens.json --snapshot editor.png
+```
+
+Look at the snapshot PNG: it is the only check that the UI renders. The publish needs the same `vswhere.exe` PATH fix as the Native AOT smoke above.
+
 ## On demand
 
 The long mutation run, which the normal suite only samples. Its only use is after a change to the in-place writer or the incremental patch path (`TokenSet` TryPatch, `TokenDocument` edits); it is not a release step. The value is the cases per property test, spread over the fixed seeds (20000 takes a few minutes), and `AMBERINDEX_MUTATION_SEED=<number>` draws cases no earlier run drew. A failure names the seed, case and input. It covers two namespaces: `Robustness` (the mutation tests) and `Numbers` (`NumberParserEquivalenceTests`); a repeated `--filter-namespace` runs both. Below a few hundred cases the coverage guards (each route judged at least once per seed) fail by design. PowerShell: set `$env:AMBERINDEX_MUTATION_ITERATIONS` first.
