@@ -74,6 +74,7 @@ How to work on this project. One short rule per line. These OVERRIDE default beh
 - Number owner questions uniquely across the whole conversation (continue the last number, or a letter prefix per set); never restart at 1.
 - Verify before asserting; re-check a claim before carrying it forward. The owner's statements are fact; speak up only when an observation contradicts one.
 - Parallel agents only on disjoint files; `CHANGELOG.md`, `project_facts.md` and shared sources are sequenced. One delegated unit: one feature, one bug, one PR.
+- A worktree whose commits are already in `develop` or `main` is removed without asking, together with its residue branch, once `git merge-base --is-ancestor` confirms the merge (owner directive, 2026-12-01). One with unmerged commits or uncommitted output stays until the owner says. Stray worktrees under `.claude/worktrees` also break the benchmark run: BenchmarkDotNet refuses duplicate project names.
 - Fix the defect class: grep sibling call sites and test adjacent shapes in the same PR.
 - Prove a consumer-requested feature on the consumer's real token files before calling it done.
 - "Ready for validation" means nothing is left; a remainder "tracked elsewhere" is not done unless the owner re-scoped it.
