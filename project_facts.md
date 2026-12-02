@@ -38,7 +38,7 @@ Names are decided (D-09); a project is created when its phase starts; its tests 
 |---|---|---|---|
 | `AmberIndex` | NuGet: the core and the mapping attributes (`AmberIndex.Mapping`) | `src/AmberIndex/` | 01 onward |
 | `AmberIndex.Generators` | NuGet analyzer package: object to token, token to class and typed-accessor generators | `src/AmberIndex.Generators/` | 05, 06, 09 |
-| `AmberIndex.Editor.Core` | NuGet: editor view models, no UI dependency, shared by both editors | `src/AmberIndex.Editor.Core/` | 04 |
+| `AmberIndex.Editor.Core` | Library (`net10.0`), not packed: editor view models, no UI dependency, shared by both editors | `src/AmberIndex.Editor.Core/` | 04 |
 | `AmberIndex.Editor.Avalonia` | NuGet: the Avalonia editor panel for the Gum tool | `src/AmberIndex.Editor.Avalonia/` | 11 |
 | `AmberIndex.Editor`, `.Desktop`, `.Web` | App: the standalone editor's shared UI, its Native AOT desktop head (a release artifact) and its KNI BlazorGL head (blocked upstream); never packed | `apps/` | 04 |
 | `AmberIndex.Cli` | .NET tool package, command `amberindex`, plus Native AOT binaries | `tools/AmberIndex.Cli/` | 12 |
