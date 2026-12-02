@@ -164,14 +164,16 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     };
 
     /// <summary>
-    /// Gets the library's reason for refusing the last value edit, or <see langword="null"/> when it applied, when the
-    /// editor refused the text itself (see <see cref="EditMessage"/>), or after a new selection.
+    /// Gets the library's reason for refusing the last edit (a value edit, an add, a delete or a rename), or
+    /// <see langword="null"/> when it applied, when the editor refused the text itself (see <see cref="EditMessage"/>), or
+    /// after a new selection.
     /// </summary>
     public TokenError? EditError { get; private set; }
 
     /// <summary>
-    /// Gets why the last value edit was refused, to show the user: the library's message, or the editor's own for text the
-    /// number field does not take; <see langword="null"/> when it applied, or after a new selection.
+    /// Gets why the last edit (a value edit, an add, a delete or a rename) was refused, to show the user: the library's
+    /// message, or the editor's own for text the number field does not take; <see langword="null"/> when it applied, or
+    /// after a new selection.
     /// </summary>
     public string? EditMessage { get; private set; }
 
@@ -315,6 +317,152 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         RaiseIfDirtyChanged();
         return true;
     }
+
+    /// <summary>
+    /// Gets the dot path of the group <see cref="AddToken"/> and <see cref="AddGroup"/> add to: the selected group, the
+    /// group holding the selected token, or the root group (the empty string) when nothing or a top-level token is
+    /// selected; <see langword="null"/> when no file is open. It changes only with <see cref="SelectedNode"/> or
+    /// <see cref="Document"/>, which raise <see cref="PropertyChanged"/>, and raises none of its own.
+    /// </summary>
+    public string? AddParent => Document is null ? null : selectedNode switch
+    {
+        { IsGroup: true } group => group.Path,
+        { Parent: { } parent } => parent.Path,
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// Adds a token to the <see cref="AddParent"/> group through the library's
+    /// <see cref="TokenDocument.AddToken(string, string, string, string)"/>, and selects it.
+    /// </summary>
+    /// <param name="name">The token's name, joined to <see cref="AddParent"/> with a dot to make the path the library is given.</param>
+    /// <param name="type">The token's <c>$type</c>; <see langword="null"/> or empty writes none.</param>
+    /// <param name="value">
+    /// One JSON value, or an alias such as <c>{Enemy.Speed}</c>, which is written as the JSON string <c>"{Enemy.Speed}"</c>;
+    /// an alias holding a backslash is refused as malformed JSON.
+    /// </param>
+    /// <param name="description">The token's <c>$description</c>; <see langword="null"/> or empty writes none.</param>
+    /// <returns>
+    /// <see langword="true"/> when the token was added; <see langword="false"/> when the library refused it, with
+    /// <see cref="EditError"/> and <see cref="EditMessage"/> saying why and the document, tree and selection unchanged.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    public bool AddToken(string name, string? type, string value, string? description)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+        var document = OpenDocument();
+        var path = PathInAddParent(name);
+
+        // AliasText rules out quotes and braces inside the braces, so quoting it makes the JSON string of the alias as
+        // typed; one holding a backslash is passed on unquoted, so the library refuses it as malformed JSON instead of
+        // reading it as an escape.
+        var json = TokenDetails.AliasText(value) is { } alias && alias.IndexOf('\\') < 0 ? "\"" + alias + "\"" : value;
+        return Structural(() => document.AddToken(path, NullIfEmpty(type), json, NullIfEmpty(description)), path, fallbackPath: null, ExpandedPaths());
+    }
+
+    /// <summary>
+    /// Adds an empty group to the <see cref="AddParent"/> group through the library's <see cref="TokenDocument.AddGroup"/>,
+    /// and selects it.
+    /// </summary>
+    /// <param name="name">The group's name, joined to <see cref="AddParent"/> with a dot to make the path the library is given.</param>
+    /// <returns>As for <see cref="AddToken"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    public bool AddGroup(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var document = OpenDocument();
+        var path = PathInAddParent(name);
+        return Structural(() => document.AddGroup(path), path, fallbackPath: null, ExpandedPaths());
+    }
+
+    /// <summary>
+    /// Deletes the selected token or group, with everything in it, through the library's <see cref="TokenDocument.Delete"/>,
+    /// and selects the token or group after it in its group, else the one before it, else its group.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when it was deleted; <see langword="false"/> when the library refused, for example because an
+    /// alias names it, with <see cref="EditError"/> and <see cref="EditMessage"/> saying why and the document, tree and
+    /// selection unchanged.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
+    public bool DeleteSelected()
+    {
+        var (document, node) = SelectedOrThrow();
+        var siblings = node.Parent?.Children ?? roots;
+        var index = 0;
+        while (!ReferenceEquals(siblings[index], node))
+        {
+            index++;
+        }
+
+        var neighbour = index + 1 < siblings.Count ? siblings[index + 1] : index > 0 ? siblings[index - 1] : null;
+        var parent = node.Parent?.Path;
+        return Structural(() => document.Delete(node.Path), neighbour?.Path ?? parent, parent, ExpandedPaths());
+    }
+
+    /// <summary>
+    /// Renames the selected token or group through the library's <see cref="TokenSet.Rename"/>, which rewrites every
+    /// alias, <c>$ref</c> and <c>$extends</c> that names it or anything in it, and selects it under its new name.
+    /// </summary>
+    /// <param name="newName">The new name; the token or group stays in its group.</param>
+    /// <returns>
+    /// <see langword="true"/> when it was renamed, or <paramref name="newName"/> is its current name, which changes nothing;
+    /// <see langword="false"/> when the library refused, for example because the name is taken or not a valid name, with
+    /// <see cref="EditError"/> and <see cref="EditMessage"/> saying why and the document, tree and selection unchanged.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="newName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
+    public bool RenameSelected(string newName)
+    {
+        ArgumentNullException.ThrowIfNull(newName);
+        var (_, node) = SelectedOrThrow();
+        var oldPath = node.Path;
+        var dot = oldPath.LastIndexOf('.');
+        var newPath = dot < 0 ? newName : oldPath[..(dot + 1)] + newName;
+
+        // The renamed group, and the groups inside it, stay expanded under their new paths.
+        var expanded = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in ExpandedPaths())
+        {
+            expanded.Add(
+                path == oldPath ? newPath
+                : path.StartsWith(oldPath + ".", StringComparison.Ordinal) ? newPath + path[oldPath.Length..]
+                : path);
+        }
+
+        return Structural(() => tokens.Rename(oldPath, newName), newPath, fallbackPath: null, expanded);
+    }
+
+    // Applies a structural edit and replaces the tree once whether or not the set raised an event: adding or deleting an
+    // empty group changes no resolved value, so the set raises none.
+    private bool Structural(Func<TokenEditResult> edit, string? selectedPath, string? fallbackPath, HashSet<string> expandedPaths)
+    {
+        var result = Edit(edit);
+        refreshPending = false;
+        if (result.Error is { } error)
+        {
+            SetEditOutcome(error, error.Message);
+            return false;
+        }
+
+        Rebuild(selectedPath, expandedPaths, fallbackPath);
+        RaiseIfDirtyChanged();
+        return true;
+    }
+
+    private TokenDocument OpenDocument() => Document ?? throw new InvalidOperationException("No file is open.");
+
+    private (TokenDocument Document, TokenNodeViewModel Node) SelectedOrThrow() =>
+        Document is { } document && selectedNode is { } node
+            ? (document, node)
+            : throw new InvalidOperationException("Nothing is selected: select a token or group.");
+
+    private string PathInAddParent(string name) => AddParent is { Length: > 0 } parent ? parent + "." + name : name;
+
+    private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
 
     /// <summary>
     /// Gets whether <see cref="Document"/> has edits that are not saved: an applied edit changed its text
@@ -513,7 +661,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
     private void OnTokensErrorsChanged(TokenErrorsChangedEventArgs e) => OnSetChanged();
 
-    // An edit made through EditValue refreshes once when it returns; any other change to the document refreshes here.
+    // An edit made through the view model (EditValue, an add, a delete, a rename) refreshes once when it returns; any other
+    // change to the document refreshes here.
     private void OnSetChanged()
     {
         if (editing)
@@ -541,7 +690,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
     // Replaces the tree from the set's current listing, so the old listing (and the state of the set it keeps alive) is
     // dropped.
-    private void Rebuild(string? selectedPath, HashSet<string>? expandedPaths)
+    private void Rebuild(string? selectedPath, HashSet<string>? expandedPaths, string? fallbackPath = null)
     {
         var nextNodes = new Dictionary<string, TokenNodeViewModel>(StringComparer.Ordinal);
         var nextRoots = new List<TokenNodeViewModel>();
@@ -565,7 +714,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(Errors));
         OnPropertyChanged(nameof(Roots));
         OnPropertyChanged(nameof(VisibleNodes));
-        var selected = selectedPath is null ? null : nodes.GetValueOrDefault(selectedPath);
+        var selected = (selectedPath is null ? null : nodes.GetValueOrDefault(selectedPath))
+            ?? (fallbackPath is null ? null : nodes.GetValueOrDefault(fallbackPath));
         Select(selected, refresh: true);
     }
 
