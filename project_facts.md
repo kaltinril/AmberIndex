@@ -13,7 +13,7 @@ Source of truth for statements about the project. One short fact per line. Updat
 - The library is **AmberIndex** (capital A, capital I); the name answers the design doc's "Library name" open question.
 - Owner and author: Jeremy Swartwood (GitHub `kaltinril`). The design doc, [design-token-library.md](design-token-library.md), is by Victor Chelaru (`vchelaru`, author of Gum and FlatRedBall); it is his original and is not edited, overrides live in `project_decisions.md`.
 - Remote `origin`: `https://github.com/kaltinril/AmberIndex.git`. Licence: MIT ([LICENSE](LICENSE), copyright Jeremy Swartwood), like the sibling projects.
-- Package ID and root namespace: `AmberIndex`. Version source of truth: `<Version>` in `Directory.Build.props`, currently `0.1.0-preview.2`; `0.1.0-preview.1` is on nuget.org. Phase status is in `plan/master-plan.md`.
+- Package ID and root namespace: `AmberIndex`. Version source of truth: `<Version>` in `Directory.Build.props`, currently `0.1.0-preview.2`, which is on nuget.org (published 2026-12-02) alongside `0.1.0-preview.1`. Phase status is in `plan/master-plan.md`.
 
 ## Consumers
 
