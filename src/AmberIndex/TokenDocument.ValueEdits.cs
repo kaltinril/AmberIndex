@@ -47,20 +47,6 @@ public sealed partial class TokenDocument
         return SetAliasText(path, targetPath);
     }
 
-    /// <summary>Sets a token's value to a curly-brace alias of another token, replacing only the text of its <c>$value</c>.</summary>
-    /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Case-sensitive.</param>
-    /// <param name="target">The path of the token the alias names. The default path names no token.</param>
-    /// <returns>The result, as for <see cref="SetAlias(string, string)"/>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <remarks>
-    /// When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.
-    /// </remarks>
-    public TokenEditResult SetAlias(string path, TokenPath target)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        return SetAliasText(path, target.Text);
-    }
-
     /// <summary>
     /// Sets a token's value to JSON text, replacing only the text of its <c>$value</c>: the way to edit a value of a type
     /// the library keeps raw, such as <c>color</c> or a non-standard <c>boolean</c>.

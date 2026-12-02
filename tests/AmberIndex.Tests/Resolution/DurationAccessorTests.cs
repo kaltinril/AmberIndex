@@ -34,10 +34,9 @@ public sealed class DurationAccessorTests
         Tokens.GetDuration("motion.alias").ShouldBe(new TokenDuration(0.5, TokenDurationUnit.Seconds));
         Tokens.GetDuration("motion.pointer").ShouldBe(new TokenDuration(100, TokenDurationUnit.Milliseconds));
         Tokens.GetDuration("motion.ref").ShouldBe(new TokenDuration(2, TokenDurationUnit.Seconds));
-        Tokens.GetDuration(P("motion.fast")).Unit.ShouldBe(TokenDurationUnit.Milliseconds);
+        Tokens.GetDuration("motion.fast").Unit.ShouldBe(TokenDurationUnit.Milliseconds);
         Tokens.TryGetDuration("motion.slow", out var slow).ShouldBeTrue();
         slow.Value.ShouldBe(0.5);
-        Tokens.TryGetDuration(P("motion.slow"), out _).ShouldBeTrue();
         Info(Tokens, "motion.fast").Kind.ShouldBe(TokenValueKind.Duration);
         Tokens.GetRaw("motion.ref").GetRawText().ShouldBe("""{"value": {"$ref": "#/n/$value"}, "unit": "s"}""");
     }
@@ -115,11 +114,5 @@ public sealed class DurationAccessorTests
 
         set.GetDuration("d").ShouldBe(new TokenDuration(3, TokenDurationUnit.Seconds));
         set.Errors.Select(e => (e.Kind, e.LayerIndex)).ShouldBe([(TokenErrorKind.TypeMismatch, (int?)1)]);
-    }
-
-    private static TokenPath P(string text)
-    {
-        TokenPath.TryParse(text, out var path).ShouldBeTrue();
-        return path;
     }
 }

@@ -73,7 +73,7 @@ public readonly struct TokenScope
     /// <param name="value">The value, or 0 when the method returns false.</param>
     /// <returns>False when there is no such token, it is not a <c>number</c>, or it is in error and never had a good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
-    public bool TryGetDouble(string name, out double value)
+    internal bool TryGetDouble(string name, out double value)
     {
         ArgumentNullException.ThrowIfNull(name);
         if (Token(name) is { } token && TokenSet.TryRead(token, out var kind, out var number, out _, out _) && kind == TokenValueKind.Number)
@@ -94,7 +94,7 @@ public readonly struct TokenScope
     /// <param name="value">The value, or 0 when the method returns false.</param>
     /// <returns>False when there is no such token, it is not a <c>number</c>, it is in error and never had a good value, or it is beyond <see cref="float"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
-    public bool TryGetSingle(string name, out float value)
+    internal bool TryGetSingle(string name, out float value)
     {
         ArgumentNullException.ThrowIfNull(name);
         if (Token(name) is { } token && TokenSet.TryReadSingle(token, out var single))
@@ -112,7 +112,7 @@ public readonly struct TokenScope
     /// <param name="value">The value, or the default when the method returns false.</param>
     /// <returns>False when there is no such token, or it is in error and never had a good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
-    public bool TryGetRaw(string name, out RawTokenValue value)
+    internal bool TryGetRaw(string name, out RawTokenValue value)
     {
         ArgumentNullException.ThrowIfNull(name);
         if (Token(name) is { } token && TokenSet.TryRead(token, out _, out _, out _, out value))
@@ -131,7 +131,7 @@ public readonly struct TokenScope
     /// <returns>False when there is no such token, it is not of <typeparamref name="T"/>'s type, or it has no value of it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
     /// <remarks>A hit unboxes a value the set boxed once, so it allocates nothing.</remarks>
-    public bool TryGet<T>(string name, out T value)
+    internal bool TryGet<T>(string name, out T value)
         where T : struct
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -184,7 +184,7 @@ public readonly struct TokenScope
     /// <param name="match">The first name that matches, in listing order, or <see langword="null"/>.</param>
     /// <returns>How many names match.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
-    public int MatchIgnoringCase(string name, out string? match)
+    internal int MatchIgnoringCase(string name, out string? match)
     {
         ArgumentNullException.ThrowIfNull(name);
         match = null;

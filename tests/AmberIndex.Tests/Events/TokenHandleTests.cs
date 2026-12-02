@@ -58,13 +58,10 @@ public sealed class TokenHandleTests
     public void A_path_and_type_have_one_handle()
     {
         var tokens = Set(Json);
-        TokenPath.TryParse("Enemy.Speed", out var path).ShouldBeTrue();
-
         tokens.Single("Enemy.Speed").ShouldBeSameAs(tokens.Single("Enemy.Speed"));
-        tokens.Single(path).ShouldBeSameAs(tokens.Single("Enemy.Speed"));
-        tokens.Double(path).ShouldBeSameAs(tokens.Double("Enemy.Speed"));
-        tokens.Int32(path).ShouldBeSameAs(tokens.Int32("Enemy.Speed"));
-        tokens.Raw(path).ShouldBeSameAs(tokens.Raw("Enemy.Speed"));
+        tokens.Double("Enemy.Speed").ShouldBeSameAs(tokens.Double("Enemy.Speed"));
+        tokens.Int32("Enemy.Speed").ShouldBeSameAs(tokens.Int32("Enemy.Speed"));
+        tokens.Raw("Enemy.Speed").ShouldBeSameAs(tokens.Raw("Enemy.Speed"));
         tokens.Raw("Enemy.Speed").Value.GetRawText().ShouldBe("120");
     }
 

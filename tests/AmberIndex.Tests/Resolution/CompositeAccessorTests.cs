@@ -76,10 +76,9 @@ public sealed class CompositeAccessorTests
     }
 
     [Fact]
-    public void Reads_by_TokenPath_and_TryGet_forms_agree()
+    public void Get_and_TryGet_forms_agree()
     {
-        TokenPath.TryParse("body", out var body).ShouldBeTrue();
-        Tokens.GetTypography(body).LineHeight.ShouldBe(1.5);
+        Tokens.GetTypography("body").LineHeight.ShouldBe(1.5);
         Tokens.TryGetTypography("body", out var typography).ShouldBeTrue();
         typography.FontSize.ShouldBe(TwoPx);
         Tokens.TryGetStrokeStyle("dashed", out _).ShouldBeTrue();

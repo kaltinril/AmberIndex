@@ -42,10 +42,9 @@ public sealed class ColorAccessorTests
         hue.Component2.ShouldBeNull();
         Tokens.GetColor("color.alias").ShouldBe(Tokens.GetColor("color.red"));
         Tokens.GetColor("color.pointer").ShouldBe(Tokens.GetColor("color.p3"));
-        Tokens.GetColor(P("color.red")).Hex.ShouldBe("#FF0000");
+        Tokens.GetColor("color.red").Hex.ShouldBe("#FF0000");
         Tokens.TryGetColor("color.p3", out var p3).ShouldBeTrue();
         p3.Component1.ShouldBe(0.4);
-        Tokens.TryGetColor(P("color.p3"), out _).ShouldBeTrue();
         Info(Tokens, "color.red").Kind.ShouldBe(TokenValueKind.Color);
     }
 
@@ -167,11 +166,5 @@ public sealed class ColorAccessorTests
 
         set.GetColor("c").Component1.ShouldBe(1);
         set.Errors.Select(e => (e.Kind, e.LayerIndex)).ShouldBe([(TokenErrorKind.TypeMismatch, (int?)1)]);
-    }
-
-    private static TokenPath P(string text)
-    {
-        TokenPath.TryParse(text, out var path).ShouldBeTrue();
-        return path;
     }
 }
