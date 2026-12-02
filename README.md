@@ -106,7 +106,7 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 - **`netstandard2.0`** for Unity (Mono and IL2CPP) and every other older or limited .NET runtime, so it runs wherever the consumers run. No `Reflection.Emit` and no reflection that IL2CPP stripping could break.
 - No dependencies beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0` (in-box on .NET 10). Unity does not include `System.Text.Json`, so a Unity project ships that package's DLLs next to AmberIndex's. JSON is read with `Utf8JsonReader`/`JsonDocument`, never reflection-based serialization.
 - Tests run on .NET 10 and .NET Framework 4.8 (which exercises the `netstandard2.0` build).
-- `TokenFileWatcher` is unavailable in the browser (`[UnsupportedOSPlatform("browser")]`) and may be unavailable on some Unity platforms; those builds reload through `Reload(...)` instead.
+- `TokenFileWatcher` is not available in the browser or on iOS and tvOS (`[UnsupportedOSPlatform]`) and may be unavailable on some Unity platforms; those builds reload through `Reload(...)` instead.
 
 ## Installation
 

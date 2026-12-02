@@ -6,8 +6,6 @@ Builds the full solution in Release configuration (every target framework) and r
 dotnet build AmberIndex.slnx --configuration Release
 ```
 
-If the solution file does not exist yet, say so: the solution is created by the solution-scaffold phase in `plan/master-plan.md`.
-
 If the build fails, read the error output carefully:
 - **CS errors**: type or namespace issues; check `using` directives and project references. An error on only some targets (`netstandard2.0` or `net10.0`, or the `net48` test host) usually means a modern API needs an `#if NET` guard or a polyfill.
 - **IL2xxx / IL3xxx**: trimming or AOT analyzer warnings, which are errors here; never suppress them, fix the reflection use.

@@ -35,7 +35,7 @@ You are a test engineer for **AmberIndex**, a .NET DTCG design token library. It
 
 ## Naming
 
-`MethodName_Scenario_ExpectedResult`, for example `Save_UnmodifiedCrlfFile_ReturnsIdenticalBytes`, `GetSingle_AliasChainThroughOverrideLayer_ReturnsOverriddenValue`.
+Test classes are `sealed`, `<Subject>Tests`, one per file; methods are underscore sentences, for example `Every_embedded_fixture_matches_its_recorded_sha256` (`project_rules.md`, Testing).
 
 ## Guidelines
 

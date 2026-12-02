@@ -1,6 +1,6 @@
 # AmberIndex: Master Plan
 
-> **Status**: In Progress. Complete phases are archived in `done/`; Phases 04, 15 and 16 are Partial, with their deferred items named in their rows; Phase 08 is done except owner items; the rest are Future.
+> **Status**: In Progress. Complete phases are archived in `done/`; Phases 04, 08, 15 and 16 are Partial, with their deferred or open items named in their rows; the rest are Future.
 
 This is the top-level index. Each phase is detailed in its own document; how phases, features and tasks are organized (file naming, IDs, status values, the phase template) is in [README.md](README.md).
 
@@ -26,10 +26,10 @@ Architecture decisions and their rationale, including every place the owner over
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
-| 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI: load, browse a tree, view, edit values, save; Native AOT desktop on Windows, Linux and macOS. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Partial: the WebAssembly head is blocked upstream by KNI's browser layer (T04.2.4, T04.9.3); T04.9.1 and T04.9.2 wait on the upstream AOT warning list |
-| 08 | [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md) | First prerelease NuGet package plus a consumer spike; one value read by several consumers; Gum, FRB2 runtime, FRB editor, ShadowDusk and KernSmith adoption paths. Victor owns the AnimationEditor's adoption | Done except owner items: the Gum list for Victor (T08.3.2) and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2) |
-| 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console and KNI desktop samples, README placeholders replaced | Partial: the browser build and the KNI web sample are blocked upstream (with T04.2.4), and the Unity guide's check in a real Unity Editor is deferred (with T16.5.2) |
-| 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing (`0.1.0-preview.1` published), manual Unity smoke check | Partial: the Unity smoke has not run (T16.5.2, T16.5.5; Unity 2022.3.5f1 is installed, the Hub is not logged in), Unity CI automation (T16.5.4), and the editor zips are not attached to the GitHub Release (T16.3.1) |
+| 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI: load, browse a tree, view, edit values, save; Native AOT desktop on Windows, Linux and macOS. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Partial: the WebAssembly head is blocked upstream by KNI's browser layer (T04.2.4, T04.3.5, T04.9.3); T04.9.1 and T04.9.2 wait on the upstream AOT warning list |
+| 08 | [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md) | First prerelease NuGet package plus a consumer spike; one value read by several consumers; Gum, FRB2 runtime, FRB editor, ShadowDusk and KernSmith adoption paths. Victor owns the AnimationEditor's adoption | Partial: the owner items are open: handing the Gum list to Victor (T08.3.2) and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2) |
+| 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console and KNI desktop samples, README placeholders replaced | Partial: the browser build and the KNI web sample are blocked upstream (T15.3.3, with T04.2.4), and the Unity guide's check in a real Unity Editor is deferred (T15.2.4, with T16.5.2) |
+| 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing (`0.1.0-preview.1` and `0.1.0-preview.2` published through `release.yml`), manual Unity smoke check | Partial: the Unity smoke has not run (T16.5.2, T16.5.5; Unity 2022.3.5f1 is installed, the Hub is not logged in), Unity CI automation (T16.5.4), and the editor zips are not attached to the GitHub Release (T16.3.1) |
 
 ## Ordering and parallel work
 
@@ -96,9 +96,9 @@ None at present.
 
 ## Open questions
 
-Questions that span phases. A question that belongs to one phase lives in that phase's doc. Owner questions are numbered across the whole plan (the last is Q31): Q29 (wide-gamut color mapping) is in [done/phase-10-more-value-types.md](done/phase-10-more-value-types.md), Open questions; Q31 (the public API trim before `0.1.0` final) is in [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md), Open questions.
+Questions that span phases. A question that belongs to one phase lives in that phase's doc. Owner questions are numbered across the whole plan (the last is Q32): Q29 (wide-gamut color mapping) is in [done/phase-10-more-value-types.md](done/phase-10-more-value-types.md), Open questions; Q31 (the public API trim before `0.1.0` final) is in [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md), Open questions.
 
 - [x] **Q30** Reload threading: may `TokenFileWatcher` read, parse and resolve on its own thread, with only the snapshot publish on the caller's thread? Owner (2026-12-01): no. Hot reload is the design doc's request, not the spec's; the watcher stays optional and separately constructed, parse and resolve stay on the caller's thread, and the design doc's Threading rule stands. No phase follows.
-  Recommendation: yes, as a later phase.
+- [x] **Q32** Commit the 2026-12-01 review as the record? Owner: yes; answered in [../REVIEW-2026-12-01.md](../REVIEW-2026-12-01.md).
 
 - Phase 02 is complete with owner questions still open, each built as recommended and pinned by a test, so an answer is a small, local change: listed in [done/phase-02-read.md](done/phase-02-read.md), Open questions (`$value: null` on non-standard types, N4; whether `Strict` on any layer makes the whole set strict, N6; a token against a group at one path, `$extends` set in several layers, and the merged listing order, F02.8). They touch Phases 03, 07, 10 and 18.

@@ -16,7 +16,7 @@ Search for: [RequiresUnreferencedCode] / [RequiresDynamicCode] on public APIs
 ```
 Search for: File., Directory., FileStream, Path.GetFullPath, FileSystemWatcher
 Flag: any of these outside TokenFileWatcher
-Verify: TokenFileWatcher carries [UnsupportedOSPlatform("browser")]
+Verify: TokenFileWatcher carries [UnsupportedOSPlatform] for "browser", "ios" and "tvos"
 Verify: nothing outside TokenFileWatcher depends on it (FileSystemWatcher is missing or unreliable on some Unity players)
 Verify: every public load path accepts a Stream or a string
 ```
