@@ -199,13 +199,13 @@ internal sealed class ResolvedToken : Resolvable
     internal bool TargetChecked { get; set; }
 
     // The {"$ref"} sites written inside the token's own value, checked for loops before the token finishes, and the next.
-    internal List<ValueSite>? OwnSites { get; set; }
+    internal IReadOnlyList<ValueSite>? OwnSites { get; set; }
 
     internal int OwnSiteIndex { get; set; }
 
     // For a typed token: the references its value will substitute, found transitively through the places they stand for,
     // the next to wait on, and the places already listed; dropped once the token is through them.
-    internal List<ValueSite>? SiteQueue { get; set; }
+    internal IReadOnlyList<ValueSite>? SiteQueue { get; set; }
 
     internal int SiteIndex { get; set; }
 

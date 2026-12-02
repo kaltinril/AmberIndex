@@ -14,13 +14,30 @@ internal static class Utf8Validator
     public static int IndexOfInvalid(ReadOnlySpan<byte> bytes)
     {
 #if NET
-        // The same well-formedness rules (the Unicode standard's, RFC 3629), so the walk below gives the same answer; it
-        // runs only to position the error.
+        // The same well-formedness rules (the Unicode standard's, RFC 3629), so the walk gives the same answer; it runs
+        // only to position the error.
         if (System.Text.Unicode.Utf8.IsValid(bytes))
         {
             return -1;
         }
+
+        var index = Walk(bytes);
+        if (index < 0)
+        {
+            // Fail closed: bytes the runtime calls invalid are never let through, even if the walk disagreed.
+            System.Diagnostics.Debug.Assert(false, "Utf8.IsValid found invalid UTF-8 that the walk did not.");
+            return 0;
+        }
+
+        return index;
+#else
+        return Walk(bytes);
 #endif
+    }
+
+    /// <summary>The byte walk of <see cref="IndexOfInvalid"/>, without the runtime's check first.</summary>
+    internal static int Walk(ReadOnlySpan<byte> bytes)
+    {
         var i = 0;
         while (i < bytes.Length)
         {

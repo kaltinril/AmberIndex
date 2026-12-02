@@ -146,11 +146,13 @@ internal static class MappingFileCheck
             return model.Output;
         }
 
+        // A file listed twice (a glob and an explicit Include) is one file, not two that match.
+        var distinct = files.GroupBy(f => f.Path, StringComparer.Ordinal).Select(g => g.First()).ToList();
         var warnings = new List<DiagnosticInfo>(model.Output.Diagnostics);
         var seen = new HashSet<DiagnosticInfo>();
         foreach (var check in model.Checks)
         {
-            var matches = files.Where(f => Names(f.Path, check.File)).ToList();
+            var matches = distinct.Where(f => Names(f.Path, check.File)).ToList();
             if (matches.Count > 1)
             {
                 warnings.Add(DiagnosticInfo.Create(ManyFiles, check.Spot, check.File, string.Join(", ", matches.Select(f => "'" + f.Path + "'"))));

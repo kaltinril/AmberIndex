@@ -6,7 +6,7 @@
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
 
-> **Status: prerelease (`0.x`).** Reading, typed values for every official DTCG type, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)). Until 1.0, the API may change between releases. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+> **Status: prerelease (`0.x`).** Reading, typed values for every official DTCG type, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)), as do typed accessors and object/token mapping through source generators (or the optional reflection package). Until 1.0, the API may change between releases. Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
 
 ## Why AmberIndex
 
@@ -72,7 +72,7 @@ AmberIndex follows the official DTCG types only. It parses the whole file struct
 | `$extends`, `$root` | Yes |
 | `$deprecated`, `$extensions` | Read and exposed, never interpreted |
 | `number`, `dimension`, `duration`, `fontWeight`, `fontFamily`, `cubicBezier` | Resolved |
-| `color` | Resolved in every Color Module space; converted to 8-bit sRGB from `srgb` so far |
+| `color` | Resolved in every Color Module space; converted to 8-bit sRGB from every space (CSS Color 4 gamut mapping) |
 | Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Resolved, with aliases and `$ref` inside them |
 | `boolean`, `string` (not DTCG types; extensions some tools such as [Terrazzo](https://terrazzo.app/docs/reference/tokens/) add) | Raw JSON; planned later as a separate, clearly marked non-standard extension |
 | Math expressions (Tokens Studio extension) | No, not in the spec |
@@ -148,7 +148,7 @@ TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text
 document.Save(output);
 ```
 
-The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md) and [Unity](docs/articles/unity.md); every code snippet in them is compiled and run by the test suite.
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [hot reload and threading](docs/articles/hot-reload.md), [typed accessors](docs/articles/typed-accessors.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md), [Unity](docs/articles/unity.md) and [moving from the AnimationEditor parser](docs/articles/animation-editor.md); the C# snippets in them are compiled and run by the test suite, apart from the generated-code example in the typed accessors article.
 
 ## Building from source
 

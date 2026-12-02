@@ -88,6 +88,21 @@ public sealed class MappingFileCheckTests
         message.ShouldContain("C:/game/hard/tokens/game.tokens.json", Case.Sensitive);
     }
 
+    // A glob and an explicit Include can list one file twice: it is one file, so it is checked, not ambiguous.
+    [Fact]
+    public void A_file_listed_twice_is_checked_once()
+    {
+        var file = new TokenFile("C:/game/tokens/game.tokens.json", Tokens);
+        CSharpGeneratorDriver.Create(
+                [new TokenMappingGenerator().AsSourceGenerator()],
+                [file, new TokenFile(file.Path, Tokens)],
+                new CSharpParseOptions(LanguageVersion.CSharp9),
+                OptionsFor(file))
+            .RunGeneratorsAndUpdateCompilation(Compilation(Usings + Models), out _, out var diagnostics, TestContext.Current.CancellationToken);
+
+        diagnostics.Select(d => d.Id).ShouldBe(["AMB0612", "AMB0612", "AMB0611"]);
+    }
+
     // Only the additional files a context names reach the file check, so a change to any other leaves it cached.
     [Fact]
     public void A_change_to_an_additional_file_no_context_names_leaves_the_file_check_cached()

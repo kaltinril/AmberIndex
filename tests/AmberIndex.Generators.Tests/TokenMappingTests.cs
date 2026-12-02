@@ -215,6 +215,21 @@ public sealed class TokenMappingTests
         ((float)target.Value).ShouldBe(1.0000001f);
     }
 
+    // 3.4028235e38 is a double above float.MaxValue whose float is float.MaxValue: GetSingle reads it, so the member does.
+    [Theory]
+    [InlineData("float")]
+    [InlineData("float?")]
+    public void A_float_member_reads_a_number_just_above_float_MaxValue_as_GetSingle_does(string type)
+    {
+        var models = "namespace Game { public sealed class Boss { public " + type + " Value { get; set; } } [TokenMappable(typeof(Boss))] public static partial class Context { } }";
+        const string Tokens = """{"Value": {"$type": "number", "$value": 3.4028235e38}}""";
+
+        var (target, result) = Populate(models, Tokens, "Game.Boss", string.Empty);
+
+        result.Errors.ShouldBeEmpty();
+        ((float)target.Value).ShouldBe(Set(Tokens).GetSingle("Value"));
+    }
+
     [Fact]
     public void Typed_raw_duration_and_font_tokens_read_into_their_members()
     {
@@ -461,6 +476,22 @@ public sealed class TokenMappingTests
         created.Errors.ShouldBeEmpty();
         ((double)model.Seed).ShouldBe(7);
         ((double)model.Speed).ShouldBe(3);
+    }
+
+    // The compiler demands a required member in the initializer even when the constructor took it as a parameter, and
+    // the initializer runs after the constructor: the token's value stands, not what the constructor made of it.
+    [Fact]
+    public void A_required_member_that_is_a_constructor_parameter_takes_its_token_over_the_constructor()
+    {
+        const string Models = "namespace Game { public sealed class Doubled { public Doubled(int x) { X = x * 2; } public required int X { get; init; } } [TokenMappable(typeof(Doubled))] public static partial class Context { } }";
+        var context = Compile(Models, LanguageVersion.CSharp11).GetType("Game.Context")!;
+
+        object?[] create = [Set("""{"X": {"$type": "number", "$value": 3}}"""), string.Empty, null];
+        var created = (TokenMappingResult)Method(context, "Create", typeof(TokenSet), typeof(string), context.Assembly.GetType("Game.Doubled")!.MakeByRefType()).Invoke(null, create)!;
+        dynamic doubled = create[2]!;
+
+        created.Errors.ShouldBeEmpty();
+        ((int)doubled.X).ShouldBe(3);
     }
 
     // AMB0608 covers the policy name too: under a policy, Speed also reads "speed", which [TokenName("speed")] reads.

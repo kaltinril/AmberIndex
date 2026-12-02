@@ -3,8 +3,8 @@ using Microsoft.CodeAnalysis;
 namespace AmberIndex.Generators;
 
 /// <summary>
-/// The generator's diagnostics: AMB0001 to AMB0999 for the problems the core finds in a token file (phase-09 Decisions,
-/// F09.4), and AMB1001 onward for its own (F09.3). Its own are warnings: the file is valid DTCG and other tools and
+/// The generator's diagnostics: AMB0001 to AMB0499 for the problems the core finds in a token file (phase-09 Decisions,
+/// F09.4), AMB0501 to AMB0699 for the mapping generators, and AMB1001 onward for its own (F09.3). Its own are warnings: the file is valid DTCG and other tools and
 /// consumers share it, so a name the generator cannot use costs only that accessor.
 /// </summary>
 internal static class GeneratorDiagnostics

@@ -18,7 +18,7 @@ Add the generator package. It brings the `AmberIndex` package with it.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="AmberIndex.Generators" Version="0.1.0-preview.1" />
+  <PackageReference Include="AmberIndex.Generators" Version="0.1.0-preview.2" />
 </ItemGroup>
 ```
 
@@ -97,7 +97,7 @@ A member with a problem keeps its value. The kinds of problem are:
 
 - **`ConversionFailed`.** The token's value does not fit the member: another type, a fraction for an integer member, a number out of range, a value that is not one of an enum's defined values, or a converter that threw. A number is never truncated or rounded to fit.
 - **`TokenInError`.** The token itself is in error, for example a broken alias. [Errors and Strict](errors-and-strict.md) explains these.
-- **`MissingRequired`.** A member marked `[TokenRequired]` has no token. Without the attribute, a missing token only leaves the member as it is.
+- **`MissingRequired`.** A member marked `[TokenRequired]`, or a C# `required` member, has no token (`Create` leaves it at its default). Otherwise a missing token only leaves the member as it is.
 - **`Ambiguous`.** With `[TokenCaseInsensitive]` on the context, two token names match one member when case is ignored.
 
 `ThrowIfFailed` throws an `InvalidOperationException` that lists the problems, for code that would rather stop. The generated methods throw `ArgumentNullException` for a null argument.
@@ -187,7 +187,7 @@ A dictionary key is checked when the object is written, because the generator ca
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="AmberIndex.Reflection" Version="0.1.0-preview.1" />
+  <PackageReference Include="AmberIndex.Reflection" Version="0.1.0-preview.2" />
 </ItemGroup>
 ```
 

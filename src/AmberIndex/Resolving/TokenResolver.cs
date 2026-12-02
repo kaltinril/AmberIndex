@@ -205,7 +205,8 @@ internal static partial class TokenResolver
         private const long PathCharactersAllowance = 1_048_576;
         private const long PathCharactersPerByte = 64;
 
-        private static readonly List<ValueSite> NoSites = [];
+        // Read-only, as every list of sites is: the lists are shared and cached, so they are never changed once built.
+        private static readonly IReadOnlyList<ValueSite> NoSites = [];
         private static readonly CompositeInfo NoComposite = new();
 
         private readonly ResolvedTokens resolved;
@@ -230,19 +231,19 @@ internal static partial class TokenResolver
         private readonly Dictionary<long, ContainerIndex> containers = [];
 
         // The {"$ref"} sites in each written token's value, in source order (RefSitesIn).
-        private readonly Dictionary<ObjectNode, List<ValueSite>> ownSites = [];
+        private readonly Dictionary<ObjectNode, IReadOnlyList<ValueSite>> ownSites = [];
 
         // The {"$ref"} sites inside each place, by where the place starts (SitesIn).
-        private readonly Dictionary<long, List<ValueSite>> placeSites = [];
+        private readonly Dictionary<long, IReadOnlyList<ValueSite>> placeSites = [];
 
         // The sites a typed value substitutes inside each place, composite aliases included, by where it starts (ExpansionSitesIn).
-        private readonly Dictionary<long, List<ValueSite>> expansionSites = [];
+        private readonly Dictionary<long, IReadOnlyList<ValueSite>> expansionSites = [];
 
         // The places whose site closure a token has already waited on, never walked again (AdvanceFinishing).
         private readonly HashSet<long> settledPlaces = [];
 
         // Each written token's own sites, composite aliases included, per holder type (OwnSites).
-        private readonly Dictionary<(ObjectNode Node, string? Type), List<ValueSite>> ownSiteLists = [];
+        private readonly Dictionary<(ObjectNode Node, string? Type), IReadOnlyList<ValueSite>> ownSiteLists = [];
 
         // Each written token's composite references, per type (Composite).
         private readonly Dictionary<(ObjectNode Node, string? Type), CompositeInfo> composites = [];
@@ -458,11 +459,12 @@ internal static partial class TokenResolver
             if (token.SiteQueue is null && !token.IsBroken && IsTyped(token) && token.Location is { Kind: RawValueKind.Object or RawValueKind.Array } here
                 && !settledPlaces.Contains(PlaceKey(here)))
             {
-                token.SiteQueue = [.. ExpansionSitesIn(here.Holder, here.Span)];
+                token.SiteQueue = new List<ValueSite>(ExpansionSitesIn(here.Holder, here.Span));
                 token.SeenPlaces = [PlaceKey(here)];
             }
 
-            if (token.SiteQueue is { } queue)
+            // The queue grows while the token works through it; NoSites once it is through.
+            if (token.SiteQueue is List<ValueSite> queue)
             {
                 while (token.SiteIndex < queue.Count)
                 {
@@ -737,8 +739,9 @@ internal static partial class TokenResolver
             // Spec 6.7.4: a {"$ref"} written in the token's own value that is part of a cycle leaves it without a value.
             if (!token.IsBroken && token.OwnSites is { } sites)
             {
-                foreach (var site in sites)
+                for (var i = 0; i < sites.Count; i++)
                 {
+                    var site = sites[i];
                     if (site.InLoop)
                     {
                         Break(token, token);

@@ -124,7 +124,7 @@ public sealed partial class TokenSet
         return false;
     }
 
-    /// <summary>Reads a <c>number</c> token's value as a <see cref="float"/>, rounded to the nearest one.</summary>
+    /// <summary>Reads a <c>number</c> token's value as a <see cref="float"/>, rounded once from its written number to the nearest float (never through double).</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
     /// <returns>The value; for a token in error that had a good value before, that last good value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
@@ -139,7 +139,7 @@ public sealed partial class TokenSet
             : single;
     }
 
-    /// <summary>Tries to read a <c>number</c> token's value as a <see cref="float"/>, rounded to the nearest one.</summary>
+    /// <summary>Tries to read a <c>number</c> token's value as a <see cref="float"/>, rounded once from its written number to the nearest float (never through double).</summary>
     /// <param name="path">The dot path, such as <c>Enemy.Speed</c>.</param>
     /// <param name="value">The value (for a token in error, its last good value), or 0 when the method returns false.</param>
     /// <returns>False when no token has the path, it is not a <c>number</c>, it is in error with no good value, or it is beyond <see cref="float"/>.</returns>
@@ -467,9 +467,9 @@ public sealed partial class TokenSet
         return found.AsReadOnly();
     }
 
-    // The value a read returns: the token's own, or, while it is broken, the last good value a previous state had.
     /// <summary>
-    /// Returns one group of the set, as the set's current state holds it, to read its tokens by name (<see cref="TokenScope"/>).
+    /// Returns one group of the set, as the set's current state holds it, to look up its tokens and child groups by name
+    /// (<see cref="TokenScope"/>); generated mappers read its values through <see cref="Mapping.TokenMappingCollector"/>.
     /// </summary>
     /// <param name="path">The group's dot path; the empty string for the root group.</param>
     /// <returns>The scope; one that does not exist (<see cref="TokenScope.Exists"/> false) when no group has the path.</returns>
@@ -491,6 +491,7 @@ public sealed partial class TokenSet
 
     internal static TokenError? ErrorAt(object state, string path) => ((Snapshot)state).ErrorAt(path);
 
+    // The value a read returns: the token's own, or, while it is broken, the last good value a previous state had.
     private static bool TryValue(ResolvedToken token, out TokenValueKind kind, out double number, out float single, out object? typed, out RawTokenValue raw)
     {
         if (!token.IsBroken)

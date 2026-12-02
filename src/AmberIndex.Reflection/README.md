@@ -14,6 +14,10 @@ It follows the same mapping rules and attributes (`AmberIndex.Mapping`) as the g
 the same document bytes from `ToDocument`, the same edits from `Update`, and the same `TokenMappingResult` from
 `Populate`, `Create` and `Bind`.
 
+```bash
+dotnet add package AmberIndex.Reflection --prerelease
+```
+
 ```csharp
 var context = TokenReflectionContext.FromAttributes(typeof(GameTokenContext)); // or new TokenReflectionContext()
 TokenDocument document = context.ToDocument(boss);

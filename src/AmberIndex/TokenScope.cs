@@ -5,9 +5,10 @@ using AmberIndex.Resolving;
 namespace AmberIndex;
 
 /// <summary>
-/// One group of a <see cref="TokenSet"/> as one state of the set holds it, read by name: the reads of
-/// <see cref="TokenSet"/> without building each token's dot path, which the generated token-to-class mappers
-/// use so that populating an object allocates nothing. Every read of one scope sees the same state.
+/// One group of a <see cref="TokenSet"/> as one state of the set holds it, looked up by name: its child groups, its
+/// token names and each token's type, kind and error, without building each token's dot path. Generated
+/// token-to-class mappers read its values through <see cref="Mapping.TokenMappingCollector"/>, so populating an object
+/// allocates nothing. Every call on one scope sees the same state.
 /// </summary>
 /// <remarks>Get one from <see cref="TokenSet.Scope(string)"/>; <c>default</c> is a scope that does not exist.</remarks>
 public readonly struct TokenScope

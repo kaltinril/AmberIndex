@@ -6,8 +6,8 @@
     handles and reloads one layer, and prints "Package spike OK". eng/Test-PackageSpike.ps1 packs the core into a
     temporary feed and restores this project from that feed alone:
       pwsh eng/Test-PackageSpike.ps1
-    Not in AmberIndex.slnx, because it builds against the package. Once 0.1.0-preview is on nuget.org (T08.6.2, the
-    owner's), it restores from there instead.
+    Not in AmberIndex.slnx, because it builds against the package. It always tests the current version, freshly packed
+    into that local feed, never a package from nuget.org.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

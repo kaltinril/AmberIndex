@@ -102,8 +102,8 @@ public struct TokenMappingCollector
 
     /// <summary>
     /// Reads a <c>number</c> token into a <see cref="float"/>: the float its written number rounds to, as
-    /// <see cref="TokenSet.GetSingle(string)"/> reads it, never its <see cref="double"/> rounded again. A magnitude
-    /// beyond <see cref="float.MaxValue"/> is a <see cref="TokenMappingErrorKind.ConversionFailed"/> error.
+    /// <see cref="TokenSet.GetSingle(string)"/> reads it, never its <see cref="double"/> rounded again. A number that
+    /// rounds to an infinite float is a <see cref="TokenMappingErrorKind.ConversionFailed"/> error.
     /// </summary>
     /// <param name="scope">The member's group.</param>
     /// <param name="name">The token's name.</param>
@@ -114,13 +114,20 @@ public struct TokenMappingCollector
     public bool ReadSingle(TokenScope scope, string name, int ordinal, string member, out float value)
     {
         value = 0;
-        if (!ReadNumber(scope, name, ordinal, member, out var number) || !Within(scope, name, ordinal, member, number, float.MaxValue, "float"))
+        if (!ReadNumber(scope, name, ordinal, member, out var number))
         {
             return false;
         }
 
-        // A double within float.MaxValue never has a text that rounds to an infinite float, so this read succeeds.
-        return scope.TryGetSingle(name, out value);
+        // Not a range check on the double: a text such as 3.4028235e38 is a double above float.MaxValue whose float is
+        // float.MaxValue. Only a text that rounds to an infinite float has no float.
+        if (scope.TryGetSingle(name, out value))
+        {
+            return true;
+        }
+
+        Failed(scope, name, ordinal, member, Text(number) + " is out of the range of a 'float'.");
+        return false;
     }
 
     /// <summary>
@@ -366,6 +373,7 @@ public struct TokenMappingCollector
     /// <param name="shape">The mapped type's shape.</param>
     /// <param name="scope">The base group the mapping read.</param>
     /// <returns>The result.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="shape"/> is <see langword="null"/>.</exception>
     public readonly TokenMappingResult ToResult(TokenMappingShape shape, TokenScope scope)
     {
         ArgumentNullException.ThrowIfNull(shape);

@@ -25,7 +25,8 @@ public sealed class TokenMappableAttribute : Attribute
     /// <summary>
     /// Gets or sets the token file the type is read from, as the end of the path of one of the project's
     /// <c>AdditionalFiles</c> items (<c>tokens/game.tokens.json</c>); when set, the generator warns at compile time about
-    /// members with no token in it and tokens of a type a member cannot read. It changes nothing at run time.
+    /// members with no token in it and tokens of a type a member cannot read. It changes nothing at run time. A
+    /// <see cref="File"/> that matches more than one item is the warning AMB0615, and nothing is checked.
     /// </summary>
     public string? File { get; set; }
 
@@ -48,7 +49,10 @@ public sealed class TokenPathAttribute : Attribute
     public string Path { get; }
 }
 
-/// <summary>Makes a missing token for the member an error in the mapping result, instead of leaving the member as it is.</summary>
+/// <summary>
+/// Makes a missing token for the member an error in the mapping result, instead of leaving the member as it is. A C#
+/// <c>required</c> member is required the same way, without the attribute.
+/// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = false)]
 public sealed class TokenRequiredAttribute : Attribute
 {
@@ -66,7 +70,7 @@ public sealed class TokenCaseInsensitiveAttribute : Attribute
 /// <summary>Why a member was not read from its token.</summary>
 public enum TokenMappingErrorKind
 {
-    /// <summary>A <see cref="TokenRequiredAttribute"/> member has no token.</summary>
+    /// <summary>A <see cref="TokenRequiredAttribute"/> member, or a C# <c>required</c> member, has no token.</summary>
     MissingRequired,
 
     /// <summary>The token's value does not convert to the member's type: another type, a fraction into an integer, a number out of range, an undefined enum value.</summary>

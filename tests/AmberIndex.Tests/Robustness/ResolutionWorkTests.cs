@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using AmberIndex.Resolving;
 using AmberIndex.Tests.Support;
 using Shouldly;
@@ -44,6 +45,70 @@ public sealed class ResolutionWorkTests
         largeCost.ShouldBeLessThanOrEqualTo((long)(smallCost * growth * 1.25) + (1L << 20), $"{shape}: {smallCost} bytes, then {largeCost} with the input or output {growth:0.0} times larger");
         largeCost.ShouldBeLessThan((512L * large.Length) + (1024L * largeResolved.Tokens.Count) + (8L << 20), $"{shape}: {largeCost} bytes for {large.Length} characters and {largeResolved.Tokens.Count} tokens");
 #endif
+    }
+
+    // A walk that took stack space per link would overflow a 256 KB thread long before 100,000 links. The default
+    // MaxAliasChainLength stops the chain at its first token past the limit, and every token after it depends on that one.
+    [Fact]
+    public void A_100000_link_alias_chain_resolves_on_a_small_stack()
+    {
+        const int Links = 100_000;
+        var json = new StringBuilder("{\"$type\": \"number\"");
+        Chain(json, Links + 1, i => $"\"{{t{i - 1}}}\"");
+        var text = json.Append('}').ToString();
+
+        var unlimited = OnSmallStack(() => TokenResolver.Resolve(TokenDocument.Load(text, new TokenLoadOptions { MaxAliasChainLength = int.MaxValue })));
+        var limited = OnSmallStack(() => TokenResolver.Resolve(TokenDocument.Load(text)));
+
+        unlimited.Errors.ShouldBeEmpty();
+        unlimited.TryGet("t" + N(Links), out var end).ShouldBeTrue();
+        end.Value!.Value.GetRawText().ShouldBe("1");
+        var limit = new TokenLoadOptions().MaxAliasChainLength;
+        limited.Errors.Where(e => e.Kind == TokenErrorKind.AliasChainTooLong).Select(e => e.Path).ShouldBe(new string?[] { "t" + N(limit + 1) });
+        limited.Errors.Count(e => e.Kind == TokenErrorKind.DependsOnBrokenToken).ShouldBe(Links - limit - 1);
+        limited.Errors.Count.ShouldBe(Links - limit);
+    }
+
+    [Fact]
+    public void A_100000_link_alias_cycle_is_circular_on_a_small_stack()
+    {
+        const int Links = 100_000;
+        var json = new StringBuilder("{\"$type\": \"number\"");
+        for (var i = 0; i < Links; i++)
+        {
+            json.Append(", \"t").Append(N(i)).Append("\": {\"$value\": \"{t").Append(N((i + 1) % Links)).Append("}\"}");
+        }
+
+        var text = json.Append('}').ToString();
+
+        var resolved = OnSmallStack(() => TokenResolver.Resolve(TokenDocument.Load(text)));
+
+        resolved.Errors.Count.ShouldBe(Links);
+        resolved.Errors.ShouldAllBe(e => e.Kind == TokenErrorKind.CircularAlias);
+    }
+
+    // Runs work on a thread with a 256 KB stack and returns its result, or rethrows what it threw.
+    private static T OnSmallStack<T>(Func<T> work)
+    {
+        T result = default!;
+        Exception? failure = null;
+        var thread = new Thread(
+            () =>
+            {
+                try
+                {
+                    result = work();
+                }
+                catch (Exception e)
+                {
+                    failure = e;
+                }
+            },
+            maxStackSize: 256 * 1024);
+        thread.Start();
+        thread.Join();
+        failure.ShouldBeNull();
+        return result;
     }
 
     private static (long Bytes, ResolvedTokens Resolved) Cost(string text) =>
