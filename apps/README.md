@@ -18,15 +18,18 @@ Run from the repository root. `gumcli` is a local tool pinned in `.config/dotnet
 ```bash
 dotnet tool restore
 dotnet build apps/AmberIndex.Editor.slnx
-# The desktop head opens the token file named on its command line, if any; Open... shows the system's open dialog
-# (zenity or kdialog on Linux), Save writes back in place, and Open or Close ask first about unsaved changes.
+# The desktop head opens the token file named on its command line, if any; New starts an empty file; Open... and Save as...
+# show the system's open and save dialogs (zenity or kdialog on Linux); Save writes back in place (a new file asks where);
+# and New, Open or Close ask first about unsaved changes.
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json
-# Off-screen snapshot: never shows a window or takes input. Opens the file, applies the steps through the editor's own
-# handlers (select, the errors pane's jump, typing into the value box and Apply, Save), writes a PNG of the editor and
-# prints the frame time with that state on screen.
+# Off-screen snapshot: never shows a window or takes input. Opens the file (or with --new starts one), applies the steps
+# through the editor's own handlers (select, the errors pane's jump, typing into the value box and Apply, Save as to the
+# path given with --save-as instead of the dialog, Save), writes a PNG of the editor and prints the frame time with that
+# state on screen.
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/game.tokens.json   --snapshot editor.png --select Enemy.Speed --edit 140 --save
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release --   --snapshot new.png --new --save-as path/to/new.tokens.json
 # The KNI sample, watching its own source folder: save Content/tuning.tokens.json and the box changes.
 dotnet run --project apps/samples/KniDesktop/AmberIndex.Samples.KniDesktop.csproj -- apps/samples/KniDesktop/Content
 ```

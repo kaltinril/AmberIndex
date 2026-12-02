@@ -46,7 +46,7 @@ internal sealed class EditorView : IUserPrompt
     private const float ApplyWidth = 100;
     private const float PromptWidth = 520;
     private const float PanePadding = 12;
-    private const string NoFile = "No token file open. Choose Open to pick one.";
+    private const string NoFile = "No token file open. Choose New to start one or Open to pick one.";
 
     private readonly EditorViewModel editor;
     private readonly Label fileLabel;
@@ -67,6 +67,8 @@ internal sealed class EditorView : IUserPrompt
     private readonly TextBox valueBox;
     private readonly Button applyButton;
     private readonly Button saveButton;
+    private readonly Button saveAsButton;
+    private readonly Button newButton;
     private readonly Button openButton;
     private readonly Button closeButton;
     private readonly RectangleRuntime promptCard;
@@ -102,12 +104,17 @@ internal sealed class EditorView : IUserPrompt
         const float ErrorsTop = LayoutHeight - ErrorsHeight - Margin;
         detailsWidth = DetailsInnerWidth;
 
-        fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (5 * Margin) - (3 * ApplyWidth));
+        fileLabel = AddLabel(screen, Margin, Margin, LayoutWidth - (6 * Margin) - (5 * ApplyWidth));
+        newButton = new Button { Text = "New" };
+        Place(screen, newButton, LayoutWidth - (5 * Margin) - (5 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
         openButton = new Button { Text = "Open..." };
-        Place(screen, openButton, LayoutWidth - (3 * Margin) - (3 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
+        Place(screen, openButton, LayoutWidth - (4 * Margin) - (4 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
         closeButton = new Button { Text = "Close" };
-        Place(screen, closeButton, LayoutWidth - (2 * Margin) - (2 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
-        // Save is the main action, so it alone is filled with the accent; Open and Close keep the theme's outlined button.
+        Place(screen, closeButton, LayoutWidth - (3 * Margin) - (3 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
+        saveAsButton = new Button { Text = "Save as..." };
+        Place(screen, saveAsButton, LayoutWidth - (2 * Margin) - (2 * ApplyWidth), Margin, ApplyWidth, LineHeight + 4);
+        // Save is the main action, so it alone is filled with the accent; the other file commands keep the theme's outlined
+        // button.
         saveButton = (Button)new PrimaryButtonVisual().FormsControlAsObject!;
         saveButton.Text = "Save";
         Place(screen, saveButton, LayoutWidth - Margin - ApplyWidth, Margin, ApplyWidth, LineHeight + 4);
@@ -178,6 +185,8 @@ internal sealed class EditorView : IUserPrompt
         errorList.ItemClicked += OnErrorClicked;
         applyButton.Click += OnApplyClicked;
         saveButton.Click += OnSaveClicked;
+        saveAsButton.Click += OnSaveAsClicked;
+        newButton.Click += (_, _) => New();
         openButton.Click += (_, _) => Open();
         closeButton.Click += OnCloseClicked;
         editor.PropertyChanged += OnEditorChanged;
@@ -205,6 +214,18 @@ internal sealed class EditorView : IUserPrompt
         }
 
         fileStale = true;
+    }
+
+    /// <summary>Starts a new, empty token file, asking first about unsaved changes.</summary>
+    public async void New()
+    {
+        // async void: a UI action with nobody to await it; a new file reads and writes nothing, so it cannot fail.
+        if (await editor.NewAsync())
+        {
+            openProblem = null;
+            saveNote = null;
+            fileStale = true;
+        }
     }
 
     /// <inheritdoc/>
@@ -271,16 +292,23 @@ internal sealed class EditorView : IUserPrompt
             OnApplyClicked(this, EventArgs.Empty);
         }
 
+        if (snapshot.SaveAs)
+        {
+            await SaveAsync(saveAs: true);
+        }
+
         if (snapshot.Save)
         {
-            await SaveAsync();
+            await SaveAsync(saveAs: false);
         }
     }
 
     // async void: a UI action with nobody to await it; SaveAsync ends every failure itself.
-    private async void OnSaveClicked(object? sender, EventArgs e) => await SaveAsync();
+    private async void OnSaveClicked(object? sender, EventArgs e) => await SaveAsync(saveAs: false);
 
-    private async Task SaveAsync()
+    private async void OnSaveAsClicked(object? sender, EventArgs e) => await SaveAsync(saveAs: true);
+
+    private async Task SaveAsync(bool saveAs)
     {
         if (editor.Document is null || editor.IsSaving)
         {
@@ -289,7 +317,7 @@ internal sealed class EditorView : IUserPrompt
 
         try
         {
-            saveNote = await editor.SaveAsync() ? "saved" : "not saved";
+            saveNote = await (saveAs ? editor.SaveAsAsync() : editor.SaveAsync()) ? "saved" : "not saved";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -306,9 +334,11 @@ internal sealed class EditorView : IUserPrompt
         {
             fileStale = false;
             saveButton.IsEnabled = editor.Document is not null && !editor.IsSaving;
+            saveAsButton.IsEnabled = editor.Document is not null && !editor.IsSaving;
             closeButton.IsEnabled = editor.Document is not null;
+            var state = editor.IsUntitled ? "  (new file, not saved yet)" : editor.IsDirty ? "  (unsaved changes)" : string.Empty;
             fileLabel.Text = editor.FileName is { } name
-                ? name + (editor.IsDirty ? "  (unsaved changes)" : string.Empty) + (saveNote is null ? string.Empty : "  [" + saveNote + "]")
+                ? name + state + (saveNote is null ? string.Empty : "  [" + saveNote + "]")
                 : openProblem ?? NoFile;
         }
 
@@ -384,7 +414,7 @@ internal sealed class EditorView : IUserPrompt
             case nameof(EditorViewModel.IsDirty) or nameof(EditorViewModel.IsSaving):
                 fileStale = true;
                 break;
-            case nameof(EditorViewModel.FileName):
+            case nameof(EditorViewModel.FileName) or nameof(EditorViewModel.IsUntitled):
                 fileStale = true;
                 break;
             case nameof(EditorViewModel.VisibleNodes):

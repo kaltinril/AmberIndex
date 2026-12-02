@@ -3,7 +3,7 @@ namespace AmberIndex.Editor;
 using System.IO;
 
 /// <summary>
-/// A scripted, off-screen run of the editor: after the startup file opens, apply these steps through the editor's own
+/// A scripted, off-screen run of the editor: after the startup file opens (or a new file starts), apply these steps through the editor's own
 /// handlers, draw the result into a render target and write it as PNG. Used to check the UI without showing a window.
 /// </summary>
 public sealed class EditorSnapshot
@@ -14,6 +14,9 @@ public sealed class EditorSnapshot
     /// <summary>Gets where the PNG is written.</summary>
     public Stream Output { get; }
 
+    /// <summary>Gets whether to start a new file, as the New button does, instead of opening one.</summary>
+    public bool New { get; init; }
+
     /// <summary>Gets the token or group path to select, if any.</summary>
     public string? Select { get; init; }
 
@@ -22,6 +25,12 @@ public sealed class EditorSnapshot
 
     /// <summary>Gets the text to type into the value box and apply, if any.</summary>
     public string? EditValue { get; init; }
+
+    /// <summary>
+    /// Gets whether to save as, as the Save as button does, after the value edit; the head answers the save dialog with the
+    /// path it was given.
+    /// </summary>
+    public bool SaveAs { get; init; }
 
     /// <summary>Gets whether to save, as the Save button does, after the other steps.</summary>
     public bool Save { get; init; }

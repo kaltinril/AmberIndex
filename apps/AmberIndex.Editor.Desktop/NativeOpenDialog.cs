@@ -10,10 +10,17 @@ using System.Threading.Tasks;
 /// <summary>
 /// The operating system's own open-file dialog, without a package (T04.3.2): comdlg32 on Windows, zenity or kdialog
 /// on Linux, and AppleScript's <c>choose file</c> (the system's NSOpenPanel) on macOS. Nothing here uses reflection or
-/// runtime marshalling beyond blittable structs, so it is Native AOT safe.
+/// runtime marshalling beyond blittable structs, so it is Native AOT safe. The save dialog (<see cref="NativeSaveDialog"/>)
+/// shares its helpers.
 /// </summary>
 internal static class NativeOpenDialog
 {
+    /// <summary>
+    /// The Windows dialogs' file types: pairs of a description and a pattern, each ending in a null character, and the list
+    /// in a second one.
+    /// </summary>
+    internal const string WindowsFilter = "Token files (*.tokens.json, *.json)\0*.tokens.json;*.json\0All files (*.*)\0*.*\0";
+
     private const string Title = "Open a token file";
 
     /// <summary>Shows the dialog and returns the chosen file's path, or <see langword="null"/> when the user cancels.</summary>
@@ -22,22 +29,22 @@ internal static class NativeOpenDialog
     {
         if (OperatingSystem.IsWindows())
         {
-            return ChooseOnWindowsAsync();
+            return RunOnDialogThread(ShowWindowsDialog, "Open file dialog");
         }
 
         return OperatingSystem.IsMacOS() ? ChooseOnMacAsync(cancellationToken) : ChooseOnLinuxAsync(cancellationToken);
     }
 
-    // The common dialog wants a single-threaded apartment and blocks its thread while open, so it gets a thread of its
+    // The common dialogs want a single-threaded apartment and block their thread while open, so each gets a thread of its
     // own; the game thread keeps drawing, and the editor resumes on it through the game loop's synchronization context.
-    private static Task<string?> ChooseOnWindowsAsync()
+    internal static Task<string?> RunOnDialogThread(Func<string?> showDialog, string threadName)
     {
         var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
             {
-                result.SetResult(ShowWindowsDialog());
+                result.SetResult(showDialog());
             }
             catch (Exception exception)
             {
@@ -46,7 +53,7 @@ internal static class NativeOpenDialog
         })
         {
             IsBackground = true,
-            Name = "Open file dialog",
+            Name = threadName,
         };
         if (OperatingSystem.IsWindows())
         {
@@ -65,8 +72,7 @@ internal static class NativeOpenDialog
         const int NoChangeDirectory = 0x8;
         const int Explorer = 0x80000;
 
-        // Pairs of a description and a pattern, each ending in a null character, and the list in a second one.
-        var filter = Marshal.StringToHGlobalUni("Token files (*.tokens.json, *.json)\0*.tokens.json;*.json\0All files (*.*)\0*.*\0");
+        var filter = Marshal.StringToHGlobalUni(WindowsFilter);
         var title = Marshal.StringToHGlobalUni(Title);
         var file = Marshal.AllocHGlobal(MaxPath * sizeof(char));
         try
@@ -118,13 +124,13 @@ internal static class NativeOpenDialog
     }
 
     /// <summary>
-    /// The Windows dialog's answer: the chosen path, or <see langword="null"/> for a cancel. GetOpenFileName returns zero both
-    /// for a cancel and for a failure, which only CommDlgExtendedError tells apart.
+    /// A Windows dialog's answer: the chosen path, or <see langword="null"/> for a cancel. GetOpenFileName and
+    /// GetSaveFileName return zero both for a cancel and for a failure, which only CommDlgExtendedError tells apart.
     /// </summary>
     internal static string? WindowsResult(bool chosen, string? path, int extendedError) =>
         chosen ? path
         : extendedError == 0 ? null
-        : throw new Win32Exception(extendedError, "The open file dialog failed (CommDlgExtendedError " + extendedError + ").");
+        : throw new Win32Exception(extendedError, "The file dialog failed (CommDlgExtendedError " + extendedError + ").");
 
     /// <summary>A dialog program's answer: exit code 0 with the path on its output, anything else a cancel.</summary>
     internal static string? ProgramResult(int exitCode, string output)
@@ -134,7 +140,7 @@ internal static class NativeOpenDialog
     }
 
     // Runs a dialog program. Not started means the program is not installed; a non-zero exit is a cancel.
-    private static async Task<(bool Started, string? Path)> TryRunAsync(string program, string[] arguments, CancellationToken cancellationToken)
+    internal static async Task<(bool Started, string? Path)> TryRunAsync(string program, string[] arguments, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(program)
         {
@@ -174,11 +180,11 @@ internal static class NativeOpenDialog
     private static extern int GetOpenFileName(ref OpenFileName dialog);
 
     [DllImport("comdlg32.dll")]
-    private static extern int CommDlgExtendedError();
+    internal static extern int CommDlgExtendedError();
 
-    // OPENFILENAMEW, every member blittable, so the call needs no runtime marshalling.
+    // OPENFILENAMEW, which both dialogs take; every member blittable, so the call needs no runtime marshalling.
     [StructLayout(LayoutKind.Sequential)]
-    private struct OpenFileName
+    internal struct OpenFileName
     {
         public int StructSize;
         public IntPtr Owner;
