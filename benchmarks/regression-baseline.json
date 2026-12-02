@@ -193,10 +193,6 @@
       "allocatedBytes": 0,
       "ratio": 4.211
     },
-    "ReadBenchmarks.GetSingleTokenPathHit": {
-      "allocatedBytes": 0,
-      "ratio": 4.355
-    },
     "ReadBenchmarks.TryGetSingleMiss": {
       "allocatedBytes": 0,
       "ratio": 4.308

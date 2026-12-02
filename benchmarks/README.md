@@ -42,7 +42,7 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 | `TokenSetReadBenchmarks` | `handle.Value` (a `Single` handle), `TokenSet.GetSingle` on a hit and `TryGetSingle` on a miss, over a three-level path |
 | `LoadBenchmarks` | `TokenDocument.Load` from a span, a `MemoryStream` and a string, lenient and `Strict`, over synthetic files of 100, 5,000 and 50,000 tokens (`Support/SyntheticTokenFile.cs`, seeded SplitMix64), the 5,000-token file with a comment and a trailing comma per ten tokens (`Trivia5000`, the trivia path), and the GitHub Primer fixture (165 KB) (load only; `ResolveBenchmarks` adds resolution) |
 | `ResolveBenchmarks` | Load plus resolve (`TokenSet.AddLayer` on a fresh document) and load, resolve and list (`GetTokens`), against the load alone, over the 100, 5,000 and 50,000-token files and Primer |
-| `ReadBenchmarks` | The per-frame reads on a resolved 5,000-token set, against a `Dictionary<string, double>` lookup: `handle.Value`, `ApplyPendingChanges` with nothing pending, `GetSingle` on a literal, an alias and by `TokenPath`, `TryGetSingle` on a miss, `GetDimension` and `GetColor` |
+| `ReadBenchmarks` | The per-frame reads on a resolved 5,000-token set, against a `Dictionary<string, double>` lookup: `handle.Value`, `ApplyPendingChanges` with nothing pending, `GetSingle` on a literal and an alias, `TryGetSingle` on a miss, `GetDimension` and `GetColor` |
 | `EditBenchmarks` | `SetValue` from one number to another, `SetRawValue` of a `color` and `Save`, on the 5,000 and 50,000-token files (each edit alternates between two values, so every call applies) |
 | `ReloadBenchmarks` | `TokenSet.Reload` of the 5,000 and 50,000-token layer with one number changed (one set event and one handle event) and with the same bytes (no event) |
 
@@ -264,7 +264,6 @@ A seekable stream now allocates within 1 KB of what the span route allocates (32
 | ApplyPendingChangesIdle | 3.30 ns (0.13 ns), 0.32 | 33.01 ns (125.18 ns), 1.13 |
 | GetSingleHit | 49.21 ns (1.39 ns), 4.72 | 149.04 ns (163.10 ns), 5.11 |
 | GetSingleAliasHit | 48.21 ns (1.82 ns), 4.63 | 145.72 ns (554.40 ns), 4.99 |
-| GetSingleTokenPathHit | 48.15 ns (1.76 ns), 4.62 | 159.96 ns (178.41 ns), 5.48 |
 | TryGetSingleMiss | 43.12 ns (1.98 ns), 4.14 | 134.39 ns (136.63 ns), 4.61 |
 | GetDimensionHit | 47.78 ns (1.82 ns), 4.59 | 151.77 ns (425.68 ns), 5.20 |
 | GetColorHit | 48.52 ns (2.02 ns), 4.66 | 160.24 ns (412.27 ns), 5.49 |
@@ -313,7 +312,6 @@ dotnet run -c Release -f net10.0 --project benchmarks/AmberIndex.Benchmarks -- -
 | ApplyPendingChangesIdle | 2.74 ns (7.14 ns) | 3.30 ns | 333.3 ns | 579.0 us |
 | GetSingleHit | 75.62 ns (139.74 ns) | 49.21 ns | 1,133.3 ns, 288 B | 144.3 us |
 | GetSingleAliasHit | 78.58 ns (11.03 ns) | 48.21 ns | 900.0 ns | 159.9 us |
-| GetSingleTokenPathHit | 78.94 ns (35.35 ns) | 48.15 ns | 4,100.0 ns, 288 B | 292.5 us |
 | TryGetSingleMiss | 68.00 ns (124.89 ns) | 43.12 ns | 3,666.7 ns | 142.4 us |
 | GetDimensionHit | 80.79 ns (47.75 ns) | 47.78 ns | 5,166.7 ns | 421.3 us |
 | GetColorHit | 83.26 ns (83.34 ns) | 48.52 ns | 1,933.3 ns, 288 B | 448.9 us |
@@ -342,7 +340,6 @@ Steady state: each read runs 5 unrecorded rounds and then 15 measured rounds of 
 | ApplyPendingChangesIdle | 31.51 ns, 0.45 | 60.03 ns, 0.16 | 707.8 us, 72 B | 541.4 us, 48 B |
 | GetSingleHit | 247.19 ns, 3.57 | 1,486.04 ns, 3.99 | 28.5 us | 23.2 us |
 | GetSingleAliasHit | 259.67 ns, 3.75 | 1,139.15 ns, 3.06 | 26.9 us | 26.1 us |
-| GetSingleTokenPathHit | 219.48 ns, 3.17 | 1,218.42 ns, 3.27 | 74.9 us | 84.2 us |
 | TryGetSingleMiss | 192.17 ns, 2.77 | 804.47 ns, 2.16 | 26.5 us | 33.9 us, 48 B |
 | GetDimensionHit | 228.14 ns, 3.29 | 1,114.47 ns, 2.99 | 244.4 us, 160 B | 341.0 us, 176 B |
 | GetColorHit | 322.61 ns, 4.66 | 1,455.83 ns, 3.91 | 584.3 us, 160 B | 206.6 us, 176 B |

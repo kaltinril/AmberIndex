@@ -36,9 +36,6 @@ public sealed partial class TokenSet
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenDimension> Dimension(string path) => TypedHandle<TokenDimension>(path, 0);
 
-    /// <inheritdoc cref="Dimension(string)"/>
-    public TypedTokenHandle<TokenDimension> Dimension(TokenPath path) => Dimension(path.Text);
-
     /// <summary>Returns the set's handle reading a <c>duration</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>motion.fast</c>.</param>
     /// <returns>The handle; the same one for every call with this path.</returns>
@@ -47,9 +44,6 @@ public sealed partial class TokenSet
     /// <exception cref="InvalidOperationException">The token is not a <c>duration</c>, its value is kept raw, or it is in error and never had a good value.</exception>
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenDuration> Duration(string path) => TypedHandle<TokenDuration>(path, 1);
-
-    /// <inheritdoc cref="Duration(string)"/>
-    public TypedTokenHandle<TokenDuration> Duration(TokenPath path) => Duration(path.Text);
 
     /// <summary>Returns the set's handle reading a <c>color</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>brand.primary</c>.</param>
@@ -60,9 +54,6 @@ public sealed partial class TokenSet
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenColor> Color(string path) => TypedHandle<TokenColor>(path, 2);
 
-    /// <inheritdoc cref="Color(string)"/>
-    public TypedTokenHandle<TokenColor> Color(TokenPath path) => Color(path.Text);
-
     /// <summary>Returns the set's handle reading a <c>fontWeight</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>typography.bold</c>.</param>
     /// <returns>The handle; the same one for every call with this path.</returns>
@@ -71,9 +62,6 @@ public sealed partial class TokenSet
     /// <exception cref="InvalidOperationException">The token is not a <c>fontWeight</c>, or it is in error and never had a good value.</exception>
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenFontWeight> FontWeight(string path) => TypedHandle<TokenFontWeight>(path, 3);
-
-    /// <inheritdoc cref="FontWeight(string)"/>
-    public TypedTokenHandle<TokenFontWeight> FontWeight(TokenPath path) => FontWeight(path.Text);
 
     /// <summary>Returns the set's handle reading a <c>fontFamily</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>typography.body</c>.</param>
@@ -84,9 +72,6 @@ public sealed partial class TokenSet
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenFontFamily> FontFamily(string path) => TypedHandle<TokenFontFamily>(path, 4);
 
-    /// <inheritdoc cref="FontFamily(string)"/>
-    public TypedTokenHandle<TokenFontFamily> FontFamily(TokenPath path) => FontFamily(path.Text);
-
     /// <summary>Returns the set's handle reading a <c>cubicBezier</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>motion.standard</c>.</param>
     /// <returns>The handle; the same one for every call with this path.</returns>
@@ -95,9 +80,6 @@ public sealed partial class TokenSet
     /// <exception cref="InvalidOperationException">The token is not a <c>cubicBezier</c>, or it is in error and never had a good value.</exception>
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenCubicBezier> CubicBezier(string path) => TypedHandle<TokenCubicBezier>(path, 5);
-
-    /// <inheritdoc cref="CubicBezier(string)"/>
-    public TypedTokenHandle<TokenCubicBezier> CubicBezier(TokenPath path) => CubicBezier(path.Text);
 
     /// <summary>Returns the set's handle reading a <c>strokeStyle</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>border.style</c>.</param>
@@ -108,9 +90,6 @@ public sealed partial class TokenSet
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenStrokeStyle> StrokeStyle(string path) => TypedHandle<TokenStrokeStyle>(path, 6);
 
-    /// <inheritdoc cref="StrokeStyle(string)"/>
-    public TypedTokenHandle<TokenStrokeStyle> StrokeStyle(TokenPath path) => StrokeStyle(path.Text);
-
     /// <summary>Returns the set's handle reading a <c>border</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>card.outline</c>.</param>
     /// <returns>The handle; the same one for every call with this path.</returns>
@@ -119,9 +98,6 @@ public sealed partial class TokenSet
     /// <exception cref="InvalidOperationException">The token is not a <c>border</c>, its value is kept raw, or it is in error and never had a good value.</exception>
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenBorder> Border(string path) => TypedHandle<TokenBorder>(path, 7);
-
-    /// <inheritdoc cref="Border(string)"/>
-    public TypedTokenHandle<TokenBorder> Border(TokenPath path) => Border(path.Text);
 
     /// <summary>Returns the set's handle reading a <c>transition</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>motion.enter</c>.</param>
@@ -132,9 +108,6 @@ public sealed partial class TokenSet
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenTransition> Transition(string path) => TypedHandle<TokenTransition>(path, 8);
 
-    /// <inheritdoc cref="Transition(string)"/>
-    public TypedTokenHandle<TokenTransition> Transition(TokenPath path) => Transition(path.Text);
-
     /// <summary>Returns the set's handle reading a <c>shadow</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>elevation.raised</c>.</param>
     /// <returns>The handle; the same one for every call with this path.</returns>
@@ -143,9 +116,6 @@ public sealed partial class TokenSet
     /// <exception cref="InvalidOperationException">The token is not a <c>shadow</c>, its value is kept raw, or it is in error and never had a good value.</exception>
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenShadow> Shadow(string path) => TypedHandle<TokenShadow>(path, 9);
-
-    /// <inheritdoc cref="Shadow(string)"/>
-    public TypedTokenHandle<TokenShadow> Shadow(TokenPath path) => Shadow(path.Text);
 
     /// <summary>Returns the set's handle reading a <c>gradient</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>brand.fade</c>.</param>
@@ -156,9 +126,6 @@ public sealed partial class TokenSet
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenGradient> Gradient(string path) => TypedHandle<TokenGradient>(path, 10);
 
-    /// <inheritdoc cref="Gradient(string)"/>
-    public TypedTokenHandle<TokenGradient> Gradient(TokenPath path) => Gradient(path.Text);
-
     /// <summary>Returns the set's handle reading a <c>typography</c> token, created on first use.</summary>
     /// <param name="path">The dot path, such as <c>text.body</c>.</param>
     /// <returns>The handle; the same one for every call with this path.</returns>
@@ -167,9 +134,6 @@ public sealed partial class TokenSet
     /// <exception cref="InvalidOperationException">The token is not a <c>typography</c>, its value is kept raw, or it is in error and never had a good value.</exception>
     /// <remarks>A token in error that had a good value gets a handle reading that value, with <c>State.IsInError</c> set.</remarks>
     public TypedTokenHandle<TokenTypography> Typography(string path) => TypedHandle<TokenTypography>(path, 11);
-
-    /// <inheritdoc cref="Typography(string)"/>
-    public TypedTokenHandle<TokenTypography> Typography(TokenPath path) => Typography(path.Text);
 
     private TypedTokenHandle<T> TypedHandle<T>(string path, int index)
         where T : struct, IEquatable<T>

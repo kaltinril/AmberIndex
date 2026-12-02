@@ -4,8 +4,8 @@ using Xunit;
 namespace AmberIndex.Tests.Platform;
 
 /// <summary>
-/// T14.2.1: the reads a game makes every frame allocate nothing, on a hit and on a miss, by string and by
-/// <see cref="TokenPath"/>, and a reload that changes no resolved value raises no event (so builds no event payload). The typed hits and the GetSingle hit have their own guards (TypedValueRulingTests,
+/// T14.2.1: the reads a game makes every frame allocate nothing, on a hit and on a miss, and a reload that changes no
+/// resolved value raises no event (so builds no event payload). The typed hits and the GetSingle hit have their own guards (TypedValueRulingTests,
 /// DimensionAccessorTests, TokenSetQueryTests); these cover the rest.
 /// </summary>
 public sealed class PerFrameAllocationTests
@@ -27,7 +27,6 @@ public sealed class PerFrameAllocationTests
     {
 #if NET
         var tokens = Set();
-        TokenPath.TryParse("Enemy.Jump", out var missing).ShouldBeTrue();
         var found = 0;
 
         var allocated = Support.Allocation.Least(() =>
@@ -36,11 +35,11 @@ public sealed class PerFrameAllocationTests
             for (var i = 0; i < 1000; i++)
             {
                 found += tokens.TryGetSingle("Enemy.Jump", out _) ? 1 : 0;
-                found += tokens.TryGetDouble(missing, out _) ? 1 : 0;
+                found += tokens.TryGetDouble("Enemy.Jump", out _) ? 1 : 0;
                 found += tokens.TryGetInt32("Enemy.Jump", out _) ? 1 : 0;
                 found += tokens.TryGetDimension("size.missing", out _) ? 1 : 0;
                 found += tokens.TryGetColor("color.missing", out _) ? 1 : 0;
-                found += tokens.TryGetRaw(missing, out _) ? 1 : 0;
+                found += tokens.TryGetRaw("Enemy.Jump", out _) ? 1 : 0;
 
                 // A token of another type is a miss for the typed read, too.
                 found += tokens.TryGetDimension("Enemy.Speed", out _) ? 1 : 0;
@@ -56,13 +55,10 @@ public sealed class PerFrameAllocationTests
     }
 
     [Fact]
-    public void GetInt32_GetRaw_and_the_TokenPath_reads_allocate_nothing_on_a_hit()
+    public void GetInt32_GetRaw_and_the_alias_and_typed_reads_allocate_nothing_on_a_hit()
     {
 #if NET
         var tokens = Set();
-        TokenPath.TryParse("Enemy.Boss.Speed", out var boss).ShouldBeTrue();
-        TokenPath.TryParse("size.gap", out var gap).ShouldBeTrue();
-        TokenPath.TryParse("color.accent", out var accent).ShouldBeTrue();
         var total = 0d;
 
         var allocated = Support.Allocation.Least(() =>
@@ -71,9 +67,9 @@ public sealed class PerFrameAllocationTests
             for (var i = 0; i < 1000; i++)
             {
                 total += tokens.GetInt32("Enemy.Speed");
-                total += tokens.GetSingle(boss);
-                total += tokens.GetDimension(gap).Value;
-                total += tokens.GetColor(accent).Component1 ?? 0;
+                total += tokens.GetSingle("Enemy.Boss.Speed");
+                total += tokens.GetDimension("size.gap").Value;
+                total += tokens.GetColor("color.accent").Component1 ?? 0;
                 total += tokens.GetRaw("color.accent").Utf8.Length;
             }
         });

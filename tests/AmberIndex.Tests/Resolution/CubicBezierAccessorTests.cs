@@ -32,10 +32,9 @@ public sealed class CubicBezierAccessorTests
         Tokens.GetCubicBezier("easing.alias").ShouldBe(new TokenCubicBezier(0.2, 0, 0, 1));
         Tokens.GetCubicBezier("easing.pointer").Y2.ShouldBe(1.5);
         Tokens.GetCubicBezier("easing.ref").ShouldBe(new TokenCubicBezier(0.42, 0, 0.2, 1));
-        Tokens.GetCubicBezier(P("easing.standard")).X1.ShouldBe(0.2);
+        Tokens.GetCubicBezier("easing.standard").X1.ShouldBe(0.2);
         Tokens.TryGetCubicBezier("easing.standard", out var standard).ShouldBeTrue();
         standard.Y2.ShouldBe(1);
-        Tokens.TryGetCubicBezier(P("easing.standard"), out _).ShouldBeTrue();
         Info(Tokens, "easing.standard").Kind.ShouldBe(TokenValueKind.CubicBezier);
         Tokens.GetRaw("easing.ref").GetRawText().ShouldBe("""[{"$ref": "#/n/$value"}, 0, {"$ref": "#/easing/standard/$value/0"}, 1]""");
     }
@@ -86,11 +85,5 @@ public sealed class CubicBezierAccessorTests
 
         set.GetCubicBezier("e").X1.ShouldBe(0.25);
         set.Errors.Select(e => (e.Kind, e.LayerIndex)).ShouldBe([(TokenErrorKind.TypeMismatch, (int?)1)]);
-    }
-
-    private static TokenPath P(string text)
-    {
-        TokenPath.TryParse(text, out var path).ShouldBeTrue();
-        return path;
     }
 }
