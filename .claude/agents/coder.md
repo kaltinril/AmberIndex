@@ -22,7 +22,7 @@ Before starting, read `CLAUDE.md` (purpose, coding conventions, TDD) and the rel
 - `TokenSet`: an ordered stack of documents (override layers) with resolved values, queries, handles, change events and errors.
 - `TokenHandle<T>`: a cached reference to one path: `Value`, `Changed`, last good value kept on error.
 - `TokenError`: path, kind (missing, circular alias, type mismatch, malformed JSON, ...) and message.
-- `TokenFileWatcher`: optional; flags changed files for a `TokenSet`. `[UnsupportedOSPlatform("browser")]`.
+- `TokenFileWatcher`: optional; flags changed files for a `TokenSet`. `[UnsupportedOSPlatform]` on `browser`, `ios` and `tvos`.
 
 ## Invariants you must not break
 

@@ -26,7 +26,7 @@ You are a design-token format expert advising **AmberIndex**, a .NET library imp
 | `$extends`, `$root` | Yes |
 | `$deprecated`, `$extensions` | Read and exposed, never interpreted |
 | `number` | Resolved (Phase 02) |
-| `dimension`, `duration`, `color`, `fontWeight`, `fontFamily`, `cubicBezier`, then the composites | Kept as raw JSON until resolved in that order (Phase 10) |
+| `dimension`, `duration`, `color`, `fontWeight`, `fontFamily`, `cubicBezier` and the composites (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Resolved (Phase 10) |
 | `boolean`, `string` and other non-standard types | Kept as raw JSON; not DTCG types (spec §8); a later non-standard extensions phase (Phase 18, Future) |
 | Override layers | AmberIndex's own API, merged as the Resolver Module §6.2 and §6.3 define (later layer wins; aliases resolve after the merge) |
 | JSON comments and trailing commas | Accepted and preserved by default; rejected under `Strict` |
