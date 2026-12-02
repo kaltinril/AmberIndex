@@ -24,6 +24,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private const string NumberType = "number";
     private const string RootSuffix = ".$root";
     private const long MaxExactInteger = 1L << 53;
+    private const string UntitledName = "untitled.tokens.json";
 
     // The user picked the file, so the loader's 16 MB default, a guard against untrusted input, would only open a large
     // file empty; the editor allows far more.
@@ -40,6 +41,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private TokenNodeViewModel? selectedNode;
     private int savedVersion;
     private bool reportedDirty;
+    private bool fileCommandRunning;
     private bool editing;
     private bool refreshPending;
     private bool deferVisibleNodes;
@@ -68,35 +70,45 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
     /// <summary>Closes the open file, asking first when it has unsaved changes.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns><see langword="false"/> when the user keeps editing; the file stays open.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the user keeps editing, or another file command (an open, save or save as) is still
+    /// running; the file stays open.
+    /// </returns>
     public async Task<bool> CloseAsync(CancellationToken cancellationToken = default)
     {
+        if (fileCommandRunning)
+        {
+            return false;
+        }
+
         if (Document is null)
         {
             return true;
         }
 
-        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true))
+        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true) || fileCommandRunning)
         {
             return false;
         }
 
-        Attach(null);
-        Document = null;
-        FileName = null;
-        savedVersion = 0;
-        OnPropertyChanged(nameof(FileName));
-        OnPropertyChanged(nameof(Document));
-        Rebuild(selectedPath: null, expandedPaths: null);
-        RaiseIfDirtyChanged();
+        Show(null, null, untitled: false);
         return true;
     }
 
     /// <inheritdoc/>
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>Gets the name of the open file, or <see langword="null"/> when none is open.</summary>
+    /// <summary>
+    /// Gets the name of the open file, <c>untitled.tokens.json</c> for a new one until its first save, or
+    /// <see langword="null"/> when none is open.
+    /// </summary>
     public string? FileName { get; private set; }
+
+    /// <summary>
+    /// Gets whether the open file is a new one (<see cref="NewAsync"/>) that has never been saved, so it has no file to save
+    /// into: <see cref="SaveAsync"/> asks where, as <see cref="SaveAsAsync"/> does.
+    /// </summary>
+    public bool IsUntitled { get; private set; }
 
     /// <summary>Gets the open document, with every applied edit, or <see langword="null"/> when none is open.</summary>
     public TokenDocument? Document { get; private set; }
@@ -311,62 +323,65 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     public bool IsDirty => Document is not null && Document.Version != savedVersion;
 
     /// <summary>
-    /// Gets whether a <see cref="SaveAsync"/> is running; another save asked for meanwhile writes nothing and returns
-    /// <see langword="false"/>, so a head may disable its save command while this is true.
+    /// Gets whether a <see cref="SaveAsync"/> or <see cref="SaveAsAsync"/> is running; any file command asked for meanwhile
+    /// (open, new, close, save, save as) does nothing and returns <see langword="false"/>, so a head may disable those
+    /// commands while this is true.
     /// </summary>
     public bool IsSaving { get; private set; }
 
     /// <summary>
     /// Saves the open document through the head's <see cref="IFileAccess.SaveAsync"/>: the bytes
     /// <see cref="TokenDocument.Save(System.IO.Stream)"/> writes, so an untouched file is written back exactly as it was read.
+    /// A new file that was never saved (<see cref="IsUntitled"/>) is saved as <see cref="SaveAsAsync"/> saves it.
     /// </summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
-    /// <see langword="false"/> when nothing was written: the head wrote nothing (the user cancelled), or another save was
-    /// still running (<see cref="IsSaving"/>); <see cref="IsDirty"/> is unchanged.
+    /// <see langword="false"/> when nothing was written: the head wrote nothing (the user cancelled), or another file
+    /// command was still running (an open, or a save: <see cref="IsSaving"/>); <see cref="IsDirty"/> is unchanged.
     /// </returns>
     /// <exception cref="InvalidOperationException">No file is open.</exception>
     /// <remarks>What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller.</remarks>
-    public async Task<bool> SaveAsync(CancellationToken cancellationToken = default)
-    {
-        if (Document is not { } document || FileName is not { } name)
-        {
-            throw new InvalidOperationException("No file is open.");
-        }
+    public Task<bool> SaveAsync(CancellationToken cancellationToken = default) => WriteAsync(saveAs: IsUntitled, cancellationToken);
 
-        if (IsSaving)
+    /// <summary>
+    /// Saves the open document where the user chooses, through the head's <see cref="IFileAccess.SaveAsAsync"/>, with the
+    /// bytes <see cref="SaveAsync"/> writes; the chosen file becomes the open file, which later saves write to.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>
+    /// <see langword="false"/> when nothing was written: the user cancelled, the head cannot save, or another file command
+    /// was still running; <see cref="FileName"/>, <see cref="IsUntitled"/> and <see cref="IsDirty"/> are unchanged.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    /// <remarks>What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller.</remarks>
+    public Task<bool> SaveAsAsync(CancellationToken cancellationToken = default) => WriteAsync(saveAs: true, cancellationToken);
+
+    /// <summary>
+    /// Starts a new, empty token file: the document <see cref="TokenDocument.Create()"/> makes, named
+    /// <c>untitled.tokens.json</c> (<see cref="IsUntitled"/>) and clean until it is edited.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>
+    /// <see langword="false"/> when the user keeps unsaved changes, or another file command is still running, leaving the
+    /// current file open.
+    /// </returns>
+    /// <remarks>When the open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first.</remarks>
+    public async Task<bool> NewAsync(CancellationToken cancellationToken = default)
+    {
+        if (fileCommandRunning || !await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true) || fileCommandRunning)
         {
             return false;
         }
 
-        // Set before the await, so a second request (a double click) cannot write the file twice at once.
-        SetSaving(true);
-        var version = document.Version;
-        bool saved;
-        try
-        {
-            saved = await fileAccess.SaveAsync(name, document.ToUtf8Bytes(), cancellationToken).ConfigureAwait(true);
-        }
-        finally
-        {
-            SetSaving(false);
-        }
-
-        // An open that replaced the document while the save ran leaves the new one's state alone.
-        if (!saved || !ReferenceEquals(document, Document))
-        {
-            return saved;
-        }
-
-        savedVersion = version;
-        RaiseIfDirtyChanged();
+        Show(TokenDocument.Create(), UntitledName, untitled: true);
         return true;
     }
 
     /// <summary>Asks the user for a token file and opens it.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
-    /// <see langword="false"/> when the user keeps unsaved changes or cancels the pick, leaving the current file open.
+    /// <see langword="false"/> when the user keeps unsaved changes or cancels the pick, or another file command (an open,
+    /// save or save as) is still running, leaving the current file open.
     /// </returns>
     /// <remarks>
     /// When the open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first. A file whose content has problems (malformed JSON, invalid names, unknown members) still opens; its
@@ -376,27 +391,101 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     {
         // Asked before the head's file picker opens. Resume on the caller's context: PropertyChanged must reach UI
         // bindings on the UI thread.
-        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true))
+        if (fileCommandRunning || !await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true) || fileCommandRunning)
         {
             return false;
         }
 
-        var file = await fileAccess.OpenAsync(cancellationToken).ConfigureAwait(true);
+        OpenedFile? file;
+        fileCommandRunning = true;
+        try
+        {
+            file = await fileAccess.OpenAsync(cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            fileCommandRunning = false;
+        }
+
         if (file is null)
         {
             return false;
         }
 
-        var document = TokenDocument.Load(file.Content.Span, new TokenLoadOptions { MaxFileSize = MaxFileSize });
-        savedVersion = document.Version;
+        Show(TokenDocument.Load(file.Content.Span, new TokenLoadOptions { MaxFileSize = MaxFileSize }), file.Name, untitled: false);
+        return true;
+    }
+
+    // One file command at a time: the head's dialogs leave its window live, and a head with a file system saves into the
+    // file it last opened or saved as, so an open or a save as finishing inside another command could point later saves
+    // at a file other than the one shown. Set before the first await, so a double click cannot run a command twice.
+    private async Task<bool> WriteAsync(bool saveAs, CancellationToken cancellationToken)
+    {
+        if (Document is not { } document || FileName is not { } name)
+        {
+            throw new InvalidOperationException("No file is open.");
+        }
+
+        if (fileCommandRunning)
+        {
+            return false;
+        }
+
+        fileCommandRunning = true;
+        SetSaving(true);
+        var version = document.Version;
+        string? written;
+        try
+        {
+            var content = document.ToUtf8Bytes();
+            written = saveAs
+                ? await fileAccess.SaveAsAsync(name, content, cancellationToken).ConfigureAwait(true)
+                : await fileAccess.SaveAsync(name, content, cancellationToken).ConfigureAwait(true) ? name : null;
+        }
+        finally
+        {
+            fileCommandRunning = false;
+            SetSaving(false);
+        }
+
+        if (written is null)
+        {
+            return false;
+        }
+
+        savedVersion = version;
+        if (saveAs)
+        {
+            FileName = written;
+            OnPropertyChanged(nameof(FileName));
+            SetUntitled(false);
+        }
+
+        RaiseIfDirtyChanged();
+        return true;
+    }
+
+    // Replaces the open file (none when closed) and shows it from the top, collapsed and with nothing selected.
+    private void Show(TokenDocument? document, string? name, bool untitled)
+    {
+        savedVersion = document?.Version ?? 0;
         Document = document;
-        FileName = file.Name;
+        FileName = name;
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(Document));
+        SetUntitled(untitled);
         Attach(document);
         Rebuild(selectedPath: null, expandedPaths: null);
         RaiseIfDirtyChanged();
-        return true;
+    }
+
+    private void SetUntitled(bool untitled)
+    {
+        if (IsUntitled != untitled)
+        {
+            IsUntitled = untitled;
+            OnPropertyChanged(nameof(IsUntitled));
+        }
     }
 
     private async Task<bool> MayDiscardChangesAsync(CancellationToken cancellationToken) =>

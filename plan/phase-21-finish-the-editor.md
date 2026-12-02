@@ -1,6 +1,6 @@
 # Phase 21: Finish the standalone editor
 
-> **Status**: Future
+> **Status**: In Progress
 
 **Goal:** The standalone editor meets the owner's bar, "load, edit, create and save token files in an easy-to-use UI": a user creates a new token file, adds, deletes and renames tokens and groups, edits values and saves, in a decent theme. Today it loads, browses, edits values and saves (Phase 04).
 
@@ -26,8 +26,8 @@
 
 ### F21.1 New file
 
-- [ ] T21.1.1 Write the failing tests (editor unit tests): a new document opens empty and clean; Save As writes `TokenDocument.Create()`'s bytes through `IFileAccess`; reopening it gives the same bytes. **Accept:** red.
-- [ ] T21.1.2 Implement New and Save As in the editor core (`IFileAccess` gains a save-as pick) and the desktop head (a native save dialog beside the open dialog). **Accept:** tests green; a file created and saved from the desktop head loads in the library.
+- [x] T21.1.1 Write the failing tests (editor unit tests): a new document opens empty and clean; Save As writes `TokenDocument.Create()`'s bytes through `IFileAccess`; reopening it gives the same bytes. **Accept:** red.
+- [x] T21.1.2 Implement New and Save As in the editor core (`IFileAccess` gains a save-as pick) and the desktop head (a native save dialog beside the open dialog). **Accept:** tests green; a file created and saved from the desktop head loads in the library.
 
 ### F21.2 Add and delete
 
@@ -53,6 +53,9 @@
 ## Decisions
 
 - Structural edits go only through the core's existing `AddToken`, `AddGroup`, `Delete` and `Rename`; the editor never writes token text itself (as in Phase 04).
+- New shows the document `TokenDocument.Create()` returns (not its bytes reloaded), so later adds use its default formatting (two-space indent, LF). It is named `untitled.tokens.json` (`IsUntitled`) until its first save, and Save on it asks where, as Save As does.
+- The editor core runs one file command at a time (open, new, close, save, save as); one asked for meanwhile returns `false`. The system dialogs leave the window live, and the file-system head saves into the file it last opened or saved as, so an open or save as finishing inside another command could point later saves at a file other than the one shown.
+- Save As onto an existing file writes into it in place (`InPlaceFileWriter.Write`, keeping attributes and links); a new name is created with `FileMode.CreateNew` (`InPlaceFileWriter.Create`). The system's save dialog asks before replacing a file; the Windows dialog sets no default extension, because the documented `lpstrDefExt` appends only three characters.
 
 ## Open questions
 

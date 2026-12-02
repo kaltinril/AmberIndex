@@ -98,6 +98,10 @@ public sealed class EditorGame : Game
         {
             _view.Open();
         }
+        else if (_snapshot?.New == true)
+        {
+            _view.New();
+        }
 
         base.Initialize();
     }

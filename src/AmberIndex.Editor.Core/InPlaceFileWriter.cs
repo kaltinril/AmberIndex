@@ -4,7 +4,10 @@ using System.Security.AccessControl;
 
 namespace AmberIndex.Editor.Core;
 
-/// <summary>Saves a token file by writing its new bytes into the existing file, for heads that save to a file system.</summary>
+/// <summary>
+/// Saves a token file by writing its new bytes into the existing file, or creating it for a save as to a new name, for
+/// heads that save to a file system.
+/// </summary>
 /// <remarks>
 /// Token files are shared with other tools and people, so a save changes the bytes and nothing else: the file keeps its
 /// attributes, permissions, owner and ACLs, a hard link to it sees the new bytes, and a symbolic link it is reached
@@ -64,6 +67,39 @@ internal static class InPlaceFileWriter
         Delete(backup);
     }
 
+    /// <summary>Creates a new file at <paramref name="path"/> holding exactly <paramref name="content"/>, for a save as.</summary>
+    /// <param name="path">The file to create; it must not exist.</param>
+    /// <param name="content">The bytes the file holds afterwards, exactly.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="UnauthorizedAccessException">The folder cannot be written; nothing is created.</exception>
+    /// <exception cref="IOException">
+    /// A file already exists at the path, which is left unchanged; or the write failed part way, in which case the new file
+    /// is removed.
+    /// </exception>
+    public static void Create(string path, ReadOnlySpan<byte> content)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var full = Path.GetFullPath(path);
+
+        // CreateNew never opens an existing file, so a file that appeared since the user chose the name is not replaced
+        // without the in-place write's backup.
+        var stream = new FileStream(full, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (stream)
+            {
+                stream.Write(content);
+                stream.Flush(flushToDisk: true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // Only the file this call created is removed.
+            Delete(full);
+            throw;
+        }
+    }
+
     /// <summary>
     /// Copies the file beside itself as a hidden file (a leading dot, and the Hidden attribute on Windows) and returns the
     /// copy's path. The copy is created with the original's access rules (Windows) or mode (elsewhere), so a protected
@@ -117,17 +153,17 @@ internal static class InPlaceFileWriter
         });
     }
 
-    private static void Delete(string backup)
+    private static void Delete(string file)
     {
         try
         {
-            // The copy keeps a read-only attribute, which would refuse the delete on Windows.
-            File.SetAttributes(backup, FileAttributes.Normal);
-            File.Delete(backup);
+            // A backup keeps the original's read-only attribute, which would refuse the delete on Windows.
+            File.SetAttributes(file, FileAttributes.Normal);
+            File.Delete(file);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // The save itself is decided; a backup that cannot be removed is left, holding the previous bytes.
+            // The save itself is decided; a backup or a part-written new file that cannot be removed is left.
         }
     }
 }
