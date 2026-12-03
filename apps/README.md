@@ -18,21 +18,30 @@ Run from the repository root. `gumcli` is a local tool pinned in `.config/dotnet
 ```bash
 dotnet tool restore
 dotnet build apps/AmberIndex.Editor.slnx
-# The desktop head opens the token file named on its command line, if any; Open... shows the system's open dialog
-# (zenity or kdialog on Linux), Save writes back in place, and Open or Close ask first about unsaved changes.
+# The desktop head opens the token file named on its command line, if any; New starts an empty file; Open... and Save as...
+# show the system's open and save dialogs (zenity or kdialog on Linux); Save writes back in place (a new file asks where);
+# and New, Open or Close ask first about unsaved changes.
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json
-# Off-screen snapshot: never shows a window or takes input. Opens the file, applies the steps through the editor's own
-# handlers (select, the errors pane's jump, typing into the value box and Apply, Save), writes a PNG of the editor and
-# prints the frame time with that state on screen.
+# Off-screen snapshot: never shows a window or takes input. Opens the file (or with --new starts one; with neither it shows
+# the empty start), applies the steps
+# in this order through the editor's own handlers (--select, the errors pane's jump --jump-error, typing into the value box
+# and Apply --edit, the add form's Add group --add-group and Add token --add-token with --type, --value and --description,
+# Rename --rename and Delete --delete on the selection, Save as to the path given with --save-as instead of the dialog,
+# --save), writes a PNG of the editor and prints the frame time with that state on screen.
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/game.tokens.json   --snapshot editor.png --select Enemy.Speed --edit 140 --save
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release --   --snapshot new.png --new --save-as path/to/new.tokens.json
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release --   --snapshot add.png --new --add-group Enemy --add-token Speed --type number --value 120
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/game.tokens.json   --snapshot rename.png --select Enemy.Speed --rename Pace
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/game.tokens.json   --snapshot delete.png --select Enemy.Speed --delete
 # The KNI sample, watching its own source folder: save Content/tuning.tokens.json and the box changes.
 dotnet run --project apps/samples/KniDesktop/AmberIndex.Samples.KniDesktop.csproj -- apps/samples/KniDesktop/Content
 ```
 
-CI: `.github/workflows/editor.yml` runs `gumcli check`, builds the solution, and publishes the desktop head with
-Native AOT on win-x64, linux-x64 and osx-arm64, failing on any new trim or AOT warning (see below).
+CI: `.github/workflows/editor.yml` runs `gumcli check` and builds the solution; `.github/workflows/binaries.yml`, which
+`ci.yml` calls on every pull request into `main`, publishes the desktop head with Native AOT on win-x64, linux-x64 and
+osx-arm64, failing on any new trim or AOT warning (see below), and zips each publish.
 
 ## Native AOT (desktop head)
 
@@ -51,6 +60,18 @@ bash apps/aot-warning-gate.sh publish.log
 
 Use `-r linux-x64` or `-r osx-arm64` on those systems. Publish from a clean `obj/` when checking warnings: a native
 compile that MSBuild finds up to date prints none.
+
+## Downloads
+
+The editor downloads are the zips `binaries.yml` makes, `AmberIndex.Editor-<version>-<rid>.zip` for win-x64,
+linux-x64 and osx-arm64: the publish folder (its `Content/` and native libraries, without debug symbols) plus
+`LICENSE`. They are built only on GitHub Actions, never on a developer's machine, so every download has a build record
+that is not the owner's machine; `release.yml` attaches them to the GitHub Release with `SHA256SUMS.txt` and a build
+provenance attestation for each (`gh attestation verify <zip> --repo kaltinril/AmberIndex`). A local publish is for
+checking warnings and trying the binary, never for shipping. They are not code-signed yet, so Windows SmartScreen and
+macOS Gatekeeper warn about them; `docs/articles/editor.md` tells users how to run them anyway.
+
+## The AOT warning gate
 
 `aot-warning-gate.sh` fails on any IL2xxx or IL3xxx warning not listed in `aot-known-warnings.txt`. That list
 holds only warnings inside Gum, KNI and their dependencies that do not affect the editor (each entry says why) and

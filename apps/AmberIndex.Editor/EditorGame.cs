@@ -98,6 +98,10 @@ public sealed class EditorGame : Game
         {
             _view.Open();
         }
+        else if (_snapshot?.New == true)
+        {
+            _view.New();
+        }
 
         base.Initialize();
     }
@@ -152,7 +156,8 @@ public sealed class EditorGame : Game
 
     private void AdvanceSnapshot()
     {
-        if (_snapshot is null || _view is null || !_view.HasOpenFile)
+        // With no file named and no new file asked for, the snapshot shows the empty start; otherwise it waits for the file.
+        if (_snapshot is null || _view is null || ((_openAtStartup || _snapshot.New) && !_view.HasOpenFile))
         {
             return;
         }

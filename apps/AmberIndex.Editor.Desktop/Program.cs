@@ -1,15 +1,27 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using AmberIndex.Editor;
 using AmberIndex.Editor.Desktop;
 
-// AmberIndex.Editor.Desktop [file] [--snapshot out.png [--select path] [--jump-error index] [--edit value] [--save]]
+// AmberIndex.Editor.Desktop [file] [--snapshot out.png [--new] [--select path] [--jump-error index] [--edit value]
+//   [--add-group name] [--add-token name [--type type] [--value json] [--description text]] [--rename name] [--delete]
+//   [--save-as path] [--save]]
 string? file = null;
 string? snapshotPath = null;
 string? select = null;
 int? jumpToError = null;
 string? edit = null;
 var save = false;
+var newFile = false;
+string? saveAsPath = null;
+string? addGroup = null;
+string? addToken = null;
+string? tokenType = null;
+string? tokenValue = null;
+string? tokenDescription = null;
+string? rename = null;
+var delete = false;
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -30,13 +42,43 @@ for (var i = 0; i < args.Length; i++)
         case "--save":
             save = true;
             break;
+        case "--new":
+            newFile = true;
+            break;
+        case "--save-as" when i + 1 < args.Length:
+            saveAsPath = args[++i];
+            break;
+        case "--add-group" when i + 1 < args.Length:
+            addGroup = args[++i];
+            break;
+        case "--add-token" when i + 1 < args.Length:
+            addToken = args[++i];
+            break;
+        case "--type" when i + 1 < args.Length:
+            tokenType = args[++i];
+            break;
+        case "--value" when i + 1 < args.Length:
+            tokenValue = args[++i];
+            break;
+        case "--description" when i + 1 < args.Length:
+            tokenDescription = args[++i];
+            break;
+        case "--rename" when i + 1 < args.Length:
+            rename = args[++i];
+            break;
+        case "--delete":
+            delete = true;
+            break;
         default:
             file ??= args[i];
             break;
     }
 }
 
-var files = new CommandLineFileAccess(file);
+// A snapshot never shows a dialog: its save as writes to the path it was given.
+var files = snapshotPath is not null && saveAsPath is not null
+    ? new CommandLineFileAccess(file, NativeOpenDialog.ChooseAsync, (_, _) => Task.FromResult<string?>(saveAsPath))
+    : new CommandLineFileAccess(file);
 if (snapshotPath is null)
 {
     using var game = new EditorGame(files, openAtStartup: files.HasStartupFile);
@@ -47,7 +89,22 @@ if (snapshotPath is null)
 // A snapshot never shows the window: RunOneFrame initializes and ticks the game without the loop that shows it.
 using (var output = File.Create(snapshotPath))
 {
-    var snapshot = new EditorSnapshot(output) { Select = select, JumpToError = jumpToError, EditValue = edit, Save = save };
+    var snapshot = new EditorSnapshot(output)
+    {
+        New = newFile,
+        Select = select,
+        JumpToError = jumpToError,
+        EditValue = edit,
+        AddGroup = addGroup,
+        AddToken = addToken,
+        TokenType = tokenType,
+        TokenValue = tokenValue,
+        TokenDescription = tokenDescription,
+        Rename = rename,
+        Delete = delete,
+        SaveAs = saveAsPath is not null,
+        Save = save,
+    };
     using var game = new EditorGame(files, openAtStartup: files.HasStartupFile, snapshot);
     for (var frame = 0; frame < 600 && !game.SnapshotTaken; frame++)
     {

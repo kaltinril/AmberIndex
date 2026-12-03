@@ -6,7 +6,7 @@ argument-hint: "[optional -m message override]"
 
 # Commit
 
-Automate the git commit workflow in one pass. Only run this when the user asked for a commit; a commit is never permission to push, open a PR or merge (see `CLAUDE.md` → Git & Release Workflow).
+Automate the git commit workflow in one pass. Only run this when the user asked for a commit; a commit is never permission to push, open a PR or merge (see `CLAUDE.md` → Git).
 
 ## Important
 

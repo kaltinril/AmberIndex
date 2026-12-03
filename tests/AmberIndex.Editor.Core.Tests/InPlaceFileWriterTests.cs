@@ -60,6 +60,28 @@ public sealed class InPlaceFileWriterTests : IDisposable
     }
 
     [Fact]
+    public void Create_makes_a_new_file_holding_exactly_the_bytes_and_no_other_file()
+    {
+        var path = Path.Combine(directory, "new.tokens.json");
+
+        InPlaceFileWriter.Create(path, Before);
+
+        File.ReadAllBytes(path).ShouldBe(Before);
+        Files().ShouldBe(["new.tokens.json"]);
+    }
+
+    [Fact]
+    public void Create_refuses_an_existing_file_and_leaves_it_unchanged()
+    {
+        var path = Create("game.tokens.json", Before);
+
+        Should.Throw<IOException>(() => InPlaceFileWriter.Create(path, Longer));
+
+        File.ReadAllBytes(path).ShouldBe(Before);
+        Files().ShouldBe(["game.tokens.json"]);
+    }
+
+    [Fact]
     public void A_read_only_file_is_refused_unchanged_and_no_stray_file_is_left()
     {
         var path = Create("game.tokens.json", Before);

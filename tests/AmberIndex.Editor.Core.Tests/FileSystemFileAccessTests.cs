@@ -22,6 +22,8 @@ public sealed class FileSystemFileAccessTests : IDisposable
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "amberindex-access-" + Guid.NewGuid().ToString("N"));
     private readonly Queue<string?> choices = new();
+    private readonly Queue<string?> saveChoices = new();
+    private readonly List<string> suggested = [];
 
     public FileSystemFileAccessTests() => Directory.CreateDirectory(directory);
 
@@ -90,7 +92,63 @@ public sealed class FileSystemFileAccessTests : IDisposable
         Directory.EnumerateFiles(directory).ShouldBeEmpty();
     }
 
-    private FileSystemFileAccess Access() => new(_ => Task.FromResult(choices.Dequeue()));
+    [Fact]
+    public async Task Save_as_creates_the_chosen_file_and_later_saves_write_into_it()
+    {
+        var path = Path.Combine(directory, "new.tokens.json");
+        saveChoices.Enqueue(path);
+        var access = Access();
+
+        (await access.SaveAsAsync("untitled.tokens.json", Game, TestContext.Current.CancellationToken)).ShouldBe("new.tokens.json");
+        File.ReadAllBytes(path).ShouldBe(Game);
+        suggested.ShouldBe(["untitled.tokens.json"]);
+
+        (await access.SaveAsync("new.tokens.json", Edited, TestContext.Current.CancellationToken)).ShouldBeTrue();
+        File.ReadAllBytes(path).ShouldBe(Edited);
+        Directory.EnumerateFiles(directory).Select(Path.GetFileName).ShouldBe(["new.tokens.json"]);
+    }
+
+    [Fact]
+    public async Task Save_as_over_an_existing_file_writes_into_it_and_leaves_no_other_file()
+    {
+        var opened = Create("game.tokens.json", Game);
+        var target = Create("other.tokens.json", Game);
+        choices.Enqueue(opened);
+        saveChoices.Enqueue(target);
+        var access = Access();
+        await access.OpenAsync(TestContext.Current.CancellationToken);
+
+        (await access.SaveAsAsync("game.tokens.json", Edited, TestContext.Current.CancellationToken)).ShouldBe("other.tokens.json");
+
+        File.ReadAllBytes(target).ShouldBe(Edited);
+        File.ReadAllBytes(opened).ShouldBe(Game);
+        Directory.EnumerateFiles(directory).Select(Path.GetFileName).Order(StringComparer.Ordinal).ShouldBe(["game.tokens.json", "other.tokens.json"]);
+    }
+
+    [Fact]
+    public async Task A_cancelled_save_as_writes_nothing_and_saving_still_goes_to_the_file_opened_before()
+    {
+        var opened = Create("game.tokens.json", Game);
+        choices.Enqueue(opened);
+        saveChoices.Enqueue(null);
+        var access = Access();
+        await access.OpenAsync(TestContext.Current.CancellationToken);
+
+        (await access.SaveAsAsync("game.tokens.json", Edited, TestContext.Current.CancellationToken)).ShouldBeNull();
+        File.ReadAllBytes(opened).ShouldBe(Game);
+
+        (await access.SaveAsync("game.tokens.json", Edited, TestContext.Current.CancellationToken)).ShouldBeTrue();
+        File.ReadAllBytes(opened).ShouldBe(Edited);
+        Directory.EnumerateFiles(directory).Select(Path.GetFileName).ShouldBe(["game.tokens.json"]);
+    }
+
+    private FileSystemFileAccess Access() => new(
+        _ => Task.FromResult(choices.Dequeue()),
+        (name, _) =>
+        {
+            suggested.Add(name);
+            return Task.FromResult(saveChoices.Dequeue());
+        });
 
     private string Create(string name, byte[] content)
     {

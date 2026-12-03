@@ -1,6 +1,6 @@
 ---
 name: docs-maintenance
-description: "Edit or maintain AmberIndex's user-facing documentation: README.md, CHANGELOG.md, public XML doc comments, and (once it exists) the docs site. Trigger on doc edits, fixing docs, updating the README, or questions about where doc content lives."
+description: "Edit or maintain AmberIndex's user-facing documentation: README.md, CHANGELOG.md, public XML doc comments, and the docs site. Trigger on doc edits, fixing docs, updating the README, or questions about where doc content lives."
 ---
 
 # Docs Maintenance
@@ -14,7 +14,7 @@ description: "Edit or maintain AmberIndex's user-facing documentation: README.md
 
 - **Document only what works.** A feature from the design doc that isn't implemented stays out of user docs (or is clearly labeled planned). Once it works but is incomplete, label it experimental rather than hiding it.
 - **Write as if published**: no time-relative framing that flips to wrong on release ("not on NuGet yet", "until the first release") outside the README's status line, which the `/release` skill keeps current.
-- **No hardcoded versions**: reference `Directory.Build.props` `<Version>` or use a floating version in install snippets.
+- **Install snippets name the current version**: the `<Version>` in `Directory.Build.props`; the `/release` skill's docs audit (step 8) moves every install snippet to the new version.
 - **Phase numbers**: drop them for completed work (bookkeeping); keep them for planned work (the reader's tracking handle).
 - **Present tense, current truth.** History lives in git and `CHANGELOG.md`.
 - **No drifting counts**: don't write "supports 7 types" or "40 tests"; name the things instead.

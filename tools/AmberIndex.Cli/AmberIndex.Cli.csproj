@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The amberindex command-line tool (Phase 12). Native AOT: PublishAot is set here, not on the command line, where it
+    would reach the core's netstandard2.0 restore and fail with NETSDK1207; it also runs the trim and AOT analyzers in
+    every build. Arguments are parsed by hand and JSON is written with Utf8JsonWriter, so nothing needs reflection.
+      dotnet publish tools/AmberIndex.Cli/AmberIndex.Cli.csproj -c Release -r win-x64 -o artifacts/cli-aot
+      dotnet pack tools/AmberIndex.Cli/AmberIndex.Cli.csproj -c Release -o artifacts/cli-package
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Cli</RootNamespace>
+    <AssemblyName>AmberIndex.Cli</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!--
+    One framework-dependent tool package that runs wherever the .NET 10 runtime does: with no ToolPackageRuntimeIdentifiers,
+    PublishAot does not turn the pack into per-RID packages (phase-12-cli-tool.md, Decisions). The Native AOT binaries
+    ship as zips on the GitHub Release, built by .github/workflows/binaries.yml.
+  -->
+  <PropertyGroup Label="Package">
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>amberindex</ToolCommandName>
+    <PackageId>AmberIndex.Cli</PackageId>
+    <Description>The amberindex command-line tool: checks, lists, queries, diffs and edits DTCG design token files (Format Module 2025.10) through AmberIndex, from a terminal or a CI job, changing only the text an edit affects.</Description>
+    <PackageTags>dtcg;design-tokens;tokens;json;cli;dotnet-tool</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/kaltinril/AmberIndex</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/kaltinril/AmberIndex</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>AmberIndex-icon.png</PackageIcon>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../AmberIndex-icon.png" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+  <!-- The editor's in-place file writer, compiled in so the tool saves a file exactly as the editor does. -->
+  <ItemGroup>
+    <Compile Include="../../src/AmberIndex.Editor.Core/InPlaceFileWriter.cs" Link="InPlaceFileWriter.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AmberIndex.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

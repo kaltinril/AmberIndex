@@ -16,6 +16,8 @@
   href: editing.md
 - name: Token editor
   href: editor.md
+- name: Command-line tool
+  href: cli.md
 - name: One value, many systems
   href: one-value-many-systems.md
 - name: Native AOT and trimming

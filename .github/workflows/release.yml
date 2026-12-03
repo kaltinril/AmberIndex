@@ -1,8 +1,10 @@
 name: Release
 
 # Run by the owner by hand (Actions > Release > Run workflow) on main, after the release PR is merged and main's CI is
-# green; the /release skill lists the steps. It publishes AmberIndex, AmberIndex.Generators and AmberIndex.Reflection to
-# nuget.org through Trusted Publishing (no stored API key) and creates the GitHub Release.
+# green; the /release skill lists the steps. It builds the Native AOT zips first (binaries.yml, the path every pull
+# request into main runs), then publishes AmberIndex, AmberIndex.Generators, AmberIndex.Reflection and AmberIndex.Cli to
+# nuget.org through Trusted Publishing (no stored API key) and creates the GitHub Release with the zips, their checksums
+# and build provenance attestations attached. Nothing that ships is built anywhere but here (Q35).
 on:
   workflow_dispatch:
     inputs:
@@ -25,16 +27,24 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
 jobs:
+  # The editor and amberindex zips for win-x64, linux-x64 and osx-arm64, as workflow artifacts. The release job waits
+  # for every one of them, so a failed binary stops the release before anything is published.
+  binaries:
+    name: Binaries
+    uses: ./.github/workflows/binaries.yml
+
   release:
     name: Release
+    needs: binaries
     runs-on: ubuntu-latest
     # Optional on the owner's side: GitHub creates the environment on first use; protection rules added to it in the repository
     # settings then gate this job, and the nuget.org Trusted Publishing policy may name it.
     environment: release
     timeout-minutes: 60
     permissions:
-      contents: write # the GitHub Release and its tag
-      id-token: write # NuGet/login exchanges the OIDC token for a short-lived nuget.org API key
+      contents: write # the GitHub Release, its tag and its files
+      id-token: write # NuGet/login exchanges the OIDC token for a short-lived nuget.org API key; actions/attest signs with it
+      attestations: write # actions/attest stores the build provenance attestations
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -98,14 +108,16 @@ jobs:
           dotnet pack src/AmberIndex/AmberIndex.csproj -c Release --no-build -o artifacts/release
           dotnet pack src/AmberIndex.Reflection/AmberIndex.Reflection.csproj -c Release --no-build -o artifacts/release
           dotnet pack src/AmberIndex.Generators/AmberIndex.Generators.csproj -c Release --no-build -o artifacts/release
+          dotnet pack tools/AmberIndex.Cli/AmberIndex.Cli.csproj -c Release --no-build -o artifacts/release
           ls -l artifacts/release
 
       # The same checks ci.yml runs. The dependency check takes one package at a time, so it gets each file; the generator
-      # check packs its own temporary feed and builds a consumer from it.
+      # check packs its own temporary feed and builds a consumer from it; the tool check installs the packed tool from
+      # this folder and runs it.
       - name: Check the packages
         shell: pwsh
         run: |
-          $expected = @("AmberIndex.$env:VERSION.nupkg", "AmberIndex.Generators.$env:VERSION.nupkg", "AmberIndex.Reflection.$env:VERSION.nupkg")
+          $expected = @("AmberIndex.$env:VERSION.nupkg", "AmberIndex.Cli.$env:VERSION.nupkg", "AmberIndex.Generators.$env:VERSION.nupkg", "AmberIndex.Reflection.$env:VERSION.nupkg")
           $found = @(Get-ChildItem -LiteralPath artifacts/release -File -Filter '*.nupkg' | ForEach-Object Name | Sort-Object)
           if (($found -join ',') -cne (($expected | Sort-Object) -join ',')) {
             throw "Expected exactly $($expected -join ', ') in artifacts/release but found $($found -join ', ')."
@@ -115,6 +127,44 @@ jobs:
           ./eng/Test-PackageDependencies.ps1 "artifacts/release/AmberIndex.Reflection.$env:VERSION.nupkg"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/Test-GeneratorPackage.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./eng/Test-ToolPackage.ps1 -PackageFolder artifacts/release
+
+      - name: Download the binaries
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts/binaries
+          merge-multiple: true
+
+      # Exactly the six zips binaries.yml makes for this version, then one checksum file for them.
+      - name: Check the binaries and write their checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=$(for rid in linux-x64 osx-arm64 win-x64; do
+            echo "AmberIndex.Editor-$VERSION-$rid.zip"
+            echo "amberindex-$VERSION-$rid.zip"
+          done | LC_ALL=C sort)
+          found=$(cd artifacts/binaries && printf '%s\n' * | LC_ALL=C sort)
+          if [ "$found" != "$expected" ]; then
+            echo "::error::artifacts/binaries does not hold exactly the six zips for $VERSION."
+            echo "Expected:"
+            echo "$expected"
+            echo "Found:"
+            echo "$found"
+            exit 1
+          fi
+          (cd artifacts/binaries && sha256sum -- *.zip > SHA256SUMS.txt)
+          cat artifacts/binaries/SHA256SUMS.txt
+
+      # SLSA build provenance for every shipped zip and for the tool package, signed through Sigstore and stored with
+      # the repository; anyone can check a download with `gh attestation verify <file> --repo kaltinril/AmberIndex`.
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            artifacts/binaries/*.zip
+            artifacts/release/AmberIndex.Cli.${{ inputs.version }}.nupkg
 
       - name: Log in to nuget.org (Trusted Publishing)
         id: login
@@ -130,14 +180,18 @@ jobs:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: dotnet nuget push "artifacts/release/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
-      # The tag v<version> is created on the commit this run built. A prerelease version (one with a suffix) makes a
-      # prerelease. A re-run that finds the release already there leaves it alone.
+      # The tag v<version> is created on the commit this run built, with the zips and SHA256SUMS.txt attached. A
+      # prerelease version (one with a suffix) makes a prerelease. A re-run that finds the release already there leaves
+      # its notes alone and replaces its files with this run's, so every attached file matches this run's checksums and
+      # attestations.
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          files=(artifacts/binaries/*.zip artifacts/binaries/SHA256SUMS.txt)
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "The GitHub Release v$VERSION already exists."
+            echo "The GitHub Release v$VERSION already exists; uploading this run's files to it."
+            gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
             exit 0
           fi
           prerelease=()
@@ -145,4 +199,4 @@ jobs:
             prerelease=(--prerelease)
           fi
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AmberIndex $VERSION" \
-            --notes-file artifacts/release-notes.md "${prerelease[@]}"
+            --notes-file artifacts/release-notes.md "${prerelease[@]}" "${files[@]}"

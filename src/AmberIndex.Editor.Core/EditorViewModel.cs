@@ -24,6 +24,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private const string NumberType = "number";
     private const string RootSuffix = ".$root";
     private const long MaxExactInteger = 1L << 53;
+    private const string UntitledName = "untitled.tokens.json";
 
     // The user picked the file, so the loader's 16 MB default, a guard against untrusted input, would only open a large
     // file empty; the editor allows far more.
@@ -40,6 +41,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private TokenNodeViewModel? selectedNode;
     private int savedVersion;
     private bool reportedDirty;
+    private bool fileCommandRunning;
     private bool editing;
     private bool refreshPending;
     private bool deferVisibleNodes;
@@ -68,35 +70,45 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
     /// <summary>Closes the open file, asking first when it has unsaved changes.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns><see langword="false"/> when the user keeps editing; the file stays open.</returns>
+    /// <returns>
+    /// <see langword="false"/> when the user keeps editing, or another file command (an open, save or save as) is still
+    /// running; the file stays open.
+    /// </returns>
     public async Task<bool> CloseAsync(CancellationToken cancellationToken = default)
     {
+        if (fileCommandRunning)
+        {
+            return false;
+        }
+
         if (Document is null)
         {
             return true;
         }
 
-        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true))
+        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true) || fileCommandRunning)
         {
             return false;
         }
 
-        Attach(null);
-        Document = null;
-        FileName = null;
-        savedVersion = 0;
-        OnPropertyChanged(nameof(FileName));
-        OnPropertyChanged(nameof(Document));
-        Rebuild(selectedPath: null, expandedPaths: null);
-        RaiseIfDirtyChanged();
+        Show(null, null, untitled: false);
         return true;
     }
 
     /// <inheritdoc/>
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>Gets the name of the open file, or <see langword="null"/> when none is open.</summary>
+    /// <summary>
+    /// Gets the name of the open file, <c>untitled.tokens.json</c> for a new one until its first save, or
+    /// <see langword="null"/> when none is open.
+    /// </summary>
     public string? FileName { get; private set; }
+
+    /// <summary>
+    /// Gets whether the open file is a new one (<see cref="NewAsync"/>) that has never been saved, so it has no file to save
+    /// into: <see cref="SaveAsync"/> asks where, as <see cref="SaveAsAsync"/> does.
+    /// </summary>
+    public bool IsUntitled { get; private set; }
 
     /// <summary>Gets the open document, with every applied edit, or <see langword="null"/> when none is open.</summary>
     public TokenDocument? Document { get; private set; }
@@ -152,14 +164,16 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     };
 
     /// <summary>
-    /// Gets the library's reason for refusing the last value edit, or <see langword="null"/> when it applied, when the
-    /// editor refused the text itself (see <see cref="EditMessage"/>), or after a new selection.
+    /// Gets the library's reason for refusing the last edit (a value edit, an add, a delete or a rename), or
+    /// <see langword="null"/> when it applied, when the editor refused the text itself (see <see cref="EditMessage"/>), or
+    /// after a new selection.
     /// </summary>
     public TokenError? EditError { get; private set; }
 
     /// <summary>
-    /// Gets why the last value edit was refused, to show the user: the library's message, or the editor's own for text the
-    /// number field does not take; <see langword="null"/> when it applied, or after a new selection.
+    /// Gets why the last edit (a value edit, an add, a delete or a rename) was refused, to show the user: the library's
+    /// message, or the editor's own for text the number field does not take; <see langword="null"/> when it applied, or
+    /// after a new selection.
     /// </summary>
     public string? EditMessage { get; private set; }
 
@@ -305,68 +319,217 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Gets the dot path of the group <see cref="AddToken"/> and <see cref="AddGroup"/> add to: the selected group, the
+    /// group holding the selected token, or the root group (the empty string) when nothing or a top-level token is
+    /// selected; <see langword="null"/> when no file is open. It changes only with <see cref="SelectedNode"/> or
+    /// <see cref="Document"/>, which raise <see cref="PropertyChanged"/>, and raises none of its own.
+    /// </summary>
+    public string? AddParent => Document is null ? null : selectedNode switch
+    {
+        { IsGroup: true } group => group.Path,
+        { Parent: { } parent } => parent.Path,
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// Adds a token to the <see cref="AddParent"/> group through the library's
+    /// <see cref="TokenDocument.AddToken(string, string, string, string)"/>, and selects it.
+    /// </summary>
+    /// <param name="name">The token's name, joined to <see cref="AddParent"/> with a dot to make the path the library is given.</param>
+    /// <param name="type">The token's <c>$type</c>; <see langword="null"/> or empty writes none.</param>
+    /// <param name="value">
+    /// One JSON value, or an alias such as <c>{Enemy.Speed}</c>, which is written as the JSON string <c>"{Enemy.Speed}"</c>;
+    /// an alias holding a backslash is refused as malformed JSON.
+    /// </param>
+    /// <param name="description">The token's <c>$description</c>; <see langword="null"/> or empty writes none.</param>
+    /// <returns>
+    /// <see langword="true"/> when the token was added; <see langword="false"/> when the library refused it, with
+    /// <see cref="EditError"/> and <see cref="EditMessage"/> saying why and the document, tree and selection unchanged.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    public bool AddToken(string name, string? type, string value, string? description)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+        var document = OpenDocument();
+        var path = PathInAddParent(name);
+
+        // AliasText rules out quotes and braces inside the braces, so quoting it makes the JSON string of the alias as
+        // typed; one holding a backslash is passed on unquoted, so the library refuses it as malformed JSON instead of
+        // reading it as an escape.
+        var json = TokenDetails.AliasText(value) is { } alias && alias.IndexOf('\\') < 0 ? "\"" + alias + "\"" : value;
+        return Structural(() => document.AddToken(path, NullIfEmpty(type), json, NullIfEmpty(description)), path, fallbackPath: null, ExpandedPaths());
+    }
+
+    /// <summary>
+    /// Adds an empty group to the <see cref="AddParent"/> group through the library's <see cref="TokenDocument.AddGroup"/>,
+    /// and selects it.
+    /// </summary>
+    /// <param name="name">The group's name, joined to <see cref="AddParent"/> with a dot to make the path the library is given.</param>
+    /// <returns>As for <see cref="AddToken"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    public bool AddGroup(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var document = OpenDocument();
+        var path = PathInAddParent(name);
+        return Structural(() => document.AddGroup(path), path, fallbackPath: null, ExpandedPaths());
+    }
+
+    /// <summary>
+    /// Deletes the selected token or group, with everything in it, through the library's <see cref="TokenDocument.Delete"/>,
+    /// and selects the token or group after it in its group, else the one before it, else its group.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when it was deleted; <see langword="false"/> when the library refused, for example because an
+    /// alias names it, with <see cref="EditError"/> and <see cref="EditMessage"/> saying why and the document, tree and
+    /// selection unchanged.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
+    public bool DeleteSelected()
+    {
+        var (document, node) = SelectedOrThrow();
+        var siblings = node.Parent?.Children ?? roots;
+        var index = 0;
+        while (!ReferenceEquals(siblings[index], node))
+        {
+            index++;
+        }
+
+        var neighbour = index + 1 < siblings.Count ? siblings[index + 1] : index > 0 ? siblings[index - 1] : null;
+        var parent = node.Parent?.Path;
+        return Structural(() => document.Delete(node.Path), neighbour?.Path ?? parent, parent, ExpandedPaths());
+    }
+
+    /// <summary>
+    /// Renames the selected token or group through the library's <see cref="TokenSet.Rename"/>, which rewrites every
+    /// alias, <c>$ref</c> and <c>$extends</c> that names it or anything in it, and selects it under its new name.
+    /// </summary>
+    /// <param name="newName">The new name; the token or group stays in its group.</param>
+    /// <returns>
+    /// <see langword="true"/> when it was renamed, or <paramref name="newName"/> is its current name, which changes nothing;
+    /// <see langword="false"/> when the library refused, for example because the name is taken or not a valid name, with
+    /// <see cref="EditError"/> and <see cref="EditMessage"/> saying why and the document, tree and selection unchanged.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="newName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
+    public bool RenameSelected(string newName)
+    {
+        ArgumentNullException.ThrowIfNull(newName);
+        var (_, node) = SelectedOrThrow();
+        var oldPath = node.Path;
+        var dot = oldPath.LastIndexOf('.');
+        var newPath = dot < 0 ? newName : oldPath[..(dot + 1)] + newName;
+
+        // The renamed group, and the groups inside it, stay expanded under their new paths.
+        var expanded = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in ExpandedPaths())
+        {
+            expanded.Add(
+                path == oldPath ? newPath
+                : path.StartsWith(oldPath + ".", StringComparison.Ordinal) ? newPath + path[oldPath.Length..]
+                : path);
+        }
+
+        return Structural(() => tokens.Rename(oldPath, newName), newPath, fallbackPath: null, expanded);
+    }
+
+    // Applies a structural edit and replaces the tree once whether or not the set raised an event: adding or deleting an
+    // empty group changes no resolved value, so the set raises none.
+    private bool Structural(Func<TokenEditResult> edit, string? selectedPath, string? fallbackPath, HashSet<string> expandedPaths)
+    {
+        var result = Edit(edit);
+        refreshPending = false;
+        if (result.Error is { } error)
+        {
+            SetEditOutcome(error, error.Message);
+            return false;
+        }
+
+        Rebuild(selectedPath, expandedPaths, fallbackPath);
+        RaiseIfDirtyChanged();
+        return true;
+    }
+
+    private TokenDocument OpenDocument() => Document ?? throw new InvalidOperationException("No file is open.");
+
+    private (TokenDocument Document, TokenNodeViewModel Node) SelectedOrThrow() =>
+        Document is { } document && selectedNode is { } node
+            ? (document, node)
+            : throw new InvalidOperationException("Nothing is selected: select a token or group.");
+
+    private string PathInAddParent(string name) => AddParent is { Length: > 0 } parent ? parent + "." + name : name;
+
+    private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
+
+    /// <summary>
     /// Gets whether <see cref="Document"/> has edits that are not saved: an applied edit changed its text
     /// (<see cref="TokenDocument.Version"/>) since it was opened or last saved. A head asks before discarding them.
     /// </summary>
     public bool IsDirty => Document is not null && Document.Version != savedVersion;
 
     /// <summary>
-    /// Gets whether a <see cref="SaveAsync"/> is running; another save asked for meanwhile writes nothing and returns
-    /// <see langword="false"/>, so a head may disable its save command while this is true.
+    /// Gets whether a <see cref="SaveAsync"/> or <see cref="SaveAsAsync"/> is running; any file command asked for meanwhile
+    /// (open, new, close, save, save as) does nothing and returns <see langword="false"/>, so a head may disable those
+    /// commands while this is true.
     /// </summary>
     public bool IsSaving { get; private set; }
 
     /// <summary>
     /// Saves the open document through the head's <see cref="IFileAccess.SaveAsync"/>: the bytes
     /// <see cref="TokenDocument.Save(System.IO.Stream)"/> writes, so an untouched file is written back exactly as it was read.
+    /// A new file that was never saved (<see cref="IsUntitled"/>) is saved as <see cref="SaveAsAsync"/> saves it.
     /// </summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
-    /// <see langword="false"/> when nothing was written: the head wrote nothing (the user cancelled), or another save was
-    /// still running (<see cref="IsSaving"/>); <see cref="IsDirty"/> is unchanged.
+    /// <see langword="false"/> when nothing was written: the head wrote nothing (the user cancelled), or another file
+    /// command was still running (an open, or a save: <see cref="IsSaving"/>); <see cref="IsDirty"/> is unchanged.
     /// </returns>
     /// <exception cref="InvalidOperationException">No file is open.</exception>
     /// <remarks>What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller.</remarks>
-    public async Task<bool> SaveAsync(CancellationToken cancellationToken = default)
-    {
-        if (Document is not { } document || FileName is not { } name)
-        {
-            throw new InvalidOperationException("No file is open.");
-        }
+    public Task<bool> SaveAsync(CancellationToken cancellationToken = default) => WriteAsync(saveAs: IsUntitled, cancellationToken);
 
-        if (IsSaving)
+    /// <summary>
+    /// Saves the open document where the user chooses, through the head's <see cref="IFileAccess.SaveAsAsync"/>, with the
+    /// bytes <see cref="SaveAsync"/> writes; the chosen file becomes the open file, which later saves write to.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>
+    /// <see langword="false"/> when nothing was written: the user cancelled, the head cannot save, or another file command
+    /// was still running; <see cref="FileName"/>, <see cref="IsUntitled"/> and <see cref="IsDirty"/> are unchanged.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    /// <remarks>What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller.</remarks>
+    public Task<bool> SaveAsAsync(CancellationToken cancellationToken = default) => WriteAsync(saveAs: true, cancellationToken);
+
+    /// <summary>
+    /// Starts a new, empty token file: the document <see cref="TokenDocument.Create()"/> makes, named
+    /// <c>untitled.tokens.json</c> (<see cref="IsUntitled"/>) and clean until it is edited.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>
+    /// <see langword="false"/> when the user keeps unsaved changes, or another file command is still running, leaving the
+    /// current file open.
+    /// </returns>
+    /// <remarks>When the open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first.</remarks>
+    public async Task<bool> NewAsync(CancellationToken cancellationToken = default)
+    {
+        if (fileCommandRunning || !await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true) || fileCommandRunning)
         {
             return false;
         }
 
-        // Set before the await, so a second request (a double click) cannot write the file twice at once.
-        SetSaving(true);
-        var version = document.Version;
-        bool saved;
-        try
-        {
-            saved = await fileAccess.SaveAsync(name, document.ToUtf8Bytes(), cancellationToken).ConfigureAwait(true);
-        }
-        finally
-        {
-            SetSaving(false);
-        }
-
-        // An open that replaced the document while the save ran leaves the new one's state alone.
-        if (!saved || !ReferenceEquals(document, Document))
-        {
-            return saved;
-        }
-
-        savedVersion = version;
-        RaiseIfDirtyChanged();
+        Show(TokenDocument.Create(), UntitledName, untitled: true);
         return true;
     }
 
     /// <summary>Asks the user for a token file and opens it.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
-    /// <see langword="false"/> when the user keeps unsaved changes or cancels the pick, leaving the current file open.
+    /// <see langword="false"/> when the user keeps unsaved changes or cancels the pick, or another file command (an open,
+    /// save or save as) is still running, leaving the current file open.
     /// </returns>
     /// <remarks>
     /// When the open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first. A file whose content has problems (malformed JSON, invalid names, unknown members) still opens; its
@@ -376,27 +539,101 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     {
         // Asked before the head's file picker opens. Resume on the caller's context: PropertyChanged must reach UI
         // bindings on the UI thread.
-        if (!await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true))
+        if (fileCommandRunning || !await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true) || fileCommandRunning)
         {
             return false;
         }
 
-        var file = await fileAccess.OpenAsync(cancellationToken).ConfigureAwait(true);
+        OpenedFile? file;
+        fileCommandRunning = true;
+        try
+        {
+            file = await fileAccess.OpenAsync(cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            fileCommandRunning = false;
+        }
+
         if (file is null)
         {
             return false;
         }
 
-        var document = TokenDocument.Load(file.Content.Span, new TokenLoadOptions { MaxFileSize = MaxFileSize });
-        savedVersion = document.Version;
+        Show(TokenDocument.Load(file.Content.Span, new TokenLoadOptions { MaxFileSize = MaxFileSize }), file.Name, untitled: false);
+        return true;
+    }
+
+    // One file command at a time: the head's dialogs leave its window live, and a head with a file system saves into the
+    // file it last opened or saved as, so an open or a save as finishing inside another command could point later saves
+    // at a file other than the one shown. Set before the first await, so a double click cannot run a command twice.
+    private async Task<bool> WriteAsync(bool saveAs, CancellationToken cancellationToken)
+    {
+        if (Document is not { } document || FileName is not { } name)
+        {
+            throw new InvalidOperationException("No file is open.");
+        }
+
+        if (fileCommandRunning)
+        {
+            return false;
+        }
+
+        fileCommandRunning = true;
+        SetSaving(true);
+        var version = document.Version;
+        string? written;
+        try
+        {
+            var content = document.ToUtf8Bytes();
+            written = saveAs
+                ? await fileAccess.SaveAsAsync(name, content, cancellationToken).ConfigureAwait(true)
+                : await fileAccess.SaveAsync(name, content, cancellationToken).ConfigureAwait(true) ? name : null;
+        }
+        finally
+        {
+            fileCommandRunning = false;
+            SetSaving(false);
+        }
+
+        if (written is null)
+        {
+            return false;
+        }
+
+        savedVersion = version;
+        if (saveAs)
+        {
+            FileName = written;
+            OnPropertyChanged(nameof(FileName));
+            SetUntitled(false);
+        }
+
+        RaiseIfDirtyChanged();
+        return true;
+    }
+
+    // Replaces the open file (none when closed) and shows it from the top, collapsed and with nothing selected.
+    private void Show(TokenDocument? document, string? name, bool untitled)
+    {
+        savedVersion = document?.Version ?? 0;
         Document = document;
-        FileName = file.Name;
+        FileName = name;
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(Document));
+        SetUntitled(untitled);
         Attach(document);
         Rebuild(selectedPath: null, expandedPaths: null);
         RaiseIfDirtyChanged();
-        return true;
+    }
+
+    private void SetUntitled(bool untitled)
+    {
+        if (IsUntitled != untitled)
+        {
+            IsUntitled = untitled;
+            OnPropertyChanged(nameof(IsUntitled));
+        }
     }
 
     private async Task<bool> MayDiscardChangesAsync(CancellationToken cancellationToken) =>
@@ -424,7 +661,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
     private void OnTokensErrorsChanged(TokenErrorsChangedEventArgs e) => OnSetChanged();
 
-    // An edit made through EditValue refreshes once when it returns; any other change to the document refreshes here.
+    // An edit made through the view model (EditValue, an add, a delete, a rename) refreshes once when it returns; any other
+    // change to the document refreshes here.
     private void OnSetChanged()
     {
         if (editing)
@@ -452,7 +690,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
     // Replaces the tree from the set's current listing, so the old listing (and the state of the set it keeps alive) is
     // dropped.
-    private void Rebuild(string? selectedPath, HashSet<string>? expandedPaths)
+    private void Rebuild(string? selectedPath, HashSet<string>? expandedPaths, string? fallbackPath = null)
     {
         var nextNodes = new Dictionary<string, TokenNodeViewModel>(StringComparer.Ordinal);
         var nextRoots = new List<TokenNodeViewModel>();
@@ -476,7 +714,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(Errors));
         OnPropertyChanged(nameof(Roots));
         OnPropertyChanged(nameof(VisibleNodes));
-        var selected = selectedPath is null ? null : nodes.GetValueOrDefault(selectedPath);
+        var selected = (selectedPath is null ? null : nodes.GetValueOrDefault(selectedPath))
+            ?? (fallbackPath is null ? null : nodes.GetValueOrDefault(fallbackPath));
         Select(selected, refresh: true);
     }
 

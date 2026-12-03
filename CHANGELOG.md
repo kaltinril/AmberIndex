@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The `amberindex` command-line tool, the new `AmberIndex.Cli` .NET tool package (`dotnet tool install -g AmberIndex.Cli --prerelease`; it needs the .NET 10 runtime): `check` prints every error and warning with its file, line, column, kind and path and exits 0, 1 or 2; `list` prints token paths and types, filtered with `--type`; `get` prints a token's resolved value through a layer stack; `diff` prints the tokens whose resolved values differ between two files or two layer stacks, and nothing when only formatting differs, plus each token the second side breaks, with its error; `set`, `rename` and `move` edit token files through the library's atomic edits (`set` changes a token's value in the file that writes it last; `rename` and `move` reach every file of a layer stack and rewrite every alias, `$ref` and `$extends`), changing only the edited text, writing nothing when the library refuses the edit, and putting back the files already written when a write fails. `--json` prints one JSON document with a stable schema. The tool expands `*` and `?` in file names itself, so `amberindex check Content/Tuning/*.tokens.json` works in PowerShell and cmd. Native AOT ready, with no reflection.
+- Native AOT downloads on each GitHub Release, for Windows x64, Linux x64 and macOS on Apple silicon: `amberindex-<version>-<rid>.zip` (the command-line tool, needing no .NET) and `AmberIndex.Editor-<version>-<rid>.zip` (the standalone token editor), with `SHA256SUMS.txt`. They are built only on GitHub Actions by the release workflow, which also publishes the `AmberIndex.Cli` package, and each zip and the tool package carry a GitHub build provenance attestation (`gh attestation verify <file> --repo kaltinril/AmberIndex`). They are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper warn before running them.
+- The token editor creates a new, empty token file (**New**), holding exactly what `TokenDocument.Create()` writes, and saves a file under a name you choose (**Save as...**) through the operating system's save dialog; **Save** on a new file asks where, as **Save as...** does.
+- The token editor adds tokens (name, type, value, description) and groups to the selected group, deletes the selected token or group, and renames it, with the library rewriting every alias, `$ref` and `$extends` that names it; an edit the library refuses shows its reason and changes nothing.
+
+### Changed
+
+- The token editor has a calmer, more consistent layout on its Dark Pro theme: one spacing scale and control height, labelled edit and add sections in the details pane, a refused edit shown in a red box beside the controls that caused it, problem messages shown in full, and the unsaved-changes question on a card over a dimmed pane.
+
 ## [0.1.0-preview.2] - 2026-12-02
 
 ### Changed
@@ -39,7 +50,7 @@ Performance:
 - A mapped `float` member now accepts every number `GetSingle` accepts, including values just above `float.MaxValue` that round to it (such as `3.4028235e38`), in the generator and in `AmberIndex.Reflection`; only a true overflow (such as `1e39`) is `ConversionFailed`.
 - `AmberIndex.Reflection`'s `Create` now sets a C# `required` member that is also a constructor parameter from its token after construction, as generated code does, so the token's value stands instead of what the constructor made of it.
 
-## [0.1.0-preview.1] - 2026-11-30
+## [0.1.0-preview.1] - 2026-12-01
 
 ### Added
 

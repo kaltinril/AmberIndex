@@ -54,6 +54,17 @@ On this machine the native link step fails with `'vswhere.exe' is not recognized
 
 The publish must finish with zero IL2xxx/IL3xxx warnings (they are errors). Do not pass `-p:PublishAot=true` on the command line: `PublishAot` is set in the smoke project, and a command-line value reaches the core's `netstandard2.0` restore and fails with NETSDK1207.
 
+For any change under `tools/AmberIndex.Cli/`, the command-line tool's Native AOT publish, and the tool package check below. `dotnet test` covers the commands but not the published binary; CI's `Binaries / CLI Native AOT (<rid>)` jobs (`.github/workflows/binaries.yml`) publish and run it on all three systems, but only on PRs into `main`. `PublishAot` is set in the csproj (same NETSDK1207 reason), and the same `vswhere.exe` PATH fix applies. The release zip names the binary `amberindex`; locally it stays `AmberIndex.Cli`.
+
+```bash
+dotnet publish tools/AmberIndex.Cli/AmberIndex.Cli.csproj -c Release -r win-x64 -o artifacts/cli-aot   # zero IL2xxx/IL3xxx (warnings are errors)
+artifacts/cli-aot/AmberIndex.Cli.exe check docs/articles/examples/game.tokens.json                     # exit 0, "1 file checked: 0 errors, 0 warnings"
+artifacts/cli-aot/AmberIndex.Cli.exe get Enemy.Boss.Speed docs/articles/examples/game.tokens.json docs/articles/examples/hard.tokens.json   # prints 180
+cp docs/articles/examples/game.tokens.json artifacts/cli-aot/edit.tokens.json                          # an edit writes its file: run it on a copy
+artifacts/cli-aot/AmberIndex.Cli.exe set Enemy.Speed 150 artifacts/cli-aot/edit.tokens.json           # prints the file's name
+artifacts/cli-aot/AmberIndex.Cli.exe check artifacts/cli-aot/edit.tokens.json                         # exit 0
+```
+
 The browser-wasm publish smoke (CI's `browser-wasm publish smoke` job) needs no workload and publishes trimmed with the whole core rooted, so any trim warning anywhere in the core fails it; publish success with zero IL2xxx/IL3xxx warnings is the bar (the output is not run). The project is not in `AmberIndex.slnx`, so solution builds skip it.
 
 ```bash
@@ -73,6 +84,12 @@ After a change to the generator package or its build files, the generator packag
 
 ```bash
 pwsh eng/Test-GeneratorPackage.ps1
+```
+
+After a change under `tools/AmberIndex.Cli/` (CI's `CLI tool package (<os>)` jobs run it on PRs into `main`), the tool package check: it packs the `AmberIndex.Cli` .NET tool into a temporary feed, installs it from there alone with `dotnet tool install --tool-path`, and runs `amberindex --help` and `amberindex check` on the CLI article's example; it must print `Tool package smoke OK`. `-PackageFolder <folder>` installs an already packed `AmberIndex.Cli.<version>.nupkg` from that folder instead (the release workflow's use).
+
+```bash
+pwsh eng/Test-ToolPackage.ps1
 ```
 
 The package spike packs the core into a temporary feed and runs `samples/PackageSpike` against it; it must print `Package spike OK`.
@@ -96,6 +113,20 @@ docfx is a local tool; output goes to `docs/_site`. Any warning, including a bro
 ```bash
 dotnet tool restore && dotnet docfx docs/docfx.json --warningsAsErrors
 ```
+
+## Editor checks
+
+For any change under `apps/` or `src/AmberIndex.Editor.Core/`. CI's `editor.yml` (Gum check and build) and the `Binaries / Editor Native AOT (<rid>)` jobs run only on PRs into `main`, so a feature branch into `develop` runs these locally. The full commands, the snapshot flags (`--select`, `--jump-error`, `--edit`, `--add-group`, `--add-token` with `--type`, `--value` and `--description`, `--rename`, `--delete`, `--save`, `--new`, `--save-as`) and the AOT warning gate are in `apps/README.md`; the editor core tests run in the normal solution test run.
+
+```bash
+dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json   # must print []
+dotnet build apps/AmberIndex.Editor.slnx
+dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -r win-x64 -o artifacts/editor-aot | tee publish.log
+bash apps/aot-warning-gate.sh publish.log                                               # no warning outside aot-known-warnings.txt
+dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/file.tokens.json --snapshot editor.png
+```
+
+Look at the snapshot PNG: it is the only check that the UI renders. The publish needs the same `vswhere.exe` PATH fix as the Native AOT smoke above.
 
 ## On demand
 

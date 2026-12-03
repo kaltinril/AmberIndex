@@ -106,7 +106,7 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 - **`netstandard2.0`** for Unity (Mono and IL2CPP) and every other older or limited .NET runtime, so it runs wherever the consumers run. No `Reflection.Emit` and no reflection that IL2CPP stripping could break.
 - No dependencies beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0` (in-box on .NET 10). Unity does not include `System.Text.Json`, so a Unity project ships that package's DLLs next to AmberIndex's. JSON is read with `Utf8JsonReader`/`JsonDocument`, never reflection-based serialization.
 - Tests run on .NET 10 and .NET Framework 4.8 (which exercises the `netstandard2.0` build).
-- `TokenFileWatcher` is unavailable in the browser (`[UnsupportedOSPlatform("browser")]`) and may be unavailable on some Unity platforms; those builds reload through `Reload(...)` instead.
+- `TokenFileWatcher` is not available in the browser or on iOS and tvOS (`[UnsupportedOSPlatform]`) and may be unavailable on some Unity platforms; those builds reload through `Reload(...)` instead.
 
 ## Installation
 
@@ -117,6 +117,8 @@ dotnet add package AmberIndex --prerelease
 Every release is a prerelease until 1.0, so `--prerelease` (or an explicit `--version`) is needed. The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
 
 Tooling that cannot run a source generator can add the optional `AmberIndex.Reflection` package, which writes objects as tokens and maps tokens into objects through reflection, by the same rules and attributes as the generators. It is opt-in and **not for Native AOT, trimmed apps or Unity IL2CPP** (its entry points warn with IL2026 and IL3050); the `AmberIndex.Generators` source generators are the recommended path. See [Native AOT and trimming](docs/articles/aot-and-trimming.md#the-optional-reflection-package).
+
+The `amberindex` command-line tool checks, queries, diffs and edits token files from a terminal or a CI job. From the release after `0.1.0-preview.2` it ships as the `AmberIndex.Cli` .NET tool (`dotnet tool install -g AmberIndex.Cli --prerelease`) and as Native AOT zips on each GitHub Release, beside the standalone token editor's; see [the command-line tool](docs/articles/cli.md#install) and [the token editor](docs/articles/editor.md#download).
 
 ## Usage
 
@@ -148,7 +150,7 @@ TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text
 document.Save(output);
 ```
 
-The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [hot reload and threading](docs/articles/hot-reload.md), [typed accessors](docs/articles/typed-accessors.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md), [Unity](docs/articles/unity.md) and [moving from the AnimationEditor parser](docs/articles/animation-editor.md); the C# snippets in them are compiled and run by the test suite, apart from the generated-code example in the typed accessors article.
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [hot reload and threading](docs/articles/hot-reload.md), [typed accessors](docs/articles/typed-accessors.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [the command-line tool](docs/articles/cli.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md), [Unity](docs/articles/unity.md) and [moving from the AnimationEditor parser](docs/articles/animation-editor.md); the C# snippets in them are compiled and run by the test suite, apart from the generated-code example in the typed accessors article.
 
 ## Building from source
 

@@ -2,8 +2,6 @@
 
 Runs the tests and reports results. Tests run on xUnit v3 in Microsoft.Testing.Platform mode, so projects and solutions are passed with `--project` / `--solution`, and VSTest flags such as `--logger` do not exist.
 
-If the solution does not exist yet, say so instead of running anything.
-
 ## Full suite (the bar for any change to the reader, writer, resolver, layers, handles or events)
 
 ```bash
