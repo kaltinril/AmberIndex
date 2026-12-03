@@ -1,0 +1,199 @@
+name: Binaries
+
+# The Native AOT downloads (Q35: built only on GitHub Actions, never on a developer's machine): the standalone editor's
+# desktop head and the amberindex tool for win-x64, linux-x64 and osx-arm64, each zipped and uploaded as a workflow
+# artifact named for its zip. ci.yml calls this on every pull request into main and push to main, and release.yml calls
+# it before it publishes, so the release attaches zips built by the path every PR into main has run. Check names are
+# "<caller job name> / <job name>" (for example "Binaries / CLI Native AOT (win-x64)"); renaming a job here renames
+# required checks on main (project_facts.md, Repo and git).
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  editor:
+    name: Editor Native AOT (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+          # macos-latest runs on Apple silicon; Native AOT links with the runner's Xcode toolchain.
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dotnet-cached
+        with:
+          cache-name: editor-aot-${{ matrix.rid }}
+
+      - name: Install Native AOT prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      # The desktop csproj sets PublishAot and TrimmerSingleWarn=false, and logs trim and AOT warnings as
+      # warnings while publishing, so a publish error (not a warning) is what fails this step.
+      - name: Publish
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release \
+            -r ${{ matrix.rid }} -o artifacts/editor-aot | tee publish.log
+
+      # F04.9: fails on any trim (IL2xxx) or AOT (IL3xxx) warning that apps/aot-known-warnings.txt does not
+      # list. The listed ones are upstream (Gum, KNI and their dependencies), recorded in
+      # upstream_outstanding_issues.md, and still printed here and in the job summary.
+      - name: Trim and AOT warning gate
+        shell: bash
+        run: bash apps/aot-warning-gate.sh publish.log
+
+      # The publish folder with its Content/ and native libraries, under one top-level folder named for the zip.
+      # Debug symbols (.pdb, .dbg, .dSYM) are left out: nothing needs them to run, and the native ones are large.
+      - name: Stage
+        shell: bash
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if [ "$(printf '%s\n' "$version" | grep -c .)" != 1 ]; then
+            echo "::error::Expected exactly one <Version> in Directory.Build.props."
+            exit 1
+          fi
+          name="AmberIndex.Editor-$version-${{ matrix.rid }}"
+          mkdir -p "artifacts/stage/$name"
+          (cd artifacts/editor-aot && tar --exclude='*.pdb' --exclude='*.dbg' --exclude='*.dSYM' -cf - .) \
+            | (cd "artifacts/stage/$name" && tar -xf -)
+          cp LICENSE "artifacts/stage/$name/"
+          echo "ZIP_NAME=$name" >> "$GITHUB_ENV"
+
+      - name: Zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory("$PWD/artifacts/stage/$env:ZIP_NAME", "$PWD/artifacts/$env:ZIP_NAME.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
+
+      # zip keeps the Unix execute bits, which unzip restores.
+      - name: Zip
+        if: runner.os != 'Windows'
+        shell: bash
+        run: (cd artifacts/stage && zip -r -X -q "../$ZIP_NAME.zip" "$ZIP_NAME")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: artifacts/${{ env.ZIP_NAME }}.zip
+          if-no-files-found: error
+
+  cli:
+    name: CLI Native AOT (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            binary: AmberIndex.Cli.exe
+            command: amberindex.exe
+          - os: ubuntu-latest
+            rid: linux-x64
+            binary: AmberIndex.Cli
+            command: amberindex
+          # macos-latest runs on Apple silicon; Native AOT links with the runner's Xcode toolchain.
+          - os: macos-latest
+            rid: osx-arm64
+            binary: AmberIndex.Cli
+            command: amberindex
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dotnet-cached
+        with:
+          cache-name: cli-aot-${{ matrix.rid }}
+
+      - name: Install Native AOT prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      # Trim (IL2xxx) and AOT (IL3xxx) warnings are errors, so a warning fails this step. PublishAot is set in the
+      # csproj; passing -p:PublishAot=true here would reach the core's netstandard2.0 restore (NETSDK1207).
+      - name: Publish
+        run: dotnet publish tools/AmberIndex.Cli/AmberIndex.Cli.csproj -c Release -r ${{ matrix.rid }} -o artifacts/cli-aot
+
+      # The binary is named amberindex in the zip. The assembly cannot be: amberindex.dll beside AmberIndex.dll is one
+      # file on a case-insensitive file system (phase-12-cli-tool.md, Decisions), and a Native AOT binary has no
+      # assembly beside it.
+      - name: Stage
+        shell: bash
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if [ "$(printf '%s\n' "$version" | grep -c .)" != 1 ]; then
+            echo "::error::Expected exactly one <Version> in Directory.Build.props."
+            exit 1
+          fi
+          name="amberindex-$version-${{ matrix.rid }}"
+          mkdir -p "artifacts/stage/$name"
+          cp "artifacts/cli-aot/${{ matrix.binary }}" "artifacts/stage/$name/${{ matrix.command }}"
+          cp LICENSE "artifacts/stage/$name/"
+          echo "ZIP_NAME=$name" >> "$GITHUB_ENV"
+
+      # The staged binary, exactly as it ships, on the CLI article's example files: a check, a read through a layer
+      # stack, and an edit written in place (on a copy) that checks clean afterwards.
+      - name: Run the binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool="artifacts/stage/$ZIP_NAME/${{ matrix.command }}"
+          examples=docs/articles/examples
+          "$tool" --help > /dev/null
+          "$tool" check "$examples/game.tokens.json"
+          # The tool ends lines with the OS's line break.
+          value=$("$tool" get Enemy.Boss.Speed "$examples/game.tokens.json" "$examples/hard.tokens.json" | tr -d '\r')
+          if [ "$value" != 180 ]; then
+            echo "::error::amberindex get printed '$value', expected 180."
+            exit 1
+          fi
+          cp "$examples/game.tokens.json" artifacts/edit.tokens.json
+          "$tool" set Enemy.Speed 150 artifacts/edit.tokens.json
+          "$tool" check artifacts/edit.tokens.json
+          value=$("$tool" get Enemy.Speed artifacts/edit.tokens.json | tr -d '\r')
+          if [ "$value" != 150 ]; then
+            echo "::error::amberindex get after set printed '$value', expected 150."
+            exit 1
+          fi
+
+      - name: Zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory("$PWD/artifacts/stage/$env:ZIP_NAME", "$PWD/artifacts/$env:ZIP_NAME.zip", [System.IO.Compression.CompressionLevel]::Optimal, $true)
+
+      # zip keeps the Unix execute bit, which unzip restores.
+      - name: Zip
+        if: runner.os != 'Windows'
+        shell: bash
+        run: (cd artifacts/stage && zip -r -X -q "../$ZIP_NAME.zip" "$ZIP_NAME")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: artifacts/${{ env.ZIP_NAME }}.zip
+          if-no-files-found: error

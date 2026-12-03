@@ -25,7 +25,20 @@ It is built with [Gum](https://github.com/vchelaru/Gum) on KNI and runs on the d
 
 Saving writes the document's own text, as [Editing and saving](editing.md) describes: indentation, key order, number spelling, comments and line endings stay as they were, and only the values you changed are different.
 
-## Run it
+## Download
+
+From each release after `0.1.0-preview.2`, the [GitHub Release](https://github.com/kaltinril/AmberIndex/releases) has the editor as a Native AOT program that needs no .NET installed: `AmberIndex.Editor-<version>-win-x64.zip`, `-linux-x64.zip` and `-osx-arm64.zip` (macOS on Apple silicon). Unzip it anywhere and run `AmberIndex.Editor.Desktop` (`AmberIndex.Editor.Desktop.exe` on Windows) from its folder, keeping the `Content` folder and libraries beside it; a token file named on the command line opens at startup. On macOS it is a plain program, not an app bundle, so start it from Terminal.
+
+Every zip is built by the repository's release workflow on GitHub Actions, never on a developer's machine, and carries a GitHub build provenance attestation that ties it to that workflow run; the release's `SHA256SUMS.txt` lists each zip's SHA-256. To check a download:
+
+```bash
+gh attestation verify AmberIndex.Editor-<version>-win-x64.zip --repo kaltinril/AmberIndex
+```
+
+> [!WARNING]
+> The editor is not code-signed yet. Windows SmartScreen may warn before it runs ("More info", then "Run anyway"), and macOS Gatekeeper blocks a downloaded program until you allow it (System Settings > Privacy & Security > Open Anyway, or `xattr -dr com.apple.quarantine <folder>`).
+
+## Run it from source
 
 The editor lives in the repository's `apps/` folder, with its own solution, so the library's build never depends on KNI
 or Gum. From a clone of the repository:

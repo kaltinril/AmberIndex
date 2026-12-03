@@ -39,8 +39,9 @@ dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.cs
 dotnet run --project apps/samples/KniDesktop/AmberIndex.Samples.KniDesktop.csproj -- apps/samples/KniDesktop/Content
 ```
 
-CI: `.github/workflows/editor.yml` runs `gumcli check`, builds the solution, and publishes the desktop head with
-Native AOT on win-x64, linux-x64 and osx-arm64, failing on any new trim or AOT warning (see below).
+CI: `.github/workflows/editor.yml` runs `gumcli check` and builds the solution; `.github/workflows/binaries.yml`, which
+`ci.yml` calls on every pull request into `main`, publishes the desktop head with Native AOT on win-x64, linux-x64 and
+osx-arm64, failing on any new trim or AOT warning (see below), and zips each publish.
 
 ## Native AOT (desktop head)
 
@@ -59,6 +60,18 @@ bash apps/aot-warning-gate.sh publish.log
 
 Use `-r linux-x64` or `-r osx-arm64` on those systems. Publish from a clean `obj/` when checking warnings: a native
 compile that MSBuild finds up to date prints none.
+
+## Downloads
+
+The editor downloads are the zips `binaries.yml` makes, `AmberIndex.Editor-<version>-<rid>.zip` for win-x64,
+linux-x64 and osx-arm64: the publish folder (its `Content/` and native libraries, without debug symbols) plus
+`LICENSE`. They are built only on GitHub Actions, never on a developer's machine, so every download has a build record
+that is not the owner's machine; `release.yml` attaches them to the GitHub Release with `SHA256SUMS.txt` and a build
+provenance attestation for each (`gh attestation verify <zip> --repo kaltinril/AmberIndex`). A local publish is for
+checking warnings and trying the binary, never for shipping. They are not code-signed yet, so Windows SmartScreen and
+macOS Gatekeeper warn about them; `docs/articles/editor.md` tells users how to run them anyway.
+
+## The AOT warning gate
 
 `aot-warning-gate.sh` fails on any IL2xxx or IL3xxx warning not listed in `aot-known-warnings.txt`. That list
 holds only warnings inside Gum, KNI and their dependencies that do not affect the editor (each entry says why) and

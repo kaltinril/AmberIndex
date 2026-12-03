@@ -1,7 +1,8 @@
 name: Editor
 
-# The Gum-based token editor (apps/) has its own solution and packages, so it builds here and never in
-# ci.yml; the core CI and AmberIndex.slnx stay free of KNI and Gum.
+# The Gum-based token editor (apps/) has its own solution and packages, so its Gum check and build run here and never
+# in ci.yml; the core CI and AmberIndex.slnx stay free of KNI and Gum. Its Native AOT publish per RID, through the
+# trim and AOT warning gate, is binaries.yml, which ci.yml calls on every pull request into main.
 # It compiles the core and the editor core through project references, so their changes run it too.
 on:
   pull_request:
@@ -58,46 +59,3 @@ jobs:
 
       - name: Build
         run: dotnet build apps/AmberIndex.Editor.slnx -c Release
-
-  aot-publish:
-    name: Desktop Native AOT publish (${{ matrix.rid }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            rid: win-x64
-          - os: ubuntu-latest
-            rid: linux-x64
-          # macos-latest runs on Apple silicon; Native AOT links with the runner's Xcode toolchain.
-          - os: macos-latest
-            rid: osx-arm64
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-dotnet-cached
-        with:
-          cache-name: editor-aot-${{ matrix.rid }}
-
-      - name: Install Native AOT prerequisites
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
-
-      # The desktop csproj sets PublishAot and TrimmerSingleWarn=false, and logs trim and AOT warnings as
-      # warnings while publishing, so a publish error (not a warning) is what fails this step.
-      - name: Publish
-        shell: bash
-        run: |
-          set -o pipefail
-          dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release \
-            -r ${{ matrix.rid }} -o artifacts/editor-aot | tee publish.log
-
-      # F04.9: fails on any trim (IL2xxx) or AOT (IL3xxx) warning that apps/aot-known-warnings.txt does not
-      # list. The listed ones are upstream (Gum, KNI and their dependencies), recorded in
-      # upstream_outstanding_issues.md, and still printed here and in the job summary.
-      - name: Trim and AOT warning gate
-        shell: bash
-        run: bash apps/aot-warning-gate.sh publish.log
