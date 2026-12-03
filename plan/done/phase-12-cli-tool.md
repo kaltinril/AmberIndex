@@ -1,6 +1,6 @@
 # Phase 12: Command-line tool
 
-> **Status**: In Progress
+> **Status**: Complete
 
 **Goal:** A developer or CI job checks, queries, diffs and safely edits token files from the command line (`amberindex check Content/Tuning/*.tokens.json --json`), with machine-readable output and meaningful exit codes.
 
@@ -41,7 +41,7 @@
 
 ### F12.4 Distribution
 
-- [ ] T12.4.1 Pack as a .NET tool and publish AOT binaries per RID through Phase 16's release workflow. **Accept:** `dotnet tool install` works from a local feed; AOT binaries run on each OS in CI.
+- [x] T12.4.1 Pack as a .NET tool and publish AOT binaries per RID through Phase 16's release workflow. **Accept:** `dotnet tool install` works from a local feed; AOT binaries run on each OS in CI. Done: `AmberIndex.Cli` packs as a framework-dependent .NET tool (command `amberindex`); `eng/Test-ToolPackage.ps1` installs it from a local feed with `--tool-path` and runs it, in `ci.yml`'s `CLI tool package (<os>)` jobs on each OS and in `release.yml` before the push. `.github/workflows/binaries.yml` publishes the tool and the editor with Native AOT for win-x64, linux-x64 and osx-arm64, runs the `amberindex` binary on the article's example files and zips each; `ci.yml` calls it on every PR into `main` and `release.yml` calls it before it publishes, then attests the zips and the tool package and attaches the zips and `SHA256SUMS.txt` to the GitHub Release (T16.3.1).
 
 ## Done when
 
@@ -65,7 +65,13 @@
   - A file is written through `IFileSource.Write`; on the disk that is the editor's `InPlaceFileWriter`, compiled into the tool by `<Compile Include Link>` from `src/AmberIndex.Editor.Core`, so the tool and the editor save one way (in place, attributes and links kept, a backup until the write completes). When one of several files cannot be written, the files already written get their previous bytes back and the run exits 2, so an edit never lands in some layers only.
   - An argument that starts with `-` and a digit is an operand, so `set Enemy.Speed -5 file` needs no `--`.
   - The tool expands `*` and `?` in a file argument's file name (never a folder) when the argument names no existing file, through `IFileSource.Exists` and `GetFileNames`: `FileSystemName.MatchesSimpleExpression`, case-sensitive on every OS so a pattern selects the same files everywhere, matches sorted ordinally; a pattern nothing matches exits 2. Every file argument expands: each match of a positional `check` file is checked on its own, and a pattern in a stack adds its matches in order.
-  - The Native AOT publish of the tool (zero IL2xxx and IL3xxx, then the binary run once on a token file) is a local check in the `local-test` skill until F12.4 adds its CI job on each OS.
+  - The Native AOT publish of the tool (zero IL2xxx and IL3xxx, then the binary run on a token file) is also a local check in the `local-test` skill, because the binaries workflow runs only on PRs into `main`.
+- F12.4, decided by recommendation where the plan and the design doc are silent:
+  - The tool package is one framework-dependent .NET tool (`PackAsTool`, a `DotnetTool` package with `tools/net10.0/any`), not .NET 10's RID-specific or Native AOT tool packages. It installs with plain `dotnet tool install -g AmberIndex.Cli` on every OS and architecture with the .NET 10 runtime, from any SDK that can install tools; the RID-specific form needs the .NET 10 SDK to install, a pack of each RID on its own OS collected into the release job, and a pointer package that must reach nuget.org after every RID package (a pointer published first breaks every install), plus a nuget.org package ID per RID. The Native AOT builds ship as the release zips instead. With no `ToolPackageRuntimeIdentifiers`, the csproj's `PublishAot` leaves the pack framework-dependent.
+  - The tool package carries no `.snupkg`: its `.pdb` files are inside it.
+  - The release zips are `amberindex-<version>-<rid>.zip` and `AmberIndex.Editor-<version>-<rid>.zip`, each one top-level folder of that name with `LICENSE`. The tool's binary is renamed `amberindex` (`amberindex.exe`) in the zip, where no `AmberIndex.dll` sits beside it; the editor zip is its publish folder. Debug symbols (`.pdb`, `.dbg`, `.dSYM`) stay out, since nothing needs them to run and the native ones are large. Windows zips through .NET's `ZipFile` (forward-slash entry names), Linux and macOS through `zip`, which keeps the execute bit.
+  - One reusable workflow, `binaries.yml`, builds every zip, and both `ci.yml` (every PR into `main` and push to `main`) and `release.yml` call it, so the release attaches files built by the path every PR into `main` has run; `editor.yml`'s AOT publish job moved into it. The release job `needs` it, so a failed binary stops the release before anything is published.
+  - Attestation (`actions/attest`, build provenance; `actions/attest-build-provenance` v4 is a wrapper over it whose README sends new workflows there) runs in the release job only, over the six zips and the tool package, so pull request builds create no attestations; only that job holds `attestations: write`. A re-run that finds the GitHub Release already there replaces its files (`--clobber`), so every attached file matches that run's checksums and attestations.
 
 ## Open questions
 

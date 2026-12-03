@@ -1,7 +1,8 @@
 name: CI
 
-# The full matrix (every OS, the net48 netstandard2.0 host, the Native AOT and browser-wasm smokes, the package checks)
-# runs only on pull requests into main and pushes to main. A pull request into develop runs develop.yml alone (one
+# The full matrix (every OS, the net48 netstandard2.0 host, the Native AOT and browser-wasm smokes, the package checks,
+# the amberindex tool package, and the release's Native AOT zips through binaries.yml) runs only on pull requests into
+# main and pushes to main. A pull request into develop runs develop.yml alone (one
 # restore, build and dotnet test job), and nothing runs on a plain push to develop.
 on:
   pull_request:
@@ -22,9 +23,10 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
 jobs:
-  # Branch protection on main requires every job below by its exact display name (each matrix leg separately; the
-  # list is in project_facts.md, Repo and git). Renaming, adding or removing a job or matrix leg means updating the
-  # required checks in the same PR, or every PR waits forever for a check that never reports.
+  # Branch protection on main requires jobs below by their exact display names (each matrix leg separately; a job of the
+  # called binaries workflow reports as "Binaries / <its name>"; the list is in project_facts.md, Repo and git).
+  # Renaming or removing a required job or matrix leg means updating the required checks in the same PR, or every PR
+  # waits forever for a check that never reports.
   build-test:
     name: Build and test (${{ matrix.os }})
     strategy:
@@ -144,6 +146,35 @@ jobs:
       - name: Run the published binary
         shell: bash
         run: ./artifacts/aot-smoke/${{ matrix.binary }}
+
+  # T12.4.1: the amberindex .NET tool package installs from a local folder feed with dotnet tool install and runs, on
+  # each OS (the package is framework-dependent; the command shim is per OS).
+  cli-tool:
+    name: CLI tool package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-dotnet-cached
+        with:
+          cache-name: cli-tool
+
+      - name: Pack, install and run the tool
+        shell: pwsh
+        run: ./eng/Test-ToolPackage.ps1
+
+  # Q35: the editor and amberindex Native AOT zips the release attaches, built and run here exactly as release.yml
+  # builds them.
+  binaries:
+    name: Binaries
+    uses: ./.github/workflows/binaries.yml
 
   wasm-smoke:
     name: browser-wasm publish smoke

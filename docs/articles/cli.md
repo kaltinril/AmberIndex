@@ -2,8 +2,31 @@
 
 `amberindex` checks, lists, queries, diffs and edits token files from a terminal or a CI job, with the library's own reading, resolving and editing. It prints plain lines by default and one JSON document with `--json`, and its exit code says what it found.
 
-> [!NOTE]
-> The tool is built in `tools/AmberIndex.Cli` and runs with `dotnet run --project tools/AmberIndex.Cli -- <arguments>`. It is not published yet: the `AmberIndex.Cli` .NET tool package and the Native AOT binaries come in a later release.
+## Install
+
+The tool ships two ways, both from each release after `0.1.0-preview.2`. Until such a release is out, run it from a clone of the repository with `dotnet run --project tools/AmberIndex.Cli -- <arguments>`.
+
+**As a .NET tool**, the `AmberIndex.Cli` package on nuget.org. It needs the .NET 10 runtime and runs on any system that has it:
+
+```bash
+dotnet tool install -g AmberIndex.Cli --prerelease
+amberindex --help
+```
+
+`--prerelease` is needed while every version is a preview. To pin the version a repository or CI job uses, install it as a local tool instead (`dotnet new tool-manifest`, then `dotnet tool install AmberIndex.Cli --prerelease`) and run it as `dotnet amberindex`.
+
+**As a Native AOT program** that needs no .NET at all: each [GitHub Release](https://github.com/kaltinril/AmberIndex/releases) has `amberindex-<version>-win-x64.zip`, `-linux-x64.zip` and `-osx-arm64.zip` (macOS on Apple silicon). Each holds one folder with the program, `amberindex` (`amberindex.exe` on Windows), and the licence; put the folder on your `PATH`. The release's `SHA256SUMS.txt` lists each zip's SHA-256.
+
+Every zip and the tool package are built by the repository's release workflow on GitHub Actions, never on a developer's machine, and each carries a GitHub build provenance attestation that ties it to that workflow run. To check a download:
+
+```bash
+gh attestation verify amberindex-<version>-linux-x64.zip --repo kaltinril/AmberIndex
+```
+
+> [!WARNING]
+> The programs are not code-signed yet. Windows SmartScreen may warn before running `amberindex.exe`, and macOS Gatekeeper blocks a downloaded `amberindex` until you allow it (System Settings > Privacy & Security > Open Anyway, or `xattr -d com.apple.quarantine amberindex`). The .NET tool package is not affected.
+
+## Example files
 
 The examples use the two files from [Layers and overrides](layers.md):
 
