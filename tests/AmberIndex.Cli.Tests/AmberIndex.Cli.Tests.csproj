@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The amberindex tool end to end, in process: arguments in, exit code and output out, token files from memory. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Cli.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <!-- The token files the CLI article runs its commands on, embedded so CliArticleTests never reads the disk. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../docs/articles/examples/game.tokens.json;../../docs/articles/examples/hard.tokens.json" LogicalName="DocExamples/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../tools/AmberIndex.Cli/AmberIndex.Cli.csproj" />
+  </ItemGroup>
+
+</Project>

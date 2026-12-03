@@ -93,6 +93,8 @@ Decisions made, with the why; consult before re-litigating anything. One per lin
 - New JSON text is written by an internal writer escaping only `"`, backslash and controls (`Writing/JsonText.cs`, `NewMemberText.cs`), not `Utf8JsonWriter`, because its encoders escape every non-ASCII character.
 - `TokenDocument.Create()`/`Create(TokenFormatting)` gives `{}` and a line break, with `TokenFormatting` the fallback style wherever the file gives no sample, because a file created with tabs should keep writing tabs.
 - Value edits were built first and structural edits with the editor, because value edits are what hot-reload tooling needed first.
+- The `amberindex` tool parses its arguments by hand and writes JSON with `Utf8JsonWriter` (relaxed escaping), not an argument-binding library or a serializer, because it ships as Native AOT and a new package needs the owner (phase-12-cli-tool.md, Decisions).
+- `amberindex diff` is the set's own snapshot diff (`SetLayers` from one stack to the other, read through `Changed`), not a second comparison, so the tool and a hot reload agree on what changed; it exits 1 on a difference, as `diff(1)` does, so CI can gate on drift (phase-12-cli-tool.md, Decisions).
 
 ## Packaging and versioning
 
