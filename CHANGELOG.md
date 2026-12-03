@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Added
 
 - The `amberindex` command-line tool, the new `AmberIndex.Cli` .NET tool package (`dotnet tool install -g AmberIndex.Cli --prerelease`; it needs the .NET 10 runtime): `check` prints every error and warning with its file, line, column, kind and path and exits 0, 1 or 2; `list` prints token paths and types, filtered with `--type`; `get` prints a token's resolved value through a layer stack; `diff` prints the tokens whose resolved values differ between two files or two layer stacks, and nothing when only formatting differs, plus each token the second side breaks, with its error; `set`, `rename` and `move` edit token files through the library's atomic edits (`set` changes a token's value in the file that writes it last; `rename` and `move` reach every file of a layer stack and rewrite every alias, `$ref` and `$extends`), changing only the edited text, writing nothing when the library refuses the edit, and putting back the files already written when a write fails. `--json` prints one JSON document with a stable schema. The tool expands `*` and `?` in file names itself, so `amberindex check Content/Tuning/*.tokens.json` works in PowerShell and cmd. Native AOT ready, with no reflection.
