@@ -33,7 +33,7 @@ Automate the AmberIndex release from version bump through PR. Publishing is the 
 2. A **Trusted Publishing policy** on nuget.org (account menu > Trusted Publishing): repository owner `kaltinril`, repository `AmberIndex`, workflow file `release.yml`, and the environment `release` if the owner protects it (item 4). It lets the workflow exchange GitHub's OIDC token for a short-lived API key; no API key is stored anywhere.
 3. The nuget.org user name that owns the policy (`Kaltinril`) is written in `release.yml`'s login step (`user:`); it is public, so no secret holds it. Change it there if the owning account changes.
 4. Optional: protection rules on the **`release`** environment (Settings > Environments), for example a required reviewer. The workflow names that environment, so GitHub creates it, unprotected, on the first run if it does not exist.
-5. The policy's **scopes** (nuget.org, Trusted Publishing, Select Scopes) must allow publishing **new packages** as well as new versions for every package ID the workflow pushes, or its glob must match them. Check once before the first release that ships `AmberIndex.Cli`, a new package ID; after that only new versions are pushed until another package is added.
+5. The policy's glob ends in `*` and matches every `AmberIndex` package ID, `AmberIndex.Cli` included (owner, 2026-12-02), so a new package ID that starts with `AmberIndex` needs no change on nuget.org. A package ID outside that pattern needs the policy widened first, or its push is refused.
 6. Optional: an **`AmberIndex.*` package ID prefix reservation** on nuget.org (requested from the nuget.org team, see nuget.org's ID prefix reservation docs), so only the owner can publish under that prefix and the packages show as verified.
 
 ## Steps
