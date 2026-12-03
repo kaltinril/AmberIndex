@@ -86,7 +86,7 @@ The next person starts with CLAUDE.md and these three files and nothing else.
 
 - A check that cannot run under `dotnet test` is registered where it will be found: a CI job, or a documented command plus a `/release` step; adding the check is not finishing the work. An opt-in check says so where it is registered, with the reason and the exact command.
 - A release-time chore goes into `/release` in the PR that creates it. A new always-on obligation goes in CLAUDE.md or here, never in a phase doc.
-- Renaming, adding or removing a `ci.yml` job or matrix leg updates `main`'s required checks in the same PR (list in `project_facts.md`, Repo and git): a required check nobody reports blocks every PR; a job off the list gates nothing.
+- Renaming, adding or removing a `ci.yml` or `binaries.yml` job or matrix leg updates `main`'s required checks in the same PR (list in `project_facts.md`, Repo and git): a required check nobody reports blocks every PR; a job off the list gates nothing.
 - Write what you learned into the three files before the session ends. A handoff starts from a clean run: `dotnet test` without a hang, a clean `git status`.
 
 ## Maintaining the three source-of-truth files
