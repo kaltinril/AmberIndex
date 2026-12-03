@@ -24,7 +24,8 @@ dotnet build apps/AmberIndex.Editor.slnx
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json
-# Off-screen snapshot: never shows a window or takes input. Opens the file (or with --new starts one), applies the steps
+# Off-screen snapshot: never shows a window or takes input. Opens the file (or with --new starts one; with neither it shows
+# the empty start), applies the steps
 # in this order through the editor's own handlers (--select, the errors pane's jump --jump-error, typing into the value box
 # and Apply --edit, the add form's Add group --add-group and Add token --add-token with --type, --value and --description,
 # Rename --rename and Delete --delete on the selection, Save as to the path given with --save-as instead of the dialog,

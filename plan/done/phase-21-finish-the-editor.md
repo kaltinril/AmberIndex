@@ -1,6 +1,6 @@
 # Phase 21: Finish the standalone editor
 
-> **Status**: In Progress
+> **Status**: Complete
 
 **Goal:** The standalone editor meets the owner's bar, "load, edit, create and save token files in an easy-to-use UI": a user creates a new token file, adds, deletes and renames tokens and groups, edits values and saves, in a decent theme. Today it loads, browses, edits values and saves (Phase 04).
 
@@ -41,8 +41,8 @@
 
 ### F21.4 Theme
 
-- [ ] T21.4.1 Decide the look within the Dark Pro theme (spacing, type scale, focus and hover states, the add and rename dialogs), with a `--snapshot` of each screen before and after. **Accept:** decision recorded in Decisions below.
-- [ ] T21.4.2 Apply it to every screen and dialog of the desktop head. **Accept:** snapshots match the decision; no new trim or AOT warnings.
+- [x] T21.4.1 Decide the look within the Dark Pro theme (spacing, type scale, focus and hover states, the add and rename dialogs), with a `--snapshot` of each screen before and after. **Accept:** decision recorded in Decisions below.
+- [x] T21.4.2 Apply it to every screen and dialog of the desktop head. **Accept:** snapshots match the decision; no new trim or AOT warnings.
 
 ## Done when
 
@@ -59,3 +59,6 @@
 - After an add or a rename the new path is selected, and a renamed group keeps its own and its groups' expanded state; after a delete the next item in its group is selected, else the one before, else its group. Delete asks nothing: the file changes only on Save, as for value edits.
 - Every structural edit rebuilds the tree when it returns, whether or not the set raised an event, because adding or deleting an empty group changes no resolved value and raises none.
 - Save As onto an existing file writes into it in place (`InPlaceFileWriter.Write`, keeping attributes and links); a new name is created with `FileMode.CreateNew` (`InPlaceFileWriter.Create`). The system's save dialog asks before replacing a file; the Windows dialog sets no default extension, because the documented `lpstrDefExt` appends only three characters.
+- The look (T21.4.1) stays inside Dark Pro and adds no colour beyond the editor's existing error red and warning amber. One spacing scale: 4 between a field's label and its box, 8 between controls in a row and between rows, 16 at the window's edge, between panes, inside a pane and between sections; every button and text box is 32 high, every button 96 wide. Three type sizes: titles 12 px medium, upper case and muted (TOKENS, DETAILS, PROBLEMS and the details sections); body the theme's 14 px; secondary 12 px muted (field labels, hints, counts, type badges, pills, problem locations).
+- Focus, hover and selection are the theme's own: the accent (`#007ACC`) focus ring, the hover fill and border (`Surface2`, `BorderHover`), and the tree's `AccentDark` selection (`Accent` while the list has focus). The accent-filled Save also draws its border in the text colour when focused, because an accent ring vanishes against an accent fill. A refused edit shows as a red callout (the error red on a tinted fill, as the details' problem callouts) at the end of the section whose button was used.
+- The details pane is three sections divided by rules: the read-only details (a 128 px label column); EDIT, the value box with Apply and the name box with Rename and Delete; and ADD, with its target beside the title, name and type then value and description in two columns, and Add token and Add group at the right edge. Form fields put their label above the box. Long details scroll, with a lane kept free for the scroll bar; the tree list takes its scroll bar's place while the whole tree fits; a problem row wraps so its whole message shows; the unsaved-changes prompt is a card in the middle of the details pane, which it dims.

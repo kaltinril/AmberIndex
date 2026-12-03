@@ -3,8 +3,9 @@ namespace AmberIndex.Editor;
 using System.IO;
 
 /// <summary>
-/// A scripted, off-screen run of the editor: after the startup file opens (or a new file starts), apply these steps through the editor's own
-/// handlers, draw the result into a render target and write it as PNG. Used to check the UI without showing a window.
+/// A scripted, off-screen run of the editor: after the startup file opens (or a new file starts; with neither, at once, on
+/// the empty start), apply these steps through the editor's own handlers, draw the result into a render target and write
+/// it as PNG. Used to check the UI without showing a window.
 /// </summary>
 public sealed class EditorSnapshot
 {

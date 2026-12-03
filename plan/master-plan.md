@@ -1,6 +1,6 @@
 # AmberIndex: Master Plan
 
-> **Status**: In Progress. Complete phases are archived in `done/`; Phases 04, 08, 15 and 16 are Partial, with their deferred or open items named in their rows; Phase 21 is In Progress; the rest are Future.
+> **Status**: In Progress. Complete phases are archived in `done/`; Phases 04, 08, 15 and 16 are Partial, with their deferred or open items named in their rows; the rest are Future.
 
 This is the top-level index. Each phase is detailed in its own document; how phases, features and tasks are organized (file naming, IDs, status values, the phase template) is in [README.md](README.md).
 
@@ -49,7 +49,8 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
   +--> after 03 (+07): 04 Minimal Gum editor | 05 Object to token | 06 Token to class | 09 Typed accessors   (parallel)
   +--> after 05 and 06: 20 Optional reflection package (AmberIndex.Reflection)
   +--> after 02/03/07: 13 Hardening | 14 Benchmarks | 15 Docs and samples                                  (parallel)
-  +--> Future: 19 Editor UI expansion and 21 Finish the editor (after 04), 11 Avalonia panel (after 03 + 04 editor core),
+  +--> after 04: 21 Finish the editor
+  +--> Future: 19 Editor UI expansion (after 04), 11 Avalonia panel (after 03 + 04 editor core),
   |            12 CLI (after 03, 07), 17 Resolver Module documents, 18 Non-standard type extensions
 ```
 
@@ -66,7 +67,6 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
 | 17 | [phase-17-resolver-module-spec-versions.md](phase-17-resolver-module-spec-versions.md) | Reading DTCG Resolver Module documents (sets, modifiers) into layer stacks, and a policy for future Format Module versions. Un-defer when the owner decides to lift the design doc's v1 non-goal (Victor may weigh in through a GitHub issue) | Future |
 | 18 | [phase-18-non-standard-type-extensions.md](phase-18-non-standard-type-extensions.md) | **Non-standard type extensions**: `boolean` and `string` (not DTCG types; Terrazzo and others add them), resolved with `GetBoolean`/`GetString`. Un-defer when the owner approves | Future |
 | 19 | [phase-19-editor-ui-expansion.md](phase-19-editor-ui-expansion.md) | Editor UI expansion beyond Phase 04's minimal editor: undo and redo, layer stacks, smart search, two-way references, rich previews, structural editing, external-change reload, visual regression. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Future |
-| 21 | [phase-21-finish-the-editor.md](phase-21-finish-the-editor.md) | Finish the standalone editor to the owner's bar ("load, edit, create and save token files in an easy-to-use UI"): create a new file, add, delete and rename tokens and groups through the core's structural edits, and a decent theme. Beyond design doc; owner-approved (Victor may raise GitHub issues) | In Progress |
 
 ## On hold phases
 
@@ -91,6 +91,7 @@ None at present.
 | 13 | [phase-13-robustness-hardening.md](done/phase-13-robustness-hardening.md) | Limits, algorithmic safety, mutation testing, watcher path handling for untrusted token files |
 | 14 | [phase-14-benchmarks-performance.md](done/phase-14-benchmarks-performance.md) | BenchmarkDotNet baselines, zero-allocation guards for per-frame paths, regression check |
 | 20 | [phase-20-reflection-package.md](done/phase-20-reflection-package.md) | Optional `AmberIndex.Reflection` package: reflection-based object-to-token conversion and token-to-class mapping for consumers that cannot run a source generator, annotated `[RequiresUnreferencedCode]`/`[RequiresDynamicCode]` and not for Native AOT or IL2CPP; the core stays reflection-free and the Phase 05 and 06 generators stay the recommended path. Owner decision (overrides the design doc's "no reflection serialization" for this package only) |
+| 21 | [phase-21-finish-the-editor.md](done/phase-21-finish-the-editor.md) | Finish the standalone editor to the owner's bar ("load, edit, create and save token files in an easy-to-use UI"): create a new file, add, delete and rename tokens and groups through the core's structural edits, and a decent theme. Beyond design doc; owner-approved (Victor may raise GitHub issues) |
 
 ---
 
