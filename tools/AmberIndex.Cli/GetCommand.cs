@@ -18,19 +18,19 @@ internal static class GetCommand
         var set = Inputs.Stack(documents);
         if (!set.TryGetInfo(path, out var info))
         {
-            stderr.WriteLine("amberindex: no token '" + path + "'");
+            stderr.WriteLine("amberindex: no token '" + TerminalText.Escape(path) + "'");
             return 1;
         }
 
         if (info.IsGroup)
         {
-            stderr.WriteLine("amberindex: '" + path + "' is a group, not a token");
+            stderr.WriteLine("amberindex: '" + TerminalText.Escape(path) + "' is a group, not a token");
             return 1;
         }
 
         if (!set.TryGetRaw(path, out var value))
         {
-            stderr.WriteLine("amberindex: '" + path + "' has no value");
+            stderr.WriteLine("amberindex: '" + TerminalText.Escape(path) + "' has no value");
             foreach (var error in set.Errors.Where(error => error.Path == path))
             {
                 stderr.WriteLine(Inputs.Describe(error, paths));
@@ -55,7 +55,7 @@ internal static class GetCommand
         }
         else
         {
-            stdout.WriteLine(text);
+            stdout.WriteLine(TerminalText.Escape(text));
         }
 
         return 0;

@@ -39,7 +39,7 @@ internal static class ListCommand
         {
             foreach (var info in tokens)
             {
-                stdout.WriteLine(info.Path + "\t" + (info.Type ?? "-"));
+                stdout.WriteLine(TerminalText.Escape(info.Path) + "\t" + (info.Type is { } typeName ? TerminalText.Escape(typeName) : "-"));
             }
         }
 

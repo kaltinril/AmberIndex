@@ -21,6 +21,12 @@ internal static class DiffCommand
             return 2;
         }
 
+        // A pattern would otherwise turn one side of diff <a> <b> into a stack without saying so.
+        if (line.From.Count == 0 && (TooMany(line.Operands[0].Text, from, stderr) | TooMany(line.Operands[1].Text, to, stderr)))
+        {
+            return 2;
+        }
+
         // Each side reads its own documents: a document belongs to one stack at a time, and a file may be on both sides.
         var fromDocuments = Inputs.Read(from, files, line.Strict, stderr);
         var toDocuments = Inputs.Read(to, files, line.Strict, stderr);
@@ -98,7 +104,7 @@ internal static class DiffCommand
         {
             foreach (var change in changes)
             {
-                var text = KindOf(change.Kind) + " " + change.Path + ": ";
+                var text = KindOf(change.Kind) + " " + TerminalText.Escape(change.Path) + ": ";
                 stdout.WriteLine(change.Kind switch
                 {
                     TokenChangeKind.Added => text + ValueText(change.NewValue),
@@ -109,7 +115,7 @@ internal static class DiffCommand
 
             foreach (var error in broken)
             {
-                stdout.WriteLine("error " + error.Path + ": " + ErrorKindNames.Of(error.Kind) + ": " + error.Message);
+                stdout.WriteLine("error " + TerminalText.Escape(error.Path!) + ": " + ErrorKindNames.Of(error.Kind) + ": " + TerminalText.Escape(error.Message));
             }
         }
 
@@ -124,7 +130,7 @@ internal static class DiffCommand
     };
 
     // The change kind says which side has a value; the other side is never read.
-    private static string ValueText(TokenValue? value) => JsonText.Compact(value.GetValueOrDefault().Raw);
+    private static string ValueText(TokenValue? value) => TerminalText.Escape(JsonText.Compact(value.GetValueOrDefault().Raw));
 
     private static void WriteValue(Utf8JsonWriter writer, string name, RawTokenValue? value)
     {
@@ -141,11 +147,22 @@ internal static class DiffCommand
         writer.WriteEndObject();
     }
 
+    private static bool TooMany(string operand, string[] files, TextWriter stderr)
+    {
+        if (files.Length < 2)
+        {
+            return false;
+        }
+
+        stderr.WriteLine("amberindex: '" + TerminalText.Escape(operand) + "' matches " + files.Length + " files; diff compares two files, or two stacks with --from and --to");
+        return true;
+    }
+
     private static void NoteErrors(TextWriter stderr, string[] paths, int errors)
     {
         if (errors > 0)
         {
-            stderr.WriteLine("amberindex: " + string.Join(" + ", paths) + " has " + Inputs.Count(errors, "error") + "; run amberindex check");
+            stderr.WriteLine("amberindex: " + TerminalText.Escape(string.Join(" + ", paths)) + " has " + Inputs.Count(errors, "error") + "; run amberindex check");
         }
     }
 }

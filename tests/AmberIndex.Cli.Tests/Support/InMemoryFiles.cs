@@ -13,7 +13,7 @@ namespace AmberIndex.Cli.Tests.Support;
 internal sealed class InMemoryFiles : IFileSource
 {
     private readonly Dictionary<string, byte[]> files = new(StringComparer.Ordinal);
-    private readonly HashSet<string> failingWrites = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (int Count, bool Partway)> failingWrites = new(StringComparer.Ordinal);
 
     /// <summary>Gets every write, in order, the failed ones included.</summary>
     public List<string> Writes { get; } = [];
@@ -24,10 +24,13 @@ internal sealed class InMemoryFiles : IFileSource
         return this;
     }
 
-    /// <summary>Makes every write to <paramref name="path"/> fail with an <see cref="IOException"/>, leaving it unchanged.</summary>
-    public InMemoryFiles FailWritesTo(string path)
+    /// <summary>
+    /// Makes the next <paramref name="count"/> writes to <paramref name="path"/> fail with an <see cref="IOException"/>,
+    /// leaving it unchanged, or with <paramref name="partway"/> holding the first half of the new bytes, as a full disk does.
+    /// </summary>
+    public InMemoryFiles FailWritesTo(string path, int count = int.MaxValue, bool partway = false)
     {
-        failingWrites.Add(path);
+        failingWrites[path] = (count, partway);
         return this;
     }
 
@@ -47,8 +50,14 @@ internal sealed class InMemoryFiles : IFileSource
             throw new FileNotFoundException("Could not find file '" + path + "'.", path);
         }
 
-        if (failingWrites.Contains(path))
+        if (failingWrites.TryGetValue(path, out var failing) && failing.Count > 0)
         {
+            failingWrites[path] = (failing.Count - 1, failing.Partway);
+            if (failing.Partway)
+            {
+                files[path] = content[..(content.Length / 2)].ToArray();
+            }
+
             throw new IOException("The disk is full.");
         }
 

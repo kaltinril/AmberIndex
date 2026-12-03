@@ -52,7 +52,7 @@ internal static class CliApp
 
         if (CommandLine.Parse(args, out var error) is not { } line)
         {
-            stderr.WriteLine("amberindex: " + error);
+            stderr.WriteLine("amberindex: " + TerminalText.Escape(error!));
             stderr.WriteLine("Run 'amberindex --help' for usage.");
             return 2;
         }

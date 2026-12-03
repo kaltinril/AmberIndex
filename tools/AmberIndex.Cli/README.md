@@ -6,7 +6,7 @@ resolving and editing a game or tool that loads the files gets, with plain text 
 step can gate on.
 
 ```bash
-dotnet tool install -g AmberIndex.Cli --prerelease
+dotnet tool install -g AmberIndex.Cli
 amberindex check Content/Tuning/*.tokens.json
 amberindex get Enemy.Speed base.tokens.json hard.tokens.json
 amberindex set Enemy.Speed 150 base.tokens.json

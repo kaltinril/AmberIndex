@@ -4,24 +4,26 @@
 
 ## Install
 
-The tool ships two ways, both from each release after `0.1.0-preview.2`. Until such a release is out, run it from a clone of the repository with `dotnet run --project tools/AmberIndex.Cli -- <arguments>`.
+The tool ships two ways, both from `0.2.0` on. To run a build that is not released yet, run it from a clone of the repository with `dotnet run --project tools/AmberIndex.Cli -- <arguments>`.
 
 **As a .NET tool**, the `AmberIndex.Cli` package on nuget.org. It needs the .NET 10 runtime and runs on any system that has it:
 
 ```bash
-dotnet tool install -g AmberIndex.Cli --prerelease
+dotnet tool install -g AmberIndex.Cli
 amberindex --help
 ```
 
-`--prerelease` is needed while every version is a preview. To pin the version a repository or CI job uses, install it as a local tool instead (`dotnet new tool-manifest`, then `dotnet tool install AmberIndex.Cli --prerelease`) and run it as `dotnet amberindex`.
+To pin the version a repository or CI job uses, install it as a local tool instead (`dotnet new tool-manifest`, then `dotnet tool install AmberIndex.Cli`) and run it as `dotnet amberindex`.
 
 **As a Native AOT program** that needs no .NET at all: each [GitHub Release](https://github.com/kaltinril/AmberIndex/releases) has `amberindex-<version>-win-x64.zip`, `-linux-x64.zip` and `-osx-arm64.zip` (macOS on Apple silicon). Each holds one folder with the program, `amberindex` (`amberindex.exe` on Windows), and the licence; put the folder on your `PATH`. The release's `SHA256SUMS.txt` lists each zip's SHA-256.
 
 Every zip and the tool package are built by the repository's release workflow on GitHub Actions, never on a developer's machine, and each carries a GitHub build provenance attestation that ties it to that workflow run. To check a download:
 
 ```bash
-gh attestation verify amberindex-<version>-linux-x64.zip --repo kaltinril/AmberIndex
+gh attestation verify amberindex-<version>-linux-x64.zip --repo kaltinril/AmberIndex --signer-workflow kaltinril/AmberIndex/.github/workflows/release.yml --source-ref refs/heads/main
 ```
+
+The `--signer-workflow` and `--source-ref` options make the check pass only for an attestation made by the release workflow as it is on `main`, not by a copy of it on another branch.
 
 > [!WARNING]
 > The programs are not code-signed yet. Windows SmartScreen may warn before running `amberindex.exe`, and macOS Gatekeeper blocks a downloaded `amberindex` until you allow it (System Settings > Privacy & Security > Open Anyway, or `xattr -d com.apple.quarantine amberindex`). The .NET tool package is not affected.
@@ -49,7 +51,9 @@ The examples use the two files from [Layers and overrides](layers.md):
 
 `list`, `get`, `set`, `rename` and `move` read all their files as one layer stack, positional and `--layer` files alike, in the order given: a later file overrides an earlier one, and aliases resolve after the merge, as in a `TokenSet`.
 
-A file name may hold the wildcards `*` (any run of characters) and `?` (one character), so `amberindex check Content/Tuning/*.tokens.json` works in PowerShell and cmd, which do not expand them. The tool expands a wildcard only in the file name, not in a folder, and only when no file has the name as written. The matches are the files of that folder, sorted by ordinal comparison, matched case-sensitively on every operating system; a pattern that matches nothing exits 2.
+A file name may hold the wildcards `*` (any run of characters) and `?` (one character), so `amberindex check Content/Tuning/*.tokens.json` works in PowerShell and cmd, which do not expand them. The tool expands a wildcard only in the file name, not in a folder, and only when no file has the name as written. The matches are the files of that folder, sorted by ordinal comparison, matched case-sensitively on every operating system; a pattern that matches nothing exits 2. As in a Unix shell, a file whose name starts with `.` (such as the `._game.tokens.json` files macOS leaves on some drives) matches only a pattern that starts with `.` too. Each operand of `diff <a> <b>` must match one file; a pattern that matches more exits 2, because two stacks are compared with `--from` and `--to`.
+
+In plain-text output, every control character that comes from a token file, a file name or an argument prints as a `\uXXXX` escape: the C0 controls (tab, carriage return and line feed included), DEL, the C1 controls (U+0080 to U+009F) and the bidirectional controls (U+202A to U+202E and U+2066 to U+2069). So a token name cannot move the cursor, change the terminal's title, reorder the text shown or start a line of its own, such as a GitHub Actions `::error` command in a CI log. The only control characters in plain-text output are the tool's own line ends and the tab between a path and a type in `list`. In `--json` output, which is meant for programs, the JSON writer escapes the C0 controls, DEL and the C1 controls, and writes the bidirectional controls as they are.
 
 | Option | Meaning |
 |---|---|
@@ -123,7 +127,7 @@ changed Enemy.Boss.Speed: 120 -> 180
 added Enemy.Armor: 5
 ```
 
-A token the second side breaks counts as a difference: `diff` prints `error <path>: <Kind>: <message>` for it, after the changes, and exits 1. A token in the same kind of error on both sides is not a difference. When either side has errors, `diff` also says so on stderr; run `check` on that side for every problem with its line and column.
+A token the second side breaks counts as a difference: `diff` prints `error <path>: <Kind>: <message>` for it, after the changes, and exits 1. A token in the same kind of error on both sides is not a difference. A token in error on the first side has no value there, so the second side fixing it prints `added <path>: <value>`, and the second side removing it prints nothing; run `check` on the first side to see those tokens. When either side has errors, `diff` also says so on stderr; run `check` on that side for every problem with its line and column.
 
 ## set, rename and move
 
@@ -153,7 +157,7 @@ $ amberindex rename Enemy.Speed Spread game.tokens.json
 amberindex: cannot rename Enemy.Speed: DuplicateKey: 'Enemy.Spread' already exists.
 ```
 
-Each file is written in place, the way the token editor saves: it keeps its attributes, permissions and links, and a hidden backup beside it holds the previous bytes until the write is complete. When an edit changes several files and one cannot be written, the files already written get their previous bytes back, and the tool exits 2.
+Each file is written in place, the way the token editor saves: it keeps its attributes, permissions and links, and a hidden backup beside it holds the previous bytes until the write is complete. When an edit changes several files and one cannot be written, the files already written, and the failed one if the write stopped part way, get their previous bytes back, and the tool exits 2. A file that cannot be restored is named on stderr; the message of its failed write names the backup that holds its previous bytes.
 
 ## JSON output
 
