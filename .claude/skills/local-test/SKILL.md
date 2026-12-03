@@ -54,6 +54,14 @@ On this machine the native link step fails with `'vswhere.exe' is not recognized
 
 The publish must finish with zero IL2xxx/IL3xxx warnings (they are errors). Do not pass `-p:PublishAot=true` on the command line: `PublishAot` is set in the smoke project, and a command-line value reaches the core's `netstandard2.0` restore and fails with NETSDK1207.
 
+For any change under `tools/AmberIndex.Cli/`, the command-line tool's Native AOT publish. No CI job runs it until Phase 12's F12.4 adds one per OS; `dotnet test` covers the commands but not the published binary. `PublishAot` is set in the csproj (same NETSDK1207 reason), and the same `vswhere.exe` PATH fix applies.
+
+```bash
+dotnet publish tools/AmberIndex.Cli/AmberIndex.Cli.csproj -c Release -r win-x64 -o artifacts/cli-aot   # zero IL2xxx/IL3xxx (warnings are errors)
+artifacts/cli-aot/AmberIndex.Cli.exe check docs/articles/examples/game.tokens.json                     # exit 0, "1 file checked: 0 errors, 0 warnings"
+artifacts/cli-aot/AmberIndex.Cli.exe get Enemy.Boss.Speed docs/articles/examples/game.tokens.json docs/articles/examples/hard.tokens.json   # prints 180
+```
+
 The browser-wasm publish smoke (CI's `browser-wasm publish smoke` job) needs no workload and publishes trimmed with the whole core rooted, so any trim warning anywhere in the core fails it; publish success with zero IL2xxx/IL3xxx warnings is the bar (the output is not run). The project is not in `AmberIndex.slnx`, so solution builds skip it.
 
 ```bash

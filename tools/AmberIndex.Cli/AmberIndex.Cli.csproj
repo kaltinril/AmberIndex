@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The amberindex command-line tool (Phase 12). Native AOT: PublishAot is set here, not on the command line, where it
+    would reach the core's netstandard2.0 restore and fail with NETSDK1207; it also runs the trim and AOT analyzers in
+    every build. Arguments are parsed by hand and JSON is written with Utf8JsonWriter, so nothing needs reflection.
+      dotnet publish tools/AmberIndex.Cli/AmberIndex.Cli.csproj -c Release -r win-x64 -o artifacts/cli-aot
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AmberIndex.Cli</RootNamespace>
+    <AssemblyName>AmberIndex.Cli</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AmberIndex.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

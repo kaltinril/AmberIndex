@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The `amberindex` command-line tool (`tools/AmberIndex.Cli`, not packed yet): `check` prints every error and warning with its file, line, column, kind and path and exits 0, 1 or 2; `list` prints token paths and types, filtered with `--type`; `get` prints a token's resolved value through a layer stack; `diff` prints the tokens whose resolved values differ between two files or two layer stacks, and nothing when only formatting differs. `--json` prints one JSON document with a stable schema. Native AOT ready, with no reflection.
 - The token editor creates a new, empty token file (**New**), holding exactly what `TokenDocument.Create()` writes, and saves a file under a name you choose (**Save as...**) through the operating system's save dialog; **Save** on a new file asks where, as **Save as...** does.
 - The token editor adds tokens (name, type, value, description) and groups to the selected group, deletes the selected token or group, and renames it, with the library rewriting every alias, `$ref` and `$extends` that names it; an edit the library refuses shows its reason and changes nothing.
 
