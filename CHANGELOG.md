@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The token editor creates a new, empty token file (**New**), holding exactly what `TokenDocument.Create()` writes, and saves a file under a name you choose (**Save as...**) through the operating system's save dialog; **Save** on a new file asks where, as **Save as...** does.
 - The token editor adds tokens (name, type, value, description) and groups to the selected group, deletes the selected token or group, and renames it, with the library rewriting every alias, `$ref` and `$extends` that names it; an edit the library refuses shows its reason and changes nothing.
 
+### Changed
+
+- The token editor has a calmer, more consistent layout on its Dark Pro theme: one spacing scale and control height, labelled edit and add sections in the details pane, a refused edit shown in a red box beside the controls that caused it, problem messages shown in full, and the unsaved-changes question on a card over a dimmed pane.
+
 ## [0.1.0-preview.2] - 2026-12-02
 
 ### Changed

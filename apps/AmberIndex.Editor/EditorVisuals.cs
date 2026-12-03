@@ -20,6 +20,10 @@ internal static class EditorVisuals
 {
     public const float RowHeight = 24;
 
+    // The type scale (phase 21, T21.4.1): titles and secondary text are 12 px, body text is the theme's 14 px.
+    public const int TitleSize = 12;
+    public const int SecondarySize = 12;
+
     // The theme has no status colors; these are the dark editor palette's error red and warning amber.
     public static readonly Color Danger = new(241, 76, 76);
     public static readonly Color Warning = new(204, 167, 0);
@@ -55,6 +59,21 @@ internal static class EditorVisuals
         return runtime;
     }
 
+    /// <summary>Returns a section title, written in upper case by the caller: the title size, medium weight, muted.</summary>
+    public static TextRuntime Title(string text) => Text(text, Colors.Muted, TitleSize, bold: true);
+
+    /// <summary>Returns secondary text (field labels, hints, counts), muted, wrapping when <paramref name="width"/> is given.</summary>
+    public static TextRuntime Secondary(string text, float? width = null) => Text(text, Colors.Muted, SecondarySize, width: width);
+
+    /// <summary>Returns a one-pixel horizontal rule in the theme's border color, between the details pane's sections.</summary>
+    public static RectangleRuntime Divider(float width)
+    {
+        var rule = Shape(Colors.Border, cornerRadius: 0);
+        rule.Width = width;
+        rule.Height = 1;
+        return rule;
+    }
+
     /// <summary>Returns a glyph from the theme's icon font (chevrons, check marks), which the text font lacks.</summary>
     public static TextRuntime Icon(string glyph, Color color, int fontSize = 10)
     {
@@ -68,13 +87,13 @@ internal static class EditorVisuals
     /// <summary>Returns a small rounded label, such as the tree's <c>error</c> and <c>deprecated</c> markers.</summary>
     public static RectangleRuntime Pill(string text, Color fill, Color textColor)
     {
-        var pill = Shape(fill, cornerRadius: 7);
+        var pill = Shape(fill, cornerRadius: 8);
         pill.WidthUnits = DimensionUnitType.RelativeToChildren;
-        pill.Width = 8;
+        pill.Width = 12;
         pill.HeightUnits = DimensionUnitType.Absolute;
-        pill.Height = 15;
-        var label = Text(text, textColor, fontSize: 11);
-        label.X = 4;
+        pill.Height = 16;
+        var label = Text(text, textColor, fontSize: SecondarySize);
+        label.X = 6;
         CenterVertically(label);
         pill.AddChild(label);
         return pill;
@@ -117,7 +136,7 @@ internal static class EditorVisuals
     /// <summary>Returns a details row: a muted label column and a bright value, with an optional swatch before the value.</summary>
     public static ContainerRuntime DetailRow(string label, string value, float width, Color? valueColor = null, TokenColor? swatch = null)
     {
-        const float LabelWidth = 150;
+        const float LabelWidth = 128;
         var row = Stack(horizontal: true, spacing: 8);
         row.AddChild(Text(label, Colors.Muted, width: LabelWidth));
         var valueWidth = width - LabelWidth - 8;
@@ -132,9 +151,13 @@ internal static class EditorVisuals
     }
 
     /// <summary>Returns a callout for a problem at the selected token: an error in red, a warning in amber.</summary>
-    public static ContainerRuntime Callout(TokenError error, float width)
+    public static ContainerRuntime Callout(TokenError error, float width) =>
+        Callout(error.Kind + ": " + error.Message, error.Severity == TokenErrorSeverity.Error, width);
+
+    /// <summary>Returns a callout for a message: an error in red, a warning in amber, the text in the body color.</summary>
+    public static ContainerRuntime Callout(string text, bool isError, float width)
     {
-        var color = error.Severity == TokenErrorSeverity.Error ? Danger : Warning;
+        var color = isError ? Danger : Warning;
         var box = new ContainerRuntime
         {
             WidthUnits = DimensionUnitType.Absolute,
@@ -149,10 +172,10 @@ internal static class EditorVisuals
         fill.StrokeColor = color;
         box.AddChild(fill);
         var line = Stack(horizontal: true, spacing: 8);
-        line.X = 10;
+        line.X = 8;
         line.Y = 8;
-        line.AddChild(Icon(error.Severity == TokenErrorSeverity.Error ? "✕" : "▲", color, fontSize: 12));
-        line.AddChild(Text(error.Kind + ": " + error.Message, Colors.Text, width: width - 44));
+        line.AddChild(Icon(isError ? "✕" : "▲", color, fontSize: 12));
+        line.AddChild(Text(text, Colors.Text, width: width - 40));
         box.AddChild(line);
         return box;
     }
@@ -193,7 +216,7 @@ internal static class EditorVisuals
 /// </summary>
 internal sealed class TokenRowVisual : Gum.Themes.DarkPro.ListBoxItemVisual
 {
-    private const float Indent = 14;
+    private const float Indent = 16;
 
     public TokenRowVisual(TokenNodeViewModel node)
     {
@@ -201,8 +224,8 @@ internal sealed class TokenRowVisual : Gum.Themes.DarkPro.ListBoxItemVisual
         HeightUnits = DimensionUnitType.Absolute;
         Height = EditorVisuals.RowHeight;
 
-        var line = EditorVisuals.Stack(horizontal: true, spacing: 6);
-        line.X = 6 + (node.Depth * Indent);
+        var line = EditorVisuals.Stack(horizontal: true, spacing: 8);
+        line.X = 8 + (node.Depth * Indent);
         line.HeightUnits = DimensionUnitType.RelativeToParent;
         line.Height = 0;
 
@@ -246,7 +269,7 @@ internal sealed class TokenRowVisual : Gum.Themes.DarkPro.ListBoxItemVisual
 
         if (!node.IsGroup && node.Type is { } type)
         {
-            var badge = EditorVisuals.Text(type, colors.Muted, fontSize: 11);
+            var badge = EditorVisuals.Secondary(type);
             badge.XUnits = GeneralUnitType.PixelsFromLarge;
             badge.XOrigin = HorizontalAlignment.Right;
             badge.X = -8;
@@ -262,39 +285,54 @@ internal sealed class TokenRowVisual : Gum.Themes.DarkPro.ListBoxItemVisual
     }
 }
 
-/// <summary>A problems row: a red or amber severity mark, the location in muted text, then the message.</summary>
+/// <summary>
+/// A problems row: a red or amber severity mark, the location in a muted column, then the message, which wraps so the row
+/// grows to show all of it (the problems list is not paged, so its rows need not share one height).
+/// </summary>
 internal sealed class ProblemRowVisual : Gum.Themes.DarkPro.ListBoxItemVisual
 {
-    public ProblemRowVisual(TokenError error)
+    private const float MarkWidth = 12;
+    private const float LocationWidth = 232;
+    private const float Spacing = 8;
+
+    // A one-line row is the tree's row height: 20 for a line of body text and 2 above and below it.
+    private const float LinePadding = 2;
+
+    /// <param name="error">The problem.</param>
+    /// <param name="width">The row's width inside the list, with a scroll bar's width left free.</param>
+    public ProblemRowVisual(TokenError error, float width)
     {
-        var colors = DarkProStyling.ActiveStyle.Colors;
-        HeightUnits = DimensionUnitType.Absolute;
-        Height = EditorVisuals.RowHeight;
+        HeightUnits = DimensionUnitType.RelativeToChildren;
+        Height = 2 * LinePadding;
 
-        var line = EditorVisuals.Stack(horizontal: true, spacing: 10);
-        line.X = 8;
-        line.HeightUnits = DimensionUnitType.RelativeToParent;
-        line.Height = 0;
+        var line = EditorVisuals.Stack(horizontal: true, spacing: Spacing);
+        line.X = Spacing;
+        line.Y = LinePadding;
 
+        // The mark and the location are smaller than the message, so each moves down to sit on its first line.
         var isError = error.Severity == TokenErrorSeverity.Error;
         var mark = EditorVisuals.Icon(isError ? "✕" : "▲", isError ? EditorVisuals.Danger : EditorVisuals.Warning, fontSize: 12);
-        EditorVisuals.CenterVertically(mark);
+        mark.WidthUnits = DimensionUnitType.Absolute;
+        mark.Width = MarkWidth;
+        mark.Y = 2;
         line.AddChild(mark);
 
-        var location = EditorVisuals.Text(
-            error.Line + ":" + error.Column + (error.Path is { Length: > 0 } path ? "  " + path : string.Empty), colors.Muted);
-        EditorVisuals.CenterVertically(location);
+        var location = EditorVisuals.Secondary(
+            error.Line + ":" + error.Column + (error.Path is { Length: > 0 } path ? "  " + path : string.Empty), LocationWidth);
+        location.Y = 2;
         line.AddChild(location);
 
         TextInstance.Parent = null;
         TextInstance.Text = error.Kind + ": " + error.Message;
         TextInstance.X = 0;
         TextInstance.XUnits = GeneralUnitType.PixelsFromSmall;
-        TextInstance.WidthUnits = DimensionUnitType.RelativeToChildren;
-        TextInstance.Width = 0;
+        TextInstance.Y = 0;
+        TextInstance.YUnits = GeneralUnitType.PixelsFromSmall;
+        TextInstance.YOrigin = VerticalAlignment.Top;
+        TextInstance.WidthUnits = DimensionUnitType.Absolute;
+        TextInstance.Width = width - MarkWidth - LocationWidth - (4 * Spacing);
         TextInstance.HeightUnits = DimensionUnitType.RelativeToChildren;
         TextInstance.Height = 0;
-        EditorVisuals.CenterVertically(TextInstance);
         line.AddChild(TextInstance);
 
         AddChild(line);
@@ -310,27 +348,29 @@ internal sealed class PrimaryButtonVisual : Gum.Themes.DarkPro.ButtonVisual
         var fill = (RectangleRuntime)GetGraphicalUiElementByName("DarkProFill")!;
         var border = (RectangleRuntime)GetGraphicalUiElementByName("DarkProBorder")!;
 
-        // Each state runs the theme's own (focus ring, text color) and then paints the accent over its fill.
-        Repaint(States.Enabled, colors.Accent);
-        Repaint(States.Focused, colors.Accent);
-        Repaint(States.Highlighted, colors.HoverAccent);
-        Repaint(States.HighlightedFocused, colors.HoverAccent);
-        Repaint(States.Pushed, colors.AccentPressed);
-        Repaint(States.Disabled, colors.DisabledFill);
-        Repaint(States.DisabledFocused, colors.DisabledFill);
+        // Each state runs the theme's own (focus ring, text color) and then paints the accent over its fill. The theme's
+        // focus ring is the accent, which would vanish against an accent fill, so focus also draws the border in the text
+        // color.
+        Repaint(States.Enabled, colors.Accent, colors.Accent);
+        Repaint(States.Focused, colors.Accent, colors.Text);
+        Repaint(States.Highlighted, colors.HoverAccent, colors.HoverAccent);
+        Repaint(States.HighlightedFocused, colors.HoverAccent, colors.Text);
+        Repaint(States.Pushed, colors.AccentPressed, colors.AccentPressed);
+        Repaint(States.Disabled, colors.DisabledFill, colors.DisabledBorder);
+        Repaint(States.DisabledFocused, colors.DisabledFill, colors.DisabledBorder);
 
         // The theme applied its Enabled state while constructing, before these were wired.
         fill.FillColor = colors.Accent;
         border.StrokeColor = colors.Accent;
 
-        void Repaint(Gum.DataTypes.Variables.StateSave state, Color color)
+        void Repaint(Gum.DataTypes.Variables.StateSave state, Color color, Color edge)
         {
             var theme = state.Apply;
             state.Apply = () =>
             {
                 theme?.Invoke();
                 fill.FillColor = color;
-                border.StrokeColor = color;
+                border.StrokeColor = edge;
             };
         }
     }
