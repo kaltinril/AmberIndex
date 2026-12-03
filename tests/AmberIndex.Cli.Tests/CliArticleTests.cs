@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Text;
 using AmberIndex.Cli.Tests.Support;
 using Shouldly;
 using Xunit;
@@ -89,6 +91,54 @@ public sealed class CliArticleTests
             """{"path":"Enemy.Armor","kind":"added","old":null,"new":{"type":"number","value":5}}""" +
             "]}\n");
     }
+
+    [Fact]
+    public void Set_a_value()
+    {
+        var files = ExampleFiles();
+
+        var result = Tool.Run(files, "set", "Enemy.Speed", "150", "game.tokens.json");
+
+        result.ExitCode.ShouldBe(0);
+        result.Stdout.ShouldBe("game.tokens.json\n");
+        Encoding.UTF8.GetString(files.Bytes("game.tokens.json"))
+            .ShouldBe(Example("game.tokens.json").Replace("\"Speed\": { \"$value\": 120,", "\"Speed\": { \"$value\": 150,", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Rename_through_the_stack()
+    {
+        var files = ExampleFiles();
+
+        var result = Tool.Run(files, "rename", "Enemy.Speed", "Pace", "game.tokens.json", "hard.tokens.json");
+
+        result.ExitCode.ShouldBe(0);
+        result.Stdout.ShouldBe("game.tokens.json\nhard.tokens.json\n");
+        var game = Encoding.UTF8.GetString(files.Bytes("game.tokens.json"));
+        game.ShouldContain("\"Pace\": { \"$value\": 120,", Case.Sensitive);
+        game.ShouldContain("\"Speed\": { \"$value\": \"{Enemy.Pace}\" }", Case.Sensitive);
+        Encoding.UTF8.GetString(files.Bytes("hard.tokens.json")).ShouldContain("\"Pace\": { \"$value\": 180 }", Case.Sensitive);
+    }
+
+    [Fact]
+    public void A_refused_rename()
+    {
+        var files = ExampleFiles();
+
+        var result = Tool.Run(files, "rename", "Enemy.Speed", "Spread", "game.tokens.json");
+
+        result.ExitCode.ShouldBe(1);
+        result.Stderr.ShouldBe("amberindex: cannot rename Enemy.Speed: DuplicateKey: 'Enemy.Spread' already exists.\n");
+        files.Writes.ShouldBeEmpty();
+        Tool.Run(files, "rename", "Enemy.Speed", "Spread", "game.tokens.json", "--json").Stdout
+            .ShouldBe("""{"written":[],"error":{"kind":"DuplicateKey","path":"Enemy.Speed","message":"'Enemy.Spread' already exists."}}""" + "\n");
+        Tool.Run(files, "set", "Enemy.Speed", "150", "game.tokens.json", "--json").Stdout
+            .ShouldBe("""{"written":["game.tokens.json"],"error":null}""" + "\n");
+    }
+
+    private static InMemoryFiles ExampleFiles() => new InMemoryFiles()
+        .Add("game.tokens.json", Example("game.tokens.json"))
+        .Add("hard.tokens.json", Example("hard.tokens.json"));
 
     private static string Example(string name)
     {

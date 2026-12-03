@@ -60,6 +60,9 @@ For any change under `tools/AmberIndex.Cli/`, the command-line tool's Native AOT
 dotnet publish tools/AmberIndex.Cli/AmberIndex.Cli.csproj -c Release -r win-x64 -o artifacts/cli-aot   # zero IL2xxx/IL3xxx (warnings are errors)
 artifacts/cli-aot/AmberIndex.Cli.exe check docs/articles/examples/game.tokens.json                     # exit 0, "1 file checked: 0 errors, 0 warnings"
 artifacts/cli-aot/AmberIndex.Cli.exe get Enemy.Boss.Speed docs/articles/examples/game.tokens.json docs/articles/examples/hard.tokens.json   # prints 180
+cp docs/articles/examples/game.tokens.json artifacts/cli-aot/edit.tokens.json                          # an edit writes its file: run it on a copy
+artifacts/cli-aot/AmberIndex.Cli.exe set Enemy.Speed 150 artifacts/cli-aot/edit.tokens.json           # prints the file's name
+artifacts/cli-aot/AmberIndex.Cli.exe check artifacts/cli-aot/edit.tokens.json                         # exit 0
 ```
 
 The browser-wasm publish smoke (CI's `browser-wasm publish smoke` job) needs no workload and publishes trimmed with the whole core rooted, so any trim warning anywhere in the core fails it; publish success with zero IL2xxx/IL3xxx warnings is the bar (the output is not run). The project is not in `AmberIndex.slnx`, so solution builds skip it.

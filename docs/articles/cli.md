@@ -1,9 +1,9 @@
 # Command-line tool
 
-`amberindex` checks, lists, queries and diffs token files from a terminal or a CI job, with the library's own reading and resolving. It prints plain lines by default and one JSON document with `--json`, and its exit code says what it found.
+`amberindex` checks, lists, queries, diffs and edits token files from a terminal or a CI job, with the library's own reading, resolving and editing. It prints plain lines by default and one JSON document with `--json`, and its exit code says what it found.
 
 > [!NOTE]
-> The tool is built in `tools/AmberIndex.Cli` and runs with `dotnet run --project tools/AmberIndex.Cli -- <arguments>`. It is not published yet: the `AmberIndex.Cli` .NET tool package, the Native AOT binaries and the editing commands (`set`, `rename`, `move`) come in a later release.
+> The tool is built in `tools/AmberIndex.Cli` and runs with `dotnet run --project tools/AmberIndex.Cli -- <arguments>`. It is not published yet: the `AmberIndex.Cli` .NET tool package and the Native AOT binaries come in a later release.
 
 The examples use the two files from [Layers and overrides](layers.md):
 
@@ -20,8 +20,13 @@ The examples use the two files from [Layers and overrides](layers.md):
 | `get <path> <file>...` | The token's resolved value, as compact JSON. |
 | `diff <a> <b>` | The tokens whose resolved values differ between two files. |
 | `diff --from <file>... --to <file>...` | The same between two layer stacks. |
+| `set <path> <value> <file>...` | Sets a token's value, written as JSON, in the file that writes the token last; prints the file's name. |
+| `rename <path> <name> <file>...` | Renames a token or group in every file that writes it and rewrites every reference to it; prints each changed file's name. |
+| `move <path> <group> <file>...` | Moves a token or group into another group (`""` for the root group) in every file that writes it and rewrites every reference to it; prints each changed file's name. |
 
-`list` and `get` read all their files as one layer stack, positional and `--layer` files alike, in the order given: a later file overrides an earlier one, and aliases resolve after the merge, as in a `TokenSet`.
+`list`, `get`, `set`, `rename` and `move` read all their files as one layer stack, positional and `--layer` files alike, in the order given: a later file overrides an earlier one, and aliases resolve after the merge, as in a `TokenSet`.
+
+A file name may hold the wildcards `*` (any run of characters) and `?` (one character), so `amberindex check Content/Tuning/*.tokens.json` works in PowerShell and cmd, which do not expand them. The tool expands a wildcard only in the file name, not in a folder, and only when no file has the name as written. The matches are the files of that folder, sorted by ordinal comparison, matched case-sensitively on every operating system; a pattern that matches nothing exits 2.
 
 | Option | Meaning |
 |---|---|
@@ -38,8 +43,8 @@ The examples use the two files from [Layers and overrides](layers.md):
 | Code | Meaning |
 |---|---|
 | 0 | Success: `check` found no errors (warnings do not count), `diff` found no differences. |
-| 1 | `check` found an error, `diff` found a difference, or `get` found no value for the path. |
-| 2 | Bad usage, or a file could not be read. Nothing is printed to stdout. |
+| 1 | `check` found an error, `diff` found a difference, `get` found no value for the path, or an edit was refused. |
+| 2 | Bad usage, a wildcard matched no file, or a file could not be read or written. Nothing is printed to stdout. |
 
 ## check
 
@@ -95,7 +100,37 @@ changed Enemy.Boss.Speed: 120 -> 180
 added Enemy.Armor: 5
 ```
 
-A token in error on the second side is compared by its value on the first side, as a reload keeps a token's last good value, so a change can hide behind an error. When either side has errors, `diff` says so on stderr; run `check` on that side.
+A token the second side breaks counts as a difference: `diff` prints `error <path>: <Kind>: <message>` for it, after the changes, and exits 1. A token in the same kind of error on both sides is not a difference. When either side has errors, `diff` also says so on stderr; run `check` on that side for every problem with its line and column.
+
+## set, rename and move
+
+Each edit is the library's own: `set` is `TokenDocument.SetRawValue`, `rename` and `move` are `TokenSet.Rename` and `TokenSet.Move`, on the files as one stack. An edit changes only the text it affects, and the tool writes each file it changed, in place, and prints its name. Each example starts from the two files above.
+
+```console
+$ amberindex set Enemy.Speed 150 game.tokens.json
+game.tokens.json
+```
+
+Only the number changes: the line becomes `"Speed": { "$value": 150, "$description": "Walk speed in pixels per second" },`. The value is one JSON value, so a string or an alias keeps its quotes (`'"{Enemy.Spread}"'` in bash), and a composite is a JSON object. Through a stack, `set` edits the file whose value wins now, the one `get --json` names. A value that is already the token's writes nothing and prints nothing.
+
+`rename` and `move` reach every file of the stack that writes the item or names it, and rewrite every alias, `$ref` pointer and `$extends` that names it or anything in it:
+
+```console
+$ amberindex rename Enemy.Speed Pace game.tokens.json hard.tokens.json
+game.tokens.json
+hard.tokens.json
+```
+
+Both files now write `Pace`, and `Enemy.Boss.Speed` becomes `"{Enemy.Pace}"`.
+
+An edit the library refuses (an unknown path, a name already taken, a value of the wrong type, an alias that would dangle) exits 1 with the library's error on stderr and writes no file:
+
+```console
+$ amberindex rename Enemy.Speed Spread game.tokens.json
+amberindex: cannot rename Enemy.Speed: DuplicateKey: 'Enemy.Spread' already exists.
+```
+
+Each file is written in place, the way the token editor saves: it keeps its attributes, permissions and links, and a hidden backup beside it holds the previous bytes until the write is complete. When an edit changes several files and one cannot be written, the files already written get their previous bytes back, and the tool exits 2.
 
 ## JSON output
 
@@ -120,4 +155,11 @@ With `--json`, stdout holds exactly one JSON document on one line, and the field
 {"changes":[{"path":"Enemy.Speed","kind":"changed","old":{"type":"number","value":120},"new":{"type":"number","value":180}},{"path":"Enemy.Armor","kind":"added","old":null,"new":{"type":"number","value":5}}]}
 ```
 
-- `kind` is `added`, `removed` or `changed`; `old` is `null` for `added` and `new` is `null` for `removed`.
+- `kind` is `added`, `removed`, `changed` or `error`; `old` is `null` for `added` and `new` is `null` for `removed`.
+- An `error` entry is a token the second side breaks: `old` is its value on the first side (`null` when it had none), `new` is `null`, and `error` holds the `kind` (a `TokenErrorKind` name) and `message` of its first error. Only `error` entries have the `error` field.
+
+`set`, `rename` and `move`: `{"written":["game.tokens.json"],"error":null}`, where `written` lists each file the edit changed, in stack order. A refused edit writes nothing:
+
+```json
+{"written":[],"error":{"kind":"DuplicateKey","path":"Enemy.Speed","message":"'Enemy.Spread' already exists."}}
+```

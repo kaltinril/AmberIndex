@@ -20,6 +20,11 @@
     <ProjectReference Include="../../src/AmberIndex/AmberIndex.csproj" />
   </ItemGroup>
 
+  <!-- The editor's in-place file writer, compiled in so the tool saves a file exactly as the editor does. -->
+  <ItemGroup>
+    <Compile Include="../../src/AmberIndex.Editor.Core/InPlaceFileWriter.cs" Link="InPlaceFileWriter.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="AmberIndex.Cli.Tests" />
   </ItemGroup>

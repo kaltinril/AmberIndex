@@ -29,7 +29,7 @@ public sealed class UsageTests
         result.ExitCode.ShouldBe(0);
         result.Stderr.ShouldBeEmpty();
         result.Stdout.ShouldContain("Usage: amberindex <command>", Case.Sensitive);
-        foreach (var command in new[] { "check", "list", "get", "diff" })
+        foreach (var command in new[] { "check", "list", "get", "diff", "set", "rename", "move" })
         {
             result.Stdout.ShouldContain("  " + command + " ", Case.Sensitive);
         }

@@ -9,8 +9,14 @@ internal static class CheckCommand
 {
     public static int Run(CommandLine line, TextWriter stdout, TextWriter stderr, IFileSource files)
     {
-        var stacks = line.Operands.Where(operand => !operand.IsLayer).Select(operand => new[] { operand.Text }).ToList();
-        var layers = line.Operands.Where(operand => operand.IsLayer).Select(operand => operand.Text).ToArray();
+        var alone = Inputs.Expand(line.Operands.Where(operand => !operand.IsLayer).Select(operand => operand.Text), files, stderr);
+        var layers = Inputs.Expand(line.Operands.Where(operand => operand.IsLayer).Select(operand => operand.Text), files, stderr);
+        if (alone is null || layers is null)
+        {
+            return 2;
+        }
+
+        var stacks = alone.Select(path => new[] { path }).ToList();
         if (layers.Length > 0)
         {
             stacks.Add(layers);
