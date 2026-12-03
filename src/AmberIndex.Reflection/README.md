@@ -15,7 +15,7 @@ the same document bytes from `ToDocument`, the same edits from `Update`, and the
 `Populate`, `Create` and `Bind`.
 
 ```bash
-dotnet add package AmberIndex.Reflection --prerelease
+dotnet add package AmberIndex.Reflection --version 0.2.0
 ```
 
 ```csharp

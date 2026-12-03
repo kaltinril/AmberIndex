@@ -5,7 +5,7 @@ AmberIndex reads a [DTCG](https://www.w3.org/community/reports/design-tokens/CG-
 ## Install
 
 ```bash
-dotnet add package AmberIndex --prerelease
+dotnet add package AmberIndex --version 0.2.0
 ```
 
 The package targets `net10.0` and `netstandard2.0`, with no dependency beyond the .NET base library (plus `System.Text.Json` on `netstandard2.0`).

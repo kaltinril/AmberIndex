@@ -39,7 +39,7 @@ internal static class EditCommand
             }
             else
             {
-                stderr.WriteLine("amberindex: cannot " + line.Command + " " + path + ": " + ErrorKindNames.Of(error.Kind) + ": " + error.Message);
+                stderr.WriteLine("amberindex: cannot " + line.Command + " " + TerminalText.Escape(path) + ": " + ErrorKindNames.Of(error.Kind) + ": " + TerminalText.Escape(error.Message));
             }
 
             return 1;
@@ -60,27 +60,29 @@ internal static class EditCommand
         {
             foreach (var file in written)
             {
-                stdout.WriteLine(file);
+                stdout.WriteLine(TerminalText.Escape(file));
             }
         }
 
         return 0;
     }
 
-    // Writes the changed files in layer order. When one cannot be written, the ones already written get their bytes back,
-    // so a rename never lands in some layers and not in others.
+    // Writes the changed files in layer order. When one cannot be written, the ones already written, and the failed one if a
+    // write that stopped part way changed it, get their bytes back, so a rename never lands in some layers and not in others.
     private static bool Write(int[] changed, string[] paths, TokenDocument[] documents, byte[][] originals, IFileSource files, TextWriter stderr)
     {
         for (var k = 0; k < changed.Length; k++)
         {
+            var failed = changed[k];
             try
             {
-                files.Write(paths[changed[k]], documents[changed[k]].ToUtf8Bytes());
+                files.Write(paths[failed], documents[failed].ToUtf8Bytes());
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                stderr.WriteLine("amberindex: cannot write '" + paths[changed[k]] + "': " + exception.Message);
-                Restore(changed.Take(k), paths, originals, files, stderr);
+                stderr.WriteLine("amberindex: cannot write '" + TerminalText.Escape(paths[failed]) + "': " + TerminalText.Escape(exception.Message));
+                var touched = changed.Take(k);
+                Restore(Holds(files, paths[failed], originals[failed]) ? touched : touched.Append(failed), paths, originals, files, stderr);
                 return false;
             }
         }
@@ -88,27 +90,49 @@ internal static class EditCommand
         return true;
     }
 
-    private static void Restore(IEnumerable<int> written, string[] paths, byte[][] originals, IFileSource files, TextWriter stderr)
+    // Whether the file still reads back as exactly its previous bytes; one that cannot be read counts as changed.
+    private static bool Holds(IFileSource files, string path, byte[] original)
+    {
+        try
+        {
+            using var stream = files.OpenRead(path);
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            return copy.GetBuffer().AsSpan(0, (int)copy.Length).SequenceEqual(original);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void Restore(IEnumerable<int> touched, string[] paths, byte[][] originals, IFileSource files, TextWriter stderr)
     {
         var restored = new List<string>();
-        var failed = false;
-        foreach (var i in written)
+        var failed = new List<string>();
+        foreach (var i in touched)
         {
+            var name = "'" + TerminalText.Escape(paths[i]) + "'";
             try
             {
                 files.Write(paths[i], originals[i]);
-                restored.Add("'" + paths[i] + "'");
+                restored.Add(name);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                stderr.WriteLine("amberindex: cannot restore '" + paths[i] + "': " + exception.Message);
-                failed = true;
+                stderr.WriteLine("amberindex: cannot restore " + name + ": " + TerminalText.Escape(exception.Message));
+                failed.Add(name);
             }
         }
 
-        if (restored.Count > 0)
+        if (failed.Count > 0)
         {
-            stderr.WriteLine("amberindex: restored " + string.Join(", ", restored) + (failed ? string.Empty : "; no file is changed"));
+            stderr.WriteLine(
+                "amberindex: " + (restored.Count > 0 ? "restored " + string.Join(", ", restored) + "; " : string.Empty) + string.Join(", ", failed) + " could not be restored");
+        }
+        else if (restored.Count > 0)
+        {
+            stderr.WriteLine("amberindex: restored " + string.Join(", ", restored) + "; no file is changed");
         }
     }
 

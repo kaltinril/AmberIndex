@@ -27,12 +27,12 @@ Saving writes the document's own text, as [Editing and saving](editing.md) descr
 
 ## Download
 
-From each release after `0.1.0-preview.2`, the [GitHub Release](https://github.com/kaltinril/AmberIndex/releases) has the editor as a Native AOT program that needs no .NET installed: `AmberIndex.Editor-<version>-win-x64.zip`, `-linux-x64.zip` and `-osx-arm64.zip` (macOS on Apple silicon). Unzip it anywhere and run `AmberIndex.Editor.Desktop` (`AmberIndex.Editor.Desktop.exe` on Windows) from its folder, keeping the `Content` folder and libraries beside it; a token file named on the command line opens at startup. On macOS it is a plain program, not an app bundle, so start it from Terminal.
+From `0.2.0` on, the [GitHub Release](https://github.com/kaltinril/AmberIndex/releases) has the editor as a Native AOT program that needs no .NET installed: `AmberIndex.Editor-<version>-win-x64.zip`, `-linux-x64.zip` and `-osx-arm64.zip` (macOS on Apple silicon). Unzip it anywhere and run `AmberIndex.Editor.Desktop` (`AmberIndex.Editor.Desktop.exe` on Windows) from its folder, keeping the `Content` folder and libraries beside it; a token file named on the command line opens at startup. On macOS it is a plain program, not an app bundle, so start it from Terminal.
 
 Every zip is built by the repository's release workflow on GitHub Actions, never on a developer's machine, and carries a GitHub build provenance attestation that ties it to that workflow run; the release's `SHA256SUMS.txt` lists each zip's SHA-256. To check a download:
 
 ```bash
-gh attestation verify AmberIndex.Editor-<version>-win-x64.zip --repo kaltinril/AmberIndex
+gh attestation verify AmberIndex.Editor-<version>-win-x64.zip --repo kaltinril/AmberIndex --signer-workflow kaltinril/AmberIndex/.github/workflows/release.yml --source-ref refs/heads/main
 ```
 
 > [!WARNING]

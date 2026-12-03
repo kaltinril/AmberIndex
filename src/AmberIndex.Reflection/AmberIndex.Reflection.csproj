@@ -54,7 +54,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.1.0-preview.1</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.1.0-preview.2</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

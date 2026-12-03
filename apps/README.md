@@ -67,8 +67,10 @@ The editor downloads are the zips `binaries.yml` makes, `AmberIndex.Editor-<vers
 linux-x64 and osx-arm64: the publish folder (its `Content/` and native libraries, without debug symbols) plus
 `LICENSE`. They are built only on GitHub Actions, never on a developer's machine, so every download has a build record
 that is not the owner's machine; `release.yml` attaches them to the GitHub Release with `SHA256SUMS.txt` and a build
-provenance attestation for each (`gh attestation verify <zip> --repo kaltinril/AmberIndex`). A local publish is for
-checking warnings and trying the binary, never for shipping. They are not code-signed yet, so Windows SmartScreen and
+provenance attestation for each, checked with
+`gh attestation verify <zip> --repo kaltinril/AmberIndex --signer-workflow kaltinril/AmberIndex/.github/workflows/release.yml --source-ref refs/heads/main`
+(the last two options reject an attestation from a branch copy of the workflow). A local publish is for checking
+warnings and trying the binary, never for shipping. They are not code-signed yet, so Windows SmartScreen and
 macOS Gatekeeper warn about them; `docs/articles/editor.md` tells users how to run them anyway.
 
 ## The AOT warning gate

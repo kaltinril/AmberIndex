@@ -251,6 +251,37 @@ public sealed class EditTests
     }
 
     [Fact]
+    public void A_write_that_fails_part_way_restores_that_file_too()
+    {
+        var files = new InMemoryFiles().Add("base.tokens.json", TokenFiles.Base).Add("hard.tokens.json", TokenFiles.Hard).FailWritesTo("hard.tokens.json", count: 1, partway: true);
+        var before = files.Snapshot();
+
+        var result = Tool.Run(files, "rename", "Enemy.Speed", "Pace", "base.tokens.json", "hard.tokens.json");
+
+        result.ExitCode.ShouldBe(2);
+        result.Stdout.ShouldBeEmpty();
+        result.Stderr.ShouldBe(
+            "amberindex: cannot write 'hard.tokens.json': The disk is full.\n" +
+            "amberindex: restored 'base.tokens.json', 'hard.tokens.json'; no file is changed\n");
+        files.Snapshot().ShouldBe(before);
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_restored_is_named_and_no_file_is_said_to_be_unchanged()
+    {
+        var files = new InMemoryFiles().Add("base.tokens.json", TokenFiles.Base).Add("hard.tokens.json", TokenFiles.Hard).FailWritesTo("hard.tokens.json", partway: true);
+
+        var result = Tool.Run(files, "rename", "Enemy.Speed", "Pace", "base.tokens.json", "hard.tokens.json");
+
+        result.ExitCode.ShouldBe(2);
+        result.Stderr.ShouldBe(
+            "amberindex: cannot write 'hard.tokens.json': The disk is full.\n" +
+            "amberindex: cannot restore 'hard.tokens.json': The disk is full.\n" +
+            "amberindex: restored 'base.tokens.json'; 'hard.tokens.json' could not be restored\n");
+        files.Bytes("base.tokens.json").ShouldBe(Encoding.UTF8.GetBytes(TokenFiles.Base));
+    }
+
+    [Fact]
     public void An_edit_with_an_unreadable_file_exits_2_and_writes_nothing()
     {
         var files = new InMemoryFiles().Add("game.tokens.json", TokenFiles.Base);

@@ -59,6 +59,22 @@ public sealed class WildcardTests
     }
 
     [Fact]
+    public void A_wildcard_skips_dotfiles_unless_the_pattern_starts_with_a_dot()
+    {
+        var files = new InMemoryFiles()
+            .Add("Content/a.tokens.json", TokenFiles.Base)
+            .Add("Content/._a.tokens.json", "AppleDouble resource fork, not JSON")
+            .Add("Content/.b.tokens.json", TokenFiles.Base);
+
+        var plain = Tool.Run(files, "check", "Content/*.tokens.json", "--json");
+        plain.ExitCode.ShouldBe(0);
+        plain.Stdout.ShouldStartWith("""{"files":["Content/a.tokens.json"],""", Case.Sensitive);
+
+        var dotted = Tool.Run(files, "check", "Content/.*.tokens.json", "--json");
+        dotted.Stdout.ShouldStartWith("""{"files":["Content/._a.tokens.json","Content/.b.tokens.json"],""", Case.Sensitive);
+    }
+
+    [Fact]
     public void A_pattern_that_names_an_existing_file_reads_that_file()
     {
         var result = Tool.Run(Files, "check", "odd*.tokens.json", "--json");
@@ -96,10 +112,31 @@ public sealed class WildcardTests
     [Fact]
     public void Each_diff_side_expands_into_its_stack()
     {
-        var result = Tool.Run(Files, "diff", "Layers/1-*.tokens.json", "Layers/*.tokens.json");
+        var result = Tool.Run(Files, "diff", "--from", "Layers/1-*.tokens.json", "--to", "Layers/*.tokens.json");
 
         result.ExitCode.ShouldBe(1);
         result.Stdout.ShouldBe("changed Enemy.Speed: 120 -> 180\nchanged Enemy.Boss.Speed: 120 -> 180\nadded Enemy.Armor: 5\n");
+    }
+
+    [Fact]
+    public void A_positional_diff_operand_may_be_a_pattern_that_matches_one_file()
+    {
+        var result = Tool.Run(Files, "diff", "Layers/1-*.tokens.json", "t*.tokens.json");
+
+        result.ExitCode.ShouldBe(0);
+        result.Stdout.ShouldBeEmpty();
+        result.Stderr.ShouldBeEmpty();
+    }
+
+    // A pattern would otherwise turn one side of diff <a> <b> into a stack without saying so.
+    [Fact]
+    public void A_positional_diff_operand_that_matches_several_files_is_a_usage_error()
+    {
+        var result = Tool.Run(Files, "diff", "Layers/*.tokens.json", "top.tokens.json");
+
+        result.ExitCode.ShouldBe(2);
+        result.Stdout.ShouldBeEmpty();
+        result.Stderr.ShouldBe("amberindex: 'Layers/*.tokens.json' matches 2 files; diff compares two files, or two stacks with --from and --to\n");
     }
 
     [Fact]

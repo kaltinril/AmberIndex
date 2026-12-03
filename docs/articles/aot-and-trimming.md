@@ -1,6 +1,6 @@
 # Native AOT and trimming
 
-AmberIndex works in Native AOT apps, trimmed apps, browser (WebAssembly) builds and Unity IL2CPP players without any configuration: no `rd.xml`, no `link.xml`, no `DynamicDependency` attributes and no trimmer roots.
+AmberIndex works in Native AOT apps, trimmed apps and browser (WebAssembly) builds, and by design in Unity IL2CPP players, without any configuration: no `rd.xml`, no `link.xml`, no `DynamicDependency` attributes and no trimmer roots. The manual Unity smoke check has not run yet, so the Unity claims are not yet confirmed in a Unity build.
 
 ## Why it is safe
 
@@ -29,7 +29,7 @@ In the browser there is no file system: load token files from a `Stream` or a `s
 
 ## Unity IL2CPP
 
-Unity uses the `netstandard2.0` build, which follows the same rules: no reflection and no runtime code generation, so IL2CPP at any managed stripping level needs no `link.xml`. See [Using AmberIndex in Unity](unity.md).
+Unity uses the `netstandard2.0` build, which follows the same rules: no reflection and no runtime code generation, so by design IL2CPP at any managed stripping level needs no `link.xml`. The manual Unity smoke check that would confirm this has not run yet. See [Using AmberIndex in Unity](unity.md).
 
 ## The optional reflection package
 
