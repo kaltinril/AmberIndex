@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Enumeration;
 using System.Linq;
 
 namespace AmberIndex.Cli;
@@ -8,6 +9,53 @@ namespace AmberIndex.Cli;
 /// <summary>Reads the files a command names and resolves them as layer stacks.</summary>
 internal static class Inputs
 {
+    /// <summary>
+    /// Expands <c>*</c> and <c>?</c> in the file name of each path that holds them and names no existing file, because
+    /// Windows shells leave them to the program: the matching files of that folder, sorted ordinally, matched case-sensitively
+    /// on every OS. Each pattern nothing matches is named on stderr.
+    /// </summary>
+    /// <returns>The paths in order with each pattern replaced by its matches, or null when a pattern matched nothing.</returns>
+    public static string[]? Expand(IEnumerable<string> paths, IFileSource files, TextWriter stderr)
+    {
+        var expanded = new List<string>();
+        var matchedAll = true;
+        foreach (var path in paths)
+        {
+            var name = Path.GetFileName(path);
+            if (name.AsSpan().IndexOfAny('*', '?') < 0 || files.Exists(path))
+            {
+                expanded.Add(path);
+                continue;
+            }
+
+            // The folder keeps the text the command line gives, separators included, so a match prints as the user wrote it.
+            var folder = path[..^name.Length];
+            List<string> matches;
+            try
+            {
+                matches = files.GetFileNames(folder).Where(file => FileSystemName.MatchesSimpleExpression(name, file, ignoreCase: false)).ToList();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                stderr.WriteLine("amberindex: cannot list the files of '" + path + "': " + exception.Message);
+                matchedAll = false;
+                continue;
+            }
+
+            if (matches.Count == 0)
+            {
+                stderr.WriteLine("amberindex: no file matches '" + path + "'");
+                matchedAll = false;
+                continue;
+            }
+
+            matches.Sort(StringComparer.Ordinal);
+            expanded.AddRange(matches.Select(match => folder + match));
+        }
+
+        return matchedAll ? [.. expanded] : null;
+    }
+
     /// <summary>
     /// Reads every file before any is used, so an unreadable one stops the run before any output; each unreadable file
     /// is named on stderr.

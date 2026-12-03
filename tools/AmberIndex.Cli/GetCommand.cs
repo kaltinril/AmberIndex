@@ -8,10 +8,9 @@ internal static class GetCommand
 {
     public static int Run(CommandLine line, TextWriter stdout, TextWriter stderr, IFileSource files)
     {
-        var pathIndex = line.Operands.FindIndex(operand => !operand.IsLayer);
-        var path = line.Operands[pathIndex].Text;
-        var paths = line.Operands.Where((_, index) => index != pathIndex).Select(operand => operand.Text).ToArray();
-        if (Inputs.Read(paths, files, line.Strict, stderr) is not { } documents)
+        line.Split(out var arguments, out var operands);
+        var path = arguments[0];
+        if (Inputs.Expand(operands, files, stderr) is not { } paths || Inputs.Read(paths, files, line.Strict, stderr) is not { } documents)
         {
             return 2;
         }

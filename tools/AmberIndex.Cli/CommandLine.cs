@@ -9,13 +9,13 @@ internal readonly record struct Operand(string Text, bool IsLayer);
 /// <summary>The parsed arguments of one run. Parsed by hand, so nothing is bound by reflection.</summary>
 internal sealed class CommandLine
 {
-    private static readonly string[] Commands = ["check", "list", "get", "diff"];
+    private static readonly string[] Commands = ["check", "list", "get", "diff", "set", "rename", "move"];
 
     private CommandLine(string command) => Command = command;
 
     public string Command { get; }
 
-    /// <summary>Gets the positional arguments and <c>--layer</c> files, in the order given.</summary>
+    /// <summary>Gets the positional arguments and <c>--layer</c> files, in the order given; <see cref="Split"/> tells them apart.</summary>
     public List<Operand> Operands { get; } = [];
 
     public List<string> From { get; } = [];
@@ -51,7 +51,8 @@ internal sealed class CommandLine
         for (var i = 1; i < args.Length; i++)
         {
             var arg = args[i];
-            if (optionsEnded || arg.Length < 2 || arg[0] != '-')
+            // A negative number, such as set's value -0.5, is an argument, not an option.
+            if (optionsEnded || arg.Length < 2 || arg[0] != '-' || char.IsAsciiDigit(arg[1]))
             {
                 line.Operands.Add(new Operand(arg, IsLayer: false));
                 continue;
@@ -111,6 +112,31 @@ internal sealed class CommandLine
         return error is null ? line : null;
     }
 
+    /// <summary>
+    /// Splits the operands into the command's own arguments (get's token path; set's path and value, rename's path and new
+    /// name, move's path and group path), the first positional ones, and the files, in the order given.
+    /// </summary>
+    public void Split(out string[] arguments, out string[] files)
+    {
+        var count = ArgumentCount;
+        var taken = new List<string>(count);
+        var rest = new List<string>();
+        foreach (var operand in Operands)
+        {
+            (taken.Count < count && !operand.IsLayer ? taken : rest).Add(operand.Text);
+        }
+
+        arguments = [.. taken];
+        files = [.. rest];
+    }
+
+    private int ArgumentCount => Command switch
+    {
+        "get" => 1,
+        "set" or "rename" or "move" => 2,
+        _ => 0,
+    };
+
     private bool Takes(string option) => option switch
     {
         "--type" => Command == "list",
@@ -129,6 +155,13 @@ internal sealed class CommandLine
                 }
 
                 return Operands.Count < 2 ? "get needs at least one file" : null;
+            case "set" or "rename" or "move":
+                if (Operands.FindAll(operand => !operand.IsLayer).Count < 2)
+                {
+                    return Command + " needs a token path and " + (Command == "set" ? "a value" : Command == "rename" ? "a new name" : "a group path");
+                }
+
+                return Operands.Count < 3 ? Command + " needs at least one file" : null;
             case "diff":
                 var pair = Operands.Count == 2 && From.Count == 0 && To.Count == 0;
                 var stacks = Operands.Count == 0 && From.Count > 0 && To.Count > 0;

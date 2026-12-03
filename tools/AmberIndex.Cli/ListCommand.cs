@@ -8,8 +8,8 @@ internal static class ListCommand
 {
     public static int Run(CommandLine line, TextWriter stdout, TextWriter stderr, IFileSource files)
     {
-        var paths = line.Operands.Select(operand => operand.Text).ToArray();
-        if (Inputs.Read(paths, files, line.Strict, stderr) is not { } documents)
+        var paths = Inputs.Expand(line.Operands.Select(operand => operand.Text), files, stderr);
+        if (paths is null || Inputs.Read(paths, files, line.Strict, stderr) is not { } documents)
         {
             return 2;
         }

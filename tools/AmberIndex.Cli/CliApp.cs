@@ -15,8 +15,16 @@ internal static class CliApp
           get <path> <file>...                  Print a token's resolved value
           diff <a> <b>                          Print the tokens whose resolved values differ
           diff --from <file>... --to <file>...  The same between two layer stacks
+          set <path> <value> <file>...          Set a token's value, as JSON, in the file that writes
+                                                it last
+          rename <path> <name> <file>...        Rename a token or group; every reference follows
+          move <path> <group> <file>...         Move a token or group into a group ("" for the root);
+                                                every reference follows
 
-        list and get read their files as one layer stack: a later file overrides an earlier one.
+        list, get, set, rename and move read their files as one layer stack: a later file
+        overrides an earlier one. An edit writes each file it changes and prints its name;
+        a refused edit writes nothing. A file name may hold * and ?, which match the files
+        of its folder when no file has that name.
 
         Options:
           --layer <file>  Add a file to the stack (repeatable; positional files are layers too)
@@ -29,8 +37,9 @@ internal static class CliApp
 
         Exit codes:
           0  success: check found no errors, diff found no differences
-          1  check found errors, diff found differences, or get found no value
-          2  bad usage, or a file could not be read
+          1  check found errors, diff found differences, get found no value, or an edit
+             was refused
+          2  bad usage, or a file could not be read or written
         """;
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr, IFileSource files)
@@ -59,7 +68,8 @@ internal static class CliApp
             "check" => CheckCommand.Run(line, stdout, stderr, files),
             "list" => ListCommand.Run(line, stdout, stderr, files),
             "get" => GetCommand.Run(line, stdout, stderr, files),
-            _ => DiffCommand.Run(line, stdout, stderr, files),
+            "diff" => DiffCommand.Run(line, stdout, stderr, files),
+            _ => EditCommand.Run(line, stdout, stderr, files),
         };
     }
 }

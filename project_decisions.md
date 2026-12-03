@@ -94,7 +94,9 @@ Decisions made, with the why; consult before re-litigating anything. One per lin
 - `TokenDocument.Create()`/`Create(TokenFormatting)` gives `{}` and a line break, with `TokenFormatting` the fallback style wherever the file gives no sample, because a file created with tabs should keep writing tabs.
 - Value edits were built first and structural edits with the editor, because value edits are what hot-reload tooling needed first.
 - The `amberindex` tool parses its arguments by hand and writes JSON with `Utf8JsonWriter` (relaxed escaping), not an argument-binding library or a serializer, because it ships as Native AOT and a new package needs the owner (phase-12-cli-tool.md, Decisions).
-- `amberindex diff` is the set's own snapshot diff (`SetLayers` from one stack to the other, read through `Changed`), not a second comparison, so the tool and a hot reload agree on what changed; it exits 1 on a difference, as `diff(1)` does, so CI can gate on drift (phase-12-cli-tool.md, Decisions).
+- `amberindex diff` is the set's own snapshot diff (`SetLayers` from one stack to the other, read through `Changed`), not a second comparison, so the tool and a hot reload agree on what changed; because the event keeps a broken token's last good value, `diff` adds each token the second side's `Errors` newly break as an `error` entry. It exits 1 on a difference, as `diff(1)` does, so CI can gate on drift (phase-12-cli-tool.md, Decisions).
+- `amberindex set`, `rename` and `move` are the library's own edits on the files as one stack (`SetRawValue` on the layer whose value wins; the set-level `TokenSet.Rename` and `Move`), never edits of the tool's own, and the tool saves through the editor's `InPlaceFileWriter` compiled in by link, restoring the files already written when one write fails, so the tool, the editor and the library agree byte for byte (phase-12-cli-tool.md, Decisions).
+- `amberindex` expands `*` and `?` in a file argument's file name itself when no file has that name, case-sensitively on every OS and sorted ordinally, because PowerShell and cmd pass patterns through unexpanded (phase-12-cli-tool.md, Decisions).
 
 ## Packaging and versioning
 
