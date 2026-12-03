@@ -65,9 +65,9 @@
 
     <!--
       F16.2: pack validates the package (for example that the net10.0 asset keeps every netstandard2.0
-      API) and compares it with the previous version on nuget.org. An intentional break is recorded in
-      CompatibilitySuppressions.xml (regenerate with /p:GenerateCompatibilitySuppressionFile=true);
-      /release moves the baseline to the version just shipped.
+      API) and compares it with the previous version on nuget.org. An intentional break is suppressed in a
+      CompatibilitySuppressions.xml beside this file, generated with /p:GenerateCompatibilitySuppressionFile=true;
+      there is none while nothing needs suppressing. /release moves the baseline to the version just shipped.
     -->
     <EnablePackageValidation>true</EnablePackageValidation>
     <PackageValidationBaselineVersion>0.1.0-preview.2</PackageValidationBaselineVersion>

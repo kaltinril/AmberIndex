@@ -158,7 +158,9 @@ jobs:
           cat artifacts/binaries/SHA256SUMS.txt
 
       # SLSA build provenance for every shipped zip and for the tool package, signed through Sigstore and stored with
-      # the repository; anyone can check a download with `gh attestation verify <file> --repo kaltinril/AmberIndex`.
+      # the repository; anyone can check a download with `gh attestation verify <file> --repo kaltinril/AmberIndex
+      # --signer-workflow kaltinril/AmberIndex/.github/workflows/release.yml --source-ref refs/heads/main`, which a run of
+      # a branch copy of this workflow cannot satisfy.
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
@@ -168,7 +170,8 @@ jobs:
 
       - name: Log in to nuget.org (Trusted Publishing)
         id: login
-        uses: NuGet/login@v1
+        # Pinned by commit SHA: a third-party action in a job holding id-token and write permissions (project_decisions.md).
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           # The nuget.org profile name that owns the Trusted Publishing policy. Not a secret: it is public on nuget.org.
           user: Kaltinril

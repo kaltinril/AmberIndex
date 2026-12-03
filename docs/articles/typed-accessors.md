@@ -10,7 +10,7 @@ Add the package. It brings the `AmberIndex` package with it.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="AmberIndex.Generators" Version="0.1.0-preview.2" />
+  <PackageReference Include="AmberIndex.Generators" Version="0.2.0" />
 </ItemGroup>
 ```
 

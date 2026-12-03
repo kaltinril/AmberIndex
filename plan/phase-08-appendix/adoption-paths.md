@@ -4,7 +4,7 @@ How each consumer would adopt AmberIndex. Each path is checked against the Amber
 
 ## What every path shares
 
-- **Package.** Reference the `AmberIndex` package, which is on nuget.org: `dotnet add package AmberIndex --prerelease`.
+- **Package.** Reference the `AmberIndex` package, which is on nuget.org: `dotnet add package AmberIndex`.
   - A local pack used as a package source remains an option for an unreleased build (`docs/articles/animation-editor.md`, *Trying it*); `samples/PackageSpike`, run by `eng/Test-PackageSpike.ps1`, does exactly that.
   - On `net10.0` the package has no dependencies; on `netstandard2.0` its only dependency is `System.Text.Json`.
 - **Load.** `TokenDocument.Load(Stream)` takes any stream: a `TitleContainer.OpenStream` stream, an HTTP response or a file. `TokenDocument.LoadFile(path)` reads a file and remembers its path. Add each file to a `TokenSet` with `AddLayer`; a later layer wins by path, and aliases resolve after the merge.

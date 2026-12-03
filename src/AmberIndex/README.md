@@ -4,15 +4,15 @@ AmberIndex is a .NET library that reads, resolves, writes and hot-reloads [DTCG 
 
 - **Byte-identical saves.** Loading and saving a file with no edits returns the same bytes; an edit changes only the text it affects.
 - **Nothing is lost.** Unknown types, `$extensions` and unknown members are kept and written back unchanged.
-- **Runs everywhere.** Targets `net10.0` (trim and Native AOT compatible) and `netstandard2.0` (Unity Mono and IL2CPP, .NET Framework and other runtimes). Input is a `Stream` or a string; no reflection-based serialization.
+- **Runs everywhere.** Targets `net10.0` (trim and Native AOT compatible) and `netstandard2.0` (Unity Mono and IL2CPP, not yet checked in a Unity build; .NET Framework and other runtimes). Input is a `Stream` or a string; no reflection-based serialization.
 - **One dependency.** `System.Text.Json`, on `netstandard2.0` only.
 
-> AmberIndex is in early development. Until 1.0, the API may change between releases.
+> The 0.x packages are stable releases; until 1.0, the API may change between minor versions.
 
 ## Quick start
 
 ```bash
-dotnet add package AmberIndex --prerelease
+dotnet add package AmberIndex --version 0.2.0
 ```
 
 ```csharp
