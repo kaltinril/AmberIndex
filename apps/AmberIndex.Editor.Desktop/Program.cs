@@ -37,12 +37,17 @@ internal static class Program
         .StartWithClassicDesktopLifetime([], lifetime => lifetime.Startup += (_, _) =>
         {
             MainWindow? window = null;
+            var settings = DesktopShell.LoadSettings();
             var files = new CommandLineFileAccess(
                 options.File,
-                cancellationToken => StoragePickers.ChooseOpenPathAsync(window!, cancellationToken),
-                (name, cancellationToken) => StoragePickers.ChooseSavePathAsync(window!, name, cancellationToken));
+                cancellationToken => StoragePickers.ChooseOpenPathAsync(window!, cancellationToken, settings.LastDirectory),
+                (name, cancellationToken) => StoragePickers.ChooseSavePathAsync(window!, name, cancellationToken, settings.LastDirectory));
             var viewModel = new MainViewModel(files);
             window = new MainWindow { DataContext = viewModel };
+
+            // Settings, theme, window placement and recent files; the snapshot mode below keeps none of them, so its frames
+            // never depend on the machine.
+            DesktopShell.Attach(window, files, viewModel, settings);
             if (files.HasStartupFile)
             {
                 // async void: an event handler; OpenAsync reports every recoverable failure in the view itself.
