@@ -162,12 +162,12 @@ public sealed class TokenDetails
     /// Gets the alias chain from the token to its final value, one step per token the chain names, with its resolved value;
     /// empty when the value is not an alias. The chain ends at a step that names no token, or before one it already named.
     /// </summary>
-    /// <remarks>Only curly-brace aliases are followed: the listing does not give the target of a <c>$ref</c> pointer.</remarks>
+    /// <remarks>Curly-brace aliases and <c>$ref</c> pointers are followed alike (<see cref="TokenInfo.ReferencedPath"/>).</remarks>
     public IReadOnlyList<TokenReferenceStep> Uses { get; private init; }
 
     /// <summary>
-    /// Gets the dot paths of every token whose written value names this token, as a whole-value alias or inside a composite
-    /// value (a shadow's <c>"color": "{Brand.Red}"</c>), in document order; for a group, the tokens outside it that name
+    /// Gets the dot paths of every token whose written value names this token, as a whole-value alias or <c>$ref</c>, or
+    /// inside a composite value (a shadow's <c>"color": "{Brand.Red}"</c> or <c>{"$ref": "#/Brand/Red"}</c>), in document order; for a group, the tokens outside it that name
     /// anything in it. Worked out when first read.
     /// </summary>
     public IReadOnlyList<string> UsedBy => usedBy ??= references.Value.UsedBy(Path, IsGroup);
@@ -222,9 +222,8 @@ public sealed class TokenDetails
     {
         var steps = new List<TokenReferenceStep>();
         var named = new HashSet<string>(StringComparer.Ordinal) { info.Path };
-        for (var alias = AliasOf(info); alias is not null;)
+        for (var target = info.ReferencedPath; target is not null;)
         {
-            var target = alias[1..^1];
             if (!named.Add(target))
             {
                 break;
@@ -236,8 +235,8 @@ public sealed class TokenDetails
                 break;
             }
 
-            alias = AliasOf(next);
-            steps.Add(new TokenReferenceStep(target, ShownValue(set, next), alias, exists: true));
+            steps.Add(new TokenReferenceStep(target, ShownValue(set, next), AliasOf(next), exists: true));
+            target = next.ReferencedPath;
         }
 
         return steps;

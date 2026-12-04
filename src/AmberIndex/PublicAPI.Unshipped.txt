@@ -1,1 +1,4 @@
 #nullable enable
+AmberIndex.TokenDocument.Duplicate(string! path, string! newName) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenInfo.GetReferencedPaths() -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.TokenInfo.ReferencedPath.get -> string?

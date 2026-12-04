@@ -20,7 +20,11 @@ public sealed class TokenReferenceStep
     /// </summary>
     public string? Value { get; }
 
-    /// <summary>Gets the alias this token's <c>$value</c> is written as, which the next step follows; null at the final value.</summary>
+    /// <summary>
+    /// Gets the curly-brace alias this token's <c>$value</c> is written as, such as <c>{Enemy.Speed}</c>, which the next step
+    /// follows; null at the final value, and for a token whose reference is a <c>$ref</c> pointer (the next step follows it
+    /// all the same).
+    /// </summary>
     public string? Alias { get; }
 
     /// <summary>Gets whether a token has the path; the chain ends at a step that names no token (or a group).</summary>

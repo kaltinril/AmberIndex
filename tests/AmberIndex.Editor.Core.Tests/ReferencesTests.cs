@@ -91,6 +91,37 @@ public sealed class ReferencesTests
     }
 
     [Fact]
+    public async Task Uses_and_UsedBy_follow_ref_pointers_as_well_as_aliases()
+    {
+        const string Json = """
+            {
+              "base": { "$type": "number", "$value": 120 },
+              "viaRef": { "$ref": "#/base" },
+              "viaValueRef": { "$type": "number", "$value": { "$ref": "#/viaRef/$value" } },
+              "gap": { "$type": "dimension", "$value": { "value": 4, "unit": "px" } },
+              "tint": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [1, 0, 0] } },
+              "frame": { "$type": "border", "$value": { "color": { "$ref": "#/tint/$value" }, "width": "{gap}", "style": "solid" } }
+            }
+            """;
+        var editor = await Editors.OpenAsync(Json);
+
+        editor.Select("viaValueRef");
+        var uses = editor.Details.ShouldNotBeNull().Uses;
+        uses.Select(s => s.Path).ShouldBe(["viaRef", "base"]);
+        uses.Select(s => s.Value).ShouldBe(["120", "120"]);
+        uses.ShouldAllBe(s => s.Exists);
+
+        editor.Select("base");
+        editor.Details.ShouldNotBeNull().UsedBy.ShouldBe(["viaRef"]);
+        editor.Select("viaRef");
+        editor.Details.ShouldNotBeNull().UsedBy.ShouldBe(["viaValueRef"]);
+        editor.Select("tint");
+        editor.Details.ShouldNotBeNull().UsedBy.ShouldBe(["frame"]);
+        editor.Select("gap");
+        editor.Details.ShouldNotBeNull().UsedBy.ShouldBe(["frame"]);
+    }
+
+    [Fact]
     public async Task A_group_is_used_by_the_tokens_outside_it_that_name_anything_in_it()
     {
         var editor = await Editors.OpenAsync(Game);

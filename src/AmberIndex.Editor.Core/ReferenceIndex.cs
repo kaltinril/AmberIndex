@@ -1,17 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
 
 namespace AmberIndex.Editor.Core;
 
 /// <summary>
-/// Which tokens each token's written value names, as a whole-value alias or inside a composite value (a shadow's
-/// <c>"color": "{tint}"</c>), and the reverse, from one listing of the set.
+/// Which tokens name each token in their written values (<see cref="TokenInfo.GetReferencedPaths"/>: whole-value aliases
+/// and <c>$ref</c> pointers, and those inside composite values), from one listing of the set.
 /// </summary>
 internal sealed class ReferenceIndex
 {
-    private static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
-
     private readonly Dictionary<string, int> order = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> referrers = new(StringComparer.Ordinal);
 
@@ -22,18 +19,15 @@ internal sealed class ReferenceIndex
     public static ReferenceIndex Build(IReadOnlyList<TokenInfo> listing)
     {
         var index = new ReferenceIndex();
-        var targets = new HashSet<string>(StringComparer.Ordinal);
         foreach (var info in listing)
         {
             index.order[info.Path] = index.order.Count;
-            if (info.IsGroup || info.WrittenValue is not { } written)
+            if (info.IsGroup)
             {
                 continue;
             }
 
-            targets.Clear();
-            Collect(written, targets);
-            foreach (var target in targets)
+            foreach (var target in info.GetReferencedPaths())
             {
                 if (!index.referrers.TryGetValue(target, out var list))
                 {
@@ -102,51 +96,5 @@ internal sealed class ReferenceIndex
         }
 
         return reaching;
-    }
-
-    private static void Collect(RawTokenValue written, HashSet<string> targets)
-    {
-        if (written.Kind is not (RawValueKind.String or RawValueKind.Object or RawValueKind.Array))
-        {
-            return;
-        }
-
-        try
-        {
-            using var json = JsonDocument.Parse(written.Utf8, Lenient);
-            Collect(json.RootElement, targets);
-        }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
-        {
-            // Text that is not JSON, or a string with an unpaired surrogate escape, names nothing the editor can follow.
-        }
-    }
-
-    private static void Collect(JsonElement element, HashSet<string> targets)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.String:
-                if (element.GetString() is { } text && TokenDetails.AliasText(text) == text)
-                {
-                    targets.Add(text[1..^1]);
-                }
-
-                break;
-            case JsonValueKind.Object:
-                foreach (var member in element.EnumerateObject())
-                {
-                    Collect(member.Value, targets);
-                }
-
-                break;
-            case JsonValueKind.Array:
-                foreach (var item in element.EnumerateArray())
-                {
-                    Collect(item, targets);
-                }
-
-                break;
-        }
     }
 }

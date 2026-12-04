@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
 
 namespace AmberIndex.Editor.Core;
 
@@ -213,8 +212,9 @@ public sealed partial class EditorViewModel
     }
 
     /// <summary>
-    /// Copies the selected token or group into its group right after it, named <c>&lt;name&gt; copy</c> (then
-    /// <c>copy 2</c>, <c>copy 3</c>), and selects the copy. One undo step.
+    /// Copies the selected token or group into its group right after it through the library's
+    /// <see cref="TokenDocument.Duplicate"/>, named <c>&lt;name&gt; copy</c> (then <c>copy 2</c>, <c>copy 3</c>), and selects
+    /// the copy. One undo step.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> when the copy was added; <see langword="false"/> when it was refused, with
@@ -222,10 +222,9 @@ public sealed partial class EditorViewModel
     /// unchanged.
     /// </returns>
     /// <remarks>
-    /// A token's copy has its <c>$value</c> text as written, aliases included, and its own <c>$type</c>,
-    /// <c>$description</c> and <c>$deprecated</c>. A group's copy has the same members and copies of every token and group
-    /// written in it. The library's edits cannot write <c>$extensions</c>, <c>$extends</c> or unknown members, so the copy
-    /// has none of them; a token or group that exists only through <c>$extends</c> is not copied.
+    /// The copy is the member's text written again verbatim: <c>$extensions</c>, <c>$extends</c>, unknown members,
+    /// comments inside it and number text are kept, and its aliases keep naming what they named. A token or group that
+    /// exists only through <c>$extends</c> has no text in the file to copy, so it is refused.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
     public bool DuplicateSelected()
@@ -237,18 +236,10 @@ public sealed partial class EditorViewModel
             return false;
         }
 
-        var siblings = node.Parent?.Children ?? roots;
         var names = new HashSet<string>(StringComparer.Ordinal);
-        var index = 0;
-        var seen = false;
-        foreach (var sibling in siblings)
+        foreach (var sibling in node.Parent?.Children ?? roots)
         {
             names.Add(sibling.Name);
-            seen |= ReferenceEquals(sibling, node);
-            if (!seen && !sibling.IsInherited)
-            {
-                index++;
-            }
         }
 
         var name = node.Name + " copy";
@@ -258,19 +249,7 @@ public sealed partial class EditorViewModel
         }
 
         var copyPath = node.Parent is { } parent ? parent.Path + "." + name : name;
-        using var written = WrittenJson.Parse(document);
-        if (written is null || !WrittenJson.TryFind(written.RootElement, node.Path, out var element))
-        {
-            SetEditOutcome(null, "The file's text could not be read to copy it: fix the problems listed for it first.");
-            return false;
-        }
-
-        return Structural(
-            "duplicate " + node.Path,
-            () => node.IsGroup ? CopyGroup(document, element, copyPath, index + 1) : CopyToken(document, element, copyPath, index + 1),
-            copyPath,
-            fallbackPath: null,
-            ExpandedPaths());
+        return Structural("duplicate " + node.Path, () => document.Duplicate(node.Path, name), copyPath, fallbackPath: null, ExpandedPaths());
     }
 
     private bool EditSelected(string verb, Func<TokenDocument, string, TokenEditResult> edit)
@@ -278,97 +257,5 @@ public sealed partial class EditorViewModel
         var (document, node) = SelectedOrThrow();
         var path = node.Path;
         return Structural(verb + path, () => edit(document, path), path, fallbackPath: null, ExpandedPaths());
-    }
-
-    private static TokenEditResult CopyToken(TokenDocument document, JsonElement token, string copyPath, int? index)
-    {
-        var type = WrittenJson.OwnString(token, "$type");
-        var description = WrittenJson.OwnString(token, "$description");
-        var value = token.TryGetProperty("$value", out var written) ? written.GetRawText() : "null";
-        var result = index is { } at
-            ? document.AddToken(copyPath, type, value, description, at)
-            : document.AddToken(copyPath, type, value, description);
-        return result.Applied ? CopyDeprecated(document, token, copyPath) ?? result : result;
-    }
-
-    // The copy is created at its place through a placeholder token, since only a token add takes a position, and the
-    // placeholder is deleted once the group's members are written.
-    private static TokenEditResult CopyGroup(TokenDocument document, JsonElement group, string copyPath, int index)
-    {
-        var placeholder = "placeholder";
-        for (var number = 2; group.TryGetProperty(placeholder, out _); number++)
-        {
-            placeholder = "placeholder" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        var placeholderPath = copyPath + "." + placeholder;
-        var result = document.AddToken(placeholderPath, "number", "0", null, index);
-        if (!result.Applied)
-        {
-            return result;
-        }
-
-        result = CopyMembers(document, group, copyPath, result);
-        return result.Applied ? document.Delete(placeholderPath) : result;
-    }
-
-    private static TokenEditResult CopyMembers(TokenDocument document, JsonElement group, string copyPath, TokenEditResult result)
-    {
-        // The group's own type comes first: the tokens copied into it may take their type from it.
-        if (WrittenJson.OwnString(group, "$type") is { } type && !(result = document.SetType(copyPath, type)).Applied)
-        {
-            return result;
-        }
-
-        if (WrittenJson.OwnString(group, "$description") is { } description && !(result = document.SetDescription(copyPath, description)).Applied)
-        {
-            return result;
-        }
-
-        if (CopyDeprecated(document, group, copyPath) is { Applied: false } refused)
-        {
-            return refused;
-        }
-
-        foreach (var member in group.EnumerateObject())
-        {
-            // Other $ members are the group's own properties; a member that is not an object is a note.
-            if ((member.Name.StartsWith('$') && member.Name != "$root") || member.Value.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            var path = copyPath + "." + member.Name;
-            if (member.Value.TryGetProperty("$value", out _))
-            {
-                result = CopyToken(document, member.Value, path, index: null);
-            }
-            else if ((result = document.AddGroup(path)).Applied)
-            {
-                result = CopyMembers(document, member.Value, path, result);
-            }
-
-            if (!result.Applied)
-            {
-                return result;
-            }
-        }
-
-        return result;
-    }
-
-    private static TokenEditResult? CopyDeprecated(TokenDocument document, JsonElement item, string copyPath)
-    {
-        if (!item.TryGetProperty("$deprecated", out var deprecated))
-        {
-            return null;
-        }
-
-        return deprecated.ValueKind switch
-        {
-            JsonValueKind.True => document.SetDeprecated(copyPath, true, null),
-            JsonValueKind.String => document.SetDeprecated(copyPath, true, deprecated.GetString()),
-            _ => null,
-        };
     }
 }

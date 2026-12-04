@@ -183,14 +183,14 @@ public sealed class MetadataEditTests
     }
 
     [Fact]
-    public async Task Duplicating_a_token_inserts_a_copy_right_after_it_with_its_raw_value_text_and_selects_it()
+    public async Task Duplicating_a_token_gives_the_library_s_Duplicate_bytes_and_selects_the_copy()
     {
         var editor = await Editors.OpenAsync(Game);
         editor.Select("Enemy.Hp");
 
         editor.DuplicateSelected().ShouldBeTrue(editor.EditMessage);
 
-        var expected = Expected((_, d) => d.AddToken("Enemy.Hp copy", null, "\"{Enemy.Speed}\"", "Hit points", 2));
+        var expected = Expected((_, d) => d.Duplicate("Enemy.Hp", "Hp copy"));
         editor.Document.ShouldNotBeNull().ToUtf8Bytes().ShouldBe(expected.ToUtf8Bytes());
         editor.SelectedNode.ShouldNotBeNull().Path.ShouldBe("Enemy.Hp copy");
         editor.Roots[0].Children.Select(n => n.Name).ShouldBe(["Speed", "Hp", "Hp copy", "Elite"]);
@@ -212,20 +212,67 @@ public sealed class MetadataEditTests
     }
 
     [Fact]
-    public async Task Duplicating_keeps_the_own_type_and_the_deprecation()
+    public async Task Duplicating_keeps_the_whole_text_extensions_unknown_members_and_comments_included()
     {
-        var editor = await Editors.OpenAsync(Game);
+        const string Json = """
+            {
+              "Gap": {
+                "$type": "dimension",
+                "$value": { "value": 4.0, "unit": "px" }, // tight
+                "$deprecated": "Use Hud.Scale",
+                "$extensions": { "com.example.tool": { "locked": true } },
+                "$vendor": 1
+              }
+            }
+            """;
+        var editor = await Editors.OpenAsync(Json);
         editor.Select("Gap");
 
         editor.DuplicateSelected().ShouldBeTrue(editor.EditMessage);
 
-        var expected = Expected((_, d) =>
-        {
-            d.AddToken("Gap copy", "dimension", """{ "value": 4, "unit": "px" }""", null, 3).Applied.ShouldBeTrue();
-            return d.SetDeprecated("Gap copy", true, "Use Hud.Scale");
-        });
-        editor.Document.ShouldNotBeNull().ToUtf8Bytes().ShouldBe(expected.ToUtf8Bytes());
+        var copy = """
+              "Gap copy": {
+                "$type": "dimension",
+                "$value": { "value": 4.0, "unit": "px" }, // tight
+                "$deprecated": "Use Hud.Scale",
+                "$extensions": { "com.example.tool": { "locked": true } },
+                "$vendor": 1
+              }
+            """;
+        editor.Document.ShouldNotBeNull().ToString().ShouldBe(Json.Replace("\n}", ",\n" + copy + "\n}", StringComparison.Ordinal));
         editor.Details.ShouldNotBeNull().DeprecationReason.ShouldBe("Use Hud.Scale");
+        editor.Details.Extensions.ShouldBe("""{ "com.example.tool": { "locked": true } }""");
+        editor.UndoDescription.ShouldBe("Undo duplicate Gap");
+        editor.Undo().ShouldBeTrue();
+        editor.Document.ToString().ShouldBe(Json);
+    }
+
+    [Fact]
+    public async Task A_refused_duplicate_shows_the_library_s_error_and_changes_nothing()
+    {
+        const string Json = """{ "a": { "$type": "number", "$value": "{nowhere}" } }""";
+        var editor = await Editors.OpenAsync(Json);
+        editor.Select("a");
+
+        editor.DuplicateSelected().ShouldBeFalse();
+
+        editor.EditError.ShouldNotBeNull().Kind.ShouldBe(TokenErrorKind.MissingAliasTarget);
+        editor.EditMessage.ShouldBe(editor.EditError.Message);
+        editor.Document.ShouldNotBeNull().ToString().ShouldBe(Json);
+        editor.CanUndo.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Duplicating_a_token_that_exists_only_through_extends_is_refused_with_a_message()
+    {
+        const string Json = """{ "base": { "$type": "number", "a": { "$value": 1 } }, "derived": { "$extends": "{base}" } }""";
+        var editor = await Editors.OpenAsync(Json);
+        editor.Select("derived.a");
+
+        editor.DuplicateSelected().ShouldBeFalse();
+
+        editor.EditMessage.ShouldNotBeNull().ShouldContain("$extends", Case.Sensitive);
+        editor.Document.ShouldNotBeNull().ToString().ShouldBe(Json);
     }
 
     [Fact]
@@ -236,6 +283,7 @@ public sealed class MetadataEditTests
 
         editor.DuplicateSelected().ShouldBeTrue(editor.EditMessage);
 
+        editor.Document.ShouldNotBeNull().ToUtf8Bytes().ShouldBe(Expected((_, d) => d.Duplicate("Enemy", "Enemy copy")).ToUtf8Bytes());
         editor.SelectedNode.ShouldNotBeNull().Path.ShouldBe("Enemy copy");
         editor.Roots.Select(n => n.Path).ShouldBe(["Enemy", "Enemy copy", "Hud", "Gap", "Lift", "Tint"]);
         var copy = editor.Roots[1];
