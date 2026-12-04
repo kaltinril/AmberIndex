@@ -1,0 +1,381 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editor="using:AmberIndex.Editor"
+             xmlns:core="using:AmberIndex.Editor.Core"
+             xmlns:shell="using:AmberIndex.Editor.Shell"
+             x:Class="AmberIndex.Editor.MainView"
+             x:DataType="editor:MainViewModel"
+             FontFamily="{DynamicResource ContentControlThemeFontFamily}"
+             Foreground="{DynamicResource Amber.TextPrimary}"
+             Background="{DynamicResource Amber.WindowBackground}"
+             DragDrop.AllowDrop="True">
+
+  <UserControl.Styles>
+    <!-- What a screen reader says for each row: a token's path, a problem's severity, kind, path and message. -->
+    <Style Selector="ListBox#TokenTree > ListBoxItem" x:DataType="core:TokenNodeViewModel">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Path}" />
+    </Style>
+    <Style Selector="ListBox#ProblemList > ListBoxItem" x:DataType="editor:ProblemRow">
+      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+    </Style>
+    <Style Selector="TextBlock#StatusText.error">
+      <Setter Property="Foreground" Value="{DynamicResource Amber.Danger}" />
+    </Style>
+    <Style Selector="ToggleButton#ProblemsToggle">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ToggleButton#ProblemsToggle:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton#ProblemsToggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.TextPrimary}" />
+    </Style>
+    <Style Selector="ToggleButton#ProblemsToggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleButton#ProblemsToggle editor|Icon.chevron">
+      <Setter Property="RenderTransform" Value="rotate(0deg)" />
+    </Style>
+    <Style Selector="ToggleButton#ProblemsToggle:checked editor|Icon.chevron">
+      <Setter Property="RenderTransform" Value="rotate(90deg)" />
+    </Style>
+    <Style Selector="Border.fileTab">
+      <Setter Property="Background" Value="{DynamicResource Amber.SurfaceSubtle}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Amber.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="10,0,4,0" />
+      <Setter Property="Height" Value="32" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- Header: the product, the open file as a tab, the commands, the palette and the theme. -->
+    <Border Grid.Row="0" Background="{DynamicResource Amber.Surface}" BorderBrush="{DynamicResource Amber.Border}"
+            BorderThickness="0,0,0,1" Padding="14,8" IsEnabled="{Binding !IsPromptOpen}">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" Margin="0,0,14,0">
+          <Image Source="{StaticResource Logo}" Width="24" Height="24" />
+          <TextBlock Text="AmberIndex" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Border Grid.Column="1" x:Name="FileTab" Classes="fileTab" IsVisible="{Binding HasFile}" MaxWidth="320" VerticalAlignment="Center">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+            <editor:Icon Grid.Column="0" Classes="muted" Data="{StaticResource Icon.File}" Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" x:Name="FileNameText" Text="{Binding Title}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+            <Ellipse Grid.Column="2" x:Name="DirtyMarker" Width="8" Height="8" Margin="7,0,0,0" Fill="{DynamicResource Amber.Accent}" VerticalAlignment="Center"
+                     IsVisible="{Binding Editor.IsDirty}" ToolTip.Tip="Unsaved changes" />
+            <Border Grid.Column="3" Classes="pill accent" Margin="7,0,0,0" IsVisible="{Binding Editor.IsUntitled}">
+              <TextBlock Text="New" />
+            </Border>
+            <Button Grid.Column="4" x:Name="CloseButton" Classes="subtle icon" Width="24" Height="24" MinHeight="24" MinWidth="24" Margin="4,0,0,0"
+                    Command="{Binding CloseCommand}" AutomationProperties.Name="Close the file" ToolTip.Tip="Close the file (Ctrl+W)">
+              <editor:Icon Data="{StaticResource Icon.Close}" Width="12" Height="12" />
+            </Button>
+          </Grid>
+        </Border>
+
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button x:Name="NewButton" Classes="toolbar icon" AutomationProperties.Name="New file" Command="{Binding NewCommand}" ToolTip.Tip="New file (Ctrl+N)">
+            <editor:Icon Data="{StaticResource Icon.New}" />
+          </Button>
+          <Button x:Name="OpenButton" Classes="toolbar icon" AutomationProperties.Name="Open a file" Command="{Binding OpenCommand}" ToolTip.Tip="Open a token file (Ctrl+O)">
+            <editor:Icon Data="{StaticResource Icon.Open}" />
+          </Button>
+          <Button x:Name="SaveAsButton" Classes="toolbar icon" AutomationProperties.Name="Save as" Command="{Binding SaveAsCommand}" ToolTip.Tip="Save as (Ctrl+Shift+S)">
+            <editor:Icon Data="{StaticResource Icon.SaveAs}" />
+          </Button>
+          <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding HasFile}">
+          <Border Classes="vsep" />
+          <Button x:Name="UndoButton" Classes="toolbar icon" AutomationProperties.Name="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Undo (Ctrl+Z)">
+            <editor:Icon Data="{StaticResource Icon.Undo}" />
+          </Button>
+          <Button x:Name="RedoButton" Classes="toolbar icon" AutomationProperties.Name="Redo" Command="{Binding RedoCommand}" ToolTip.Tip="Redo (Ctrl+Y)">
+            <editor:Icon Data="{StaticResource Icon.Redo}" />
+          </Button>
+          <Border Classes="vsep" />
+          <Button x:Name="AddButton" Classes="toolbar" AutomationProperties.Name="Add a token" Click="OnAddClicked" IsEnabled="{Binding CanAdd}"
+                  ToolTip.Tip="Add a token where the selection is">
+            <StackPanel><editor:Icon Data="{StaticResource Icon.Plus}" /><TextBlock Text="Add" /></StackPanel>
+          </Button>
+          </StackPanel>
+        </StackPanel>
+
+        <Button Grid.Column="4" x:Name="SaveButton" Classes="primary" AutomationProperties.Name="Save" Margin="10,0,0,0" Command="{Binding SaveCommand}"
+                ToolTip.Tip="Save the file in place (Ctrl+S); a backup is kept while it is written">
+          <StackPanel><editor:Icon Data="{StaticResource Icon.Save}" /><TextBlock Text="Save" /></StackPanel>
+        </Button>
+
+        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" Margin="10,0,0,0" VerticalAlignment="Center">
+          <Button x:Name="PaletteButton" Classes="toolbar icon" Click="OnPaletteClicked" AutomationProperties.Name="Command palette"
+                  ToolTip.Tip="Command palette (Ctrl+K or Ctrl+Shift+P)">
+            <editor:Icon Data="{StaticResource Icon.Command}" />
+          </Button>
+          <Button x:Name="ThemeButton" Classes="toolbar icon" Click="OnThemeClicked"
+                  ToolTip.Tip="Switch between light and dark" AutomationProperties.Name="Switch between light and dark">
+            <editor:Icon x:Name="ThemeIcon" Data="{StaticResource Icon.Moon}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Panel Grid.Row="1" IsEnabled="{Binding !IsPromptOpen}">
+
+      <!-- Welcome: no file open. -->
+      <ScrollViewer x:Name="WelcomeScroll" IsVisible="{Binding HasNoFile}" HorizontalScrollBarVisibility="Disabled">
+        <Border x:Name="EmptyState" Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center" Width="560" Margin="24" Padding="36,32,36,28">
+          <StackPanel Spacing="18" HorizontalAlignment="Stretch">
+            <Image Source="{StaticResource Logo}" Width="64" Height="64" HorizontalAlignment="Center" />
+            <StackPanel Spacing="6">
+              <TextBlock Text="AmberIndex Editor" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+              <TextBlock Text="Browse and edit DTCG design token files: colors, sizes, timings, shadows, type and plain numbers for gameplay tuning."
+                         Classes="secondary" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" />
+            </StackPanel>
+            <Border Classes="callout error" IsVisible="{Binding OpenProblem, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock x:Name="OpenProblemText" Text="{Binding OpenProblem}" TextWrapping="Wrap" FontSize="12" />
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+              <Button x:Name="WelcomeOpenButton" Classes="primary" Command="{Binding OpenCommand}" AutomationProperties.Name="Open a file">
+                <StackPanel><editor:Icon Data="{StaticResource Icon.Open}" /><TextBlock Text="Open file..." /></StackPanel>
+              </Button>
+              <Button x:Name="WelcomeNewButton" Command="{Binding NewCommand}" AutomationProperties.Name="New file">
+                <StackPanel><editor:Icon Data="{StaticResource Icon.New}" /><TextBlock Text="New file" /></StackPanel>
+              </Button>
+            </StackPanel>
+            <shell:RecentFilesList x:Name="RecentFiles" />
+            <Border x:Name="DropHint" BorderBrush="{DynamicResource Amber.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14,12"
+                    Background="{DynamicResource Amber.SurfaceSubtle}">
+              <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                <editor:Icon Classes="muted" Data="{StaticResource Icon.Drop}" VerticalAlignment="Center" />
+                <TextBlock x:Name="DropHintText" Classes="secondary" Text="Or drop a .tokens.json file anywhere on this window" VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="ShortcutHint" Classes="muted" TextWrapping="Wrap" TextAlignment="Center"
+                       Text="Ctrl+O opens, Ctrl+N starts a new file, Ctrl+K lists every command. Saving writes back only what you changed." />
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+
+      <!-- The open file: tree and inspector side by side, problems below. -->
+      <Grid x:Name="Workspace" IsVisible="{Binding HasFile}" RowDefinitions="*,Auto,Auto">
+        <Grid Grid.Row="0" x:Name="Panes" ColumnDefinitions="300,Auto,*">
+          <Border Grid.Column="0" x:Name="TreePane" Classes="pane" BorderThickness="0" MinWidth="220">
+            <Grid RowDefinitions="Auto,Auto,*">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="10,10,8,6">
+                <TextBox x:Name="SearchBox" Classes="search" Text="{Binding Editor.FilterText, Mode=TwoWay}" PlaceholderText="Search tokens (Ctrl+F)"
+                         AutomationProperties.Name="Search tokens">
+                  <TextBox.InnerLeftContent>
+                    <editor:Icon Data="{StaticResource Icon.Search}" />
+                  </TextBox.InnerLeftContent>
+                  <TextBox.InnerRightContent>
+                    <TextBlock x:Name="MatchCountText" Classes="muted" FontSize="11.5" Text="{Binding MatchCountText}" Margin="4,0,2,0" VerticalAlignment="Center" />
+                  </TextBox.InnerRightContent>
+                </TextBox>
+                <Button Grid.Column="1" x:Name="ExpandAllButton" Classes="subtle icon" Margin="4,0,0,0" Click="OnExpandAllClicked"
+                        ToolTip.Tip="Expand all groups" AutomationProperties.Name="Expand all groups">
+                  <editor:Icon Data="{StaticResource Icon.ExpandAll}" />
+                </Button>
+                <Button Grid.Column="2" x:Name="CollapseAllButton" Classes="subtle icon" Click="OnCollapseAllClicked"
+                        ToolTip.Tip="Collapse all groups" AutomationProperties.Name="Collapse all groups">
+                  <editor:Icon Data="{StaticResource Icon.CollapseAll}" />
+                </Button>
+              </Grid>
+              <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="10,0,8,6">
+                <ComboBox Grid.Column="0" x:Name="TypeFilterBox" Classes="chip" ItemsSource="{Binding FilterTypes}"
+                          SelectedItem="{Binding SelectedFilterType, Mode=TwoWay}" Classes.active="{Binding Editor.FilterType, Converter={x:Static ObjectConverters.IsNotNull}}"
+                          AutomationProperties.Name="Filter by type" ToolTip.Tip="Show only tokens of one type" />
+                <ToggleButton Grid.Column="1" x:Name="DeprecatedChip" Classes="chip" Margin="6,0,0,0" IsChecked="{Binding Editor.FilterDeprecated, Mode=TwoWay}"
+                              AutomationProperties.Name="Show only deprecated" ToolTip.Tip="Show only deprecated tokens and groups">
+                  <TextBlock Text="Deprecated" />
+                </ToggleButton>
+                <ToggleButton Grid.Column="2" x:Name="ErrorsChip" Classes="chip" Margin="6,0,0,0" IsChecked="{Binding Editor.FilterHasErrors, Mode=TwoWay}"
+                              AutomationProperties.Name="Show only those with errors" ToolTip.Tip="Show only tokens and groups with errors">
+                  <TextBlock Text="Errors" />
+                </ToggleButton>
+                <Button Grid.Column="4" x:Name="ClearFilterButton" Classes="subtle icon" Width="26" Height="26" MinHeight="26" MinWidth="26"
+                        Click="OnClearFilterClicked" IsVisible="{Binding Editor.IsFilterActive}" ToolTip.Tip="Clear the search and filters (Esc)"
+                        AutomationProperties.Name="Clear the search and filters">
+                  <editor:Icon Data="{StaticResource Icon.Close}" Width="12" Height="12" />
+                </Button>
+              </Grid>
+              <Panel Grid.Row="2">
+                <!--
+                  A list of the visible rows rather than a TreeView: Avalonia's TreeView realizes every row of an expanded
+                  group, while the list's virtualizing panel realizes only those on screen. Expansion lives in the view
+                  models, so it survives the rows being rebuilt after each edit.
+                -->
+                <ListBox x:Name="TokenTree" Classes="tokens" Padding="0,0,0,8"
+                         ItemsSource="{Binding TreeRows}" SelectedItem="{Binding SelectedTreeNode, Mode=TwoWay}"
+                         AutomationProperties.Name="Tokens">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="core:TokenNodeViewModel">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto" Background="Transparent" ToolTip.Tip="{Binding Description}"
+                            Margin="{Binding Depth, Converter={x:Static editor:MainView.Indent}}">
+                        <Panel Grid.Column="0" Width="20" Margin="0,0,2,0">
+                          <ToggleButton x:Name="Chevron" Classes="chevron" IsVisible="{Binding IsGroup}"
+                                        IsChecked="{Binding IsExpanded, Mode=TwoWay}" AutomationProperties.Name="{Binding Name, StringFormat='Expand or collapse {0}'}">
+                            <editor:Icon Data="{StaticResource Icon.Chevron}" />
+                          </ToggleButton>
+                        </Panel>
+                        <Panel Grid.Column="1" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
+                          <editor:Icon Classes="muted" Data="{StaticResource Icon.Folder}" IsVisible="{Binding IsGroup}" />
+                          <editor:Icon Classes="muted" Width="14" Height="14" Data="{Binding Type, Converter={x:Static editor:TypeIcons.Converter}}">
+                            <editor:Icon.IsVisible>
+                              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="!IsGroup" />
+                                <Binding Path="Color" Converter="{x:Static ObjectConverters.IsNull}" />
+                              </MultiBinding>
+                            </editor:Icon.IsVisible>
+                          </editor:Icon>
+                          <Border Classes="swatch" Width="14" Height="14" CornerRadius="4"
+                                  Background="{Binding Color, Converter={x:Static editor:TokenColorBrushConverter.Instance}}"
+                                  IsVisible="{Binding Color, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </Panel>
+                        <Panel Grid.Column="2">
+                          <TextBlock x:Name="NodeName" Text="{Binding Name}" VerticalAlignment="Center" Classes.match="{Binding IsFilterMatch}"
+                                     TextTrimming="CharacterEllipsis" FontWeight="{Binding IsGroup, Converter={x:Static editor:MainView.GroupWeight}}" />
+                          <TextBox x:Name="InlineRename" Classes="inlineRename mono" IsVisible="False" AutomationProperties.Name="New name" />
+                        </Panel>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" Margin="8,0,2,0" VerticalAlignment="Center">
+                          <Border Classes="pill error" IsVisible="{Binding IsInError}"><TextBlock Text="error" /></Border>
+                          <Border Classes="pill warning" IsVisible="{Binding IsDeprecated}"><TextBlock Text="deprecated" /></Border>
+                          <Border Classes="pill" IsVisible="{Binding IsInherited}"><TextBlock Text="inherited" /></Border>
+                          <TextBlock x:Name="TokenCountText" Classes="count" Text="{Binding TokenCount}" IsVisible="{Binding IsGroup}" />
+                          <TextBlock Classes="muted" FontSize="11" Text="{Binding Type}" VerticalAlignment="Center">
+                            <TextBlock.IsVisible>
+                              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="!IsGroup" />
+                                <Binding Path="Type" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                              </MultiBinding>
+                            </TextBlock.IsVisible>
+                          </TextBlock>
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="NoMatchesText" Classes="muted" Margin="18,12" TextWrapping="Wrap" IsVisible="False"
+                           Text="Nothing matches the search and filters." />
+                <!-- Where a dragged row will go: a label that follows the pointer. -->
+                <Border x:Name="DropIndicator" IsVisible="False" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Background="{DynamicResource Amber.Accent}" CornerRadius="6" Padding="8,3" BoxShadow="{DynamicResource Amber.DialogShadow}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <editor:Icon Data="{StaticResource Icon.Move}" Width="13" Height="13" Foreground="{DynamicResource Amber.OnAccent}" />
+                    <TextBlock x:Name="DropIndicatorText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Amber.OnAccent}" />
+                  </StackPanel>
+                </Border>
+              </Panel>
+            </Grid>
+          </Border>
+
+          <GridSplitter Grid.Column="1" x:Name="TreeSplitter" Classes="pane" Width="7" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                        AutomationProperties.Name="Resize the tree" />
+
+          <editor:InspectorView Grid.Column="2" x:Name="Inspector" MinWidth="420" />
+        </Grid>
+
+        <GridSplitter Grid.Row="1" x:Name="ProblemsSplitter" Classes="pane" Height="7" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                      AutomationProperties.Name="Resize the problems panel" />
+
+        <!-- Problems: every error and warning of the file; picking one selects its token. -->
+        <Border Grid.Row="2" x:Name="ProblemsPane" Background="{DynamicResource Amber.Surface}">
+          <DockPanel>
+            <ToggleButton DockPanel.Dock="Top" x:Name="ProblemsToggle" IsChecked="{Binding ProblemsExpanded, Mode=TwoWay}"
+                          AutomationProperties.Name="Problems" ToolTip.Tip="Show or hide the problems (Ctrl+J)">
+              <Grid ColumnDefinitions="Auto,Auto,Auto,*">
+                <editor:Icon Classes="muted chevron" Data="{StaticResource Icon.Chevron}" Width="13" Height="13" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="title" Text="PROBLEMS" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="pill" Margin="10,0,0,0" Classes.error="{Binding HasErrorProblems}" Classes.warning="{Binding HasOnlyWarnings}">
+                  <TextBlock x:Name="ProblemSummaryText" Text="{Binding ProblemSummaryText}" />
+                </Border>
+                <TextBlock Grid.Column="3" Classes="muted" Text="Select one to go to its token" Margin="10,0,0,0" VerticalAlignment="Center"
+                           IsVisible="{Binding HasProblems}" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </ToggleButton>
+            <Panel IsVisible="{Binding ProblemsExpanded}">
+              <TextBlock Classes="muted" Margin="34,2,12,8" Text="The file has no errors or warnings." IsVisible="{Binding !HasProblems}" />
+              <ListBox x:Name="ProblemList" Classes="problems" ItemsSource="{Binding Problems}" IsVisible="{Binding HasProblems}"
+                       SelectedItem="{Binding SelectedProblem, Mode=TwoWay}" AutomationProperties.Name="Problems">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="editor:ProblemRow">
+                    <Grid ColumnDefinitions="Auto,64,Auto,*">
+                      <Panel Width="16" Height="16" Margin="0,0,10,0" VerticalAlignment="Top">
+                        <editor:Icon Data="{StaticResource Icon.Error}" Foreground="{DynamicResource Amber.Danger}" IsVisible="{Binding IsError}" />
+                        <editor:Icon Data="{StaticResource Icon.Warning}" Foreground="{DynamicResource Amber.Warning}" IsVisible="{Binding IsWarning}" />
+                      </Panel>
+                      <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Location}" VerticalAlignment="Top" Margin="0,1,0,0" />
+                      <TextBlock Grid.Column="2" Text="{Binding Kind}" FontWeight="SemiBold" FontSize="13" Margin="0,0,10,0" VerticalAlignment="Top" />
+                      <TextBlock Grid.Column="3" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Top">
+                        <Run Text="{Binding Path}" FontFamily="{DynamicResource Amber.MonoFont}" Foreground="{DynamicResource Amber.AccentText}" /><Run Text="  " /><Run Text="{Binding Message}" Foreground="{DynamicResource Amber.TextSecondary}" />
+                      </TextBlock>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Panel>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Panel>
+
+    <!-- Status bar -->
+    <Border Grid.Row="2" Background="{DynamicResource Amber.Surface}" BorderBrush="{DynamicResource Amber.Border}"
+            BorderThickness="0,1,0,0" Padding="14,5">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="StatusText" Text="{Binding StatusText}" FontSize="12" TextTrimming="CharacterEllipsis"
+                   Foreground="{DynamicResource Amber.TextSecondary}" Classes.error="{Binding StatusIsError}" />
+        <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Editor.SelectedNode.Path, FallbackValue=''}" Margin="16,0,0,0" />
+      </Grid>
+    </Border>
+
+    <!-- A file dragged over the window. -->
+    <Border Grid.Row="0" Grid.RowSpan="3" x:Name="DropOverlay" IsVisible="False" IsHitTestVisible="False" Background="{DynamicResource Amber.Overlay}">
+      <Border Classes="card" Padding="28,22" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{DynamicResource Amber.Accent}" BorderThickness="2">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <editor:Icon Data="{StaticResource Icon.Drop}" Width="22" Height="22" Foreground="{DynamicResource Amber.AccentText}" />
+          <TextBlock Text="Drop to open the token file" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- The add dialog. -->
+    <Grid Grid.Row="0" Grid.RowSpan="3" x:Name="AddOverlay" Background="{DynamicResource Amber.PaletteScrim}" IsVisible="{Binding IsAddOpen}">
+      <editor:AddTokenDialog x:Name="AddDialog" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="16,72,16,16" />
+    </Grid>
+
+    <!-- The prompt (unsaved changes, or replacing a value), over the whole view while it waits for an answer. -->
+    <Grid Grid.Row="0" Grid.RowSpan="3" x:Name="PromptOverlay" Background="{DynamicResource Amber.Overlay}" IsVisible="{Binding IsPromptOpen}">
+      <Border Classes="card" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+              BoxShadow="{DynamicResource Amber.DialogShadow}">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="Auto,*">
+            <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource Amber.WarningSubtle}" Margin="0,0,14,0" VerticalAlignment="Top">
+              <editor:Icon Data="{StaticResource Icon.Warning}" Foreground="{DynamicResource Amber.Warning}" Width="18" Height="18" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="6">
+              <TextBlock x:Name="PromptTitle" Text="{Binding PromptTitle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock x:Name="PromptText" Text="{Binding PromptText}" Classes="secondary" FontSize="13" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button x:Name="DiscardButton" Classes="danger" AutomationProperties.Name="{Binding PromptConfirmText}" Command="{Binding DiscardCommand}">
+              <TextBlock Text="{Binding PromptConfirmText}" />
+            </Button>
+            <Button x:Name="KeepButton" Classes="primary" AutomationProperties.Name="{Binding PromptCancelText}" Command="{Binding KeepCommand}">
+              <TextBlock Text="{Binding PromptCancelText}" />
+            </Button>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <shell:CommandPalette Grid.Row="0" Grid.RowSpan="3" x:Name="Palette" />
+    <shell:ToastHost Grid.Row="0" Grid.RowSpan="3" x:Name="Toasts" />
+  </Grid>
+</UserControl>

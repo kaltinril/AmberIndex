@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editor="using:AmberIndex.Editor"
+             xmlns:shell="using:AmberIndex.Editor.Shell"
+             x:Class="AmberIndex.Editor.Shell.ToastHost"
+             HorizontalAlignment="Right"
+             VerticalAlignment="Bottom"
+             Margin="16"
+             FontFamily="{DynamicResource ContentControlThemeFontFamily}"
+             Foreground="{DynamicResource Amber.TextPrimary}">
+
+  <!--
+    The toasts, bottom right, newest at the bottom: a card with the kind's icon in a tinted circle, the message, an
+    optional action (Undo) and a close button. Each card is a live region: polite, and assertive for errors.
+  -->
+  <UserControl.Styles>
+    <Style Selector="Border.toast">
+      <Setter Property="Width" Value="380" />
+      <Setter Property="Background" Value="{DynamicResource Amber.Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Amber.Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12,10,8,10" />
+      <Setter Property="BoxShadow" Value="{DynamicResource Amber.DialogShadow}" />
+      <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+    </Style>
+    <Style Selector="Border.toast.error">
+      <Setter Property="AutomationProperties.LiveSetting" Value="Assertive" />
+    </Style>
+
+    <Style Selector="Border.badge">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+    </Style>
+    <Style Selector="editor|Icon.kind">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Data" Value="{StaticResource Icon.Info}" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+    </Style>
+    <Style Selector="Border.toast.success Border.badge">
+      <Setter Property="Background" Value="{DynamicResource Amber.SuccessSubtle}" />
+    </Style>
+    <Style Selector="Border.toast.success editor|Icon.kind">
+      <Setter Property="Data" Value="{StaticResource Icon.SuccessCircle}" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.Success}" />
+    </Style>
+    <Style Selector="Border.toast.warning Border.badge">
+      <Setter Property="Background" Value="{DynamicResource Amber.WarningSubtle}" />
+    </Style>
+    <Style Selector="Border.toast.warning editor|Icon.kind">
+      <Setter Property="Data" Value="{StaticResource Icon.Warning}" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.Warning}" />
+    </Style>
+    <Style Selector="Border.toast.error Border.badge">
+      <Setter Property="Background" Value="{DynamicResource Amber.DangerSubtle}" />
+    </Style>
+    <Style Selector="Border.toast.error editor|Icon.kind">
+      <Setter Property="Data" Value="{StaticResource Icon.Error}" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.Danger}" />
+    </Style>
+
+    <Style Selector="Button.toastAction">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.toastAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+    </Style>
+    <Style Selector="Button.closeToast">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
+    </Style>
+    <Style Selector="Button.closeToast:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.TextPrimary}" />
+    </Style>
+  </UserControl.Styles>
+
+  <ItemsControl x:Name="Stack">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate>
+        <StackPanel Spacing="8" />
+      </ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="shell:Toast">
+        <Border Classes="toast" Classes.info="{Binding IsInfo}" Classes.success="{Binding IsSuccess}"
+                Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}"
+                AutomationProperties.Name="{Binding Message}">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+            <Border Grid.Column="0" Classes="badge">
+              <editor:Icon Classes="kind" />
+            </Border>
+            <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center"
+                       Margin="12,0,8,0" />
+            <Button Grid.Column="2" x:Name="ActionButton" Classes="toastAction" IsVisible="{Binding HasAction}"
+                    Command="{Binding ActionCommand}" AutomationProperties.Name="{Binding ActionText}">
+              <TextBlock Text="{Binding ActionText}" />
+            </Button>
+            <Button Grid.Column="3" x:Name="CloseToastButton" Classes="closeToast" Margin="2,0,0,0"
+                    Command="{Binding DismissCommand}" AutomationProperties.Name="Dismiss notification" ToolTip.Tip="Dismiss">
+              <editor:Icon Data="{StaticResource Icon.Close}" Width="14" Height="14" />
+            </Button>
+          </Grid>
+        </Border>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

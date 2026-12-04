@@ -8,8 +8,13 @@ namespace AmberIndex.Editor.Core;
 /// <summary>What the details pane shows for the selected token or group, taken from one state of the open file.</summary>
 public sealed class TokenDetails
 {
-    private TokenDetails(TokenInfo info, string? value, double? number, TokenColor? color, IReadOnlyList<TokenError> errors)
+    private readonly Lazy<ReferenceIndex> references;
+    private IReadOnlyList<string>? usedBy;
+    private Lazy<string?>? ownType;
+
+    private TokenDetails(TokenInfo info, string? value, double? number, TokenColor? color, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references)
     {
+        this.references = references;
         Color = color;
         Number = number;
         Path = info.Path;
@@ -24,7 +29,9 @@ public sealed class TokenDetails
         IsInherited = info.IsInherited;
         IsInError = info.IsInError;
         Errors = errors;
-        Alias = info.WrittenValue is { Kind: RawValueKind.String } written ? AliasOf(written) : null;
+        Alias = AliasOf(info);
+        ValueJson = info.WrittenValue?.GetRawText();
+        Uses = [];
     }
 
     /// <summary>
@@ -50,6 +57,8 @@ public sealed class TokenDetails
             return trimmed;
         }
     }
+
+    private static string? AliasOf(TokenInfo info) => info.WrittenValue is { Kind: RawValueKind.String } written ? AliasOf(written) : null;
 
     // The shape is checked on the raw text before decoding (an escaped string is decoded to check it), and a string with an
     // unpaired surrogate escape, which has no text, is no alias: a decode never throws out of the editor.
@@ -81,6 +90,13 @@ public sealed class TokenDetails
 
     /// <summary>Gets the token's determined type or the group's own, or null when there is none.</summary>
     public string? Type { get; }
+
+    /// <summary>
+    /// Gets the <c>$type</c> the token or group writes itself, apart from one it takes from a group or an alias, for a type
+    /// picker's "inherit" choice; null when it writes none, or exists only through <c>$extends</c>. Read when first asked
+    /// for, from the editor's parse of the document's text, made once per version of the document.
+    /// </summary>
+    public string? OwnType => ownType?.Value;
 
     /// <summary>Gets what the token's value resolves to; <see cref="TokenValueKind.Raw"/> for a group.</summary>
     public TokenValueKind Kind { get; }
@@ -127,28 +143,113 @@ public sealed class TokenDetails
     /// <summary>Gets the problems of the open file that belong to this token or group, warnings included.</summary>
     public IReadOnlyList<TokenError> Errors { get; }
 
+    /// <summary>Gets whether the token's <c>$value</c> is written as an alias (<see cref="Alias"/>), so an editor shows the alias, not its target.</summary>
+    public bool IsAlias => Alias is not null;
+
+    /// <summary>
+    /// Gets the token's resolved value as the library's typed value for its type: a <see cref="double"/> for a
+    /// <c>number</c> token, else a <see cref="TokenColor"/>, <see cref="TokenDimension"/>, <see cref="TokenDuration"/>,
+    /// <see cref="TokenFontFamily"/>, <see cref="TokenFontWeight"/>, <see cref="TokenCubicBezier"/>,
+    /// <see cref="TokenStrokeStyle"/>, <see cref="TokenBorder"/>, <see cref="TokenShadow"/>, <see cref="TokenGradient"/>,
+    /// <see cref="TokenTransition"/> or <see cref="TokenTypography"/>, the kinds
+    /// <see cref="EditorViewModel.EditTypedValue(object)"/> takes. Null for a group, a token in error, and a token of a type kept
+    /// as raw JSON.
+    /// </summary>
+    public object? TypedValue { get; private init; }
+
+    /// <summary>Gets how to name the token in an alias, such as <c>{Enemy.Speed}</c>, for copying; null for a group.</summary>
+    public string? AliasReference => IsGroup ? null : "{" + Path + "}";
+
+    /// <summary>
+    /// Gets the token's <c>$value</c> exactly as the file writes it (an alias stays an alias), for copying; null for a group
+    /// and for a token whose value is a <c>$ref</c> pointer.
+    /// </summary>
+    public string? ValueJson { get; }
+
+    /// <summary>
+    /// Gets the alias chain from the token to its final value, one step per token the chain names, with its resolved value;
+    /// empty when the value is not an alias. The chain ends at a step that names no token, or before one it already named.
+    /// </summary>
+    /// <remarks>Curly-brace aliases and <c>$ref</c> pointers are followed alike (<see cref="TokenInfo.ReferencedPath"/>).</remarks>
+    public IReadOnlyList<TokenReferenceStep> Uses { get; private init; }
+
+    /// <summary>
+    /// Gets the dot paths of every token whose written value names this token, as a whole-value alias or <c>$ref</c>, or
+    /// inside a composite value (a shadow's <c>"color": "{Brand.Red}"</c> or <c>{"$ref": "#/Brand/Red"}</c>), in document order; for a group, the tokens outside it that name
+    /// anything in it. Worked out when first read.
+    /// </summary>
+    public IReadOnlyList<string> UsedBy => usedBy ??= references.Value.UsedBy(Path, IsGroup);
+
     // A number token's resolved value, which Value shows as text; null otherwise.
     internal double? Number { get; }
 
-    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors)
+    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references, Func<string, string?>? ownTypeOf)
     {
-        // The reads return false for a group's path and for a token in error with no value.
-        string? value = null;
-        double? resolved = null;
+        double? resolved = info.Kind == TokenValueKind.Number && set.TryGetDouble(info.Path, out var number) ? number : null;
+        var path = info.Path;
+        return new TokenDetails(info, ShownValue(set, info), resolved, ColorOf(set, info), errors, references)
+        {
+            TypedValue = info.IsGroup || info.IsInError ? null : TypedValueOf(set, info),
+            Uses = Chain(set, info),
+            ownType = ownTypeOf is null || info.IsInherited ? null : new Lazy<string?>(() => ownTypeOf(path)),
+        };
+    }
+
+    // The reads return false for a group's path and for a token in error with no value.
+    internal static string? ShownValue(TokenSet set, TokenInfo info)
+    {
         if (info.Kind == TokenValueKind.Number)
         {
-            if (set.TryGetDouble(info.Path, out var number))
-            {
-                value = number.ToString("R", CultureInfo.InvariantCulture);
-                resolved = number;
-            }
-        }
-        else if (set.TryGetRaw(info.Path, out var raw))
-        {
-            value = raw.GetRawText();
+            return set.TryGetDouble(info.Path, out var number) ? number.ToString("R", CultureInfo.InvariantCulture) : null;
         }
 
-        return new TokenDetails(info, value, resolved, ColorOf(set, info), errors);
+        return set.TryGetRaw(info.Path, out var raw) ? raw.GetRawText() : null;
+    }
+
+    private static object? TypedValueOf(TokenSet set, TokenInfo info)
+    {
+        var path = info.Path;
+        return info.Kind switch
+        {
+            TokenValueKind.Number when set.TryGetDouble(path, out var value) => value,
+            TokenValueKind.Dimension when set.TryGetDimension(path, out var value) => value,
+            TokenValueKind.Duration when set.TryGetDuration(path, out var value) => value,
+            TokenValueKind.FontWeight when set.TryGetFontWeight(path, out var value) => value,
+            TokenValueKind.FontFamily when set.TryGetFontFamily(path, out var value) => value,
+            TokenValueKind.Color when set.TryGetColor(path, out var value) => value,
+            TokenValueKind.CubicBezier when set.TryGetCubicBezier(path, out var value) => value,
+            TokenValueKind.StrokeStyle when set.TryGetStrokeStyle(path, out var value) => value,
+            TokenValueKind.Border when set.TryGetBorder(path, out var value) => value,
+            TokenValueKind.Transition when set.TryGetTransition(path, out var value) => value,
+            TokenValueKind.Shadow when set.TryGetShadow(path, out var value) => value,
+            TokenValueKind.Gradient when set.TryGetGradient(path, out var value) => value,
+            TokenValueKind.Typography when set.TryGetTypography(path, out var value) => value,
+            _ => null,
+        };
+    }
+
+    private static List<TokenReferenceStep> Chain(TokenSet set, TokenInfo info)
+    {
+        var steps = new List<TokenReferenceStep>();
+        var named = new HashSet<string>(StringComparer.Ordinal) { info.Path };
+        for (var target = info.ReferencedPath; target is not null;)
+        {
+            if (!named.Add(target))
+            {
+                break;
+            }
+
+            if (!set.TryGetInfo(target, out var next) || next is null || next.IsGroup)
+            {
+                steps.Add(new TokenReferenceStep(target, null, null, exists: false));
+                break;
+            }
+
+            steps.Add(new TokenReferenceStep(target, ShownValue(set, next), AliasOf(next), exists: true));
+            target = next.ReferencedPath;
+        }
+
+        return steps;
     }
 
     /// <summary>Returns a <c>color</c> token's resolved color, or null for anything else or a color in error.</summary>

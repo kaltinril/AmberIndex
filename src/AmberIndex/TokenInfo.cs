@@ -1,5 +1,8 @@
+using System.Collections.Generic;
 using System.Diagnostics;
+using AmberIndex.Reading;
 using AmberIndex.Resolving;
+using AmberIndex.Writing;
 
 namespace AmberIndex;
 
@@ -80,9 +83,99 @@ public sealed class TokenInfo
     /// Gets the token's <c>$value</c> exactly as the file writes it, as opposed to the value it resolves to: for an alias,
     /// the alias text (<c>"{Enemy.Speed}"</c>), so an editor can show and change the reference itself. The text of the layer
     /// that defines the token; for a token inherited through <c>$extends</c>, the text of the token it copies. Null for a
-    /// group and for a token whose value is a <c>$ref</c> pointer.
+    /// group and for a token whose value is a <c>$ref</c> pointer, whose target <see cref="ReferencedPath"/> gives.
     /// </summary>
     /// <remarks>Read from the source text when asked for, so a listing that never reads it costs nothing for it.</remarks>
     public RawTokenValue? WrittenValue =>
         source is ResolvedToken token && token.Node.ValueMember is { } value ? token.Node.Raw(value) : null;
+
+    /// <summary>
+    /// Gets the dot path a whole-value reference names, as written: an alias's (<c>"{Enemy.Speed}"</c> gives
+    /// <c>Enemy.Speed</c>) or a <c>$ref</c> pointer's (<c>"#/Enemy/Speed"</c> and <c>"#/Enemy/Speed/$value"</c> give
+    /// <c>Enemy.Speed</c>; for a pointer into a value, <c>"#/gap/$value/value"</c>, the token that holds that place,
+    /// <c>gap</c>), so an editor can follow either kind of reference. Null for a group, a literal value, and a reference
+    /// that cannot be read as a token path (malformed, or a pointer to metadata); a path that names nothing, or a group, is
+    /// still given, and <see cref="TokenSet.Errors"/> reports it.
+    /// </summary>
+    /// <remarks>Read from the source text when asked for, as <see cref="WrittenValue"/> is.</remarks>
+    public string? ReferencedPath
+    {
+        get
+        {
+            if (source is not ResolvedToken token)
+            {
+                return null;
+            }
+
+            var node = token.Node;
+            if (node.Kind == NodeKind.Reference)
+            {
+                return node.RefMember is { Text: { } pointer } ? PointerPath(pointer) : null;
+            }
+
+            return node.ValueMember switch
+            {
+                { ValueKind: RawValueKind.String, Text: { } text } =>
+                    AliasSyntax.Parse(text, out var target, out _) == CurlyReferenceKind.Reference ? target.Text : null,
+
+                // A {"$ref"} object that is the whole $value stands for its target (matrix A07).
+                { ValueKind: RawValueKind.Object } value when TokenResolver.TryReadRefObject(node.Bytes(value.ValueSpan), value.ValueSpan.Start, out var pointer, out _) =>
+                    PointerPath(pointer),
+                _ => null,
+            };
+        }
+    }
+
+    /// <summary>
+    /// Returns the dot path of every token the token's written value names, each once, in source order: its whole-value
+    /// alias or <c>$ref</c> (<see cref="ReferencedPath"/>), the aliases inside an object or array value at the positions its
+    /// type reads one (a <c>border</c>'s <c>"color": "{brand.red}"</c>; any wholly braced string for a type kept as raw
+    /// JSON), and every <c>{"$ref": "..."}</c> object inside it, a pointer into a value giving the token that holds that
+    /// place. For a "used by" view; the paths are as written, so one may name nothing.
+    /// </summary>
+    /// <returns>The paths; empty for a group and a value that names no token.</returns>
+    /// <remarks>Read from the source text on each call.</remarks>
+    public IReadOnlyList<string> GetReferencedPaths()
+    {
+        if (source is not ResolvedToken token)
+        {
+            return [];
+        }
+
+        var node = token.Node;
+        if (ReferencedPath is { } whole)
+        {
+            return [whole];
+        }
+
+        if (node.Kind == NodeKind.Reference || node.ValueMember is not { ValueKind: RawValueKind.Object or RawValueKind.Array } value)
+        {
+            return [];
+        }
+
+        var sites = new List<ReferenceText>();
+        ValueAliases.CollectSites(node, value, token.Type, sites);
+        sites.Sort((a, b) => a.Span.Start.CompareTo(b.Span.Start));
+        var paths = new List<string>();
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var site in sites)
+        {
+            var path = site.IsPointer
+                ? PointerPath(site.Text)
+                : AliasSyntax.Parse(site.Text, out var target, out _) == CurlyReferenceKind.Reference ? target.Text : null;
+            if (path is not null && seen.Add(path))
+            {
+                paths.Add(path);
+            }
+        }
+
+        return paths;
+    }
+
+    // The token a pointer names, or holds the place it points into; null for one that names metadata or is malformed.
+    private static string? PointerPath(string pointer) =>
+        JsonPointer.TryParse(pointer, out var segments, out _)
+        && JsonPointer.ToTarget(segments) is { Kind: JsonPointerTargetKind.Node or JsonPointerTargetKind.Value } target
+            ? target.Path.Text
+            : null;
 }

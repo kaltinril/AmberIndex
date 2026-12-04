@@ -13,94 +13,30 @@ Each entry: what is wrong, how it shows up, where it was found, and what AmberIn
 - **Found:** Phase 01, T01.1.2 (conformance matrix A06, A07); confirmed in Phase 02, T02.10.2 (`Conformance/FormatSuiteResolutionTests`).
 - **Meanwhile:** AmberIndex follows the spec text. The first fixture is a recorded deliberate deviation (it resolves); the second still fails here, because its pointer also names a path that does not exist, so it is not a deviation in practice.
 
+## Avalonia
+
+### Avalonia.Browser's storage fallback never answers a cancelled open dialog
+
+- **Upstream:** Avalonia (`Avalonia.Browser` 12.1.6), which pins the native-file-system-adapter polyfill at commit `d43ad84` for browsers without the File System Access API.
+- **Symptom:** in Firefox and Safari, Avalonia's storage provider opens files through the polyfill's file input, and the polyfill never settles its promise when the dialog is cancelled, so the open waits forever. In the editor one cancelled Open would leave Open and Save dead until the page is reloaded.
+- **Found:** Phase 04, T04.3.5 (`apps/AmberIndex.Editor.Web`).
+- **Meanwhile:** the browser head opens files in those browsers through its own file input (`apps/AmberIndex.Editor.Web/wwwroot/files.js`), which answers a cancel through the input's `cancel` event (Firefox 91, Safari 16.4, Chrome 113 and later); Chromium keeps Avalonia's native picker.
+
+### Avalonia.Headless.XUnit fails test discovery under xunit.v3 4
+
+- **Upstream:** Avalonia (`Avalonia.Headless.XUnit`, every 12.x release including 12.1.6), built against xunit.v3 3.2.2.
+- **Symptom:** under the repository's xunit.v3 4.0.3 a test project using it finds no tests: discovery throws a `MissingMethodException` in `TestIntrospectionHelper`.
+- **Found:** Phase 04, the editor's headless UI tests (`apps/AmberIndex.Editor.Tests`).
+- **Meanwhile:** the package is not referenced; the tests call Avalonia.Headless's `HeadlessUnitTestSession` directly from plain xunit.v3 facts (`apps/AmberIndex.Editor.Tests/Support/Headless.cs`), which is what its `[AvaloniaFact]` does.
+
 ## KNI and nkast.Wasm
 
 ### KNI 4.3 BlazorGL on net10.0: `nkCanvasGLContext.BufferSubData1` is not defined
 
 - **Upstream:** nkast/Wasm (package `nkast.Wasm` 10.0.3, pulled in by `nkast.Kni.Platform.Blazor.GL` 4.3.9001).
-- **Symptom:** the BlazorGL head builds and serves, then fails at startup with `Cannot read properties of undefined (reading 'bind')`. Logging shows the managed code asks for `nkCanvasGLContext.BufferSubData1`, which the package's own `CanvasGLContext.10.0.3.js` does not define. Neither the nkast/Wasm source at tag v10.0.3 nor KNI's repository contains that call, so it looks like a packaging or version mismatch.
-- **Found:** Phase 04, T04.2.4 (`apps/AmberIndex.Editor.Web`).
-- **Meanwhile:** T04.2.4 stays open; the desktop head works. A JavaScript stub for the missing function was considered and not done.
-
-### KNI's `Game.Exiting` cannot be cancelled
-
-- **Upstream:** KNI (`Xna.Framework.Game`, `Game.Exiting` and `OnExiting(EventArgs)` in the source on its main branch).
-- **Symptom:** a game cannot refuse to close, so an editor built on KNI cannot ask about unsaved changes when its window is closed; MonoGame 3.8.1 added `ExitingEventArgs.Cancel` for this.
-- **Found:** Phase 04, T04.7.1.
-- **Request:** a cancellable exit, as MonoGame's `ExitingEventArgs.Cancel`, so a game can ask before its window closes. To be reported by the owner (phase-04 Open questions, accepted recommendation).
-- **Meanwhile:** the desktop editor asks about unsaved changes on its own Open and Close actions and marks them in its file line; closing the window discards them.
-
-### KNI 4.2 BlazorGL needs the `Module` global removed in .NET 9
-
-- **Upstream:** nkast/Wasm 8.0.11 (KNI 4.2.9001).
-- **Symptom:** `Uncaught ReferenceError: Module is not defined` at startup on net10.0; the .NET 9+ WebAssembly runtime no longer defines `Module`.
-- **Found:** Phase 04, T04.2.4.
-- **Meanwhile:** AmberIndex pins KNI 4.3.9001. Probably superseded by the 4.3 line; worth reporting only if 4.2 is still maintained.
-
-### KNI content readers carry trim and AOT warnings
-
-- **Upstream:** KNI (`nkast.Xna.Framework.Content` 4.3.9001; desktop head).
-- **Symptom:** under Native AOT the reflection-based `.xnb` readers raise IL3050 (`MultiArrayReader<T>.Read`), IL2057 (`ContentTypeReaderManager.ResolveReaderType`, `Type.GetType(string)`), IL2087 (`ReflectiveReader<T>.Read`) and IL2070 (`ContentExtensions.GetAllFields`, `GetAllProperties`, `GetDefaultConstructor`); collapsed (the default), IL2104 and IL3053 for `Xna.Framework.Content`.
-- **Found:** Phase 04, F04.9 (desktop head AOT publish).
-- **Meanwhile:** the editor ships no `.xnb` files; Gum loads its `.png` textures with `Texture2D.FromStream` and asks the `ContentManager` only for a missing texture, which then finds no `.xnb` either. Listed in `apps/aot-known-warnings.txt`, like the Gum entry "`Gum.KNI` carries trim warnings under Native AOT".
-
-## Gum and gumcli
-
-### `gumcli edit` is documented but missing from the released tool
-
-- **Upstream:** Gum (`GumCli` 2026.11.2.1 on NuGet).
-- **Symptom:** the Gum docs describe `gumcli edit` (a JSON list of operations), but the released tool has no such command.
-- **Found:** Phase 04, T04.2.2.
-- **Meanwhile:** the empty `MainScreen` was written by hand and validated with `gumcli check` and `gumcli resave`.
-
-### Generated `StandardElements.Generated.cs` uses `XmlSerializer` (not AOT-safe)
-
-- **Upstream:** Gum codegen (`gumcli codegen` 2026.11.2.1; still unconditional in Gum's source on 2026-11-22).
-- **Symptom:** the generated `RegisterFallbackStandardElements` (a module initializer) calls `XmlSerializer`, which raises IL2026 and IL3050 under Native AOT, against Gum's own AOT guidance (JSON projects only). Codegen writes the file on every whole-project run with no option to skip it, even for a game that loads a `.gumj` and never needs the fallback.
-- **Found:** Phase 04 AOT publish of the desktop head.
-- **Meanwhile:** F04.9 keeps the generated file committed but excludes it from compilation (`<Compile Remove>` in `apps/AmberIndex.Editor/AmberIndex.Editor.csproj`, explained in `apps/README.md`); the editor loads its `.gumj`, so nothing used the fallback.
-
-### `Gum.KNI` carries trim warnings under Native AOT
-
-- **Upstream:** Gum (`GumCommon` and `KniGum` in `Gum.KNI` 2026.11.2.1 and 2026.11.30.1-preview.14, and the `CsvHelper` 33.1.0 and `BrotliSharpLib` 0.3.3 packages they pull in). The preview adds IL2026 and IL2075 in Forms' binding machinery (`BinderHelpers`, `NpcBindingExpression`), which resolves view-model members by name; the editor sets no binding.
-- **Symptom:** a Native AOT publish with `TrimmerSingleWarn=false` reports IL2067 in `ElementSaveExtensions.TryCreateStrongTypeForElement`, whose `UnconditionalSuppressMessage` names IL2072 instead (its justification holds: every registered `Type` comes through `RegisterGueInstantiationType`, annotated `PublicConstructors`); IL2070 in `BehaviorFormsPropertyApplier.TrySet`, whose `Type formsType` parameter lacks the `PublicProperties` annotation its callers' `formsControl.GetType()` carries; four IL2070 in CsvHelper's record-mapping reflection, reachable from the CSV localization loader, which only reads cells as strings; IL2091 in `BrotliSharpLib.Brotli.CreateStruct<T>`, reachable from the `.gumpkg` bundle reader. Collapsed (the default), they show as IL2104 for `GumCommon`, `KniGum`, `CsvHelper` and `BrotliSharpLib`.
-- **Found:** Phase 04, F04.9 (desktop head AOT publish).
-- **Meanwhile:** none affects the editor (no localization files, no bundle, codegen registers factories rather than types). They are listed with these reasons in `apps/aot-known-warnings.txt`, which `apps/aot-warning-gate.sh` lets through while still printing them; there is no documented way to suppress one warning inside another assembly. T04.9.2 (zero warnings) waits on this entry and the KNI content entry.
-
-### KernSmith's Gum font generator discovers rasterizers by reflection
-
-- **Upstream:** KernSmith (`KernSmith.GumCommon` 2026.11.30.1-preview.14, through `Gum.Themes.DarkPro.Kni`).
-- **Symptom:** under Native AOT the generator's static constructor finds rasterizer backends by type name (IL2059), which trimming removes, so every runtime font fails with "Rasterizer backend 'FreeType' is not registered" and text falls back to the default font, icon glyphs to '?'. A theme consumer cannot tell from the theme's README that a registration is needed.
-- **Found:** Phase 04, the Dark Pro theme in the desktop head's AOT binary (off-screen snapshot).
-- **Meanwhile:** `EditorGame` registers `FreeTypeRasterizer` before `DarkProTheme.Apply()`, as KernSmith's README documents for Native AOT; the warning is listed in `apps/aot-known-warnings.txt`. A theme (or Gum) registering its backend itself would make this automatic.
-
-### KNI buffers reflect over vertex and index types
-
-- **Upstream:** KNI (`nkast.Xna.Framework.Graphics` 4.3.9001), reached through `Apos.Shapes.KNI` 0.10.1 (`Gum.Shapes.KNI`).
-- **Symptom:** a Native AOT publish reports IL2067 in `VertexDeclaration.FromType(Type)` and IL3050 in `IndexBuffer.SizeForType(GraphicsDevice, Type)`: both take a `Type` without the annotations their reflection needs.
-- **Found:** Phase 04, the Dark Pro theme's shapes in the desktop head's AOT publish.
-- **Meanwhile:** Apos.Shapes passes its own vertex struct, referenced directly, and the AOT binary draws the shapes; listed in `apps/aot-known-warnings.txt`.
-
-### `gumcli new --platform kni` scaffolds an out-of-support target
-
-- **Upstream:** Gum (`Templates/Platforms/Kni/Host.csproj.template`).
-- **Symptom:** the KNI template targets `net8.0` (out of support since 2026-11-10) and pins KNI 4.2.9001, which cannot run its browser head on .NET 9 or later. It also writes inline package versions, which fail under Central Package Management.
-- **Found:** Phase 04, T04.2.2.
-- **Meanwhile:** the scaffold was generated in a scratch folder, moved into `apps/`, retargeted to `net10.0` and KNI 4.3.9001, with versions in `apps/Directory.Packages.props`.
-
-### `Gum.KNI` 2026.11.2.1 is built against KNI 4.2 while Gum's source uses 4.3
-
-- **Upstream:** Gum (NuGet `Gum.KNI`).
-- **Symptom:** a version mismatch rather than a confirmed bug; the empty screen runs on KNI 4.3, but untested Gum paths may hit binary differences.
-- **Found:** Phase 04, T04.2.5.
-- **Meanwhile:** watch for failures from F04.3 onward.
-
-### `ProjectCodeSettings.codsj` stores `CodeProjectRoot` with Windows backslashes
-
-- **Upstream:** Gum codegen settings.
-- **Symptom:** codegen settings written on Windows contain backslash paths; regenerating on Linux or macOS is untested and may fail.
-- **Found:** Phase 04, T04.2.3.
-- **Meanwhile:** generated code is committed, so a clean clone on any OS builds without regenerating.
+- **Symptom:** a BlazorGL head builds and serves, then fails at startup with `Cannot read properties of undefined (reading 'bind')`. Logging shows the managed code asks for `nkCanvasGLContext.BufferSubData1`, which the package's own `CanvasGLContext.10.0.3.js` does not define. Neither the nkast/Wasm source at tag v10.0.3 nor KNI's repository contains that call, so it looks like a packaging or version mismatch.
+- **Found:** Phase 04, in an early KNI BlazorGL browser head of the editor (the editor's browser head is Avalonia.Browser and uses no KNI).
+- **Meanwhile:** it still blocks the KNI web sample (Phase 15, T15.3.3). A JavaScript stub for the missing function was considered and not done.
 
 ## System.Text.Json (`Utf8JsonReader`)
 

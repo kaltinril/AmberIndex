@@ -1,6 +1,6 @@
 # Phase 15: Documentation site and samples
 
-> **Status**: Partial. Deferred: the browser build and the KNI web sample (T15.3.3, blocked upstream by KNI's browser layer, Phase 04 T04.2.4), and the Unity guide's check in a real Unity Editor (T15.2.4, with T16.5.2). The docs site deploys to https://kaltinril.github.io/AmberIndex/ on every push to `main`.
+> **Status**: Partial. Deferred: the browser build and the KNI web sample (T15.3.3, blocked upstream by KNI's BlazorGL platform on net10.0, `upstream_outstanding_issues.md`), and the Unity guide's check in a real Unity Editor (T15.2.4, with T16.5.2). The docs site deploys to https://kaltinril.github.io/AmberIndex/ on every push to `main`.
 
 **Goal:** A new user installs the package, follows a getting-started page, and has layered tokens with hot reload running in a console app, a MonoGame/KNI game and a browser build, with an API reference generated from the XML docs.
 
@@ -14,7 +14,7 @@
 
 ## Scope
 
-- A docfx site under `docs/`: API reference from XML docs, articles, and hosting on GitHub Pages (with the Phase 04 web editor if decided there).
+- A docfx site under `docs/`: API reference from XML docs, articles, and hosting on GitHub Pages, with the Phase 04 browser editor published beside it under `editor/` (`docs.yml`).
 - Samples under `samples/`: console (load, layers, read, edit, save), MonoGame/KNI desktop with `TitleContainer` and watcher hot reload, KNI web with `Reload` from a fetched stream, generator and mapping samples when those phases land.
 - README Usage and Installation sections filled in.
 
@@ -41,7 +41,7 @@
 
 - [x] T15.3.1 Write the failing check: CI builds every sample and runs the console sample, comparing output. **Accept:** red until samples exist. Done: the samples are in `AmberIndex.slnx`, so the CI build builds them, and `ci.yml` runs the console sample on Linux and compares its output with `samples/Console/expected-output.txt` (`diff --strip-trailing-cr`); seen red before the sample existed, green after.
 - [x] T15.3.2 Create the console, MonoGame/KNI desktop and KNI web samples. **Accept:** CI green; desktop sample hot-reloads on file save. Done: the console sample (`samples/Console`, output checked in CI) and the KNI desktop sample (`apps/samples/KniDesktop`, in `apps/AmberIndex.Editor.slnx` so the editor workflow builds it with the editor's KNI pins; owner ruling). The desktop sample hot-reloads on save: run on a copy of its token file, a changed `Box.Speed` printed one reload, a half-written file one `MalformedJson` problem with the box unchanged, and the restored file the reload back. The KNI web sample is T15.3.3.
-- [ ] T15.3.3 Create the KNI web sample. **Accept:** CI green; the web sample reloads from a fetched stream. Blocked upstream: KNI's BlazorGL platform does not run on net10.0 (Phase 04, T04.2.4).
+- [ ] T15.3.3 Create the KNI web sample. **Accept:** CI green; the web sample reloads from a fetched stream. Blocked upstream: KNI's BlazorGL platform does not run on net10.0 (`upstream_outstanding_issues.md`, KNI and nkast.Wasm; the editor's browser head now runs on Avalonia instead).
 
 ### F15.4 README
 

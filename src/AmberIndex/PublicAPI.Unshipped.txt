@@ -1,1 +1,5 @@
 #nullable enable
+AmberIndex.TokenDocument.Duplicate(string! path, string! newName) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenInfo.GetReferencedPaths() -> System.Collections.Generic.IReadOnlyList<string!>!
+AmberIndex.TokenInfo.ReferencedPath.get -> string?
+AmberIndex.TokenDocument.SetTypeAndValue(string! path, string? type, string! valueJson) -> AmberIndex.TokenEditResult!
