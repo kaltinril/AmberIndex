@@ -6,7 +6,7 @@ Nov 29, 2026 · @Victor
 
 Build one .NET library that reads and resolves DTCG design token files, so the AnimationEditor, Gum, FRB2 game runtimes and the FRB editor all agree on what a token file means. A search of NuGet, GitHub and the DTCG tool list (23 tools) found no maintained, spec-compliant C# library; the only full .NET implementation is F# and AGPL-3.0.
 
-The library implements the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/). It defines no file format of its own. How a content file references a token (for example `{Boss:Eye.Spread}` in `.achx`) stays each tool's own convention.
+The library implements the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/). It defines no file format of its own. Content files reference tokens with one shared syntax, `Property = {Alias:Token.Path}` (see Content-file references).
 
 ## Requirements
 
@@ -40,7 +40,6 @@ Platform requirements:
 Non-goals:
 
 - Code generation for CSS or other platforms (Style Dictionary's job).
-- Defining how content files reference tokens; each tool keeps its own convention.
 - The DTCG Resolver Module format in v1. Override layers use the library's own API until that spec is stable.
 
 ## DTCG spec coverage
@@ -117,12 +116,30 @@ The writer supports full structural edits, and every edit changes only the text 
 
 Build order: value edits first (what the AnimationEditor and hot-reload tooling need), structural edits with the editor panel.
 
+## Content-file references
+
+Content files (an AnimationEditor `.achx`, a Gum project) bind a property to a token with one shared syntax, so every tool reads a reference the same way:
+
+- `Property = {Alias:Token.Path}`, or a bare `{Alias:Token.Path}`. The alias ends at the first `:`; the path is the DTCG dot path. Neither holds a brace, and whitespace around each part is allowed.
+- An alias names a token file relative to the content file's folder. A new alias is the file name without `.tokens.json`, numbered on a clash (`Boss2`).
+- Resolving goes alias, file, path, typed value, for every type the library reads. A reference that does not resolve is a typed error (unknown alias, missing or unreadable file, missing token, token in error, wrong type), never an exception.
+- The aliased files are unrelated, each its own token set; override layers are a separate feature.
+- How a content file stores its references and alias list, and finding token files, stay each tool's.
+
+```csharp
+var context = new TokenReferenceContext(achxFolder);
+context.AddFile("Boss", "../Boss.tokens.json");
+if (TokenReference.TryParse("RelativeX = {Boss:Shubby.Eye.SpreadRight}", out var reference)
+    && context.TryResolveSingle(reference, out float x, out var error)) { /* use x */ }
+```
+
 ## Migration
 
 The FlatRedBall2 AnimationEditor is the first consumer, and it switches over in the same change that creates the library, so two parsers never exist side by side.
 
 - **Moves to the library:** DTCG parsing, `$type` inheritance, alias and `$ref`/`$extends` resolution, and token errors, from `AnimationEditor.Core/Tokens/DesignTokenFile.cs` and the resolver in the same folder.
-- **Stays in the AnimationEditor:** `.achx` token references (`{Boss:Shubby.Eye.SpreadRight}`), file aliases, finding token files, re-baking, locks and paste mapping. These are the editor's convention for content files, not part of DTCG.
+- **Moves to the library too:** parsing and formatting `.achx` token references (`{Boss:Shubby.Eye.SpreadRight}`), alias generation and resolving a reference to a value (see Content-file references).
+- **Stays in the AnimationEditor:** how `.achx` stores its references and alias list, finding token files, re-baking, locks and paste mapping.
 - Gum and FRB2 runtimes adopt the library after that, using the same API.
 
 ## Testing and prior art

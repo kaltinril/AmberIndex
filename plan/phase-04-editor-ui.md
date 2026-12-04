@@ -27,7 +27,7 @@ Minimal viable editor first; everything advanced is Phase 19 (editor UI expansio
 - Any new token-file semantics: the editor only calls the library's read and edit API; it never writes token text itself.
 - Mobile heads (Android, iOS). Avalonia supports them, but no consumer asked.
 - Designer features outside the spec: theme generation, CSS export, math expressions (non-goals).
-- Content-file references (`{Boss:Eye.Spread}` in `.achx`): each tool's own convention (design non-goal).
+- Content-file references (`{Boss:Eye.Spread}` in `.achx`): a library API (`TokenReferenceContext`), not editor UI.
 
 ## Features
 

@@ -13,7 +13,7 @@ The distinctions consumers depend on:
 - **A reload never throws.** A handle for a missing path throws, so typos fail at startup. A reload that breaks a token keeps the last good value and reports through the `Errors` list and event. A change that alters no resolved value raises no event.
 - **It runs everywhere the consumers run.** Input is a `Stream` or a string, never only a path. Native AOT, trimming and Unity IL2CPP safe: `Utf8JsonReader`/`JsonDocument`, no reflection-based serialization, no `Reflection.Emit`, no dependency beyond the .NET base library (plus `System.Text.Json` on `netstandard2.0`).
 - **Override layers follow the spec** (DTCG Resolver Module 2025.10: later layer wins, aliases resolve after the merge). Where the spec and the design doc are silent, the question goes to the owner; never invent a rule.
-- **Non-goals:** CSS or other code generation (Style Dictionary's job); content-file reference syntax (`{Boss:Eye.Spread}` in `.achx` is each tool's own convention); reading Resolver Module documents in v1. Work that contradicts the design doc waits in the On Hold phase until the owner lifts the rule; Victor reviews after the fact through GitHub issues, never as a gate.
+- **Non-goals:** CSS or other code generation (Style Dictionary's job); reading Resolver Module documents in v1. Work that contradicts the design doc waits in the On Hold phase until the owner lifts the rule; Victor reviews after the fact through GitHub issues, never as a gate.
 
 ## Security
 

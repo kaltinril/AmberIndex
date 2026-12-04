@@ -24,5 +24,7 @@
   href: aot-and-trimming.md
 - name: Using AmberIndex in Unity
   href: unity.md
+- name: Token references in content files
+  href: token-references.md
 - name: Moving from the AnimationEditor parser
   href: animation-editor.md
