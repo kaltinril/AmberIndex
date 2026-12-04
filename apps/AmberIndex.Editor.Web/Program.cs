@@ -1,6 +1,8 @@
 namespace AmberIndex.Editor.Web;
 
+using System.Linq;
 using System.Threading.Tasks;
+using AmberIndex.Editor.Shell;
 using Avalonia;
 using Avalonia.Browser;
 using Avalonia.Controls;
@@ -27,6 +29,27 @@ internal static class Program
         // page can only ask with the browser's own fixed question.
         UnsavedChanges.Observe(viewModel.Editor, BrowserFiles.SetUnsavedChanges);
 
+        AttachShell(view);
         return view;
+    }
+
+    // Settings in local storage (the theme; no recent files in a browser), Cmd or Ctrl as the page's system uses, and the
+    // standard shortcuts kept from the browser's own defaults (save page, open, print, find).
+    private static void AttachShell(MainView view)
+    {
+        var settings = new EditorSettings(new LocalStorageSettingsStore());
+        var shell = new EditorShell(settings, ShortcutPlatform.ForMac(BrowserShell.IsMac()));
+        EditorShell.SetShell(view, shell);
+        BrowserShell.SetReservedShortcuts(BrowserShortcuts.ForStandardCommands(shell.Platform).ToArray());
+
+        var themed = false;
+        view.AttachedToVisualTree += (_, _) =>
+        {
+            if (!themed && TopLevel.GetTopLevel(view) is { } topLevel)
+            {
+                themed = true;
+                ThemePersistence.Attach(topLevel, settings);
+            }
+        };
     }
 }

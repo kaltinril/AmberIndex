@@ -1,5 +1,6 @@
 import { dotnet } from './_framework/dotnet.js'
 import * as files from './files.js'
+import * as shell from './shell.js'
 
 function showProblem(message) {
     const status = document.getElementById('splash-status');
@@ -18,6 +19,8 @@ try {
     const runtime = await dotnet.create();
     // BrowserFiles' [JSImport]s name this module.
     runtime.setModuleImports('files.js', files);
+    // BrowserShell's [JSImport]s name this one.
+    runtime.setModuleImports('shell.js', shell);
     await runtime.runMain(runtime.getConfig().mainAssemblyName, []);
 } catch (error) {
     console.error(error);

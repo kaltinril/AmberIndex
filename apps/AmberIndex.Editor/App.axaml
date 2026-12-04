@@ -24,6 +24,7 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://AmberIndex.Editor/Themes/Icons.axaml" />
+        <ResourceInclude Source="avares://AmberIndex.Editor/Shell/ShellResources.axaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <Thickness x:Key="ButtonBorderThemeThickness">1</Thickness>
