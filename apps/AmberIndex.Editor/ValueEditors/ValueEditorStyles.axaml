@@ -1,0 +1,177 @@
+<!--
+  The typed value editors' styles (apps/AmberIndex.Editor/ValueEditors), on top of Fluent and EditorStyles.axaml: compact
+  inspector rows (30 high), the monospace face for numbers, the amber accent for focus, drag handles and selection, the
+  palette from App.axaml so light and dark stay in step. Also brings in the theme of Avalonia's ColorPicker package, which
+  the color editor's picker (ColorView) needs.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editor="using:AmberIndex.Editor">
+
+  <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
+
+  <!-- Boxes inside the editors are compact; the number box rule after this one wins for numbers. -->
+  <Style Selector="UserControl.ve-editor TextBox">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <!-- Number fields: a mono box with the drag handle inside on the left. -->
+  <Style Selector="TextBox.ve-number">
+    <Setter Property="FontFamily" Value="{DynamicResource Amber.MonoFont}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="2,4,8,4" />
+  </Style>
+  <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Danger}" />
+  </Style>
+  <Style Selector="TextBox.invalid:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Danger}" />
+  </Style>
+  <Style Selector="Border.ve-scrub">
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="Padding" Value="8,0,4,0" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.ve-scrub TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
+  </Style>
+  <Style Selector="Border.ve-scrub editor|Icon">
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
+  </Style>
+  <Style Selector="Border.ve-scrub:pointerover TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Amber.Accent}" />
+  </Style>
+  <Style Selector="Border.ve-scrub:pointerover editor|Icon">
+    <Setter Property="Foreground" Value="{DynamicResource Amber.Accent}" />
+  </Style>
+
+  <Style Selector="TextBlock.ve-unit">
+    <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
+
+  <!-- Compact boxes and drop-downs inside the editors. -->
+  <Style Selector="ComboBox.ve-combo">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="10,4,0,4" />
+    <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}" />
+  </Style>
+  <Style Selector="ComboBox.ve-combo:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource TextControlBackgroundPointerOver}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrushPointerOver}" />
+  </Style>
+  <Style Selector="ComboBox.ve-combo:dropdownopen /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Accent}" />
+  </Style>
+
+  <!-- Small buttons: icon-only squares and compact icon-and-text buttons. -->
+  <Style Selector="Button.ve-icon">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="MinWidth" Value="30" />
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+  </Style>
+  <Style Selector="Button.ve-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextPrimary}" />
+  </Style>
+  <Style Selector="Button.ve-icon:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.ve-icon:disabled editor|Icon">
+    <Setter Property="Opacity" Value="0.35" />
+  </Style>
+  <Style Selector="Button.ve-small">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+  <Style Selector="ToggleButton.ve-toggle">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <!-- Text -->
+  <Style Selector="TextBlock.ve-label">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+  </Style>
+  <Style Selector="TextBlock.ve-heading">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.6" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
+  </Style>
+  <Style Selector="TextBlock.ve-hint">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.ve-message">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.Danger}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- Grouped parts of composite editors and list items (a shadow layer, a selected gradient stop). -->
+  <Style Selector="Border.ve-group">
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceSubtle}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
+  <Style Selector="Border.ve-preview">
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceSubtle}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="Border.ve-pill">
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="8,2,8,3" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+  </Style>
+  <Style Selector="Border.ve-pill > TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="FontFamily" Value="{DynamicResource Amber.MonoFont}" />
+  </Style>
+
+  <!-- The color editor's swatch button: no chrome of its own, the swatch is the face. -->
+  <Style Selector="Button.ve-swatch">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Button.ve-swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.ve-swatch:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+</Styles>

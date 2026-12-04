@@ -25,6 +25,8 @@
     <PackageVersion Include="Avalonia.Skia" Version="12.1.6" />
     <PackageVersion Include="Avalonia.HarfBuzz" Version="12.1.6" />
     <PackageVersion Include="Avalonia.Browser" Version="12.1.6" />
+    <!-- The color value editor's picker (ColorView); a separate package, approved by the owner for the typed value editors. -->
+    <PackageVersion Include="Avalonia.Controls.ColorPicker" Version="12.1.6" />
   </ItemGroup>
 
   <!-- The editor's UI tests (apps/AmberIndex.Editor.Tests); the same versions as the root Directory.Packages.props. -->
