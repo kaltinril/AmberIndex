@@ -1,60 +1,10 @@
 # Trim and AOT warnings from package assemblies that the editor cannot fix and that no documented mechanism can
 # suppress one by one (the AOT compiler only offers NoWarn per code, which would also hide the same code in our
 # own assemblies). apps/aot-warning-gate.sh lets exactly these through and still prints them; any other IL2xxx
-# or IL3xxx warning fails the publish job in .github/workflows/editor.yml.
+# or IL3xxx warning fails the publish job in .github/workflows/binaries.yml.
 #
-# Format: "<code> <member the AOT compiler names>", one per line, as the gate prints it. Each group says why the
-# warning does not affect the editor and names its entry in upstream_outstanding_issues.md. Delete an entry when
-# the gate reports it as no longer seen. Our own code (AmberIndex.Editor*) must never appear here.
-
-# Gum (GumCommon, Gum.KNI 2026.11.30.1-preview.14). Upstream entry: "Gum.KNI carries trim warnings under Native AOT".
-# ElementSaveExtensions: Gum's own UnconditionalSuppressMessage on this method names IL2072, but the warning is
-# IL2067. Every Type in the registry comes through RegisterGueInstantiationType, whose parameter is annotated
-# PublicConstructors; our generated runtimes register factories (RegisterGueInstantiation), not types.
-IL2067 GumRuntime.ElementSaveExtensions.TryCreateStrongTypeForElement(ElementSave,Boolean,String)
-# BehaviorFormsPropertyApplier: both callers pass formsControl.GetType(), and FrameworkElement is annotated
-# [DynamicallyAccessedMembers(PublicProperties)], so GetProperty(name) finds every public property; only the
-# parameter annotation is missing.
-IL2070 Gum.Forms.BehaviorFormsPropertyApplier.TrySet(FrameworkElement,Type,String,Object)
-
-# CsvHelper 33.1.0, reached through Gum's CSV localization loader (LocalizationServiceExtensions.AddCsvDatabase).
-# Gum reads cells as strings (Read, ReadHeader, GetField(int)) and never maps records, which is what these
-# methods serve; the editor's project also has no localization files. Upstream entry: same Gum entry.
-IL2070 CsvHelper.ObjectCreator.CreateInstanceFunc(Type,Type[])
-IL2070 CsvHelper.ReflectionExtensions.GetConstructorWithMostParameters(Type)
-IL2070 CsvHelper.ReflectionExtensions.HasConstructor(Type)
-IL2070 CsvHelper.ReflectionExtensions.HasParameterlessConstructor(Type)
-
-# BrotliSharpLib 0.3.3, reached through Gum's .gumpkg bundle reader (GumBundleReader). The editor loads a loose
-# .gumj, never a bundle. Upstream entry: same Gum entry.
-IL2091 BrotliSharpLib.Brotli.CreateStruct<T>()
-
-# KNI content pipeline (nkast.Xna.Framework.Content 4.3.9001): the reflection-based .xnb readers. The editor
-# ships no .xnb files; Gum loads its .png textures with Texture2D.FromStream and only asks the ContentManager
-# when a texture file is missing, which then fails to find an .xnb either way.
-# Upstream entry: "KNI content readers carry trim and AOT warnings".
-IL3050 Microsoft.Xna.Framework.Content.MultiArrayReader`1.Read(ContentReader,Array)
-IL2057 Microsoft.Xna.Framework.Content.ContentTypeReaderManager.ResolveReaderType(String)
-IL2087 Microsoft.Xna.Framework.Content.ReflectiveReader`1.Read(ContentReader,Object)
-IL2070 Microsoft.Xna.Platform.Content.Utilities.ContentExtensions.GetAllFields(Type)
-IL2070 Microsoft.Xna.Platform.Content.Utilities.ContentExtensions.GetAllProperties(Type)
-IL2070 Microsoft.Xna.Platform.Content.Utilities.ContentExtensions.GetDefaultConstructor(Type)
-
-# Gum Forms' binding machinery (Gum.KNI 2026.11.30.1-preview.14): string bindings resolve view-model members by name.
-# The editor sets no binding and no BindingContext (the shared project's AOT analyzer flags BindingContext, so the
-# view maps list items to rows itself). Upstream entry: "Gum.KNI carries trim warnings under Native AOT".
-IL2026 Gum.Forms.Data.BinderHelpers..cctor()
-IL2075 Gum.Forms.Data.BinderHelpers.AsDeclared(PropertyInfo)
-IL2075 Gum.Forms.Data.NpcBindingExpression.NpcBindingExpression(IBindingTarget,String,Binding)
-
-# KernSmith.GumCommon 2026.11.30.1-preview.14, the Dark Pro theme's runtime fonts: rasterizer auto-discovery by
-# reflection. EditorGame registers the FreeType rasterizer itself (KernSmith's documented Native AOT route), so the
-# discovery is not needed; the win-x64 AOT binary draws the theme's fonts and icon glyphs.
-# Upstream entry: "KernSmith's Gum font generator discovers rasterizers by reflection".
-IL2059 KernSmith.Gum.GumFontGenerator.<>c.<.cctor>b__5_2(Type)
-
-# KNI graphics (nkast.Xna.Framework.Graphics 4.3.9001), reached through Apos.Shapes.KNI 0.10.1 (Gum.Shapes.KNI), which
-# builds its vertex and index buffers from its own vertex struct, referenced directly, so its members are kept; the
-# win-x64 AOT binary draws the theme's rounded shapes. Upstream entry: "KNI buffers reflect over vertex and index types".
-IL2067 Microsoft.Xna.Framework.Graphics.VertexDeclaration.FromType(Type)
-IL3050 Microsoft.Xna.Framework.Graphics.IndexBuffer.SizeForType(GraphicsDevice,Type)
+# Format: "<code> <member the AOT compiler names>", one per line, as the gate prints it. Each entry needs a comment
+# saying why the warning does not affect the editor and naming its entry in upstream_outstanding_issues.md. Delete an
+# entry when the gate reports it as no longer seen. Our own code (AmberIndex.Editor*) must never appear here.
+#
+# Empty: the Avalonia editor (Avalonia 12.1.6, compiled bindings only) publishes with no trim or AOT warning.

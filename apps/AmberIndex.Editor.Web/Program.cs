@@ -1,17 +1,32 @@
+namespace AmberIndex.Editor.Web;
+
 using System.Threading.Tasks;
-using AmberIndex.Editor.Web;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
-using Microsoft.Extensions.DependencyInjection;
-using TextCopy;
+using Avalonia;
+using Avalonia.Browser;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 
-var builder = WebAssemblyHostBuilder.CreateDefault(args);
-builder.RootComponents.Add<App>("#app");
-builder.RootComponents.Add<HeadOutlet>("head::after");
+/// <summary>
+/// The browser head: the editor's <see cref="MainView"/> in Avalonia's single-view lifetime, drawn into index.html's
+/// <c>out</c> element, opening and saving through the browser (<see cref="BrowserFilePicker"/>).
+/// </summary>
+internal static class Program
+{
+    private static Task Main() => AppBuilder.Configure<App>()
+        .WithInterFont()
+        .AfterSetup(builder => ((ISingleViewApplicationLifetime)builder.Instance!.ApplicationLifetime!).MainView = CreateView())
+        .StartBrowserAppAsync("out");
 
-// The browser clipboard is only reachable through JavaScript; Gum's text boxes copy and paste through TextCopy.
-builder.Services.InjectClipboard();
-var host = builder.Build();
-Gum.Clipboard.ClipboardImplementation.InjectedClipboard = host.Services.GetRequiredService<IClipboard>();
+    private static MainView CreateView()
+    {
+        var view = new MainView();
+        var viewModel = new MainViewModel(new PickerFileAccess(new BrowserFilePicker(() => TopLevel.GetTopLevel(view))));
+        view.DataContext = viewModel;
 
-await host.RunAsync().ConfigureAwait(false);
+        // Closing or reloading the tab is the browser's way of closing the window, which asks first on the desktop; a
+        // page can only ask with the browser's own fixed question.
+        UnsavedChanges.Observe(viewModel.Editor, BrowserFiles.SetUnsavedChanges);
+
+        return view;
+    }
+}

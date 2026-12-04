@@ -10,8 +10,8 @@ namespace AmberIndex.Editor.Core;
 /// </summary>
 /// <remarks>
 /// <see cref="EditorViewModel.OpenAsync"/>, <see cref="EditorViewModel.SaveAsync"/> and <see cref="EditorViewModel.SaveAsAsync"/> resume on the caller's synchronization context, so an implementation may
-/// complete on any thread, and the head must call it on a thread with a context that runs work on the UI thread (the
-/// Gum head installs one for its game loop).
+/// complete on any thread, and the head must call it on a thread with a context that runs work on the UI thread (Avalonia's
+/// UI thread has one).
 /// </remarks>
 public interface IFileAccess
 {

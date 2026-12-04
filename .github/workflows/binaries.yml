@@ -26,11 +26,14 @@ jobs:
         include:
           - os: windows-latest
             rid: win-x64
+            binary: AmberIndex.Editor.Desktop.exe
           - os: ubuntu-latest
             rid: linux-x64
+            binary: AmberIndex.Editor.Desktop
           # macos-latest runs on Apple silicon; Native AOT links with the runner's Xcode toolchain.
           - os: macos-latest
             rid: osx-arm64
+            binary: AmberIndex.Editor.Desktop
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -42,6 +45,8 @@ jobs:
         with:
           cache-name: editor-aot-${{ matrix.rid }}
 
+      # Avalonia needs nothing beyond the usual Native AOT toolchain to publish: Skia, HarfBuzz and Avalonia's native
+      # libraries come from the runtime packages as files beside the binary, not linked in.
       - name: Install Native AOT prerequisites
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
@@ -56,14 +61,14 @@ jobs:
             -r ${{ matrix.rid }} -o artifacts/editor-aot | tee publish.log
 
       # F04.9: fails on any trim (IL2xxx) or AOT (IL3xxx) warning that apps/aot-known-warnings.txt does not
-      # list. The listed ones are upstream (Gum, KNI and their dependencies), recorded in
+      # list. The listed ones are upstream (package assemblies the editor cannot fix), recorded in
       # upstream_outstanding_issues.md, and still printed here and in the job summary.
       - name: Trim and AOT warning gate
         shell: bash
         run: bash apps/aot-warning-gate.sh publish.log
 
-      # The publish folder with its Content/ and native libraries, under one top-level folder named for the zip.
-      # Debug symbols (.pdb, .dbg, .dSYM) are left out: nothing needs them to run, and the native ones are large.
+      # The publish folder with its native libraries (Skia, HarfBuzz and, per OS, Avalonia's own), under one top-level
+      # folder named for the zip. Debug symbols (.pdb, .dbg, .dSYM) are left out: nothing needs them to run, and the native ones are large.
       - name: Stage
         shell: bash
         run: |
@@ -78,6 +83,46 @@ jobs:
             | (cd "artifacts/stage/$name" && tar -xf -)
           cp LICENSE "artifacts/stage/$name/"
           echo "ZIP_NAME=$name" >> "$GITHUB_ENV"
+
+      # The staged binary, exactly as it ships, renders the CLI article's example file headless (--snapshot) to a PNG:
+      # a Native AOT build that trims away something the UI needs at run time fails here, not on a user's machine. No
+      # display is used, on Linux included. The Release build is WinExe on Windows, which pwsh does not wait for unless
+      # told to; the PNG stays out of the uploaded artifacts, because release.yml expects exactly the six zips.
+      - name: Run the binary (headless snapshot)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "artifacts/stage/$env:ZIP_NAME/${{ matrix.binary }}"
+          $arguments = @('--snapshot', "`"$PWD/artifacts/editor-snapshot.png`"", "`"$PWD/docs/articles/examples/game.tokens.json`"")
+          $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -NoNewWindow
+          if ($process.ExitCode -ne 0) {
+            throw "The editor's --snapshot run exited with code $($process.ExitCode)."
+          }
+
+      - name: Run the binary (headless snapshot)
+        if: runner.os != 'Windows'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          # libSkiaSharp.so loads libfontconfig.so.1; ubuntu-latest has it, this covers an image that drops it.
+          if [ "$RUNNER_OS" = Linux ] && ! ldconfig -p | grep -q 'libfontconfig\.so\.1'; then
+            sudo apt-get update && sudo apt-get install -y libfontconfig1
+          fi
+          tool="artifacts/stage/$ZIP_NAME/${{ matrix.binary }}"
+          "$tool" --snapshot "$PWD/artifacts/editor-snapshot.png" "$PWD/docs/articles/examples/game.tokens.json"
+
+      - name: Check the snapshot is a PNG
+        shell: bash
+        run: |
+          png=artifacts/editor-snapshot.png
+          signature=$(head -c 8 "$png" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
+          if [ "$signature" != 89504e470d0a1a0a ]; then
+            echo "::error::The editor's --snapshot run did not write a PNG to $png."
+            exit 1
+          fi
+          echo "The editor rendered $(wc -c < "$png" | tr -d ' ') bytes of PNG."
 
       - name: Zip
         if: runner.os == 'Windows'

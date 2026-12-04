@@ -33,7 +33,7 @@
 
 - [ ] T19.2.1 Write the failing tests (editor unit tests): opening an ordered layer stack; reordering layers; the overridden-by-layer view shows which layer wins. **Accept:** red.
 - [ ] T19.2.2 Implement layer stacks in editor core and both heads. **Accept:** tests green; both heads open a two-layer stack.
-- [ ] T19.2.3 Support drag and drop of files onto the window (desktop and web) if KNI exposes it on both; otherwise record the gap. **Accept:** works, or the gap is in Open questions.
+- [ ] T19.2.3 Support drag and drop of files onto the window (desktop and web) if Avalonia exposes it on both; otherwise record the gap. **Accept:** works, or the gap is in Open questions.
 
 ### F19.3 Smart search and filters
 
@@ -49,7 +49,7 @@
 
 - [ ] T19.5.1 Write the failing tests (editor unit tests): the preview model per official type: `color` (swatch from `srgb` components or `hex`), `dimension` and `duration` (value plus unit), `cubicBezier` (curve), `fontWeight` (number or named value), `shadow`, `gradient`, `border`, `typography`, `transition`, `strokeStyle` (structured summary); unknown and non-standard types stay raw JSON. **Accept:** red.
 - [ ] T19.5.2 Implement the richer previews (`color` swatch, `cubicBezier` curve, `gradient` strip, `shadow` sketch), reading raw JSON until Phase 10 provides typed values. **Accept:** previews match the values in a fixture file; colors outside `srgb` show a labelled fallback, not a wrong color.
-- [ ] T19.5.3 Use the color picker (Gum Forms `ColorPicker`) for `srgb` colors once Phase 10 color writing exists. **Accept:** gated behind Phase 10.
+- [ ] T19.5.3 Use a color picker (Avalonia's `ColorPicker`, a separate package that needs the owner's approval) for `srgb` colors once Phase 10 color writing exists. **Accept:** gated behind Phase 10.
 
 ### F19.6 Structural and description editing
 
@@ -63,7 +63,7 @@
 
 ### F19.8 Visual regression
 
-- [ ] T19.8.1 Add `gumcli screenshot` renders of the editor's static screens and components to CI as a visual smoke (compared against committed PNGs with a tolerance). **Accept:** a deliberate layout change fails the check.
+- [ ] T19.8.1 Add the desktop head's `--snapshot` renders of the editor's main states, in both themes, to CI as a visual smoke (compared against committed PNGs with a tolerance). **Accept:** a deliberate layout change fails the check.
 
 ## Done when
 

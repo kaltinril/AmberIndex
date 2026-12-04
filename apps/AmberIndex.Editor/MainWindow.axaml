@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editor="using:AmberIndex.Editor"
+        x:Class="AmberIndex.Editor.MainWindow"
+        x:DataType="editor:MainViewModel"
+        Title="{Binding Title, StringFormat='{}{0} - AmberIndex Editor'}"
+        Icon="avares://AmberIndex.Editor/Assets/AmberIndex-icon.png"
+        Width="1280" Height="800" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Amber.WindowBackground}">
+  <editor:MainView />
+</Window>

@@ -6,7 +6,7 @@
 
 **Design doc:** Requirements table, Gum tool row ("an embedded editor panel that adds and edits tokens"); Design ("an Avalonia editor panel" in its own package); Writing token files, build order ("structural edits with the editor panel").
 
-**Depends on:** Phase 03 (value and structural edits); Phase 04 F04.1 (`AmberIndex.Editor.Core`), plus whatever Phase 19 has added to editor core; Phase 01 D-11 (decided: both editors, this panel after the standalone app). Un-defer once Phase 04's editor core exists and the Gum tool is ready to host it.
+**Depends on:** Phase 03 (value and structural edits); Phase 04 F04.1 (`AmberIndex.Editor.Core`), plus whatever Phase 19 has added to editor core; Phase 01 D-11 (decided: both editors, this panel after the standalone app). Un-defer when the Gum tool is ready to host it: Phase 04's editor core exists, and so does its Avalonia view (below).
 
 **Can run in parallel with:** Phase 04 UI work (F04.2 onwards) and Phase 19, once editor core exists.
 
@@ -40,7 +40,7 @@
 
 ## Decisions
 
-- None yet.
+- The standalone editor is Avalonia 12.1.6 too (owner, 2026-12-03; Phase 04, Decisions), and its shared view, `apps/AmberIndex.Editor`'s `MainView`, is already what this panel needs: a host-agnostic UserControl over the editor core that owns no file I/O (the host passes an `IFileAccess`), asks about unsaved changes in its own overlay card instead of a window, uses compiled bindings only and is tested headless (`apps/AmberIndex.Editor.Tests`). So this phase can package that view (and its theme resources) as `AmberIndex.Editor.Avalonia` instead of writing new views, with T11.1.1 and T11.1.2 building on its existing tests; matching the Gum tool's Avalonia major when the phase starts is the open question below.
 
 ## Open questions
 

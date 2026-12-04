@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Scaffolded by "gumcli new AmberIndex.Editor.Desktop -p kni", then moved onto the shared UI project. -->
+  <!-- The Avalonia desktop head (Windows, Linux, macOS) over the shared UI project. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- WinExe in Release so no console window opens behind the editor; Debug keeps Exe for console output. -->
@@ -8,7 +8,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RollForward>Major</RollForward>
     <RootNamespace>AmberIndex.Editor.Desktop</RootNamespace>
-    <KniPlatform>DesktopGL</KniPlatform>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
   <!--
@@ -19,28 +19,26 @@
 
     The repository's TreatWarningsAsErrors and MSBuildTreatWarningsAsErrors make MSBuild log every warning of
     a project, the AOT compiler's included, as an error (either property alone does it), so a publish would
-    stop at the known upstream warnings. While `dotnet publish` runs, this project turns both off so every
-    warning reaches the log and the gate decides. `dotnet build` of this project, and the shared project
-    (trim and AOT analyzers on, see its csproj) in every build and publish, keep warnings as errors.
+    stop at the first one. While `dotnet publish` runs, this project turns both off so every warning reaches
+    the log and the gate decides. `dotnet build` of this project, and the shared project (trim and AOT
+    analyzers on, see its csproj) in every build and publish, keep warnings as errors.
   -->
   <PropertyGroup>
     <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <TreatWarningsAsErrors Condition="'$(_IsPublishing)' == 'true'">false</TreatWarningsAsErrors>
     <MSBuildTreatWarningsAsErrors Condition="'$(_IsPublishing)' == 'true'">false</MSBuildTreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!-- Avalonia.Desktop for the window; Avalonia.Headless (with Skia, which Avalonia.Desktop brings) for the snapshot mode. -->
   <ItemGroup>
-    <PackageReference Include="nkast.Kni.Platform.SDL2.GL" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Headless" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../AmberIndex.Editor/AmberIndex.Editor.csproj" />
-  </ItemGroup>
-
-  <!-- Gum loads the project from Content/ at runtime, next to the executable. -->
-  <ItemGroup>
-    <None Include="../AmberIndex.Editor/Content/**" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

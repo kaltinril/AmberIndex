@@ -1,6 +1,6 @@
 ---
 name: local-test
-description: "Set up and verify a local AmberIndex build: prerequisites, restore, build every target, the test suite on net10.0 and the net48 netstandard2.0 host, and every on-demand check (Native AOT and browser-wasm smokes, the package checks, the long mutation run, the fixture manifest, the docs site, the benchmarks). Trigger on setting up the repo, 'get me running', a first clone, verifying an environment, 'how do I test this', 'which command runs X', or a contributor reporting that something will not build or run."
+description: "Set up and verify a local AmberIndex build: prerequisites, restore, build every target, the test suite on net10.0 and the net48 netstandard2.0 host, and every on-demand check (Native AOT and browser-wasm smokes, the editor apps' build, tests, Native AOT and web publishes, the package checks, the long mutation run, the fixture manifest, the docs site, the benchmarks). Trigger on setting up the repo, 'get me running', a first clone, verifying an environment, 'how do I test this', 'which command runs X', or a contributor reporting that something will not build or run."
 ---
 
 # Local testing setup
@@ -9,7 +9,7 @@ description: "Set up and verify a local AmberIndex build: prerequisites, restore
 
 - **The .NET 10 SDK** (`dotnet --list-sdks`). `global.json` pins the SDK feature band and opts `dotnet test` into Microsoft.Testing.Platform mode.
 - **.NET Framework 4.8** for the `net48` test target, the `netstandard2.0` host. It is built into supported Windows versions. On Linux and macOS the test project does not add the `net48` target unless you pass `-p:AmberIndexNetFrameworkHost=true`, and it only runs there if Mono is set up; say so rather than reporting the full bar met.
-- **No other tools.** The core has no native dependencies and no package beyond `System.Text.Json` (on `netstandard2.0`).
+- **No other tools for the core.** The core has no native dependencies and no package beyond `System.Text.Json` (on `netstandard2.0`). The editor apps (`apps/`) also need the WebAssembly workload, `dotnet workload install wasm-tools`, to build at all, not only to publish: the solution holds the browser head, whose build links Skia and HarfBuzz into `dotnet.wasm`.
 - **Git line endings:** fixtures are protected by `-text` in `.gitattributes`. If round-trip tests fail on a fresh Windows clone, run `git ls-files --eol tests/` and check the fixtures show `-text`; a clone made before the rule existed must delete and re-checkout the fixtures.
 
 ## Verify a clone
@@ -116,17 +116,34 @@ dotnet tool restore && dotnet docfx docs/docfx.json --warningsAsErrors
 
 ## Editor checks
 
-For any change under `apps/` or `src/AmberIndex.Editor.Core/`. CI's `editor.yml` (Gum check and build) and the `Binaries / Editor Native AOT (<rid>)` jobs run only on PRs into `main`, so a feature branch into `develop` runs these locally. The full commands, the snapshot flags (`--select`, `--jump-error`, `--edit`, `--add-group`, `--add-token` with `--type`, `--value` and `--description`, `--rename`, `--delete`, `--save`, `--new`, `--save-as`) and the AOT warning gate are in `apps/README.md`; the editor core tests run in the normal solution test run.
+For any change under `apps/` or `src/AmberIndex.Editor.Core/`. CI's `editor.yml` (job `Editor build and test`), `docs.yml` (which publishes the browser head into the Pages site under `editor/`) and the `Binaries / Editor Native AOT (<rid>)` jobs run only on PRs into `main`, so a feature branch into `develop` runs these locally. The editor core tests run in the normal solution test run; everything else is the apps solution, with its own commands in `apps/README.md`.
 
 ```bash
-dotnet gumcli check apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj --json   # must print []
-dotnet build apps/AmberIndex.Editor.slnx
-dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -r win-x64 -o artifacts/editor-aot | tee publish.log
-bash apps/aot-warning-gate.sh publish.log                                               # no warning outside aot-known-warnings.txt
-dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- path/to/file.tokens.json --snapshot editor.png
+dotnet workload install wasm-tools                                                      # once; the apps solution does not build without it
+dotnet build apps/AmberIndex.Editor.slnx -c Release                                     # warnings are errors, as in CI
+dotnet test --solution apps/AmberIndex.Editor.slnx -c Release                           # headless UI tests (Avalonia.Headless, no display)
 ```
 
-Look at the snapshot PNG: it is the only check that the UI renders. The publish needs the same `vswhere.exe` PATH fix as the Native AOT smoke above.
+Desktop head, Native AOT, from a clean `obj/` (a native compile MSBuild finds up to date prints no warnings), then the snapshot of the published binary, as `binaries.yml` runs it. The publish needs the same `vswhere.exe` PATH fix as the Native AOT smoke above; use `-r linux-x64` or `-r osx-arm64` on those systems.
+
+```bash
+dotnet publish apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -r win-x64 -o artifacts/editor-aot | tee publish.log
+bash apps/aot-warning-gate.sh publish.log                                               # fails on any IL2xxx/IL3xxx; aot-known-warnings.txt is empty
+artifacts/editor-aot/AmberIndex.Editor.Desktop.exe --snapshot artifacts/editor-light.png docs/articles/examples/game.tokens.json
+artifacts/editor-aot/AmberIndex.Editor.Desktop.exe --snapshot artifacts/editor-dark.png --theme dark docs/articles/examples/game.tokens.json --select Enemy.Speed
+```
+
+`--snapshot <out.png> [file]` runs headless (Skia, no display), writes a 1280 by 800 PNG, prints the frame time and exits 1 when the named file does not open. Its steps run in this order: `--new`, `--theme light|dark` (default light), `--select <path>`, `--jump-error <index>`, `--edit <text>`, `--add-group <name>`, `--add-token <name>` with `--type`, `--value` and `--description`, `--rename <name>`, `--delete`, `--save-as <path>`, `--save`. Look at both PNGs: they are the only check that the UI renders. From source, `dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- <file> --snapshot editor.png` does the same.
+
+Browser head, for a change to the shared UI (`apps/AmberIndex.Editor`), the browser head or the editor core: the Release publish is trimmed and compiled to WebAssembly (about four minutes; `-p:RunAOTCompilation=false` gives the interpreted build in about one), and any warning fails it, as in `docs.yml`. Serve it from a subfolder, as Pages does (every path in `index.html` must stay relative, with no `<base href="/">`), and open it in a browser: open a token file, edit, save (Chromium writes back; Firefox downloads).
+
+```bash
+dotnet publish apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj -c Release -o artifacts/editor-web
+mkdir -p artifacts/site/editor && cp -R artifacts/editor-web/wwwroot/. artifacts/site/editor/
+python -m http.server 8080 --directory artifacts/site                                   # then open http://localhost:8080/editor/
+```
+
+For a quick look in Debug, `dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj` serves it at http://localhost:5235/. There is no automated browser smoke in CI (T04.9.3), so this by-hand check is the only one.
 
 ## On demand
 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="65 11 252 252" role="img" aria-label="AmberIndex icon"><title>AmberIndex icon</title><g id="stack">
+<path fill="#404446" d="M94 55H226Q240 55 240 69V75H126Q104 75 104 98V170H96Q81 170 81 155V70Q81 55 94 55Z"/>
+<path fill="#A7A8A8" d="M126 83H256Q270 83 270 97V103H158Q135 103 135 126V194H127Q112 194 112 179V98Q112 83 126 83Z"/>
+<rect x="144" y="110" width="157" height="108" rx="13" fill="#E98A25"/>
+<path d="M171 139H275M171 169H275M171 198H275" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+<g fill="#fff"><circle cx="210" cy="139" r="10.5"/><circle cx="247" cy="169" r="10.5"/><circle cx="221" cy="198" r="10.5"/></g>
+</g></svg>

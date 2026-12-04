@@ -1,46 +1,40 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The shared UI: the Gum project, its generated code and the game class. Each head links Content/. -->
+  <!--
+    The shared Avalonia UI: the App (theme, palette, icons) and MainView, a host-agnostic UserControl over the editor core's
+    view models, which the desktop window and the browser head's single view show.
+  -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>AmberIndex.Editor</RootNamespace>
     <!--
-      Runs the trim and AOT analyzers on every build, with warnings as errors, so a reflection-based Gum API
-      (a string binding, DisplayMemberPath) fails `dotnet build` instead of waiting for the AOT publish (F04.9).
+      Runs the trim and AOT analyzers on every build, with warnings as errors, so reflection (a ReflectionBinding, a
+      binding without x:DataType) fails `dotnet build` instead of waiting for the desktop head's AOT publish (F04.9).
     -->
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- Compiled bindings only: every XAML binding is checked at build time against its x:DataType, with no reflection. -->
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
-  <!--
-    gumcli codegen always writes StandardElements.Generated.cs (it has no option to skip it). Its module
-    initializer reads the Standard Elements with XmlSerializer (IL2026, IL3050: not trim or AOT safe) and
-    registers them as a fallback for code-only games that never load a project. The editor loads
-    GumProject.gumj, and Gum's ObjectFinder consults the loaded project's Standard Elements first, so the
-    fallback is never used. The file stays committed exactly as generated, so regenerating leaves no diff, but
-    it is not compiled. See apps/README.md and upstream_outstanding_issues.md.
-  -->
   <ItemGroup>
-    <Compile Remove="StandardElements.Generated.cs" />
+    <AvaloniaResource Include="../../AmberIndex-icon.png" Link="Assets/AmberIndex-icon.png" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="nkast.Xna.Framework" />
-    <PackageReference Include="nkast.Xna.Framework.Content" />
-    <PackageReference Include="nkast.Xna.Framework.Graphics" />
-    <PackageReference Include="nkast.Xna.Framework.Audio" />
-    <PackageReference Include="nkast.Xna.Framework.Media" />
-    <PackageReference Include="nkast.Xna.Framework.Input" />
-    <PackageReference Include="nkast.Xna.Framework.Game" />
-    <PackageReference Include="nkast.Xna.Framework.Devices" />
-    <PackageReference Include="nkast.Xna.Framework.Storage" />
-    <PackageReference Include="nkast.Xna.Framework.XR" />
-    <PackageReference Include="Gum.KNI" />
-    <PackageReference Include="Gum.Themes.DarkPro.Kni" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
   </ItemGroup>
 
-  <!-- The editing logic and view models (D-11), shared with the Phase 11 panel; this project is only their Gum view. -->
+  <!-- The editing logic and view models (D-11), shared with the Phase 11 panel; this project is only their Avalonia view. -->
   <ItemGroup>
     <ProjectReference Include="../../src/AmberIndex.Editor.Core/AmberIndex.Editor.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AmberIndex.Editor.Desktop" />
+    <InternalsVisibleTo Include="AmberIndex.Editor.Web" />
+    <InternalsVisibleTo Include="AmberIndex.Editor.Tests" />
   </ItemGroup>
 
 </Project>

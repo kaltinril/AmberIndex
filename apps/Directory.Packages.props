@@ -2,7 +2,7 @@
 
   <!--
     The editor apps' own Central Package Management. MSBuild stops at the nearest Directory.Packages.props, so
-    the root file (the core library and its tests) is not imported: KNI and Gum never reach the core's
+    the root file (the core library and its tests) is not imported: Avalonia and KNI never reach the core's
     dependency list.
   -->
   <PropertyGroup>
@@ -10,10 +10,32 @@
   </PropertyGroup>
 
   <!--
-    KNI 4.3 is the first line whose BlazorGL platform (nkast.Wasm 10.x) can run on the net10.0 WebAssembly
-    runtime; 4.2's nkast.Wasm 8.0.11 needs the Emscripten Module global that .NET 9+ removed. The pinned Gum.KNI
-    was built against KNI 4.2 (Gum's source and previews are on 4.3). The nkast.Wasm script names in
-    AmberIndex.Editor.Web/wwwroot/index.html carry the nkast.Wasm version and must move with KNI.
+    The token editor's UI. 12.x matches the Gum tool's Avalonia major version, which the Phase 11 panel shares. Keep
+    every Avalonia package on one version: they ship together and check each other's version at startup.
+    Avalonia.Browser is the browser head's (apps/AmberIndex.Editor.Web).
+    Avalonia.Headless.XUnit is not used: every 12.x release is built against xunit.v3 3.2 and fails test discovery under
+    xunit.v3 4, so the UI tests drive Avalonia.Headless's session directly (apps/README.md, Tests).
+  -->
+  <ItemGroup Label="Avalonia">
+    <PackageVersion Include="Avalonia" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.HarfBuzz" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Browser" Version="12.1.6" />
+  </ItemGroup>
+
+  <!-- The editor's UI tests (apps/AmberIndex.Editor.Tests); the same versions as the root Directory.Packages.props. -->
+  <ItemGroup Label="Tests">
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="Shouldly" Version="4.3.0" />
+  </ItemGroup>
+
+  <!--
+    KNI, only for the KNI desktop sample (samples/KniDesktop), which lives here to keep game-engine packages out of the
+    core's solution. The editor uses no KNI.
   -->
   <ItemGroup Label="KNI">
     <PackageVersion Include="nkast.Xna.Framework" Version="4.3.9001" />
@@ -27,23 +49,6 @@
     <PackageVersion Include="nkast.Xna.Framework.Storage" Version="4.3.9001" />
     <PackageVersion Include="nkast.Xna.Framework.XR" Version="4.3.9001" />
     <PackageVersion Include="nkast.Kni.Platform.SDL2.GL" Version="4.3.9001" />
-    <PackageVersion Include="nkast.Kni.Platform.Blazor.GL" Version="4.3.9001" />
-  </ItemGroup>
-
-  <!--
-    Keep equal to the gumcli version in .config/dotnet-tools.json: codegen output follows the Gum version. A preview,
-    owner-approved 2026-11-30: the first releases with Gum's fix for a plain Tab key combo also matching Alt+Tab
-    (commit fb548dd) and the Dark Pro theme are previews. Gum.Themes.DarkPro.Kni brings Gum.Shapes.KNI (with
-    Apos.Shapes.KNI) for its rounded shapes and KernSmith.KniGum for its runtime fonts.
-  -->
-  <ItemGroup Label="Gum">
-    <PackageVersion Include="Gum.KNI" Version="2026.11.30.1-preview.14" />
-    <PackageVersion Include="Gum.Themes.DarkPro.Kni" Version="2026.11.30.1-preview.14" />
-  </ItemGroup>
-
-  <ItemGroup Label="Blazor WebAssembly">
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" />
   </ItemGroup>
 
 </Project>

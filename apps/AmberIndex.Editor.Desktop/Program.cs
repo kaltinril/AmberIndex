@@ -1,142 +1,246 @@
+namespace AmberIndex.Editor.Desktop;
+
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
-using AmberIndex.Editor;
-using AmberIndex.Editor.Desktop;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.Threading;
 
-// AmberIndex.Editor.Desktop [file] [--snapshot out.png [--new] [--select path] [--jump-error index] [--edit value]
-//   [--add-group name] [--add-token name [--type type] [--value json] [--description text]] [--rename name] [--delete]
-//   [--save-as path] [--save]]
-string? file = null;
-string? snapshotPath = null;
-string? select = null;
-int? jumpToError = null;
-string? edit = null;
-var save = false;
-var newFile = false;
-string? saveAsPath = null;
-string? addGroup = null;
-string? addToken = null;
-string? tokenType = null;
-string? tokenValue = null;
-string? tokenDescription = null;
-string? rename = null;
-var delete = false;
-for (var i = 0; i < args.Length; i++)
+/// <summary>
+/// The desktop head: <c>AmberIndex.Editor.Desktop [file] [--snapshot out.png [--theme light|dark] [--new] [--select path]
+/// [--jump-error index] [--edit value] [--add-group name] [--add-token name [--type type] [--value json]
+/// [--description text]] [--rename name] [--delete] [--save-as path] [--save]]</c>.
+/// </summary>
+internal static class Program
 {
-    switch (args[i])
-    {
-        case "--snapshot" when i + 1 < args.Length:
-            snapshotPath = args[++i];
-            break;
-        case "--select" when i + 1 < args.Length:
-            select = args[++i];
-            break;
-        case "--jump-error" when i + 1 < args.Length && int.TryParse(args[i + 1], out var index):
-            jumpToError = index;
-            i++;
-            break;
-        case "--edit" when i + 1 < args.Length:
-            edit = args[++i];
-            break;
-        case "--save":
-            save = true;
-            break;
-        case "--new":
-            newFile = true;
-            break;
-        case "--save-as" when i + 1 < args.Length:
-            saveAsPath = args[++i];
-            break;
-        case "--add-group" when i + 1 < args.Length:
-            addGroup = args[++i];
-            break;
-        case "--add-token" when i + 1 < args.Length:
-            addToken = args[++i];
-            break;
-        case "--type" when i + 1 < args.Length:
-            tokenType = args[++i];
-            break;
-        case "--value" when i + 1 < args.Length:
-            tokenValue = args[++i];
-            break;
-        case "--description" when i + 1 < args.Length:
-            tokenDescription = args[++i];
-            break;
-        case "--rename" when i + 1 < args.Length:
-            rename = args[++i];
-            break;
-        case "--delete":
-            delete = true;
-            break;
-        default:
-            file ??= args[i];
-            break;
-    }
-}
+    private const int SnapshotWidth = 1280;
+    private const int SnapshotHeight = 800;
 
-// A snapshot never shows a dialog: its save as writes to the path it was given.
-var files = snapshotPath is not null && saveAsPath is not null
-    ? new CommandLineFileAccess(file, NativeOpenDialog.ChooseAsync, (_, _) => Task.FromResult<string?>(saveAsPath))
-    : new CommandLineFileAccess(file);
-if (snapshotPath is null)
-{
-    using var game = new EditorGame(files, openAtStartup: files.HasStartupFile);
-    game.Run();
-    return 0;
-}
-
-// A snapshot never shows the window: RunOneFrame initializes and ticks the game without the loop that shows it.
-using (var output = File.Create(snapshotPath))
-{
-    var snapshot = new EditorSnapshot(output)
+    [STAThread]
+    public static int Main(string[] args)
     {
-        New = newFile,
-        Select = select,
-        JumpToError = jumpToError,
-        EditValue = edit,
-        AddGroup = addGroup,
-        AddToken = addToken,
-        TokenType = tokenType,
-        TokenValue = tokenValue,
-        TokenDescription = tokenDescription,
-        Rename = rename,
-        Delete = delete,
-        SaveAs = saveAsPath is not null,
-        Save = save,
-    };
-    using var game = new EditorGame(files, openAtStartup: files.HasStartupFile, snapshot);
-    for (var frame = 0; frame < 600 && !game.SnapshotTaken; frame++)
-    {
-        game.RunOneFrame();
+        var options = Options.Parse(args);
+        return options.SnapshotPath is null ? RunWindow(options) : RunSnapshot(options);
     }
 
-    if (game.SnapshotTaken)
-    {
-        // Frame time with the snapshot's state on screen (T04.4.2), unthrottled so it measures the work, not the 60 Hz wait.
-        game.IsFixedTimeStep = false;
-        var frameMs = new double[120];
-        var workMs = new double[frameMs.Length];
-        for (var frame = 0; frame < frameMs.Length; frame++)
+    private static AppBuilder Configure() => AppBuilder.Configure<App>().WithInterFont();
+
+    private static int RunWindow(Options options) => Configure()
+        .UsePlatformDetect()
+        .StartWithClassicDesktopLifetime([], lifetime => lifetime.Startup += (_, _) =>
         {
-            var start = System.Diagnostics.Stopwatch.GetTimestamp();
-            game.RunOneFrame();
-            frameMs[frame] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            workMs[frame] = game.LastFrameWork.TotalMilliseconds;
+            MainWindow? window = null;
+            var files = new CommandLineFileAccess(
+                options.File,
+                cancellationToken => StoragePickers.ChooseOpenPathAsync(window!, cancellationToken),
+                (name, cancellationToken) => StoragePickers.ChooseSavePathAsync(window!, name, cancellationToken));
+            var viewModel = new MainViewModel(files);
+            window = new MainWindow { DataContext = viewModel };
+            if (files.HasStartupFile)
+            {
+                // async void: an event handler; OpenAsync reports every recoverable failure in the view itself.
+                window.Opened += async (_, _) => await viewModel.OpenAsync();
+            }
+
+            ((IClassicDesktopStyleApplicationLifetime)lifetime).MainWindow = window;
+        });
+
+    // Off-screen: Avalonia's headless platform drawn with Skia, so no display, window system or input is needed (CI runs
+    // it on build agents with no display). The steps run through the view model's commands, then one frame is written.
+    private static int RunSnapshot(Options options)
+    {
+        Configure()
+            .UseSkia()
+            .UseHarfBuzz()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .SetupWithoutStarting();
+
+        // A snapshot never shows a dialog: the open picker is never asked (only the named file opens), and save as writes
+        // to the path it was given, or nowhere.
+        var files = new CommandLineFileAccess(
+            options.File,
+            _ => Task.FromResult<string?>(null),
+            (_, _) => Task.FromResult(options.SaveAsPath));
+        var viewModel = new MainViewModel(files);
+        var window = new MainWindow { DataContext = viewModel, Width = SnapshotWidth, Height = SnapshotHeight };
+        if (options.Theme is { } theme)
+        {
+            window.RequestedThemeVariant = theme;
         }
 
-        Report("Frame time", frameMs);
-        Report("Update and Draw", workMs);
+        window.Show();
+
+        // Read before the script runs: the file access forgets the command-line file once it has opened it.
+        var script = options.Script(files.HasStartupFile);
+        var exitCode = 1;
+        using var stop = new CancellationTokenSource();
+        Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                if (await script.RunAsync(viewModel))
+                {
+                    exitCode = WriteSnapshot(window, options.SnapshotPath!);
+                }
+                else
+                {
+                    Console.Error.WriteLine("No snapshot: " + viewModel.StatusText);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                // What File.Create throws for a --snapshot path it cannot write (a missing folder, a read-only file, a
+                // malformed or unsupported path).
+                Console.Error.WriteLine("Could not write the snapshot to '" + options.SnapshotPath + "': " + exception.Message);
+            }
+            finally
+            {
+                stop.Cancel();
+            }
+        });
+        Dispatcher.UIThread.MainLoop(stop.Token);
+        window.Close();
+        return exitCode;
+    }
+
+    private static int WriteSnapshot(Window window, string path)
+    {
+        Dispatcher.UIThread.RunJobs();
+        using (var frame = window.CaptureRenderedFrame() ?? throw new IOException("The headless renderer produced no frame."))
+        {
+            frame.Save(path, PngBitmapEncoderOptions.Default);
+        }
+
+        // The cost of drawing this state (T04.4.2): each capture lays out and renders a whole frame.
+        var milliseconds = new double[30];
+        for (var i = 0; i < milliseconds.Length; i++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            window.InvalidateVisual();
+            using var frame = window.CaptureRenderedFrame();
+            milliseconds[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+
+        Array.Sort(milliseconds);
+        Console.WriteLine(FormattableString.Invariant(
+            $"Wrote {path}. Frame time over {milliseconds.Length} frames: median {milliseconds[milliseconds.Length / 2]:F2} ms, max {milliseconds[^1]:F2} ms"));
         return 0;
     }
-}
 
-Console.Error.WriteLine("No snapshot: the file did not open within 600 frames.");
-return 1;
+    private sealed class Options
+    {
+        public string? File { get; private set; }
 
-static void Report(string what, double[] milliseconds)
-{
-    Array.Sort(milliseconds);
-    Console.WriteLine(FormattableString.Invariant(
-        $"{what} over {milliseconds.Length} frames: median {milliseconds[milliseconds.Length / 2]:F2} ms, 95th percentile {milliseconds[(milliseconds.Length * 95) / 100]:F2} ms, max {milliseconds[^1]:F2} ms"));
+        public string? SnapshotPath { get; private set; }
+
+        public string? SaveAsPath { get; private set; }
+
+        public ThemeVariant? Theme { get; private set; }
+
+        private bool newFile;
+        private string? select;
+        private int? jumpToError;
+        private string? edit;
+        private string? addGroup;
+        private string? addToken;
+        private string? tokenType;
+        private string? tokenValue;
+        private string? tokenDescription;
+        private string? rename;
+        private bool delete;
+        private bool save;
+
+        public static Options Parse(string[] args)
+        {
+            var options = new Options();
+            for (var i = 0; i < args.Length; i++)
+            {
+                switch (args[i])
+                {
+                    case "--snapshot" when i + 1 < args.Length:
+                        options.SnapshotPath = args[++i];
+                        break;
+                    case "--theme" when i + 1 < args.Length:
+                        options.Theme = args[++i] switch
+                        {
+                            "dark" => ThemeVariant.Dark,
+                            "light" => ThemeVariant.Light,
+                            _ => null,
+                        };
+                        break;
+                    case "--select" when i + 1 < args.Length:
+                        options.select = args[++i];
+                        break;
+                    case "--jump-error" when i + 1 < args.Length && int.TryParse(args[i + 1], out var index):
+                        options.jumpToError = index;
+                        i++;
+                        break;
+                    case "--edit" when i + 1 < args.Length:
+                        options.edit = args[++i];
+                        break;
+                    case "--save":
+                        options.save = true;
+                        break;
+                    case "--new":
+                        options.newFile = true;
+                        break;
+                    case "--save-as" when i + 1 < args.Length:
+                        options.SaveAsPath = args[++i];
+                        break;
+                    case "--add-group" when i + 1 < args.Length:
+                        options.addGroup = args[++i];
+                        break;
+                    case "--add-token" when i + 1 < args.Length:
+                        options.addToken = args[++i];
+                        break;
+                    case "--type" when i + 1 < args.Length:
+                        options.tokenType = args[++i];
+                        break;
+                    case "--value" when i + 1 < args.Length:
+                        options.tokenValue = args[++i];
+                        break;
+                    case "--description" when i + 1 < args.Length:
+                        options.tokenDescription = args[++i];
+                        break;
+                    case "--rename" when i + 1 < args.Length:
+                        options.rename = args[++i];
+                        break;
+                    case "--delete":
+                        options.delete = true;
+                        break;
+                    default:
+                        options.File ??= args[i];
+                        break;
+                }
+            }
+
+            return options;
+        }
+
+        // With no file named and no new file asked for, the snapshot shows the empty start.
+        public SnapshotScript Script(bool hasFile) => new()
+        {
+            New = newFile,
+            Open = hasFile && !newFile,
+            Select = select,
+            JumpToError = jumpToError,
+            EditValue = edit,
+            AddGroup = addGroup,
+            AddToken = addToken,
+            TokenType = tokenType,
+            TokenValue = tokenValue,
+            TokenDescription = tokenDescription,
+            Rename = rename,
+            Delete = delete,
+            SaveAs = SaveAsPath is not null,
+            Save = save,
+        };
+    }
 }

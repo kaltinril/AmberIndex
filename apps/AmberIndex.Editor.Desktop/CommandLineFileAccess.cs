@@ -7,9 +7,8 @@ using AmberIndex.Editor.Core;
 
 /// <summary>
 /// The desktop head's file access: the token file named on the command line opens first, and every later open shows
-/// the operating system's open dialog (<see cref="NativeOpenDialog"/>); save as shows its save dialog
-/// (<see cref="NativeSaveDialog"/>). Reading, saving in place and creating a file are the editor core's
-/// (<see cref="FileSystemFileAccess"/>).
+/// the system's open dialog, and save as its save dialog, through Avalonia's storage provider (<c>StoragePickers</c>).
+/// Reading, saving in place with a backup and creating a file are the editor core's (<see cref="FileSystemFileAccess"/>).
 /// </summary>
 internal sealed class CommandLineFileAccess : IFileAccess
 {
@@ -17,13 +16,8 @@ internal sealed class CommandLineFileAccess : IFileAccess
     private readonly Func<CancellationToken, Task<string?>> chooseFile;
     private string? startupPath;
 
-    public CommandLineFileAccess(string? path)
-        : this(path, NativeOpenDialog.ChooseAsync, NativeSaveDialog.ChooseAsync)
-    {
-    }
-
     /// <param name="path">The file named on the command line, opened first without asking.</param>
-    /// <param name="chooseFile">Asks the user for a file: the system's open dialog, or a stand-in in tests.</param>
+    /// <param name="chooseFile">Asks the user for a file: the system's open dialog, or a stand-in in tests and snapshots.</param>
     /// <param name="chooseSaveFile">
     /// Asks the user where to save, offering a name: the system's save dialog, or a stand-in in tests and snapshots.
     /// </param>

@@ -2,13 +2,6 @@
   "version": 1,
   "isRoot": true,
   "tools": {
-    "gumcli": {
-      "version": "2026.11.30.1-preview.14",
-      "commands": [
-        "gumcli"
-      ],
-      "rollForward": false
-    },
     "docfx": {
       "version": "2.81.0",
       "commands": [

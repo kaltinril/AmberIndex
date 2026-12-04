@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The token editor runs in the browser at <https://kaltinril.github.io/AmberIndex/editor/>, with nothing to install. Chrome, Edge and other Chromium browsers open files through the system's picker and **Save** writes back into the opened file; Firefox and Safari open through a file picker and **Save** and **Save as...** download the file, byte for byte. It needs Firefox 91, Safari 16.4, Chrome 113 or later, and leaving or reloading the page with unsaved changes asks first.
+- Closing the token editor's window with unsaved changes asks first, and **Keep editing** cancels the close, the same question New, Open and Close ask.
+- The editor's off-screen `--snapshot` mode takes `--theme light` or `--theme dark`, and exits with code 1 when the named token file does not open.
+
+### Changed
+
+- The token editor is rebuilt on Avalonia and no longer uses Gum, KNI or KernSmith, with a new look: light and dark themes that follow the system, with a toggle in the header, an amber accent, the Inter font for text and a monospace font for paths and values, a header toolbar, a token tree that stays fast with thousands of tokens in a group, details, edit and add cards, a collapsible problems list and a status bar. Open and save use the system's own dialogs on Windows, Linux and macOS. Clicking a problem always selects its token, a single click on a group selects it and expands or collapses it, buttons and rows have names for screen readers, and an unexpected file-dialog error is shown in the status bar instead of closing the editor.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

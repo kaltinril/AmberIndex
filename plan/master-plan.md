@@ -26,9 +26,9 @@ Architecture decisions and their rationale, including every place the owner over
 
 | # | Document | Description | Status |
 |---|----------|-------------|--------|
-| 04 | [phase-04-editor-ui-gum.md](phase-04-editor-ui-gum.md) | Minimal standalone token editor built with Gum and `gumcli` on KNI: load, browse a tree, view, edit values, save; Native AOT desktop on Windows, Linux and macOS. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Partial: the WebAssembly head is blocked upstream by KNI's browser layer (T04.2.4, T04.3.5, T04.9.3); T04.9.1 and T04.9.2 wait on the upstream AOT warning list |
+| 04 | [phase-04-editor-ui.md](phase-04-editor-ui.md) | Minimal standalone token editor on Avalonia: load, browse a tree, view, edit values, save; Native AOT desktop on Windows, Linux and macOS and a WebAssembly browser head on GitHub Pages. Beyond design doc; owner-approved (Victor may raise GitHub issues) | Partial: T04.9.1 and T04.9.2 close once CI confirms zero AOT warnings on linux-x64 and osx-arm64; the automated browser smoke in CI (T04.9.3) is not built |
 | 08 | [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md) | First prerelease NuGet package plus a consumer spike; one value read by several consumers; Gum, FRB2 runtime, FRB editor, ShadowDusk and KernSmith adoption paths. Victor owns the AnimationEditor's adoption | Partial: the owner items are open: handing the Gum list to Victor (T08.3.2) and the owner-directed Gum, FRB2 runtime and FlatRedBall editor spikes (T08.3.1, T08.4.1, T08.4.2) |
-| 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console and KNI desktop samples, README placeholders replaced | Partial: the browser build and the KNI web sample are blocked upstream (T15.3.3, with T04.2.4), and the Unity guide's check in a real Unity Editor is deferred (T15.2.4, with T16.5.2) |
+| 15 | [phase-15-docs-and-samples.md](phase-15-docs-and-samples.md) | Docfx site, articles, console and KNI desktop samples, README placeholders replaced | Partial: the browser build and the KNI web sample are blocked upstream by KNI's BlazorGL platform (T15.3.3), and the Unity guide's check in a real Unity Editor is deferred (T15.2.4, with T16.5.2) |
 | 16 | [phase-16-ci-release-nuget.md](phase-16-ci-release-nuget.md) | Full CI matrix (`net10.0`, the `net48` `netstandard2.0` host), package validation, release workflow with Trusted Publishing (`0.1.0-preview.1` and `0.1.0-preview.2` published through `release.yml`), manual Unity smoke check | Partial: the Unity smoke has not run (T16.5.2, T16.5.5; Unity 2022.3.5f1 is installed, the Hub is not logged in), Unity CI automation (T16.5.4), and the first release run that attaches the editor and CLI zips to the GitHub Release (T16.3.1; `release.yml` builds and attaches them, no release has run it yet) |
 
 ## Ordering and parallel work
@@ -46,7 +46,7 @@ Phase numbers 01 to 06 keep the order the owner set; 07 onwards were added for w
   +--> 07 Live token sets ------------+--> 08 First prerelease package + consumer spike (needs 16)
   +--> 10 More official types (in order, any time after 02)
   |
-  +--> after 03 (+07): 04 Minimal Gum editor | 05 Object to token | 06 Token to class | 09 Typed accessors   (parallel)
+  +--> after 03 (+07): 04 Minimal editor | 05 Object to token | 06 Token to class | 09 Typed accessors   (parallel)
   +--> after 05 and 06: 20 Optional reflection package (AmberIndex.Reflection)
   +--> after 02/03/07: 13 Hardening | 14 Benchmarks | 15 Docs and samples                                  (parallel)
   +--> after 04: 21 Finish the editor
@@ -98,13 +98,14 @@ None at present.
 
 ## Open questions
 
-Questions that span phases. A question that belongs to one phase lives in that phase's doc. Owner questions are numbered across the whole plan (the last is Q35): Q29 (wide-gamut color mapping) is in [done/phase-10-more-value-types.md](done/phase-10-more-value-types.md), Open questions; Q31 (the public API trim before `0.1.0` final) is in [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md), Open questions. Phase 12's owner question on printing a composite value with an alias inside it fully resolved (new core API) is in [done/phase-12-cli-tool.md](done/phase-12-cli-tool.md), Open questions.
+Questions that span phases. A question that belongs to one phase lives in that phase's doc. Owner questions are numbered across the whole plan (the last is Q36): Q29 (wide-gamut color mapping) is in [done/phase-10-more-value-types.md](done/phase-10-more-value-types.md), Open questions; Q31 (the public API trim before `0.1.0` final) is in [phase-08-consumer-adoption.md](phase-08-consumer-adoption.md), Open questions. Phase 12's owner question on printing a composite value with an alias inside it fully resolved (new core API) is in [done/phase-12-cli-tool.md](done/phase-12-cli-tool.md), Open questions.
 
 - [x] **Q30** Reload threading: may `TokenFileWatcher` read, parse and resolve on its own thread, with only the snapshot publish on the caller's thread? Owner (2026-12-01): no. Hot reload is the design doc's request, not the spec's; the watcher stays optional and separately constructed, parse and resolve stay on the caller's thread, and the design doc's Threading rule stands. No phase follows.
 - [x] **Q32** Commit the 2026-12-01 review as the record? Owner: yes; answered in [../REVIEW-2026-12-01.md](../REVIEW-2026-12-01.md).
 - [x] **Q33** Phase order after Phase 04? Owner (2026-12-02): finish Phase 21 first, then Phase 12; Phases 11 and 19 wait.
 - [x] **Q34** Start the Phase 12 CLI, with its own NuGet package ID and its own required checks on `main`? Owner (2026-12-02): yes.
 - [x] **Q35** Editor downloads? Owner (2026-12-02): built only on GitHub Actions, so every download has a record that is not the owner's machine, and attached to the GitHub Release; unsigned until code signing is set up.
+- [x] **Q36** What does the standalone editor's UI run on? Owner (2026-12-03): Avalonia for the desktop and browser heads, no Gum, because Victor (Gum's maintainer) is overloaded and asked for it. The design doc already plans an Avalonia panel (Phase 11), so scope is unchanged; Phase 04 records what moved ([phase-04-editor-ui.md](phase-04-editor-ui.md), Decisions).
 
 - Token-to-class mapping (Phases 05, 06 and 20): a readonly struct with only a parameterized constructor is created at its default, with every member unmatched (found in the 2026-12-01 review). Supporting constructor binding would be new behavior; raise it with the owner before building it.
 
