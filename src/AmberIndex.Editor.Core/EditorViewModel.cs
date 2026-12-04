@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,9 +20,10 @@ namespace AmberIndex.Editor.Core;
 /// keeping the selection and the expanded groups by path. The set raises its events on the thread that changes the
 /// document, so change it on the thread that owns the view (the UI thread), as the view model's own edits do.
 /// </remarks>
-public sealed class EditorViewModel : INotifyPropertyChanged
+public sealed partial class EditorViewModel : INotifyPropertyChanged
 {
     private const string NumberType = "number";
+    private const string EditVerb = "edit ";
     private const string RootSuffix = ".$root";
     private const long MaxExactInteger = 1L << 53;
     private const string UntitledName = "untitled.tokens.json";
@@ -36,10 +38,15 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private readonly IUserPrompt? prompt;
     private TokenSet tokens = new();
     private Dictionary<string, TokenNodeViewModel> nodes = new(StringComparer.Ordinal);
+    private List<TokenNodeViewModel> orderedNodes = [];
     private List<TokenNodeViewModel> roots = [];
     private List<TokenNodeViewModel> visibleNodes = [];
+    private Lazy<ReferenceIndex> references = new(() => ReferenceIndex.Build([]));
     private TokenNodeViewModel? selectedNode;
     private int savedVersion;
+    private byte[]? savedBytes;
+    private int dirtyCheckedVersion = -1;
+    private bool dirtyChecked;
     private bool reportedDirty;
     private bool fileCommandRunning;
     private bool editing;
@@ -164,16 +171,16 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     };
 
     /// <summary>
-    /// Gets the library's reason for refusing the last edit (a value edit, an add, a delete or a rename), or
+    /// Gets the library's reason for refusing the last edit (a value, metadata or structure edit), or
     /// <see langword="null"/> when it applied, when the editor refused the text itself (see <see cref="EditMessage"/>), or
     /// after a new selection.
     /// </summary>
     public TokenError? EditError { get; private set; }
 
     /// <summary>
-    /// Gets why the last edit (a value edit, an add, a delete or a rename) was refused, to show the user: the library's
-    /// message, or the editor's own for text the number field does not take; <see langword="null"/> when it applied, or
-    /// after a new selection.
+    /// Gets why the last edit (a value, metadata or structure edit) was refused, to show the user: the library's message,
+    /// or the editor's own for text the number field or <see cref="EditTypedValue"/> does not take; <see langword="null"/>
+    /// when it applied, or after a new selection.
     /// </summary>
     public string? EditMessage { get; private set; }
 
@@ -262,7 +269,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
                 return Unchanged();
             }
 
-            result = Edit(() => document.SetAlias(path, alias.Substring(1, alias.Length - 2)));
+            result = Edit(EditVerb + path, () => document.SetAlias(path, alias.Substring(1, alias.Length - 2)));
         }
         else if (kind == ValueEditKind.Number)
         {
@@ -274,7 +281,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
                     return Unchanged();
                 }
 
-                result = Edit(() => document.SetValue(path, integer));
+                result = Edit(EditVerb + path, () => document.SetValue(path, integer));
             }
             else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
             {
@@ -283,7 +290,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
                     return Unchanged();
                 }
 
-                result = Edit(() => document.SetValue(path, number));
+                result = Edit(EditVerb + path, () => document.SetValue(path, number));
             }
             else
             {
@@ -298,9 +305,14 @@ public sealed class EditorViewModel : INotifyPropertyChanged
                 return Unchanged();
             }
 
-            result = Edit(() => document.SetRawValue(path, text));
+            result = Edit(EditVerb + path, () => document.SetRawValue(path, text));
         }
 
+        return ValueEdited(result, path);
+    }
+
+    private bool ValueEdited(TokenEditResult result, string path)
+    {
         if (result.Error is { } error)
         {
             SetEditOutcome(error, error.Message);
@@ -315,6 +327,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         }
 
         RaiseIfDirtyChanged();
+        FinishStep();
         return true;
     }
 
@@ -359,7 +372,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         // typed; one holding a backslash is passed on unquoted, so the library refuses it as malformed JSON instead of
         // reading it as an escape.
         var json = TokenDetails.AliasText(value) is { } alias && alias.IndexOf('\\') < 0 ? "\"" + alias + "\"" : value;
-        return Structural(() => document.AddToken(path, NullIfEmpty(type), json, NullIfEmpty(description)), path, fallbackPath: null, ExpandedPaths());
+        return Structural("add " + path, () => document.AddToken(path, NullIfEmpty(type), json, NullIfEmpty(description)), path, fallbackPath: null, ExpandedPaths());
     }
 
     /// <summary>
@@ -375,7 +388,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(name);
         var document = OpenDocument();
         var path = PathInAddParent(name);
-        return Structural(() => document.AddGroup(path), path, fallbackPath: null, ExpandedPaths());
+        return Structural("add group " + path, () => document.AddGroup(path), path, fallbackPath: null, ExpandedPaths());
     }
 
     /// <summary>
@@ -400,7 +413,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
         var neighbour = index + 1 < siblings.Count ? siblings[index + 1] : index > 0 ? siblings[index - 1] : null;
         var parent = node.Parent?.Path;
-        return Structural(() => document.Delete(node.Path), neighbour?.Path ?? parent, parent, ExpandedPaths());
+        return Structural("delete " + node.Path, () => document.Delete(node.Path), neighbour?.Path ?? parent, parent, ExpandedPaths());
     }
 
     /// <summary>
@@ -423,7 +436,12 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         var dot = oldPath.LastIndexOf('.');
         var newPath = dot < 0 ? newName : oldPath[..(dot + 1)] + newName;
 
-        // The renamed group, and the groups inside it, stay expanded under their new paths.
+        return Structural("rename " + oldPath, () => tokens.Rename(oldPath, newName), newPath, fallbackPath: null, ExpandedPathsMoved(oldPath, newPath));
+    }
+
+    // The moved or renamed group, and the groups inside it, stay expanded under their new paths.
+    private HashSet<string> ExpandedPathsMoved(string oldPath, string newPath)
+    {
         var expanded = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in ExpandedPaths())
         {
@@ -433,14 +451,14 @@ public sealed class EditorViewModel : INotifyPropertyChanged
                 : path);
         }
 
-        return Structural(() => tokens.Rename(oldPath, newName), newPath, fallbackPath: null, expanded);
+        return expanded;
     }
 
-    // Applies a structural edit and replaces the tree once whether or not the set raised an event: adding or deleting an
-    // empty group changes no resolved value, so the set raises none.
-    private bool Structural(Func<TokenEditResult> edit, string? selectedPath, string? fallbackPath, HashSet<string> expandedPaths)
+    // Applies a structural or metadata edit and replaces the tree once whether or not the set raised an event: adding or
+    // deleting an empty group, or changing a description, changes no resolved value, so the set raises none.
+    private bool Structural(string description, Func<TokenEditResult> edit, string? selectedPath, string? fallbackPath, HashSet<string> expandedPaths)
     {
-        var result = Edit(edit);
+        var result = Edit(description, edit);
         refreshPending = false;
         if (result.Error is { } error)
         {
@@ -450,6 +468,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
 
         Rebuild(selectedPath, expandedPaths, fallbackPath);
         RaiseIfDirtyChanged();
+        FinishStep();
         return true;
     }
 
@@ -465,10 +484,28 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
 
     /// <summary>
-    /// Gets whether <see cref="Document"/> has edits that are not saved: an applied edit changed its text
-    /// (<see cref="TokenDocument.Version"/>) since it was opened or last saved. A head asks before discarding them.
+    /// Gets whether <see cref="Document"/> has edits that are not saved: its bytes differ from those it was opened with or
+    /// last saved as, so undoing or editing back to the saved text makes it clean again. A head asks before discarding them.
     /// </summary>
-    public bool IsDirty => Document is not null && Document.Version != savedVersion;
+    public bool IsDirty
+    {
+        get
+        {
+            if (Document is not { } document || document.Version == savedVersion)
+            {
+                return false;
+            }
+
+            // Compared once per version: the text changes only with a new version.
+            if (document.Version != dirtyCheckedVersion)
+            {
+                dirtyCheckedVersion = document.Version;
+                dirtyChecked = savedBytes is null || !document.ToUtf8Bytes().AsSpan().SequenceEqual(savedBytes);
+            }
+
+            return dirtyChecked;
+        }
+    }
 
     /// <summary>
     /// Gets whether a <see cref="SaveAsync"/> or <see cref="SaveAsAsync"/> is running; any file command asked for meanwhile
@@ -582,10 +619,11 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         fileCommandRunning = true;
         SetSaving(true);
         var version = document.Version;
+        byte[] content;
         string? written;
         try
         {
-            var content = document.ToUtf8Bytes();
+            content = document.ToUtf8Bytes();
             written = saveAs
                 ? await fileAccess.SaveAsAsync(name, content, cancellationToken).ConfigureAwait(true)
                 : await fileAccess.SaveAsync(name, content, cancellationToken).ConfigureAwait(true) ? name : null;
@@ -602,6 +640,8 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         }
 
         savedVersion = version;
+        savedBytes = content;
+        dirtyCheckedVersion = -1;
         if (saveAs)
         {
             FileName = written;
@@ -617,12 +657,16 @@ public sealed class EditorViewModel : INotifyPropertyChanged
     private void Show(TokenDocument? document, string? name, bool untitled)
     {
         savedVersion = document?.Version ?? 0;
+        savedBytes = document?.ToUtf8Bytes();
+        dirtyCheckedVersion = -1;
         Document = document;
         FileName = name;
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(Document));
         SetUntitled(untitled);
         Attach(document);
+        ResetHistory(document);
+        ResetFilter();
         Rebuild(selectedPath: null, expandedPaths: null);
         RaiseIfDirtyChanged();
     }
@@ -671,30 +715,59 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             return;
         }
 
+        // The history's steps are differences from the text the editor last wrote, which this change replaced.
+        ClearHistory();
         Rebuild(selectedNode?.Path, ExpandedPaths());
         RaiseIfDirtyChanged();
     }
 
-    private TokenEditResult Edit(Func<TokenEditResult> edit)
+    // Applies an edit as one undo step. An edit made of several library edits that is refused part way gets the text it
+    // started from back, so it applies whole or not at all.
+    private TokenEditResult Edit(string description, Func<TokenEditResult> edit)
     {
+        var document = OpenDocument();
+        if (document.Version != historyVersion)
+        {
+            ClearHistory();
+        }
+
+        var before = document.ToUtf8Bytes();
+        var version = document.Version;
+        var selectedBefore = selectedNode?.Path;
+        var expandedBefore = ExpandedPaths();
+        TokenEditResult result;
         editing = true;
         try
         {
-            return edit();
+            result = edit();
+            if (result.Error is not null && document.Version != version)
+            {
+                tokens.Reload(0, new MemoryStream(before, writable: false));
+            }
         }
         finally
         {
             editing = false;
+            historyVersion = document.Version;
         }
+
+        if (result.Error is null && document.Version != version)
+        {
+            Record(description, before, document.ToUtf8Bytes(), selectedBefore, expandedBefore);
+        }
+
+        return result;
     }
 
     // Replaces the tree from the set's current listing, so the old listing (and the state of the set it keeps alive) is
     // dropped.
-    private void Rebuild(string? selectedPath, HashSet<string>? expandedPaths, string? fallbackPath = null)
+    private void Rebuild(string? selectedPath, HashSet<string>? expandedPaths, string? fallbackPath = null, bool orAncestor = false)
     {
         var nextNodes = new Dictionary<string, TokenNodeViewModel>(StringComparer.Ordinal);
+        var nextOrdered = new List<TokenNodeViewModel>();
         var nextRoots = new List<TokenNodeViewModel>();
-        foreach (var info in tokens.GetTokens())
+        var listing = tokens.GetTokens();
+        foreach (var info in listing)
         {
             // The listing names each group before what it holds, and a name never holds a dot.
             var path = info.Path;
@@ -702,21 +775,59 @@ public sealed class EditorViewModel : INotifyPropertyChanged
             var parent = dot < 0 ? null : nextNodes.GetValueOrDefault(path[..dot]);
             var node = new TokenNodeViewModel(info, TokenDetails.ColorOf(tokens, info), parent, expandedPaths?.Contains(path) == true, OnExpandedChanged);
             nextNodes.Add(path, node);
+            nextOrdered.Add(node);
             if (parent is null)
             {
                 nextRoots.Add(node);
             }
+            else if (!node.IsGroup)
+            {
+                for (var group = parent; group is not null; group = group.Parent)
+                {
+                    group.TokenCount++;
+                }
+            }
         }
 
         nodes = nextNodes;
+        orderedNodes = nextOrdered;
         roots = nextRoots;
+
+        // Built when first asked for, from this listing, so it describes the state the tree shows.
+        references = new Lazy<ReferenceIndex>(() => ReferenceIndex.Build(listing));
+        var filtered = ApplyFilter();
         visibleNodes = ListVisibleNodes();
         OnPropertyChanged(nameof(Errors));
         OnPropertyChanged(nameof(Roots));
         OnPropertyChanged(nameof(VisibleNodes));
-        var selected = (selectedPath is null ? null : nodes.GetValueOrDefault(selectedPath))
+        if (filtered)
+        {
+            RaiseFilterResults();
+        }
+
+        var selected = (selectedPath is null ? null : NodeAt(selectedPath, orAncestor))
             ?? (fallbackPath is null ? null : nodes.GetValueOrDefault(fallbackPath));
         Select(selected, refresh: true);
+    }
+
+    // The node at a path, or with orAncestor, the nearest group above it that exists.
+    private TokenNodeViewModel? NodeAt(string path, bool orAncestor)
+    {
+        while (true)
+        {
+            if (nodes.TryGetValue(path, out var node))
+            {
+                return node;
+            }
+
+            var dot = path.LastIndexOf('.');
+            if (!orAncestor || dot < 0)
+            {
+                return null;
+            }
+
+            path = path[..dot];
+        }
     }
 
     private void Select(TokenNodeViewModel? node, bool refresh = false)
@@ -731,7 +842,7 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         var previousNode = selectedNode;
         var previousDetails = Details;
         selectedNode = node;
-        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node)) : null;
+        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node), references) : null;
         if (!ReferenceEquals(previousNode, node))
         {
             OnPropertyChanged(nameof(SelectedNode));
@@ -803,6 +914,11 @@ public sealed class EditorViewModel : INotifyPropertyChanged
         while (pending.Count > 0)
         {
             var node = pending.Pop();
+            if (filterShown is not null && !filterShown.Contains(node))
+            {
+                continue;
+            }
+
             visible.Add(node);
             if (node.IsExpanded)
             {

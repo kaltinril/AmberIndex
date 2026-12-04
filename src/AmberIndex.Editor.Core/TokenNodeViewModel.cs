@@ -15,6 +15,7 @@ public sealed class TokenNodeViewModel : INotifyPropertyChanged
     private readonly List<TokenNodeViewModel> children = [];
     private readonly Action<TokenNodeViewModel> expandedChanged;
     private bool isExpanded;
+    private bool isFilterMatch;
 
     internal TokenNodeViewModel(TokenInfo info, TokenColor? color, TokenNodeViewModel? parent, bool isExpanded, Action<TokenNodeViewModel> expandedChanged)
     {
@@ -28,6 +29,7 @@ public sealed class TokenNodeViewModel : INotifyPropertyChanged
         IsDeprecated = info.IsDeprecated;
         IsInherited = info.IsInherited;
         IsInError = info.IsInError;
+        Description = info.Description;
         this.isExpanded = isExpanded;
         this.expandedChanged = expandedChanged;
         parent?.children.Add(this);
@@ -62,6 +64,29 @@ public sealed class TokenNodeViewModel : INotifyPropertyChanged
 
     /// <summary>Gets whether an error (not a warning) of the open file names this token or group.</summary>
     public bool IsInError { get; }
+
+    /// <summary>Gets the <c>$description</c>, or null when there is none.</summary>
+    public string? Description { get; }
+
+    /// <summary>Gets how many tokens the group holds, at any depth, for a label such as <c>Enemy (12)</c>; 0 for a token.</summary>
+    public int TokenCount { get; internal set; }
+
+    /// <summary>
+    /// Gets whether the node matches the editor's filters (<see cref="EditorViewModel.IsFilterActive"/>), so a tree can
+    /// highlight it apart from the groups shown only because a match is inside them; false when no filter is set.
+    /// </summary>
+    public bool IsFilterMatch
+    {
+        get => isFilterMatch;
+        internal set
+        {
+            if (isFilterMatch != value)
+            {
+                isFilterMatch = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFilterMatch)));
+            }
+        }
+    }
 
     /// <summary>Gets the group that holds this node, or null for a top-level node.</summary>
     public TokenNodeViewModel? Parent { get; }

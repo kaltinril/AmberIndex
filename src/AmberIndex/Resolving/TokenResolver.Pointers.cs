@@ -12,7 +12,7 @@ internal static partial class TokenResolver
 {
     // A {"$ref": "..."} object whose one member is a string $ref (matrix A07 (2)): its pointer text and where the string
     // starts. Any other object is ordinary content.
-    private static bool TryReadRefObject(ReadOnlySpan<byte> utf8, int offset, out string pointer, out TextSpan pointerSpan)
+    internal static bool TryReadRefObject(ReadOnlySpan<byte> utf8, int offset, out string pointer, out TextSpan pointerSpan)
     {
         pointer = string.Empty;
         pointerSpan = default;
