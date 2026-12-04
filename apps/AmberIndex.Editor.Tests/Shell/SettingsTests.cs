@@ -17,6 +17,7 @@ public sealed class SettingsTests
         settings.TreePaneWidth.ShouldBeNull();
         settings.ProblemsPaneHeight.ShouldBeNull();
         settings.ProblemsOpen.ShouldBeTrue();
+        settings.ColorChannelsAsBytes.ShouldBeTrue();
         settings.LastDirectory.ShouldBeNull();
         settings.RecentFiles.Paths.ShouldBeEmpty();
     }
@@ -31,6 +32,7 @@ public sealed class SettingsTests
         settings.TreePaneWidth = 412;
         settings.ProblemsPaneHeight = 180.25;
         settings.ProblemsOpen = false;
+        settings.ColorChannelsAsBytes = false;
         settings.LastDirectory = "C:/games/tokens";
         settings.RecentFiles.Add("C:/games/a.tokens.json");
         settings.RecentFiles.Add("C:/games/\"quoted\" \u00e9.tokens.json");
@@ -43,6 +45,7 @@ public sealed class SettingsTests
         reloaded.TreePaneWidth.ShouldBe(412);
         reloaded.ProblemsPaneHeight.ShouldBe(180.25);
         reloaded.ProblemsOpen.ShouldBeFalse();
+        reloaded.ColorChannelsAsBytes.ShouldBeFalse();
         reloaded.LastDirectory.ShouldBe("C:/games/tokens");
         reloaded.RecentFiles.Paths.ShouldBe(["C:/games/\"quoted\" \u00e9.tokens.json", "C:/games/a.tokens.json"]);
     }

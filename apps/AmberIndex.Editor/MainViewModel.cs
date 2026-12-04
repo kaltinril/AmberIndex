@@ -347,16 +347,30 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
         }
     }
 
-    /// <summary>Gets whether the unsaved-changes prompt is shown.</summary>
+    /// <summary>Gets whether the prompt (unsaved changes, or another question) is shown.</summary>
     public bool IsPromptOpen => pendingPrompt is not null;
+
+    /// <summary>Gets the prompt's heading, such as "Discard unsaved changes?".</summary>
+    public string PromptTitle { get; private set; } = "Discard unsaved changes?";
 
     /// <summary>Gets the prompt's question.</summary>
     public string PromptText { get; private set; } = string.Empty;
 
+    /// <summary>Gets the text of the prompt's button that goes ahead (Discard changes, Replace value).</summary>
+    public string PromptConfirmText { get; private set; } = "Discard changes";
+
+    /// <summary>Gets the text of the prompt's button that keeps things as they are, which Escape presses.</summary>
+    public string PromptCancelText { get; private set; } = "Keep editing";
+
     /// <inheritdoc/>
-    public Task<bool> ConfirmDiscardChangesAsync(string fileName, CancellationToken cancellationToken)
+    public Task<bool> ConfirmDiscardChangesAsync(string fileName, CancellationToken cancellationToken) =>
+        AskAsync("Discard unsaved changes?", fileName + " has unsaved changes. Discard them, or keep editing?", "Discard changes", "Keep editing", cancellationToken);
+
+    /// <summary>Shows the prompt with a question and two answers; Escape or the cancel answer gives false.</summary>
+    /// <returns><see langword="true"/> for the confirm answer; <see langword="false"/> when another question is still shown.</returns>
+    public Task<bool> AskAsync(string title, string text, string confirmText, string cancelText, CancellationToken cancellationToken = default)
     {
-        // One question at a time: a second request while one is shown keeps editing.
+        // One question at a time: a second request while one is shown keeps things as they are.
         if (pendingPrompt is not null)
         {
             return Task.FromResult(false);
@@ -364,10 +378,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
 
         var prompt = new TaskCompletionSource<bool>();
         pendingPrompt = prompt;
-        PromptText = fileName + " has unsaved changes. Discard them, or keep editing?";
+        PromptTitle = title;
+        PromptText = text;
+        PromptConfirmText = confirmText;
+        PromptCancelText = cancelText;
         // A token may be cancelled on any thread; the answer changes what the view shows, so it is given on the UI thread.
         promptCancellation = cancellationToken.Register(() => Dispatcher.UIThread.Post(() => AnswerPrompt(false)));
+        OnPropertyChanged(nameof(PromptTitle));
         OnPropertyChanged(nameof(PromptText));
+        OnPropertyChanged(nameof(PromptConfirmText));
+        OnPropertyChanged(nameof(PromptCancelText));
         OnPropertyChanged(nameof(IsPromptOpen));
         return prompt.Task;
     }
@@ -576,7 +596,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
                 // written, so applying it unchanged keeps the alias, and any other value as the file writes it, so an alias
                 // inside a composite stays one; the inspector shows the value it resolves to.
                 ValueText = Editor.Details?.Alias ?? Editor.Details?.ValueJson ?? Editor.Details?.Value ?? string.Empty;
-                RenameText = Editor.SelectedNode?.Name ?? string.Empty;
+                LoadName();
                 detailProblems = Rows(Editor.Details?.Errors ?? []);
                 OnPropertyChanged(nameof(DetailProblems));
                 OnPropertyChanged(nameof(HasDetailProblems));

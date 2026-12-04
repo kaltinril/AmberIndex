@@ -21,24 +21,26 @@ public sealed partial class MainView
     private const string AddGroupId = "edit.addGroup";
     private const string MoveToId = "edit.moveTo";
 
-    private bool HasFile => viewModel?.HasFile == true;
+    private bool HasFile => viewModel?.HasFile == true && !IsModal;
 
-    private bool HasSelection => viewModel?.Editor.SelectedNode is not null;
+    private bool HasSelection => viewModel?.Editor.SelectedNode is not null && !IsModal;
 
-    private bool HasWrittenSelection => viewModel?.Editor.SelectedNode is { IsInherited: false };
+    private bool HasWrittenSelection => viewModel?.Editor.SelectedNode is { IsInherited: false } && !IsModal;
 
-    private bool HasToken => viewModel?.Editor.Details is { IsGroup: false };
+    private bool HasToken => viewModel?.Editor.Details is { IsGroup: false } && !IsModal;
+
+    private bool Free => !IsModal;
 
     private CommandRegistry BuildCommands(EditorShell editorShell)
     {
         var registry = editorShell.CreateRegistry();
-        registry.Add(StandardCommand.New, () => viewModel?.NewCommand.Execute(null));
-        registry.Add(StandardCommand.Open, () => viewModel?.OpenCommand.Execute(null));
-        registry.Add(StandardCommand.Save, () => viewModel?.SaveCommand.Execute(null), () => viewModel?.SaveCommand.CanExecute(null) == true);
-        registry.Add(StandardCommand.SaveAs, () => viewModel?.SaveAsCommand.Execute(null), () => viewModel?.SaveAsCommand.CanExecute(null) == true);
+        registry.Add(StandardCommand.New, () => viewModel?.NewCommand.Execute(null), () => Free);
+        registry.Add(StandardCommand.Open, () => viewModel?.OpenCommand.Execute(null), () => Free);
+        registry.Add(StandardCommand.Save, () => viewModel?.SaveCommand.Execute(null), () => Free && viewModel?.SaveCommand.CanExecute(null) == true);
+        registry.Add(StandardCommand.SaveAs, () => viewModel?.SaveAsCommand.Execute(null), () => Free && viewModel?.SaveAsCommand.CanExecute(null) == true);
         registry.Add(StandardCommand.Close, () => viewModel?.CloseCommand.Execute(null), () => HasFile);
-        registry.Add(StandardCommand.Undo, () => viewModel?.Undo(), () => viewModel?.Editor.CanUndo == true);
-        registry.Add(StandardCommand.Redo, () => viewModel?.Redo(), () => viewModel?.Editor.CanRedo == true);
+        registry.Add(StandardCommand.Undo, () => viewModel?.Undo(), () => Free && viewModel?.Editor.CanUndo == true);
+        registry.Add(StandardCommand.Redo, () => viewModel?.Redo(), () => Free && viewModel?.Editor.CanRedo == true);
         registry.Add(StandardCommand.Find, FocusSearch, () => HasFile);
         registry.Add(StandardCommand.Rename, BeginRename, () => HasWrittenSelection);
         registry.Add(StandardCommand.Delete, () => viewModel?.DeleteSelected(), () => HasWrittenSelection);
@@ -49,7 +51,7 @@ public sealed partial class MainView
         registry.Add(AddTokenId, "Add token here", "Edit", () => viewModel?.OpenAdd(group: false, parentPath: null), () => HasFile, "Icon.Plus");
         registry.Add(AddGroupId, "Add group here", "Edit", () => viewModel?.OpenAdd(group: true, parentPath: null), () => HasFile, "Icon.Folder");
         registry.Add(MoveToId, "Move to...", "Edit", ShowMoveTo, () => HasWrittenSelection, "Icon.Move");
-        registry.Add(StandardCommand.CommandPalette, ShowPalette);
+        registry.Add(StandardCommand.CommandPalette, ShowPalette, () => viewModel is not { IsPromptOpen: true });
         registry.Add(StandardCommand.GoToToken, ShowGoToToken, () => HasFile);
         registry.Add(StandardCommand.ExpandAll, () => viewModel?.Editor.ExpandAll(), () => HasFile);
         registry.Add(StandardCommand.CollapseAll, () => viewModel?.Editor.CollapseAll(), () => HasFile);

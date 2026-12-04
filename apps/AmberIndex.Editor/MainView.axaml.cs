@@ -5,12 +5,14 @@ using System.ComponentModel;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
 using AmberIndex.Editor.Shell;
+using AmberIndex.Editor.ValueEditors;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
@@ -28,11 +30,13 @@ public sealed partial class MainView : UserControl
     private const double DefaultTreeWidth = 300;
     private const double DefaultProblemsHeight = 140;
     private const double MinProblemsHeight = 80;
+    private const double MinPanesHeight = 200;
 
     private MainViewModel? viewModel;
     private EditorShell? shell;
     private IDisposable? shortcuts;
     private double problemsHeight = DefaultProblemsHeight;
+    private bool escapeTakenNearer;
 
     /// <summary>Creates the view; set <see cref="StyledElement.DataContext"/> to a <see cref="MainViewModel"/>.</summary>
     public MainView()
@@ -46,6 +50,8 @@ public sealed partial class MainView : UserControl
         AddHandler(DragDrop.DropEvent, OnDrop);
         ActualThemeVariantChanged += (_, _) => ShowThemeIcon();
         TreeSplitter.DragCompleted += (_, _) => RememberTreeWidth();
+        Panes.SizeChanged += (_, _) => ClampPanes();
+        Workspace.SizeChanged += (_, _) => ClampPanes();
         ProblemsSplitter.DragCompleted += (_, _) => RememberProblemsHeight();
         RecentFiles.OpenRequested += async (_, e) => await OpenRecentAsync(e.Path);
     }
@@ -70,6 +76,9 @@ public sealed partial class MainView : UserControl
         // The icons are application resources, found once the view is in a window or a browser view.
         ShowThemeIcon();
         shell = EditorShell.GetShell(this) ?? Fallback();
+        ColorEditor.ByteChannels = Settings.ColorChannelsAsBytes;
+        ColorEditor.ByteChannelsChanged -= OnByteChannelsChanged;
+        ColorEditor.ByteChannelsChanged += OnByteChannelsChanged;
         ApplyLayout();
         BindRecentFiles();
         if (Commands is null)
@@ -94,6 +103,7 @@ public sealed partial class MainView : UserControl
         base.OnDetachedFromVisualTree(e);
         shortcuts?.Dispose();
         shortcuts = null;
+        ColorEditor.ByteChannelsChanged -= OnByteChannelsChanged;
     }
 
     /// <inheritdoc/>
@@ -128,6 +138,12 @@ public sealed partial class MainView : UserControl
         {
             vm.ClipboardWriter = text => topLevel.Clipboard is { } clipboard ? clipboard.SetTextAsync(text) : Task.CompletedTask;
         }
+    }
+
+    private void OnByteChannelsChanged(object? sender, EventArgs e)
+    {
+        Settings.ColorChannelsAsBytes = ColorEditor.ByteChannels;
+        Settings.Save();
     }
 
     private static EditorShell Fallback() => new(new EditorSettings(new InMemorySettingsStore()), ShortcutPlatform.Detect());
@@ -210,6 +226,8 @@ public sealed partial class MainView : UserControl
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        // Seen before the key reaches the list or search that takes it, so Dismiss leaves this Escape to them.
+        escapeTakenNearer = e.Key == Key.Escape && PopupHasKeyboard();
         if (e.Key == Key.Escape && viewModel is { IsPromptOpen: true } prompting)
         {
             prompting.KeepCommand.Execute(null);
@@ -244,7 +262,7 @@ public sealed partial class MainView : UserControl
         }
         else if (renaming is not null)
         {
-            EndInlineRename(commit: false);
+            EndInlineRename(commit: false, refocus: true);
         }
         else if (FilterDismissable())
         {
@@ -252,11 +270,33 @@ public sealed partial class MainView : UserControl
         }
     }
 
-    // Escape is taken only when there is something to close, so a text box's own Escape (putting back what the file
-    // says) still reaches it.
-    private bool CanDismiss() => viewModel is { } vm
-        && (vm.IsPromptOpen || Palette.IsOpen || vm.IsAddOpen || renaming is not null
-            || Inspector.FindControl<AliasPicker>("InspectorAliasPicker") is { IsVisible: true } || FilterDismissable());
+    // Escape is taken only when there is something to close and nothing nearer takes it: an open drop-down list, or an
+    // alias search with text in it, closes or clears first, and a text box's own Escape (putting back what the file says)
+    // still reaches it.
+    private bool CanDismiss()
+    {
+        if (viewModel is not { } vm || escapeTakenNearer || PopupHasKeyboard())
+        {
+            return false;
+        }
+
+        return vm.IsPromptOpen || Palette.IsOpen || vm.IsAddOpen || renaming is not null
+            || Inspector.FindControl<AliasPicker>("InspectorAliasPicker") is { IsVisible: true } || FilterDismissable();
+    }
+
+    private bool PopupHasKeyboard()
+    {
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
+        // Logical ancestors: a drop-down's items and a flyout's content sit in a popup layer, outside their owner visually.
+        return focused is not null
+            && (TopLevel.GetTopLevel(focused) is Avalonia.Controls.Primitives.PopupRoot
+                || focused.FindLogicalAncestorOfType<Avalonia.Controls.Primitives.Popup>() is not null
+                || focused.FindLogicalAncestorOfType<ComboBox>(includeSelf: true) is { IsDropDownOpen: true }
+                || focused.FindAncestorOfType<AliasPicker>() is { } picker && !string.IsNullOrEmpty(picker.SearchBox.Text));
+    }
+
+    // While the prompt, the add dialog or the palette is open, the editing shortcuts behind it do nothing.
+    private bool IsModal => viewModel is { } vm && (vm.IsPromptOpen || vm.IsAddOpen || Palette.IsOpen);
 
     // The search clears on Escape from the search box or the tree, not from the inspector's fields.
     private bool FilterDismissable()
@@ -308,6 +348,25 @@ public sealed partial class MainView : UserControl
         ProblemsSplitter.IsVisible = open;
         Workspace.RowDefinitions[2].Height = open ? new GridLength(problemsHeight) : GridLength.Auto;
         Workspace.RowDefinitions[2].MinHeight = open ? MinProblemsHeight : 0;
+    }
+
+    // A saved size larger than the window (a smaller screen, a damaged settings file) is held to what leaves the inspector
+    // and the tree their minimum room.
+    private void ClampPanes()
+    {
+        var tree = Panes.ColumnDefinitions[0];
+        var maxTree = Math.Max(TreePane.MinWidth, Panes.Bounds.Width - Inspector.MinWidth - TreeSplitter.Bounds.Width);
+        if (Panes.Bounds.Width > 0 && tree.Width.IsAbsolute && tree.Width.Value > maxTree)
+        {
+            tree.Width = new GridLength(maxTree);
+        }
+
+        var problems = Workspace.RowDefinitions[2];
+        var maxProblems = Math.Max(MinProblemsHeight, Workspace.Bounds.Height - MinPanesHeight - ProblemsSplitter.Bounds.Height);
+        if (Workspace.Bounds.Height > 0 && problems.Height.IsAbsolute && problems.Height.Value > maxProblems)
+        {
+            problems.Height = new GridLength(maxProblems);
+        }
     }
 
     private void RememberTreeWidth()

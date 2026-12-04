@@ -160,6 +160,26 @@
     <Setter Property="FontFamily" Value="{DynamicResource Amber.MonoFont}" />
   </Style>
 
+  <!-- The color editor's channel scale switch (0-255 or 0-1): a pill that reads as a toggle. -->
+  <Style Selector="Button.ve-scale">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="FontFamily" Value="{DynamicResource Amber.MonoFont}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.BorderStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+  </Style>
+  <Style Selector="Button.ve-scale:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+  </Style>
+
   <!-- The color editor's swatch button: no chrome of its own, the swatch is the face. -->
   <Style Selector="Button.ve-swatch">
     <Setter Property="Padding" Value="0" />

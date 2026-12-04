@@ -44,11 +44,12 @@ public sealed partial class MainView
         TokenTree.AddHandler(PointerMovedEvent, OnTreePointerMoved, RoutingStrategies.Bubble, handledEventsToo: true);
         TokenTree.AddHandler(PointerReleasedEvent, OnTreePointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
         TokenTree.AddHandler(PointerCaptureLostEvent, (_, _) => EndDrag(), RoutingStrategies.Bubble, handledEventsToo: true);
+        // A row scrolled away (and its container reused) takes the typed name with it, so it is written, not dropped.
         TokenTree.ContainerClearing += (_, e) =>
         {
             if (renaming is not null && e.Container.DataContext == renaming)
             {
-                EndInlineRename(commit: false);
+                EndInlineRename(commit: true, refocus: false);
             }
         };
     }
@@ -265,7 +266,7 @@ public sealed partial class MainView
             return;
         }
 
-        EndInlineRename(commit: false);
+        EndInlineRename(commit: false, refocus: false);
         TokenTree.ScrollIntoView(node);
         TokenTree.UpdateLayout();
         if (TokenTree.ContainerFromItem(node) is not { } row
@@ -306,19 +307,20 @@ public sealed partial class MainView
     {
         if (e.Key == Key.Enter)
         {
-            EndInlineRename(commit: true);
+            EndInlineRename(commit: true, refocus: true);
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
         {
-            EndInlineRename(commit: false);
+            EndInlineRename(commit: false, refocus: true);
             e.Handled = true;
         }
     }
 
-    private void OnInlineRenameLostFocus(object? sender, RoutedEventArgs e) => EndInlineRename(commit: true);
+    // Leaving the box for the search box or the inspector keeps the keyboard where the user put it.
+    private void OnInlineRenameLostFocus(object? sender, RoutedEventArgs e) => EndInlineRename(commit: true, refocus: false);
 
-    private void EndInlineRename(bool commit)
+    private void EndInlineRename(bool commit, bool refocus)
     {
         if (renaming is not { } node || renameBox is not { } box)
         {
@@ -344,7 +346,10 @@ public sealed partial class MainView
             Dispatcher.UIThread.Post(() => vm.RenameAt(path, text));
         }
 
-        FocusSelectedRowSoon();
+        if (refocus)
+        {
+            FocusSelectedRowSoon();
+        }
     }
 
     // A list clears its selection when its rows are replaced or on Ctrl+click, while the inspector still shows the

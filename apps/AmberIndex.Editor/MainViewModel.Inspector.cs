@@ -3,6 +3,7 @@ namespace AmberIndex.Editor;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
 using AmberIndex.Editor.ValueEditors;
 using Avalonia.Threading;
@@ -22,6 +23,11 @@ public sealed partial class MainViewModel
     private IReadOnlyList<ReferenceRow> usesRows = [];
     private IReadOnlyList<ReferenceRow> usedByRows = [];
     private bool loadingInspector;
+    private string? loadedPath;
+    private string loadedDescription = string.Empty;
+    private string loadedReason = string.Empty;
+    private string? namePath;
+    private string loadedName = string.Empty;
 
     /// <summary>Gets whether a token is selected.</summary>
     public bool IsTokenSelected => Editor.Details is { IsGroup: false };
@@ -113,12 +119,7 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(SelectedTypeChoice));
             if (!loadingInspector && Editor.SelectedNode is not null && value.Value != Editor.Details?.OwnType)
             {
-                MessageAt(add: false);
-                if (!Edited(Editor.SetType(value.Value)))
-                {
-                    // The dropdown is mid-change; it shows the file's type again once it has settled.
-                    Dispatcher.UIThread.Post(LoadInspector);
-                }
+                _ = ChangeTypeAsync(value);
             }
         }
     }
@@ -153,11 +154,20 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Writes a description typed for the token or group at <paramref name="path"/>, which may no longer be the selection
-    /// (the box commits when it loses the keyboard, after another row was clicked); the selection stays where it is.
+    /// (the box commits when it loses the keyboard, after another row was clicked); the selection and the expansion stay as
+    /// they are. A path no token or group has any more is said in a warning toast.
     /// </summary>
     /// <returns>Whether the file has the description afterwards.</returns>
-    public bool CommitDescriptionAt(string path, string text) =>
-        AtPath(path, () => (Editor.Details?.Description ?? string.Empty) == text || EditedQuietly(Editor.SetDescription(text)));
+    public bool CommitDescriptionAt(string path, string text)
+    {
+        if (Editor.Document is null || (path == Editor.Details?.Path && (Editor.Details.Description ?? string.Empty) == text))
+        {
+            return true;
+        }
+
+        MessageAt(add: false);
+        return Edited(Editor.SetDescription(path, text));
+    }
 
     /// <summary>Puts the file's description back into the box.</summary>
     public void RevertDescription()
@@ -180,6 +190,20 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(RenameText));
     }
 
+    // The name box keeps a name typed and not yet written while the same token is shown, as the description box does.
+    private void LoadName()
+    {
+        var node = Editor.SelectedNode;
+        var name = node?.Name ?? string.Empty;
+        if (node?.Path != namePath || RenameText == loadedName)
+        {
+            RenameText = name;
+        }
+
+        namePath = node?.Path;
+        loadedName = name;
+    }
+
     /// <summary>Writes the reason box's text when the selection is deprecated and the reason differs from the file's.</summary>
     /// <returns>Whether the file has the box's reason afterwards.</returns>
     public bool CommitDeprecationReason()
@@ -194,69 +218,41 @@ public sealed partial class MainViewModel
 
     /// <summary>Writes a deprecation reason typed for the token or group at <paramref name="path"/>, as <see cref="CommitDescriptionAt"/> does.</summary>
     /// <returns>Whether the file has the reason afterwards.</returns>
-    public bool CommitDeprecationReasonAt(string path, string text) =>
-        AtPath(path, () => Editor.Details is not { IsDeprecated: true } details || (details.DeprecationReason ?? string.Empty) == text
-            || EditedQuietly(Editor.SetDeprecated(true, text)));
+    public bool CommitDeprecationReasonAt(string path, string text)
+    {
+        if (Editor.Document is null || (path == Editor.Details?.Path && (Editor.Details is not { IsDeprecated: true } shown || (shown.DeprecationReason ?? string.Empty) == text)))
+        {
+            return true;
+        }
+
+        MessageAt(add: false);
+        return Edited(Editor.SetDeprecated(path, true, text));
+    }
 
     /// <summary>Renames the token or group at <paramref name="path"/> to a name typed for it, as <see cref="CommitDescriptionAt"/> does.</summary>
     /// <returns>Whether it has the name afterwards.</returns>
     public bool RenameAt(string path, string newName)
     {
+        ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(newName);
         var dot = path.LastIndexOf('.');
-        var renamed = dot < 0 ? newName : path[..(dot + 1)] + newName;
-        var back = Editor.SelectedNode?.Path;
-        if (back == path)
+        if (Editor.Document is null || (dot < 0 ? path : path[(dot + 1)..]) == newName)
         {
-            return Rename(newName);
+            return true;
         }
 
-        if (!Editor.Select(path))
-        {
-            return false;
-        }
-
-        var applied = Rename(newName);
-        Reselect(back is not null && back.StartsWith(path + ".", StringComparison.Ordinal) && applied ? renamed + back[path.Length..] : back);
-        return applied;
-    }
-
-    // Runs an edit of the token or group at a path with it selected, then selects again what was selected.
-    private bool AtPath(string path, Func<bool> edit)
-    {
-        var back = Editor.SelectedNode?.Path;
-        if (back == path)
-        {
-            return edit();
-        }
-
-        if (!Editor.Select(path))
-        {
-            return false;
-        }
-
-        var applied = edit();
-        Reselect(back);
-        return applied;
-    }
-
-    private void Reselect(string? path)
-    {
-        if (path is null)
-        {
-            Editor.SelectedNode = null;
-        }
-        else
-        {
-            Editor.Select(path);
-        }
-    }
-
-    private bool EditedQuietly(bool applied)
-    {
         MessageAt(add: false);
-        return Edited(applied);
+        var applied = Edited(Editor.Rename(path, newName));
+        if (applied)
+        {
+            Renamed?.Invoke(this, new RenamedEventArgs(path, dot < 0 ? newName : path[..(dot + 1)] + newName));
+        }
+
+        return applied;
     }
+
+    /// <summary>Raised after a rename by path, so a box that started editing the old path follows the item to its new one.</summary>
+    public event EventHandler<RenamedEventArgs>? Renamed;
 
     /// <summary>Returns the tokens the selected token may alias, best match first, for the inspector's alias picker.</summary>
     /// <param name="query">The search text.</param>
@@ -272,6 +268,89 @@ public sealed partial class MainViewModel
         return rows;
     }
 
+    // A value that fits the new type keeps its text and only the type changes; one that does not is converted (16 to 16px,
+    // 4px to 4, 120 to 120ms) in the same edit, or, when no conversion keeps it, replaced by the type's default after the
+    // user says yes. Either way it is one undo step, offered in the toast that says what happened.
+    private async Task ChangeTypeAsync(TypeChoice choice)
+    {
+        if (Editor.Details is not { } details || Editor.SelectedNode is not { } node)
+        {
+            return;
+        }
+
+        var path = details.Path;
+        var target = choice.Value ?? InheritedType(node);
+        MessageAt(add: false);
+        if (details.IsGroup || details.IsInherited || IsAliasValue || target is null || !ValueEditorFactory.IsSupported(target)
+            || TypedValues.Read(target, details.ValueJson ?? details.Value ?? string.Empty) is not null)
+        {
+            if (!Edited(Editor.SetType(choice.Value)))
+            {
+                // The dropdown is mid-change; it shows the file's type again once it has settled.
+                Dispatcher.UIThread.Post(LoadInspector);
+            }
+
+            return;
+        }
+
+        var before = ValueSummary.Format(details.Type, details.ValueJson ?? details.Value);
+        string json;
+        string message;
+        if (Converted(details.TypedValue, target) is { } converted)
+        {
+            json = TypedValues.ToJson(converted);
+            message = "Changed " + path + " to " + target + ": " + before + " became " + ValueSummary.Format(target, json);
+        }
+        else
+        {
+            json = TypedValues.DefaultJson(target)!;
+            var words = ValueSummary.Format(target, json);
+            var replace = await AskAsync(
+                "Replace value with the default for " + target + "?",
+                "The value of " + path + ", " + before + ", cannot be turned into a " + target + ". Replace it with the default " + target + " value, " + words + "? Undo puts it back.",
+                "Replace value",
+                "Keep it as it is").ConfigureAwait(true);
+            if (!replace || Editor.Details?.Path != path)
+            {
+                LoadInspector();
+                return;
+            }
+
+            message = "Changed " + path + " to " + target + " with the default value " + words;
+        }
+
+        if (Edited(Editor.SetTypeAndValue(choice.Value, json)))
+        {
+            OfferUndo(message);
+        }
+        else
+        {
+            LoadInspector();
+        }
+    }
+
+    // A number, or the number of a dimension, duration or font weight, as a value of the target type; null otherwise.
+    private static object? Converted(object? value, string target)
+    {
+        double? number = value switch
+        {
+            double d => d,
+            TokenDimension d => d.Value,
+            TokenDuration d => d.Value,
+            TokenFontWeight w => w.Value,
+            _ => null,
+        };
+
+        return (number, target) switch
+        {
+            ({ } n, "number") => n,
+            ({ } n, "dimension") => new TokenDimension(n, TokenDimensionUnit.Px),
+            ({ } n, "duration") => new TokenDuration(n, TokenDurationUnit.Milliseconds),
+            ({ } n, "fontWeight") when n is >= 1 and <= 1000 => new TokenFontWeight(n),
+            _ => null,
+        };
+    }
+
     private bool SetDeprecated(bool deprecated, string? reason)
     {
         MessageAt(add: false);
@@ -285,8 +364,23 @@ public sealed partial class MainViewModel
         try
         {
             var details = Editor.Details;
-            DescriptionText = details?.Description ?? string.Empty;
-            DeprecationReasonText = details?.DeprecationReason ?? string.Empty;
+
+            // Text typed into a box and not yet written stays while the same token is shown (a value edited meanwhile, by
+            // a drag that takes no keyboard, reloads the rest); a new selection, or a box left unchanged, takes the file's.
+            var same = details is not null && details.Path == loadedPath;
+            if (!same || descriptionText == loadedDescription)
+            {
+                DescriptionText = details?.Description ?? string.Empty;
+            }
+
+            if (!same || deprecationReasonText == loadedReason)
+            {
+                DeprecationReasonText = details?.DeprecationReason ?? string.Empty;
+            }
+
+            loadedDescription = details?.Description ?? string.Empty;
+            loadedReason = details?.DeprecationReason ?? string.Empty;
+            loadedPath = details?.Path;
             isDeprecatedChecked = details?.IsDeprecated ?? false;
             var choices = details is null ? [] : TypeChoicesFor(details, Editor.SelectedNode);
             if (!SameChoices(choices, typeChoices))

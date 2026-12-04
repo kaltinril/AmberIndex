@@ -73,7 +73,7 @@ public sealed partial class EditorViewModel
             return false;
         }
 
-        var shown = ReferenceEquals(node, selectedNode) ? Details : TokenDetails.Describe(tokens, info, [], references, document: null);
+        var shown = ReferenceEquals(node, selectedNode) ? Details : TokenDetails.Describe(tokens, info, [], references, ownTypeOf: null);
         return EditTypedValueAt(path, value, shown);
     }
 
@@ -114,13 +114,15 @@ public sealed partial class EditorViewModel
         }
 
         TokenEditResult result;
+        stepSelectionAfter = path;
         try
         {
-            result = Edit(EditVerb + path, edit);
+            result = Edit(EditVerb + path, edit, path);
         }
         catch (ArgumentException exception)
         {
             // The library throws, changing nothing, for a default value no file can hold (a shadow with no shadows).
+            stepSelectionAfter = null;
             SetEditOutcome(null, exception.Message);
             return false;
         }
@@ -161,9 +163,86 @@ public sealed partial class EditorViewModel
     public bool SetDescription(string? description) =>
         EditSelected("edit description of ", (document, path) => document.SetDescription(path, NullIfEmpty(description)));
 
+    /// <summary>
+    /// Sets, replaces or removes the <c>$description</c> of the token or group at <paramref name="path"/>, selected or not,
+    /// keeping the selection and the expansion: for a box that commits when it loses the keyboard, after the user may
+    /// already have selected another row. The undo step selects the edited token or group.
+    /// </summary>
+    /// <param name="path">The dot path of the token or group the description was typed for.</param>
+    /// <param name="description">The text; <see langword="null"/> or empty removes the description.</param>
+    /// <returns>
+    /// As for <see cref="SetDescription(string?)"/>; also <see langword="false"/>, with <see cref="EditMessage"/> saying
+    /// why, when no token or group has the path any more.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    public bool SetDescription(string path, string? description) =>
+        EditAt(path, "edit description of ", (document, at) => document.SetDescription(at, NullIfEmpty(description)));
+
+    /// <summary>
+    /// Marks the token or group at <paramref name="path"/> deprecated or not, selected or not, as
+    /// <see cref="SetDescription(string, string?)"/> edits a description.
+    /// </summary>
+    /// <param name="path">The dot path of the token or group.</param>
+    /// <param name="deprecated">Whether it is deprecated.</param>
+    /// <param name="reason">The reason; <see langword="null"/> or empty writes <c>"$deprecated": true</c>.</param>
+    /// <returns>As for <see cref="SetDescription(string, string?)"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    public bool SetDeprecated(string path, bool deprecated, string? reason) =>
+        EditAt(
+            path,
+            deprecated ? "deprecate " : "undeprecate ",
+            (document, at) => document.SetDeprecated(at, deprecated, deprecated ? NullIfEmpty(reason) : null));
+
+    /// <summary>
+    /// Renames the token or group at <paramref name="path"/>, selected or not, through the library's
+    /// <see cref="TokenSet.Rename"/>, keeping the selection (under its new path when it was the renamed item or inside it).
+    /// </summary>
+    /// <param name="path">The dot path of the token or group the name was typed for.</param>
+    /// <param name="newName">The new name.</param>
+    /// <returns>As for <see cref="RenameSelected"/>; also <see langword="false"/> when no token or group has the path any more.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="newName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    public bool Rename(string path, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(newName);
+        OpenDocument();
+        if (!nodes.ContainsKey(path))
+        {
+            SetEditOutcome(null, Gone(path));
+            return false;
+        }
+
+        var dot = path.LastIndexOf('.');
+        var newPath = dot < 0 ? newName : path[..(dot + 1)] + newName;
+        var selected = selectedNode?.Path;
+        var keep = selected is null ? null
+            : selected == path ? newPath
+            : selected.StartsWith(path + ".", StringComparison.Ordinal) ? newPath + selected[path.Length..]
+            : selected;
+        return Structural("rename " + path, () => tokens.Rename(path, newName), keep, fallbackPath: null, ExpandedPathsMoved(path, newPath), path, newPath);
+    }
+
+    /// <summary>
+    /// Sets the selected token's own <c>$type</c> and its <c>$value</c> as one edit through the library's
+    /// <see cref="TokenDocument.SetTypeAndValue"/>, so it can take a type its current value does not fit; one undo step.
+    /// </summary>
+    /// <param name="type">The type; <see langword="null"/> or empty removes the token's own type.</param>
+    /// <param name="valueJson">One JSON value for the new type.</param>
+    /// <returns>As for <see cref="SetDescription(string?)"/>; refused, for example, when the value does not fit the type.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="valueJson"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
+    public bool SetTypeAndValue(string? type, string valueJson)
+    {
+        ArgumentNullException.ThrowIfNull(valueJson);
+        return EditSelected("change type of ", (document, path) => document.SetTypeAndValue(path, NullIfEmpty(type), valueJson));
+    }
+
     /// <summary>Sets, replaces or removes the selected token's or group's own <c>$type</c> through the library.</summary>
     /// <param name="type">The type, such as <c>number</c>; <see langword="null"/> or empty removes the token's or group's own type.</param>
-    /// <returns>As for <see cref="SetDescription"/>; refused, for example, when the type does not fit the value.</returns>
+    /// <returns>As for <see cref="SetDescription(string?)"/>; refused, for example, when the type does not fit the value.</returns>
     /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
     public bool SetType(string? type) =>
         EditSelected("change type of ", (document, path) => document.SetType(path, NullIfEmpty(type)));
@@ -171,7 +250,7 @@ public sealed partial class EditorViewModel
     /// <summary>Marks the selected token or group deprecated, with or without a reason, or removes its <c>$deprecated</c>.</summary>
     /// <param name="deprecated">Whether it is deprecated; <see langword="false"/> removes <c>$deprecated</c>, whatever <paramref name="reason"/> says.</param>
     /// <param name="reason">The reason; <see langword="null"/> or empty writes <c>"$deprecated": true</c>.</param>
-    /// <returns>As for <see cref="SetDescription"/>.</returns>
+    /// <returns>As for <see cref="SetDescription(string?)"/>.</returns>
     /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
     public bool SetDeprecated(bool deprecated, string? reason) =>
         EditSelected(
@@ -181,7 +260,7 @@ public sealed partial class EditorViewModel
     /// <summary>Makes the selected token's value an alias of another token through the library's <see cref="TokenDocument.SetAlias"/>.</summary>
     /// <param name="targetPath">The dot path of the token the alias names, such as <c>Base.Speed</c>; written as <c>"{Base.Speed}"</c>.</param>
     /// <returns>
-    /// As for <see cref="SetDescription"/>; refused, for example, when no token has the path, the alias would close a cycle
+    /// As for <see cref="SetDescription(string?)"/>; refused, for example, when no token has the path, the alias would close a cycle
     /// or name a token of another type than the selected token's own (see <see cref="GetAliasCandidates"/>).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="targetPath"/> is <see langword="null"/>.</exception>
@@ -193,8 +272,10 @@ public sealed partial class EditorViewModel
     }
 
     /// <summary>
-    /// Replaces the selected token's alias (or whole-value <c>$ref</c>) with the value it resolves to, as the token at the
-    /// end of the chain writes it, through the library's <see cref="TokenDocument.SetRawValue"/>; one undo step.
+    /// Replaces the selected token's alias (or whole-value <c>$ref</c>, whose member becomes a <c>$value</c>) with the value
+    /// it resolves to, as the token at the end of the chain writes it, through the library's
+    /// <see cref="TokenDocument.SetTypeAndValue"/>; a token typed only through its reference gets that type written too.
+    /// One undo step.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> when the value was written; <see langword="false"/> when the value is not a reference or does
@@ -205,14 +286,30 @@ public sealed partial class EditorViewModel
     {
         var (document, node) = SelectedOrThrow();
         var path = node.Path;
-        if (node.IsInherited || Details is not { Uses.Count: > 0 } || !tokens.TryGetRaw(path, out var resolved))
+        if (node.IsInherited || Details is not { Uses.Count: > 0 } details || !tokens.TryGetRaw(path, out var resolved))
         {
             SetEditOutcome(null, "Only a token whose value is an alias that resolves can be detached into the value it resolves to.");
             return false;
         }
 
+        // A token typed only through its reference gets that type written with the value, so it keeps it.
         var json = resolved.GetRawText();
-        return Structural("detach alias of " + path, () => document.SetRawValue(path, json), path, fallbackPath: null, ExpandedPaths());
+        var type = details.OwnType ?? (GroupType(node) is null ? details.Type : null);
+        return Structural("detach alias of " + path, () => document.SetTypeAndValue(path, type, json), path, fallbackPath: null, ExpandedPaths());
+    }
+
+    // The type a token takes from the groups above it, or null.
+    private static string? GroupType(TokenNodeViewModel node)
+    {
+        for (var group = node.Parent; group is not null; group = group.Parent)
+        {
+            if (group.Type is { } type)
+            {
+                return type;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -299,15 +396,33 @@ public sealed partial class EditorViewModel
             names.Add(sibling.Name);
         }
 
-        var name = node.Name + " copy";
+        // A copied $root becomes an ordinary token, as the library writes it, so it is named after "root".
+        var stem = node.Name == "$root" ? "root" : node.Name;
+        var name = stem + " copy";
         for (var number = 2; names.Contains(name); number++)
         {
-            name = node.Name + " copy " + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            name = stem + " copy " + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         var copyPath = node.Parent is { } parent ? parent.Path + "." + name : name;
         return Structural("duplicate " + node.Path, () => document.Duplicate(node.Path, name), copyPath, fallbackPath: null, ExpandedPaths());
     }
+
+    private bool EditAt(string path, string verb, Func<TokenDocument, string, TokenEditResult> edit)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var document = OpenDocument();
+        if (!nodes.ContainsKey(path))
+        {
+            SetEditOutcome(null, Gone(path));
+            return false;
+        }
+
+        return Structural(verb + path, () => edit(document, path), selectedNode?.Path, fallbackPath: null, ExpandedPaths(), path, path);
+    }
+
+    private static string Gone(string path) =>
+        $"No token or group has the path {path} any more: it was renamed, moved or deleted, so the change was not written.";
 
     private bool EditSelected(string verb, Func<TokenDocument, string, TokenEditResult> edit)
     {

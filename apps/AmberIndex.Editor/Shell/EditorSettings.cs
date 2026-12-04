@@ -20,6 +20,7 @@ public sealed class EditorSettings
     private const string ProblemsPaneHeightKey = "panes.problemsHeight";
     private const string ProblemsOpenKey = "problems.open";
     private const string LastDirectoryKey = "lastDirectory";
+    private const string ColorChannelsAsBytesKey = "color.channelsAsBytes";
 
     /// <summary>Creates the settings over a store.</summary>
     /// <param name="store">Where the settings are kept.</param>
@@ -80,6 +81,13 @@ public sealed class EditorSettings
     {
         get => Store.GetBoolean(ProblemsOpenKey) ?? true;
         set => Store.SetBoolean(ProblemsOpenKey, value);
+    }
+
+    /// <summary>Gets or sets whether the color editor shows sRGB channels as 0 to 255 (true, the default) rather than 0 to 1.</summary>
+    public bool ColorChannelsAsBytes
+    {
+        get => Store.GetBoolean(ColorChannelsAsBytesKey) ?? true;
+        set => Store.SetBoolean(ColorChannelsAsBytesKey, value);
     }
 
     /// <summary>Gets or sets the folder the last file was opened from or saved to, or <see langword="null"/>.</summary>

@@ -28,9 +28,15 @@ public sealed partial class InspectorView : UserControl
     public InspectorView()
     {
         InitializeComponent();
+        // Read after the commits already waiting (a rename the previous box made as it lost the keyboard), so the path is
+        // the item's name once they apply.
         foreach (var box in new[] { RenameBox, DescriptionBox, DeprecationReasonBox })
         {
-            box.GotFocus += (_, _) => focusPath = viewModel?.Editor.SelectedNode?.Path;
+            box.GotFocus += (_, _) =>
+            {
+                focusPath = viewModel?.Editor.SelectedNode?.Path;
+                Dispatcher.UIThread.Post(() => focusPath = viewModel?.Editor.SelectedNode?.Path);
+            };
         }
 
         RenameBox.AddHandler(KeyDownEvent, OnRenameKeyDown, RoutingStrategies.Tunnel);
@@ -52,15 +58,30 @@ public sealed partial class InspectorView : UserControl
         if (viewModel is not null)
         {
             viewModel.Editor.PropertyChanged -= OnEditorChanged;
+            viewModel.Renamed -= OnRenamed;
         }
 
         viewModel = DataContext as MainViewModel;
         if (viewModel is not null)
         {
             viewModel.Editor.PropertyChanged += OnEditorChanged;
+            viewModel.Renamed += OnRenamed;
         }
 
         ShowValueEditor();
+    }
+
+    // A box editing the renamed item, or something inside it, follows it to its new path.
+    private void OnRenamed(object? sender, RenamedEventArgs e)
+    {
+        if (focusPath == e.OldPath)
+        {
+            focusPath = e.NewPath;
+        }
+        else if (focusPath is { } path && path.StartsWith(e.OldPath + ".", StringComparison.Ordinal))
+        {
+            focusPath = e.NewPath + path[e.OldPath.Length..];
+        }
     }
 
     private void OnEditorChanged(object? sender, PropertyChangedEventArgs e)
@@ -184,7 +205,11 @@ public sealed partial class InspectorView : UserControl
 
         if (e.Key == Key.Enter)
         {
-            vm.Rename(vm.RenameText);
+            if (vm.Editor.SelectedNode?.Path is { } path)
+            {
+                vm.RenameAt(path, vm.RenameText);
+            }
+
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)

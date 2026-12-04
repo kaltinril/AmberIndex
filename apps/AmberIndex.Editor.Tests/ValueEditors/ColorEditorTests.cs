@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Tests.Support;
@@ -16,8 +17,9 @@ namespace AmberIndex.Editor.Tests.ValueEditors;
 /// </summary>
 public sealed class ColorEditorTests
 {
-    private static (ColorEditor Editor, EditorEvents Events, Window Window) Show(string sample)
+    private static (ColorEditor Editor, EditorEvents Events, Window Window) Show(string sample, bool byteChannels = true)
     {
+        ColorEditor.ByteChannels = byteChannels;
         var editor = new ColorEditor(Samples.Get<TokenColor>(sample));
         var events = new EditorEvents(editor);
         return (editor, events, EditorHost.Show(editor));
@@ -87,14 +89,75 @@ public sealed class ColorEditorTests
     });
 
     [Fact]
-    public Task A_component_field_commits_the_exact_component() => Headless.Run(() =>
+    public Task A_component_field_in_the_0_to_1_scale_commits_the_exact_component() => Headless.Run(() =>
     {
-        var (editor, events, window) = Show("color");
+        var (editor, events, window) = Show("color", byteChannels: false);
         editor.Part<NumberField>("Component0Field").Label.ShouldBe("R");
 
         window.Enter(editor.Part<NumberField>("Component0Field").TextBox, "0.25");
 
         events.Commits.ShouldBe([new TokenColor(TokenColorSpace.Srgb, 0.25, 0.5, 0, 1, "#408000")]);
+    });
+
+    [Fact]
+    public Task Srgb_channels_show_as_0_to_255_by_default() => Headless.Run(() =>
+    {
+        var (editor, _, _) = Show("color");
+
+        new[] { "Component0Field", "Component1Field", "Component2Field" }.Select(name => editor.Part<NumberField>(name).TextBox.Text)
+            .ShouldBe(["255", "128", "0"]);
+        editor.Part<NumberField>("Component0Field").Maximum.ShouldBe(255);
+    });
+
+    [Fact]
+    public Task A_byte_entry_stores_the_byte_over_255_and_leaves_the_other_channels_exactly_as_written() => Headless.Run(() =>
+    {
+        var (editor, events, window) = Show("color");
+
+        window.Enter(editor.Part<NumberField>("Component0Field").TextBox, "200");
+
+        events.Commits.ShouldBe([new TokenColor(TokenColorSpace.Srgb, Math.Round(200 / 255d, 4), 0.5, 0, 1, "#c88000")]);
+    });
+
+    [Fact]
+    public Task Leaving_a_channel_that_shows_a_rounded_byte_writes_nothing() => Headless.Run(() =>
+    {
+        var (editor, events, window) = Show("color");
+
+        window.Enter(editor.Part<NumberField>("Component1Field").TextBox, "128");
+
+        events.Commits.ShouldBeEmpty();
+    });
+
+    [Fact]
+    public Task The_scale_button_switches_to_0_to_1_and_says_so() => Headless.Run(() =>
+    {
+        var (editor, _, window) = Show("color");
+        var changes = 0;
+        void Count(object? sender, EventArgs e) => changes++;
+        ColorEditor.ByteChannelsChanged += Count;
+        try
+        {
+            window.Click(editor.Part<Button>("ChannelScaleButton"));
+        }
+        finally
+        {
+            ColorEditor.ByteChannelsChanged -= Count;
+        }
+
+        ColorEditor.ByteChannels.ShouldBeFalse();
+        changes.ShouldBe(1);
+        editor.Part<NumberField>("Component1Field").TextBox.Text.ShouldBe("0.5");
+        editor.Part<NumberField>("Component1Field").Maximum.ShouldBe(1);
+    });
+
+    [Fact]
+    public Task Other_color_spaces_keep_their_own_ranges_and_no_scale_button() => Headless.Run(() =>
+    {
+        var (editor, _, _) = Show("colorOklch");
+
+        editor.Part<NumberField>("Component0Field").TextBox.Text.ShouldBe("0.7");
+        editor.Part<Button>("ChannelScaleButton").IsVisible.ShouldBeFalse();
     });
 
     [Fact]

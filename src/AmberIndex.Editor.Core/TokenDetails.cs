@@ -93,8 +93,8 @@ public sealed class TokenDetails
 
     /// <summary>
     /// Gets the <c>$type</c> the token or group writes itself, apart from one it takes from a group or an alias, for a type
-    /// picker's "inherit" choice; null when it writes none, or exists only through <c>$extends</c>. Read from the
-    /// document's text when first asked for.
+    /// picker's "inherit" choice; null when it writes none, or exists only through <c>$extends</c>. Read when first asked
+    /// for, from the editor's parse of the document's text, made once per version of the document.
     /// </summary>
     public string? OwnType => ownType?.Value;
 
@@ -183,7 +183,7 @@ public sealed class TokenDetails
     // A number token's resolved value, which Value shows as text; null otherwise.
     internal double? Number { get; }
 
-    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references, TokenDocument? document)
+    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references, Func<string, string?>? ownTypeOf)
     {
         double? resolved = info.Kind == TokenValueKind.Number && set.TryGetDouble(info.Path, out var number) ? number : null;
         var path = info.Path;
@@ -191,14 +191,8 @@ public sealed class TokenDetails
         {
             TypedValue = info.IsGroup || info.IsInError ? null : TypedValueOf(set, info),
             Uses = Chain(set, info),
-            ownType = document is null || info.IsInherited ? null : new Lazy<string?>(() => OwnTypeOf(document, path)),
+            ownType = ownTypeOf is null || info.IsInherited ? null : new Lazy<string?>(() => ownTypeOf(path)),
         };
-    }
-
-    private static string? OwnTypeOf(TokenDocument document, string path)
-    {
-        using var written = WrittenJson.Parse(document);
-        return written is not null && WrittenJson.TryFind(written.RootElement, path, out var item) ? WrittenJson.OwnString(item, "$type") : null;
     }
 
     // The reads return false for a group's path and for a token in error with no value.

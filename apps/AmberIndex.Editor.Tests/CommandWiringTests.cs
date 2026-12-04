@@ -163,4 +163,41 @@ public sealed class CommandWiringTests
         window.Click(window.Find<Button>("SaveButton"));
         viewModel.Toasts.Items.ShouldContain(t => t.IsError && t.Message == "Could not save: The disk is full.");
     });
+
+
+    [Fact]
+    public Task Editing_shortcuts_do_nothing_behind_the_add_dialog() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy.Speed");
+        viewModel.Editor.EditValue("140").ShouldBeTrue();
+        var edited = Bytes(viewModel);
+
+        viewModel.OpenAdd(group: false, parentPath: null);
+        Ui.Settle();
+        window.Find<Button>("AddCancelButton").Focus();
+        window.PressKey(Key.Delete);
+        window.PressKey(Key.Z, RawInputModifiers.Control);
+        window.PressKey(Key.D, RawInputModifiers.Control);
+
+        Bytes(viewModel).ShouldBe(edited);
+        viewModel.IsAddOpen.ShouldBeTrue();
+    });
+
+    [Fact]
+    public Task Editing_shortcuts_do_nothing_behind_the_unsaved_changes_prompt() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy.Speed");
+        viewModel.Editor.EditValue("140").ShouldBeTrue();
+        var edited = Bytes(viewModel);
+
+        window.Click(window.Find<Button>("CloseButton"));
+        viewModel.IsPromptOpen.ShouldBeTrue();
+        window.PressKey(Key.Delete);
+        window.PressKey(Key.Z, RawInputModifiers.Control);
+
+        Bytes(viewModel).ShouldBe(edited);
+        viewModel.IsPromptOpen.ShouldBeTrue();
+    });
 }

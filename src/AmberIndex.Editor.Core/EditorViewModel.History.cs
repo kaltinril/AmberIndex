@@ -21,6 +21,8 @@ public sealed partial class EditorViewModel
     private bool reportedCanRedo;
     private string? reportedUndoDescription;
     private string? reportedRedoDescription;
+    private HashSet<string>? lastExpansion;
+    private string? stepSelectionAfter;
 
     /// <summary>Gets whether <see cref="Undo"/> has a step to undo.</summary>
     public bool CanUndo => undoSteps.Count > 0;
@@ -38,6 +40,12 @@ public sealed partial class EditorViewModel
     /// Gets what <see cref="Redo"/> will redo, such as <c>Redo rename Enemy.Speed</c>; null when there is nothing to redo.
     /// </summary>
     public string? RedoDescription => redoSteps.Count > 0 ? "Redo " + redoSteps[^1].Description : null;
+
+    /// <summary>
+    /// Gets the step <see cref="Undo"/> would undo, as an identity to compare (two edits with the same description are
+    /// two steps), so an Undo offered for one edit undoes only that edit; null when there is nothing to undo.
+    /// </summary>
+    public object? UndoStep => undoSteps.Count > 0 ? undoSteps[^1] : null;
 
     /// <summary>
     /// Undoes the last edit made through the view model, putting back the document's exact bytes from before it, and
@@ -68,7 +76,7 @@ public sealed partial class EditorViewModel
 
         var step = from[^1];
         var (remove, insert) = undo ? (step.After, step.Before) : (step.Before, step.After);
-        var current = document.ToUtf8Bytes();
+        var current = CurrentBytes(document);
         if (document.Version != historyVersion
             || step.Offset + remove.Length > current.Length
             || !current.AsSpan(step.Offset, remove.Length).SequenceEqual(remove))
@@ -125,7 +133,7 @@ public sealed partial class EditorViewModel
             before.AsSpan(prefix, before.Length - prefix - suffix).ToArray(),
             after.AsSpan(prefix, after.Length - prefix - suffix).ToArray(),
             selectedBefore,
-            expandedBefore);
+            SharedExpansion(expandedBefore));
         undoSteps.Add(step);
         if (undoSteps.Count > MaxHistory)
         {
@@ -141,12 +149,47 @@ public sealed partial class EditorViewModel
     {
         if (pendingStep is { } step)
         {
-            step.SelectedAfter = selectedNode?.Path;
-            step.ExpandedAfter = ExpandedPaths();
+            step.SelectedAfter = stepSelectionAfter ?? selectedNode?.Path;
+            step.ExpandedAfter = SharedExpansion(ExpandedPaths());
             pendingStep = null;
         }
 
+        stepSelectionAfter = null;
+
         RaiseHistoryChanged();
+    }
+
+    /// <summary>Gets how many distinct expansion records the history holds, for the tests of its memory.</summary>
+    internal int DistinctExpansionRecords
+    {
+        get
+        {
+            var records = new HashSet<HashSet<string>>(ReferenceEqualityComparer.Instance);
+            foreach (var step in undoSteps)
+            {
+                records.Add(step.ExpandedBefore);
+                records.Add(step.ExpandedAfter);
+            }
+
+            foreach (var step in redoSteps)
+            {
+                records.Add(step.ExpandedBefore);
+                records.Add(step.ExpandedAfter);
+            }
+
+            return records.Count;
+        }
+    }
+
+    // Most edits leave the expansion as it was, so a step shares the record of the step before it instead of a copy.
+    private HashSet<string> SharedExpansion(HashSet<string> expanded)
+    {
+        if (lastExpansion is not null && lastExpansion.SetEquals(expanded))
+        {
+            return lastExpansion;
+        }
+
+        return lastExpansion = expanded;
     }
 
     private void ResetHistory(TokenDocument? document)

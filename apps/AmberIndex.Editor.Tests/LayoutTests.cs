@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Shell;
 using AmberIndex.Editor.Tests.Support;
@@ -10,6 +11,7 @@ using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using Shouldly;
 using Xunit;
 
@@ -152,6 +154,33 @@ public sealed class LayoutTests
 
         window.Find<Control>("DropOverlay").IsVisible.ShouldBeFalse();
         window.DragDrop(middle, RawDragEventType.DragLeave, data, DragDropEffects.Copy, RawInputModifiers.None);
+    });
+
+    [Fact]
+    public Task Saved_pane_sizes_too_big_for_the_window_are_clamped_so_the_inspector_stays_visible() => Headless.Run(async () =>
+    {
+        var settings = new EditorSettings(new InMemorySettingsStore()) { TreePaneWidth = 5000, ProblemsPaneHeight = 5000 };
+
+        var (_, window, _) = await OpenAsync(settings);
+
+        window.Find<Control>("Inspector").Bounds.Width.ShouldBeGreaterThanOrEqualTo(420);
+        window.Find<Control>("Panes").Bounds.Height.ShouldBeGreaterThan(150);
+    });
+
+    [Fact]
+    public Task The_color_channel_scale_comes_from_the_settings_and_a_change_is_saved() => Headless.Run(async () =>
+    {
+        var settings = new EditorSettings(new InMemorySettingsStore()) { ColorChannelsAsBytes = false };
+        var viewModel = new MainViewModel(new FakeFileAccess().Returns("game.tokens.json", Fixtures.Game));
+        var window = Ui.ShowWindow(viewModel, Ui.Shell(settings));
+        await viewModel.Editor.OpenAsync(TestContext.Current.CancellationToken);
+        viewModel.Editor.Select("color.accent");
+        Ui.Settle();
+        AmberIndex.Editor.ValueEditors.ColorEditor.ByteChannels.ShouldBeFalse();
+
+        window.Click(window.Find<ContentControl>("ValueEditorHost").GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ChannelScaleButton"));
+
+        settings.ColorChannelsAsBytes.ShouldBeTrue();
     });
 }
 

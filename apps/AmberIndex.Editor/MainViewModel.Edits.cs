@@ -204,13 +204,14 @@ public sealed partial class MainViewModel
     private static string Step(string? description, string prefix) =>
         description is not null && description.StartsWith(prefix, StringComparison.Ordinal) ? description[prefix.Length..] : description ?? "the last edit";
 
-    // The toast's Undo undoes this edit only while it is still the last one; after another edit it would undo that one.
+    // The toast's Undo undoes this edit only while it is still the last one (the same step, not one that reads the same);
+    // after another edit it would undo that one.
     private void OfferUndo(string message)
     {
-        var step = Editor.UndoDescription;
+        var step = Editor.UndoStep;
         Toasts.Show(ToastKind.Info, message, "Undo", () =>
         {
-            if (step is not null && Editor.UndoDescription == step)
+            if (step is not null && ReferenceEquals(Editor.UndoStep, step))
             {
                 Undo();
             }

@@ -250,6 +250,137 @@ public sealed partial class TokenDocument
     }
 
     /// <summary>
+    /// Sets a token's <c>$type</c> and its <c>$value</c> as one edit, so a token can take a type its current value does not
+    /// fit (a <c>number</c> becoming a <c>dimension</c>), which <see cref="SetType"/> and <see cref="SetRawValue"/> each
+    /// refuse alone: only the text of the <c>$type</c> member and of the value changes, as those two edits write it.
+    /// </summary>
+    /// <param name="path">The token's dot path, such as <c>Enemy.Speed</c>. Case-sensitive.</param>
+    /// <param name="type">
+    /// The token's own type, such as <c>dimension</c>, or <see langword="null"/> to remove its own <c>$type</c> (it then
+    /// takes its group's type or its alias target's).
+    /// </param>
+    /// <param name="valueJson">Exactly one JSON value in strict JSON, written as <see cref="SetRawValue"/> writes it.</param>
+    /// <returns>
+    /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused for the reasons
+    /// of <see cref="SetType"/> and <see cref="SetRawValue"/> that apply to the edit as a whole: no token has the path, or
+    /// it names a group (<see cref="TokenErrorKind.PathNotFound"/>); the path, the <c>$type</c>, the <c>$value</c> or the
+    /// <c>$ref</c> is written more than once (<see cref="TokenErrorKind.DuplicateKey"/>); <paramref name="type"/> is empty
+    /// or blank (<see cref="TokenErrorKind.InvalidPropertyValue"/>) or either text holds an unpaired surrogate
+    /// (<see cref="TokenErrorKind.InvalidUtf8"/>); <paramref name="valueJson"/> is not one strict JSON value
+    /// (<see cref="TokenErrorKind.MalformedJson"/>); the token would be left without a valid type or value (the error's
+    /// kind, such as <see cref="TokenErrorKind.TypeMismatch"/> or <see cref="TokenErrorKind.MissingType"/>); an alias in
+    /// the value would name no token (<see cref="TokenErrorKind.MissingAliasTarget"/>); a token that resolves now would
+    /// stop resolving, such as one with a <c>$type</c> of its own that names the edited token (the kind of that token's
+    /// error); or, with the document's own load error, when the document could not be read.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="valueJson"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para>
+    /// A new <c>$type</c> goes before the token's value; a removed one takes its member, comma and line. A token that takes
+    /// its value from a <c>$ref</c> pointer gets the value in its place: the <c>$ref</c> member becomes a <c>$value</c>
+    /// member, keeping its position and the text around it.
+    /// </para>
+    /// <para>
+    /// When the type and the value are already these, the edit is applied without changing any text, so
+    /// <see cref="Version"/> stays the same.
+    /// </para>
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
+    /// </remarks>
+    public TokenEditResult SetTypeAndValue(string path, string? type, string valueJson)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(valueJson);
+        using (EnterEdit())
+        {
+            var current = state;
+            if (FindObject(current, path, out var token) is { } refusal)
+            {
+                return TokenEditResult.Refused(refusal);
+            }
+
+            if (token!.Kind == NodeKind.Group)
+            {
+                return TokenEditResult.Refused(PathNotFound(path, $"The path '{Excerpt.Of(path)}' names a group; only a token has a value."));
+            }
+
+            var isReference = token.Kind == NodeKind.Reference;
+            var value = isReference ? token.RefMember! : token.ValueMember!;
+            if (value.Supersedes is not null)
+            {
+                return Refuse(current, TokenErrorKind.DuplicateKey, path, $"{Named(path)} has more than one {value.Key}, so the edit cannot tell which to change.", value.KeySpan.Start);
+            }
+
+            var existing = token.TypeMember;
+            if (existing?.Supersedes is not null)
+            {
+                return Refuse(current, TokenErrorKind.DuplicateKey, path, $"{Named(path)} has more than one $type, so the edit cannot tell which to change.", existing.KeySpan.Start);
+            }
+
+            string? quoted = null;
+            if (type is not null)
+            {
+                if (string.IsNullOrWhiteSpace(type))
+                {
+                    return Refuse(current, TokenErrorKind.InvalidPropertyValue, path, $"The $type set on {Named(path)} is empty; pass null to remove the $type.", token.Span.Start);
+                }
+
+                quoted = JsonText.QuoteOrNull(type);
+                if (quoted is null)
+                {
+                    return Refuse(current, TokenErrorKind.InvalidUtf8, path, $"The $type set on {Named(path)} holds an unpaired surrogate, which UTF-8 cannot encode.", token.Span.Start);
+                }
+            }
+
+            var offset = value.ValueSpan.Start;
+            var formatting = valueJson.IndexOfAny(['\r', '\n']) >= 0 ? DocumentFormatting.Infer(current.Source, defaults) : null;
+            var newline = formatting?.ForInsertion(token.Span.Start).Newline ?? "\n";
+            var unit = formatting?.Profile.IndentUnit ?? string.Empty;
+            var problem = JsonText.TryReadRawValue(valueJson, newline, unit, strict, out var layout, out _, out _);
+            if (RawTextRefusal(problem, path) is { } invalid)
+            {
+                return Refuse(current, invalid.Kind, path, invalid.Message, offset);
+            }
+
+            var text = JsonText.Utf8(JsonText.Indented(layout, newline, MemberWriter.LineIndent(current.Source, value.KeySpan.Start)));
+            var splices = new List<Splice>();
+            if (isReference)
+            {
+                splices.Add(new Splice(value.KeySpan, JsonText.Utf8("\"$value\"")));
+                splices.Add(new Splice(value.ValueSpan, text));
+            }
+            else if (!current.Source.AsSpan(value.ValueSpan.Start, value.ValueSpan.Length).SequenceEqual(text))
+            {
+                splices.Add(new Splice(value.ValueSpan, text));
+            }
+
+            if (quoted is null)
+            {
+                if (existing is not null)
+                {
+                    splices.AddRange(MemberWriter.Remove(current.Source, token, IndexOf(token, existing)));
+                }
+            }
+            else if (existing is null)
+            {
+                splices.Add(NewMember(current, token, FirstValueMember(token), "\"$type\"", quoted));
+            }
+            else if (existing.ValueKind != RawValueKind.String || existing.Text != type)
+            {
+                splices.Add(new Splice(existing.ValueSpan, JsonText.Utf8(quoted)));
+            }
+
+            if (splices.Count == 0)
+            {
+                return TokenEditResult.Success;
+            }
+
+            // An insertion at the start of the value's member goes before the member's own change.
+            splices.Sort((a, b) => a.Span.Start != b.Span.Start ? a.Span.Start.CompareTo(b.Span.Start) : a.Span.Length.CompareTo(b.Span.Length));
+            return Apply(path, current, splices, views => VerifyValueEdit(views, path, offset), resolves: true);
+        }
+    }
+
+    /// <summary>
     /// Marks a token or group deprecated, with or without a reason, or removes its <c>$deprecated</c>: a change replaces only
     /// its value, a new one is written as a member formatted like its neighbours (after a token's last member, before a
     /// group's first token or group), and a removal takes its member, comma and line.

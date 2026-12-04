@@ -161,20 +161,21 @@ public sealed class InspectorTests
     });
 
     [Fact]
-    public Task A_type_the_value_does_not_fit_is_refused_with_a_warning_and_the_dropdown_goes_back() => Headless.Run(async () =>
+    public Task A_type_change_that_would_break_a_token_naming_this_one_is_refused_with_a_warning_and_the_dropdown_goes_back() => Headless.Run(async () =>
     {
-        var (viewModel, window) = await OpenAsync();
+        // "twice" has a number $type of its own and aliases "base", so base cannot become a dimension.
+        var (viewModel, window) = await OpenAsync(Types);
         var before = Bytes(viewModel);
-        viewModel.Editor.Select("Enemy.Speed");
+        viewModel.Editor.Select("base");
         Ui.Settle();
         var types = window.Find<ComboBox>("TypeBox");
 
-        types.SelectedItem = types.Items.OfType<TypeChoice>().Single(c => c.Value == "color");
+        types.SelectedItem = types.Items.OfType<TypeChoice>().Single(c => c.Value == "dimension");
         Ui.Settle();
 
         Bytes(viewModel).ShouldBe(before);
         viewModel.Toasts.Items.ShouldContain(t => t.IsWarning);
-        types.SelectedItem.ShouldBeOfType<TypeChoice>().Value.ShouldBeNull();
+        types.SelectedItem.ShouldBeOfType<TypeChoice>().Value.ShouldBe("number");
     });
 
     [Fact]
@@ -285,5 +286,144 @@ public sealed class InspectorTests
 
         viewModel.IsAddOpen.ShouldBeTrue();
         viewModel.AddTarget.ShouldBe("Into Enemy");
+    });
+
+
+    private const string Types = """
+        {
+          "size": { "$type": "number", "$value": 16 },
+          "gap": { "$type": "dimension", "$value": { "value": 4, "unit": "px" } },
+          "flag": { "$type": "boolean", "$value": true },
+          "base": { "$type": "number", "$value": 2 },
+          "twice": { "$type": "number", "$value": "{base}" }
+        }
+        """;
+
+    private static void ChooseType(MainWindow window, string type)
+    {
+        var types = window.Find<ComboBox>("TypeBox");
+        types.SelectedItem = types.Items.OfType<TypeChoice>().Single(c => c.Value == type);
+        Ui.Settle();
+    }
+
+    [Fact]
+    public Task Choosing_dimension_for_a_number_converts_16_to_16px_in_one_step_with_an_Undo_toast() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync(Types);
+        var before = Bytes(viewModel);
+        viewModel.Editor.Select("size");
+        Ui.Settle();
+
+        ChooseType(window, "dimension");
+
+        var json = TypedValues.ToJson(new TokenDimension(16, TokenDimensionUnit.Px));
+        Bytes(viewModel).ShouldBe(Expected((document, _) => document.SetTypeAndValue("size", "dimension", json), Types));
+        var toast = viewModel.Toasts.Items.Single(t => t.HasAction);
+        toast.Message.ShouldContain("16px", Case.Sensitive);
+        toast.RunAction();
+        Ui.Settle();
+        Bytes(viewModel).ShouldBe(before);
+    });
+
+    [Fact]
+    public Task Choosing_number_for_a_dimension_keeps_its_number() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync(Types);
+        viewModel.Editor.Select("gap");
+        Ui.Settle();
+
+        ChooseType(window, "number");
+
+        Bytes(viewModel).ShouldBe(Expected((document, _) => document.SetTypeAndValue("gap", "number", "4"), Types));
+    });
+
+    [Fact]
+    public Task A_value_that_cannot_be_converted_is_replaced_by_the_default_only_after_the_prompt_says_yes() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync(Types);
+        var before = Bytes(viewModel);
+        viewModel.Editor.Select("flag");
+        Ui.Settle();
+
+        ChooseType(window, "number");
+        window.Find<Control>("PromptOverlay").IsEffectivelyVisible.ShouldBeTrue();
+        window.Find<TextBlock>("PromptTitle").Text.ShouldBe("Replace value with the default for number?");
+        window.Click(window.Find<Button>("KeepButton"));
+        Bytes(viewModel).ShouldBe(before);
+        window.Find<ComboBox>("TypeBox").SelectedItem.ShouldBeOfType<TypeChoice>().Value.ShouldBe("boolean");
+
+        ChooseType(window, "number");
+        window.Click(window.Find<Button>("DiscardButton"));
+
+        Bytes(viewModel).ShouldBe(Expected((document, _) => document.SetTypeAndValue("flag", "number", "0"), Types));
+    });
+
+    [Fact]
+    public Task A_description_typed_after_a_rename_that_is_still_pending_is_written_to_the_renamed_token() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy.Speed");
+        Ui.Settle();
+
+        window.Type(window.Find<TextBox>("RenameBox"), "Pace");
+        window.Type(window.Find<TextBox>("DescriptionBox"), "Walk");
+        window.Find<TextBox>("SearchBox").Focus();
+        Ui.Settle();
+
+        Bytes(viewModel).ShouldBe(Expected((document, set) =>
+        {
+            set.Rename("Enemy.Speed", "Pace").Error.ShouldBeNull();
+            return document.SetDescription("Enemy.Pace", "Walk");
+        }));
+    });
+
+    [Fact]
+    public Task A_second_rename_in_the_same_box_renames_the_renamed_token() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy.Speed");
+        Ui.Settle();
+        var name = window.Find<TextBox>("RenameBox");
+
+        window.Type(name, "Pace");
+        window.Find<TextBox>("SearchBox").Focus();
+        Ui.Settle();
+        window.Type(name, "Stride");
+        window.Find<TextBox>("SearchBox").Focus();
+        Ui.Settle();
+
+        viewModel.Editor.Select("Enemy.Stride").ShouldBeTrue();
+    });
+
+    [Fact]
+    public Task A_value_edit_while_the_description_box_is_being_typed_in_keeps_the_typed_text() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy.Speed");
+        Ui.Settle();
+        var box = window.Find<TextBox>("DescriptionBox");
+
+        window.Type(box, "Typed, not yet written");
+        viewModel.CommitTypedValue("Enemy.Speed", 130.0).ShouldBeTrue();
+        Ui.Settle();
+
+        box.Text.ShouldBe("Typed, not yet written");
+        window.Find<TextBox>("SearchBox").Focus();
+        Ui.Settle();
+        Bytes(viewModel).ShouldBe(Expected((document, _) =>
+        {
+            document.SetValue("Enemy.Speed", 130.0).Error.ShouldBeNull();
+            return document.SetDescription("Enemy.Speed", "Typed, not yet written");
+        }));
+    });
+
+    [Fact]
+    public Task A_commit_for_a_token_that_is_gone_says_so_in_a_toast() => Headless.Run(async () =>
+    {
+        var (viewModel, _) = await OpenAsync();
+
+        viewModel.CommitDescriptionAt("Enemy.Gone", "text").ShouldBeFalse();
+
+        viewModel.Toasts.Items.ShouldContain(t => t.IsWarning && t.Message.Contains("Enemy.Gone", System.StringComparison.Ordinal));
     });
 }

@@ -12,7 +12,8 @@ using Avalonia.VisualTree;
 
 /// <summary>
 /// The alias picker: a search box over the tokens an alias may name (<see cref="Open"/> gives where they come from).
-/// Typing narrows the list; Up and Down move the selection, Enter or a click picks (<see cref="Picked"/>), Escape cancels.
+/// Typing narrows the list; Up and Down move the selection, Enter or a click picks (<see cref="Picked"/>), Escape clears
+/// the search, then cancels.
 /// It is hidden until opened and hides itself after a pick or a cancel.
 /// </summary>
 public sealed partial class AliasPicker : UserControl
@@ -132,7 +133,11 @@ public sealed partial class AliasPicker : UserControl
             case Key.Enter when Results.SelectedItem is AliasCandidate selected:
                 Pick(selected);
                 break;
-            case Key.Escape:
+            case Key.Escape when !string.IsNullOrEmpty(SearchBox.Text):
+                // The first Escape clears the search; the next closes the picker (or what holds it).
+                SearchBox.Text = string.Empty;
+                break;
+            case Key.Escape when ClosesOnPick:
                 Close();
                 break;
             default:

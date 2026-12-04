@@ -6,6 +6,10 @@ namespace AmberIndex.Editor.Core;
 /// <content>The alias picker's candidates (F19.6); the references themselves are on <see cref="TokenDetails"/>.</content>
 public sealed partial class EditorViewModel
 {
+    private System.Text.Json.JsonDocument? written;
+    private TokenDocument? writtenDocument;
+    private int writtenVersion = -1;
+
     /// <summary>
     /// Returns the tokens the selected token may alias with <see cref="SetAlias"/>: tokens of its type, or of any type when
     /// it has no <c>$type</c> of its own and no token names it (it then takes its target's type); never itself, a token
@@ -21,7 +25,7 @@ public sealed partial class EditorViewModel
     /// </returns>
     public IReadOnlyList<TokenNodeViewModel> GetAliasCandidates(string? query = null)
     {
-        if (selectedNode is not { IsGroup: false } node || Document is not { } document)
+        if (selectedNode is not { IsGroup: false } node || Document is null)
         {
             return [];
         }
@@ -29,7 +33,7 @@ public sealed partial class EditorViewModel
         var index = references.Value;
         var blocked = index.ReachingTokens(node.Path);
         blocked.Add(node.Path);
-        var anyType = index.UsedBy(node.Path, isGroup: false).Count == 0 && !HasOwnType(document, node.Path);
+        var anyType = index.UsedBy(node.Path, isGroup: false).Count == 0 && !node.IsInherited && !HasOwnType(node.Path);
         var text = query?.Trim() ?? string.Empty;
         var candidates = new List<(TokenNodeViewModel Node, int Score)>();
         foreach (var candidate in orderedNodes)
@@ -77,12 +81,31 @@ public sealed partial class EditorViewModel
         return tokens.TryGetInfo(path, out var info) && info is { IsGroup: false } ? TokenDetails.ShownValue(tokens, info) : null;
     }
 
-    // A token inherited through $extends is not written here, so it counts as typed: its type stays the one it has.
-    private static bool HasOwnType(TokenDocument document, string path)
+    // A token inherited through $extends is not written here, so it counts as typed: its type stays the one it has; so
+    // does one whose written text cannot be read.
+    private bool HasOwnType(string path) => !TryGetWritten(path, out var token) || WrittenJson.OwnString(token, "$type") is not null;
+
+    // The $type the token or group at a path writes itself, or null.
+    internal string? OwnTypeAt(string path) => TryGetWritten(path, out var item) ? WrittenJson.OwnString(item, "$type") : null;
+
+    // The written object at a path, from one parse of the document's text per version: selecting, typing in the alias
+    // picker and reading the own type never parse the file again until it changes.
+    private bool TryGetWritten(string path, out System.Text.Json.JsonElement element)
     {
-        using var written = WrittenJson.Parse(document);
-        return written is null
-            || !WrittenJson.TryFind(written.RootElement, path, out var token)
-            || WrittenJson.OwnString(token, "$type") is not null;
+        element = default;
+        if (Document is not { } document)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(writtenDocument, document) || writtenVersion != document.Version)
+        {
+            written?.Dispose();
+            written = WrittenJson.Parse(CurrentBytes(document));
+            writtenDocument = document;
+            writtenVersion = document.Version;
+        }
+
+        return written is not null && WrittenJson.TryFind(written.RootElement, path, out element);
     }
 }

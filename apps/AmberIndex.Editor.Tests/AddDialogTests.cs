@@ -137,4 +137,57 @@ public sealed class AddDialogTests
         window.PressKey(Key.Escape);
         viewModel.IsAddOpen.ShouldBeFalse();
     });
+
+
+    [Fact]
+    public Task Raw_json_typed_before_choosing_a_type_with_a_form_is_not_written() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+
+        viewModel.OpenAdd(group: false, parentPath: string.Empty);
+        Ui.Settle();
+        window.Type(window.Find<TextBox>("AddNameBox"), "Lives");
+        ChooseType(window, null);
+        window.Type(window.Find<TextBox>("AddValueBox"), "\"three\"");
+        ChooseType(window, "number");
+        window.Click(window.Find<Button>("AddConfirmButton"));
+
+        Bytes(viewModel).ShouldBe(Expected(document => document.AddToken("Lives", "number", "0", null)));
+    });
+
+    [Fact]
+    public Task Escape_in_the_alias_search_clears_it_before_it_closes_the_dialog() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy");
+        viewModel.OpenAdd(group: false, parentPath: null);
+        Ui.Settle();
+        window.Click(window.Find<RadioButton>("AddAliasMode"));
+        var picker = window.Find<AliasPicker>("AddAliasPicker");
+        window.Type(picker.SearchBox, "Sp");
+
+        window.PressKey(Key.Escape);
+        viewModel.IsAddOpen.ShouldBeTrue();
+        picker.SearchBox.Text.ShouldBeNullOrEmpty();
+
+        window.PressKey(Key.Escape);
+        viewModel.IsAddOpen.ShouldBeFalse();
+    });
+
+    [Fact]
+    public Task Escape_with_the_type_list_open_closes_the_list_not_the_dialog() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.OpenAdd(group: false, parentPath: string.Empty);
+        Ui.Settle();
+        var types = window.Find<ComboBox>("AddTypeBox");
+        types.Focus();
+        types.IsDropDownOpen = true;
+        Ui.Settle();
+
+        window.PressKey(Key.Escape);
+
+        viewModel.IsAddOpen.ShouldBeTrue();
+        types.IsDropDownOpen.ShouldBeFalse();
+    });
 }

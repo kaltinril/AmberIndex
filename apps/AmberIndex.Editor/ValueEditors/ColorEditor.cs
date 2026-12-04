@@ -36,6 +36,8 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
     private bool syncingPicker;
     private Color pickerStart;
     private TokenColorSpace? shownSpace;
+    private bool shownBytes;
+    private readonly Button scaleButton;
 
     /// <summary>Creates the editor showing <paramref name="value"/>.</summary>
     public ColorEditor(TokenColor value)
@@ -66,8 +68,13 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
         alpha.ValuePreview += (_, e) => TryPreview(() => With(alpha: Math.Round(e.Value / 100, 12)));
 
         spaceText = new TextBlock { Name = "SpaceText" };
-        var spacePill = new Border { Classes = { "ve-pill" }, Child = spaceText, HorizontalAlignment = HorizontalAlignment.Right };
+        var spacePill = new Border { Classes = { "ve-pill" }, Child = spaceText, VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(spacePill, "Color space (DTCG Color Module)");
+        scaleButton = new Button { Name = "ChannelScaleButton", Classes = { "ve-scale" }, VerticalAlignment = VerticalAlignment.Center };
+        scaleButton.Click += (_, _) => SwitchScale();
+        var badges = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+        badges.Children.Add(scaleButton);
+        badges.Children.Add(spacePill);
 
         componentRow = new Grid { ColumnSpacing = 6 };
         for (var i = 0; i < components.Length; i++)
@@ -95,7 +102,7 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
             (swatchButton, EditorUi.Auto),
             (hexBox, EditorUi.Auto),
             (alpha, EditorUi.Pixels(92)),
-            (spacePill, EditorUi.Star));
+            (badges, EditorUi.Star));
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(topRow);
         panel.Children.Add(componentRow);
@@ -104,6 +111,17 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
         FormMaxWidth = 460;
         Show(value);
     }
+
+    /// <summary>Raised when the user switches the channel scale with an editor's scale button (the view saves the choice).</summary>
+    public static event EventHandler? ByteChannelsChanged;
+
+    /// <summary>
+    /// Gets or sets whether an <c>srgb</c> color's channels show as whole numbers 0 to 255 (the default, as game and UI
+    /// tools show them) rather than 0 to 1. A channel typed as a byte is stored as the byte over 255, rounded to four
+    /// decimals, so it reads back as the same byte; a channel the user does not change is never rewritten. The view sets it
+    /// from the editor's settings; an editor shown afterwards uses it.
+    /// </summary>
+    public static bool ByteChannels { get; set; } = true;
 
     /// <inheritdoc/>
     public override string TokenType => "color";
@@ -140,9 +158,11 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
         swatch.Color = shown;
         spaceText.Text = ColorSpaces.Name(value.ColorSpace);
 
-        if (shownSpace != value.ColorSpace)
+        var bytes = srgb && ByteChannels;
+        if (shownSpace != value.ColorSpace || shownBytes != bytes)
         {
             shownSpace = value.ColorSpace;
+            shownBytes = bytes;
             var meta = ColorSpaces.Components(value.ColorSpace);
             for (var i = 0; i < components.Length; i++)
             {
@@ -150,17 +170,20 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
                 components[i].Label = info.Label;
                 components[i].AccessibleName = info.Name;
                 components[i].Minimum = info.Minimum;
-                components[i].Maximum = info.Maximum;
-                components[i].Step = info.Step;
-                components[i].DragStep = info.DragStep;
+                components[i].Maximum = bytes ? 255 : info.Maximum;
+                components[i].Step = bytes ? 1 : info.Step;
+                components[i].DragStep = bytes ? 1 : info.DragStep;
             }
         }
 
+        scaleButton.Content = bytes ? "0-255" : "0-1";
+        scaleButton.IsVisible = srgb && !compact;
+        EditorUi.Describe(scaleButton, bytes ? "Channels as 0 to 255: show them as 0 to 1" : "Channels as 0 to 1: show them as 0 to 255");
         for (var i = 0; i < components.Length; i++)
         {
             if (value.GetComponent(i) is { } component)
             {
-                components[i].Value = component;
+                components[i].Value = bytes ? Math.Round(component * 255) : component;
             }
             else
             {
@@ -194,7 +217,9 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
 
     private TokenColor WithComponent(int index, NumberFieldEventArgs e)
     {
-        double? component = e.IsNone ? null : ColorSpaces.Components(TypedValue.ColorSpace)[index].IsHue ? ColorSpaces.WrapHue(e.Value) : e.Value;
+        double? component = e.IsNone ? null
+            : shownBytes ? Channel((byte)Math.Clamp(Math.Round(e.Value), 0, 255))
+            : ColorSpaces.Components(TypedValue.ColorSpace)[index].IsHue ? ColorSpaces.WrapHue(e.Value) : e.Value;
         return Rebuild(
             TypedValue.ColorSpace,
             index == 0 ? component : TypedValue.Component0,
@@ -297,6 +322,13 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
         }
 
         TryCommit(() => FromBytes(color.R, color.G, color.B, color.A == pickerStart.A ? TypedValue.Alpha : Channel(color.A)));
+    }
+
+    private void SwitchScale()
+    {
+        ByteChannels = !ByteChannels;
+        Show(TypedValue);
+        ByteChannelsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void ConvertToSrgb()

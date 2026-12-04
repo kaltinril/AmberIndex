@@ -94,7 +94,16 @@ internal sealed class SnapshotScript
         {
             viewModel.AddName = token;
             viewModel.AddType = TokenType ?? string.Empty;
-            viewModel.AddValue = TokenValue ?? string.Empty;
+
+            // As typed into the type's form editor where it has one, else into the raw JSON box.
+            if (TokenValue is { } value && TypedValues.Read(viewModel.AddEffectiveType, value) is { } typed)
+            {
+                viewModel.AddTypedValue = typed;
+            }
+            else
+            {
+                viewModel.AddValue = TokenValue ?? string.Empty;
+            }
             viewModel.AddDescription = TokenDescription ?? string.Empty;
             viewModel.AddTokenCommand.Execute(null);
         }

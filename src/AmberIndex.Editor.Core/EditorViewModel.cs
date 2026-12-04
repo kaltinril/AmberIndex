@@ -28,9 +28,12 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     private const long MaxExactInteger = 1L << 53;
     private const string UntitledName = "untitled.tokens.json";
 
-    // The user picked the file, so the loader's 16 MB default, a guard against untrusted input, would only open a large
-    // file empty; the editor allows far more.
-    private const long MaxFileSize = 256L * 1024 * 1024;
+    /// <summary>
+    /// The largest file the editor opens, in bytes (256 MB): the user picked the file, so the loader's 16 MB default, a
+    /// guard against untrusted input, would only open a large file empty. A head that reads a file itself (a dropped file
+    /// in the browser) checks it against this first.
+    /// </summary>
+    public const long MaxFileSize = 256L * 1024 * 1024;
     private static readonly JsonDocumentOptions LenientJson = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
     private const NumberStyles IntegerStyle = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign;
 
@@ -53,6 +56,11 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     private bool refreshPending;
     private bool deferVisibleNodes;
     private bool visibleNodesStale;
+    private byte[]? bytes;
+    private TokenDocument? bytesDocument;
+    private int bytesVersion = -1;
+    private TokenDocument? referencesDocument;
+    private int referencesVersion = -1;
 
     /// <summary>Creates the view model.</summary>
     /// <param name="fileAccess">How the head lets the user pick files.</param>
@@ -457,9 +465,10 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
 
     // Applies a structural or metadata edit and replaces the tree once whether or not the set raised an event: adding or
     // deleting an empty group, or changing a description, changes no resolved value, so the set raises none.
-    private bool Structural(string description, Func<TokenEditResult> edit, string? selectedPath, string? fallbackPath, HashSet<string> expandedPaths)
+    private bool Structural(string description, Func<TokenEditResult> edit, string? selectedPath, string? fallbackPath, HashSet<string> expandedPaths, string? stepBefore = null, string? stepAfter = null)
     {
-        var result = Edit(description, edit);
+        stepSelectionAfter = stepAfter;
+        var result = Edit(description, edit, stepBefore);
         refreshPending = false;
         if (result.Error is { } error)
         {
@@ -501,7 +510,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
             if (document.Version != dirtyCheckedVersion)
             {
                 dirtyCheckedVersion = document.Version;
-                dirtyChecked = savedBytes is null || !document.ToUtf8Bytes().AsSpan().SequenceEqual(savedBytes);
+                dirtyChecked = savedBytes is null || !CurrentBytes(document).AsSpan().SequenceEqual(savedBytes);
             }
 
             return dirtyChecked;
@@ -624,7 +633,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         string? written;
         try
         {
-            content = document.ToUtf8Bytes();
+            content = CurrentBytes(document);
             written = saveAs
                 ? await fileAccess.SaveAsAsync(name, content, cancellationToken).ConfigureAwait(true)
                 : await fileAccess.SaveAsync(name, content, cancellationToken).ConfigureAwait(true) ? name : null;
@@ -658,7 +667,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     private void Show(TokenDocument? document, string? name, bool untitled)
     {
         savedVersion = document?.Version ?? 0;
-        savedBytes = document?.ToUtf8Bytes();
+        savedBytes = document is null ? null : CurrentBytes(document);
         dirtyCheckedVersion = -1;
         Document = document;
         FileName = name;
@@ -722,9 +731,9 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         RaiseIfDirtyChanged();
     }
 
-    // Applies an edit as one undo step. An edit made of several library edits that is refused part way gets the text it
-    // started from back, so it applies whole or not at all.
-    private TokenEditResult Edit(string description, Func<TokenEditResult> edit)
+    // Applies an edit as one undo step, recorded with the selection it started from, or with stepSelection, the token an
+    // edit addressed by path changes, so undoing it shows that token. A library edit is refused whole, leaving the text.
+    private TokenEditResult Edit(string description, Func<TokenEditResult> edit, string? stepSelection = null)
     {
         var document = OpenDocument();
         if (document.Version != historyVersion)
@@ -732,19 +741,15 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
             ClearHistory();
         }
 
-        var before = document.ToUtf8Bytes();
+        var before = CurrentBytes(document);
         var version = document.Version;
-        var selectedBefore = selectedNode?.Path;
+        var selectedBefore = stepSelection ?? selectedNode?.Path;
         var expandedBefore = ExpandedPaths();
         TokenEditResult result;
         editing = true;
         try
         {
             result = edit();
-            if (result.Error is not null && document.Version != version)
-            {
-                tokens.Reload(0, new MemoryStream(before, writable: false));
-            }
         }
         finally
         {
@@ -754,10 +759,24 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
 
         if (result.Error is null && document.Version != version)
         {
-            Record(description, before, document.ToUtf8Bytes(), selectedBefore, expandedBefore);
+            Record(description, before, CurrentBytes(document), selectedBefore, expandedBefore);
         }
 
         return result;
+    }
+
+    // The document's bytes at its current version, copied once per version: an edit, its undo record and the unsaved
+    // check all read the same text.
+    private byte[] CurrentBytes(TokenDocument document)
+    {
+        if (!ReferenceEquals(document, bytesDocument) || document.Version != bytesVersion || bytes is null)
+        {
+            bytes = document.ToUtf8Bytes();
+            bytesDocument = document;
+            bytesVersion = document.Version;
+        }
+
+        return bytes;
     }
 
     // Replaces the tree from the set's current listing, so the old listing (and the state of the set it keeps alive) is
@@ -794,8 +813,15 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         orderedNodes = nextOrdered;
         roots = nextRoots;
 
-        // Built when first asked for, from this listing, so it describes the state the tree shows.
-        references = new Lazy<ReferenceIndex>(() => ReferenceIndex.Build(listing));
+        // Built when first asked for, from this listing, so it describes the state the tree shows; once per version of the
+        // document, however often the tree is rebuilt.
+        if (!ReferenceEquals(referencesDocument, Document) || referencesVersion != (Document?.Version ?? -1))
+        {
+            references = new Lazy<ReferenceIndex>(() => ReferenceIndex.Build(listing));
+            referencesDocument = Document;
+            referencesVersion = Document?.Version ?? -1;
+        }
+
         var filtered = ApplyFilter();
         visibleNodes = ListVisibleNodes();
         OnPropertyChanged(nameof(Errors));
@@ -843,7 +869,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         var previousNode = selectedNode;
         var previousDetails = Details;
         selectedNode = node;
-        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node), references, Document) : null;
+        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node), references, Document is null ? null : OwnTypeAt) : null;
         if (!ReferenceEquals(previousNode, node))
         {
             OnPropertyChanged(nameof(SelectedNode));

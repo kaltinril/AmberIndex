@@ -3,6 +3,7 @@ namespace AmberIndex.Editor.Web;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using AmberIndex.Editor.Core;
 using AmberIndex.Editor.Shell;
 using Avalonia;
 using Avalonia.Browser;
@@ -16,6 +17,8 @@ using Avalonia.Platform.Storage;
 /// </summary>
 internal static class Program
 {
+    // A dropped file is read here, so it is held to the size the editor opens before any of it is read, and while it is
+    // read when the browser does not report a size.
     private static async Task<bool> OpenDroppedAsync(IStorageItem item, PickerFileAccess files, MainViewModel viewModel)
     {
         if (item is not IStorageFile file)
@@ -23,14 +26,35 @@ internal static class Program
             return false;
         }
 
+        var properties = await file.GetBasicPropertiesAsync();
+        if (properties.Size is { } size && size > (ulong)EditorViewModel.MaxFileSize)
+        {
+            TooLarge(viewModel, file.Name);
+            return false;
+        }
+
         using var content = new MemoryStream();
         await using (var stream = await file.OpenReadAsync())
         {
-            await stream.CopyToAsync(content);
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(buffer)) > 0)
+            {
+                if (content.Length + read > EditorViewModel.MaxFileSize)
+                {
+                    TooLarge(viewModel, file.Name);
+                    return false;
+                }
+
+                content.Write(buffer, 0, read);
+            }
         }
 
         return await files.OpenDroppedAsync(new PickedFile(file.Name, content.ToArray(), null), viewModel.OpenAsync);
     }
+
+    private static void TooLarge(MainViewModel viewModel, string name) =>
+        viewModel.Toasts.Show(ToastKind.Error, name + " is larger than the " + (EditorViewModel.MaxFileSize / (1024 * 1024)) + " MB the editor opens.");
 
     private static Task Main() => AppBuilder.Configure<App>()
         .WithInterFont()

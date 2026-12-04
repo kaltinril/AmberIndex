@@ -235,6 +235,7 @@ public sealed partial class MainViewModel
 
         var effective = AddEffectiveType;
         AddTypedValue = TypedValues.DefaultJson(effective) is { } json ? TypedValues.Read(effective, json) : null;
+        AddValue = string.Empty;
         OnPropertyChanged(nameof(AddEffectiveType));
         if (selectedAddTypeChoice?.Value != NullIfEmpty(addType))
         {
@@ -253,7 +254,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(EditSectionMessage));
     }
 
-    // The value written: the alias, else raw JSON typed for a type with no form editor, else the form editor's value.
+    // The value written: the alias, else the form editor's value, else raw JSON typed for a type with no form editor.
     private string AddValueJson()
     {
         if (addValueIsAlias)
@@ -261,12 +262,8 @@ public sealed partial class MainViewModel
             return addAliasTarget is null ? string.Empty : "{" + addAliasTarget + "}";
         }
 
-        if (AddValue.Trim().Length > 0)
-        {
-            return AddValue;
-        }
-
-        return addTypedValue is { } typed ? TypedValues.ToJson(typed) : string.Empty;
+        // Raw JSON counts only while its box is shown: a type with a form editor writes the form's value.
+        return addTypedValue is { } typed ? TypedValues.ToJson(typed) : AddValue;
     }
 
     private void AddToken()

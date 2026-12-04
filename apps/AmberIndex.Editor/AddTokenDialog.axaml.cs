@@ -106,6 +106,12 @@ public sealed partial class AddTokenDialog : UserControl
 
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
+            // An open list or an alias search with text takes Escape first.
+            if (AddTypeBox.IsDropDownOpen || !string.IsNullOrEmpty(AddAliasPicker.SearchBox.Text) && AddAliasPicker.IsKeyboardFocusWithin)
+            {
+                return;
+            }
+
             vm.CloseAdd();
             e.Handled = true;
         }

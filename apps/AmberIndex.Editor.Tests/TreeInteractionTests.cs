@@ -237,4 +237,56 @@ public sealed class TreeInteractionTests
 
     private static TextBox InlineRenameBox(MainWindow window) =>
         window.Find<ListBox>("TokenTree").GetVisualDescendants().OfType<TextBox>().Single(b => b.Name == "InlineRename" && b.IsEffectivelyVisible);
+
+
+    [Fact]
+    public Task Clicking_away_from_an_inline_rename_leaves_the_keyboard_where_it_went() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy.Speed");
+        Ui.Settle();
+        FocusSelectedRow(window, viewModel);
+        window.PressKey(Key.F2);
+
+        window.Click(window.Find<TextBox>("SearchBox"));
+
+        window.Find<TextBox>("SearchBox").IsFocused.ShouldBeTrue();
+    });
+
+    [Fact]
+    public Task An_inline_rename_whose_row_scrolls_away_is_written_not_lost() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync(MainViewTests.BigFile(500));
+        viewModel.Editor.Select("Big.t300");
+        Ui.Settle();
+        FocusSelectedRow(window, viewModel);
+        window.PressKey(Key.F2);
+        InlineRenameBox(window).Text = "renamed";
+
+        var tree = window.Find<ListBox>("TokenTree");
+        tree.ScrollIntoView(viewModel.Editor.VisibleNodes[1]);
+        Ui.Settle();
+
+        viewModel.Editor.Select("Big.renamed").ShouldBeTrue();
+    });
+
+    [Fact]
+    public Task A_toast_s_Undo_undoes_only_its_own_step() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy.Spread");
+        Ui.Settle();
+        viewModel.DeleteSelected().ShouldBeTrue();
+        var first = viewModel.Toasts.Items.Single(t => t.HasAction);
+        viewModel.Undo().ShouldBeTrue();
+        viewModel.Editor.Select("Enemy.Spread");
+        viewModel.DeleteSelected().ShouldBeTrue();
+        var deletedAgain = Bytes(viewModel);
+
+        first.RunAction();
+        Ui.Settle();
+
+        Bytes(viewModel).ShouldBe(deletedAgain);
+        viewModel.Toasts.Items.ShouldContain(t => t.IsWarning);
+    });
 }

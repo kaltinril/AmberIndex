@@ -14,7 +14,13 @@ internal static class WrittenJson
     /// <summary>Parses the document's current text leniently, as the reader's default does; null when it is not JSON.</summary>
     public static JsonDocument? Parse(TokenDocument document)
     {
-        ReadOnlyMemory<byte> utf8 = document.ToUtf8Bytes();
+        return Parse(document.ToUtf8Bytes());
+    }
+
+    /// <summary>Parses a document's text leniently, as the reader's default does; null when it is not JSON.</summary>
+    public static JsonDocument? Parse(byte[] text)
+    {
+        ReadOnlyMemory<byte> utf8 = text;
         if (utf8.Span.StartsWith("﻿"u8))
         {
             utf8 = utf8[3..];

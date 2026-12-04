@@ -79,3 +79,13 @@ public sealed class AliasCandidate
     /// <summary>Gets what a screen reader says for the row.</summary>
     public string AccessibleName => Path + ", " + Type + ", " + Value;
 }
+
+/// <summary>A rename by path: the item's old and new dot paths.</summary>
+public sealed class RenamedEventArgs(string oldPath, string newPath) : EventArgs
+{
+    /// <summary>Gets the path before the rename.</summary>
+    public string OldPath { get; } = oldPath;
+
+    /// <summary>Gets the path after the rename.</summary>
+    public string NewPath { get; } = newPath;
+}
