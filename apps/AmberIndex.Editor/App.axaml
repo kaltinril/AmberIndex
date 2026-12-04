@@ -18,6 +18,7 @@
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://AmberIndex.Editor/Themes/EditorStyles.axaml" />
+    <StyleInclude Source="avares://AmberIndex.Editor/ValueEditors/ValueEditorStyles.axaml" />
   </Application.Styles>
 
   <Application.Resources>
