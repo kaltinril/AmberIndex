@@ -179,7 +179,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
 
     /// <summary>
     /// Gets why the last edit (a value, metadata or structure edit) was refused, to show the user: the library's message,
-    /// or the editor's own for text the number field or <see cref="EditTypedValue"/> does not take; <see langword="null"/>
+    /// or the editor's own for text the number field or <see cref="EditTypedValue(object)"/> does not take; <see langword="null"/>
     /// when it applied, or after a new selection.
     /// </summary>
     public string? EditMessage { get; private set; }
@@ -308,10 +308,11 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
             result = Edit(EditVerb + path, () => document.SetRawValue(path, text));
         }
 
-        return ValueEdited(result, path);
+        return ValueEdited(result);
     }
 
-    private bool ValueEdited(TokenEditResult result, string path)
+    // The tree keeps the selection, which a typed value edited for another path (EditTypedValue(string, object)) leaves alone.
+    private bool ValueEdited(TokenEditResult result)
     {
         if (result.Error is { } error)
         {
@@ -323,7 +324,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         if (refreshPending)
         {
             refreshPending = false;
-            Rebuild(path, ExpandedPaths());
+            Rebuild(selectedNode?.Path, ExpandedPaths());
         }
 
         RaiseIfDirtyChanged();
@@ -842,7 +843,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         var previousNode = selectedNode;
         var previousDetails = Details;
         selectedNode = node;
-        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node), references) : null;
+        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node), references, Document) : null;
         if (!ReferenceEquals(previousNode, node))
         {
             OnPropertyChanged(nameof(SelectedNode));

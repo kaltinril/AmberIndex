@@ -9,7 +9,7 @@ namespace AmberIndex.Editor.Tests;
 
 /// <summary>
 /// F04.6 through the view: typing into the editor's boxes and clicking its buttons gives the same bytes as the library
-/// call the edit stands for.
+/// call the edit stands for. The raw JSON value box is under the inspector's Advanced section.
 /// </summary>
 public sealed class EditThroughViewTests
 {
@@ -21,6 +21,7 @@ public sealed class EditThroughViewTests
         await viewModel.Editor.OpenAsync(TestContext.Current.CancellationToken);
         viewModel.Editor.Select("Enemy.Speed");
         Ui.Settle();
+        OpenAdvanced(window);
 
         window.Type(window.Find<TextBox>("ValueBox"), "140");
         window.Click(window.Find<Button>("ApplyButton"));
@@ -39,6 +40,7 @@ public sealed class EditThroughViewTests
         await viewModel.Editor.OpenAsync(TestContext.Current.CancellationToken);
         viewModel.Editor.Select("Enemy.Spread");
         Ui.Settle();
+        OpenAdvanced(window);
 
         window.Type(window.Find<TextBox>("ValueBox"), "{Enemy.Speed}");
         window.Click(window.Find<Button>("ApplyButton"));
@@ -57,6 +59,7 @@ public sealed class EditThroughViewTests
         var before = viewModel.Editor.Document.ShouldNotBeNull().ToUtf8Bytes();
         viewModel.Editor.Select("Enemy.Speed");
         Ui.Settle();
+        OpenAdvanced(window);
 
         window.Type(window.Find<TextBox>("ValueBox"), "fast");
         window.Click(window.Find<Button>("ApplyButton"));
@@ -68,7 +71,7 @@ public sealed class EditThroughViewTests
     });
 
     [Fact]
-    public Task Adding_a_token_through_the_form_gives_the_bytes_of_AddToken_and_selects_it() => Headless.Run(async () =>
+    public Task Adding_a_token_through_the_dialog_gives_the_bytes_of_AddToken_and_selects_it() => Headless.Run(async () =>
     {
         var viewModel = new MainViewModel(new FakeFileAccess().Returns("game.tokens.json", Fixtures.Game));
         var window = Ui.ShowWindow(viewModel);
@@ -76,16 +79,18 @@ public sealed class EditThroughViewTests
         viewModel.Editor.Select("Enemy");
         Ui.Settle();
 
+        window.Click(window.Find<Button>("AddButton"));
         window.Type(window.Find<TextBox>("AddNameBox"), "Jump");
-        window.Type(window.Find<TextBox>("AddValueBox"), "300");
+        var number = window.Find<ContentControl>("AddValueHost").Content.ShouldBeOfType<AmberIndex.Editor.ValueEditors.NumberEditor>();
+        window.Type(number.Field.TextBox, "300");
         window.Type(window.Find<TextBox>("AddDescriptionBox"), "Jump height");
-        window.Click(window.Find<Button>("AddTokenButton"));
+        window.Click(window.Find<Button>("AddConfirmButton"));
 
         var expected = TokenDocument.Load(Encoding.UTF8.GetBytes(Fixtures.Game));
         expected.AddToken("Enemy.Jump", null, "300", "Jump height").Error.ShouldBeNull();
         viewModel.Editor.Document.ShouldNotBeNull().ToUtf8Bytes().ShouldBe(expected.ToUtf8Bytes());
         viewModel.Editor.SelectedNode.ShouldNotBeNull().Path.ShouldBe("Enemy.Jump");
-        window.Find<TextBox>("AddNameBox").Text.ShouldBeNullOrEmpty();
+        viewModel.IsAddOpen.ShouldBeFalse();
     });
 
     [Fact]
@@ -98,7 +103,7 @@ public sealed class EditThroughViewTests
         Ui.Settle();
 
         window.Type(window.Find<TextBox>("RenameBox"), "Pace");
-        window.Click(window.Find<Button>("RenameButton"));
+        window.PressKey(Avalonia.Input.Key.Enter);
 
         var expected = new TokenSet();
         var document = TokenDocument.Load(Encoding.UTF8.GetBytes(Fixtures.Game));
@@ -144,4 +149,10 @@ public sealed class EditThroughViewTests
         window.Find<TextBlock>("StatusText").Text.ShouldBe("Could not save: The disk is full.");
         viewModel.Editor.IsDirty.ShouldBeTrue();
     });
+
+    private static void OpenAdvanced(Window window)
+    {
+        window.Find<Expander>("AdvancedExpander").IsExpanded = true;
+        Ui.Settle();
+    }
 }

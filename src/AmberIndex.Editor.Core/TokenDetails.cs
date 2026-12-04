@@ -10,6 +10,7 @@ public sealed class TokenDetails
 {
     private readonly Lazy<ReferenceIndex> references;
     private IReadOnlyList<string>? usedBy;
+    private Lazy<string?>? ownType;
 
     private TokenDetails(TokenInfo info, string? value, double? number, TokenColor? color, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references)
     {
@@ -90,6 +91,13 @@ public sealed class TokenDetails
     /// <summary>Gets the token's determined type or the group's own, or null when there is none.</summary>
     public string? Type { get; }
 
+    /// <summary>
+    /// Gets the <c>$type</c> the token or group writes itself, apart from one it takes from a group or an alias, for a type
+    /// picker's "inherit" choice; null when it writes none, or exists only through <c>$extends</c>. Read from the
+    /// document's text when first asked for.
+    /// </summary>
+    public string? OwnType => ownType?.Value;
+
     /// <summary>Gets what the token's value resolves to; <see cref="TokenValueKind.Raw"/> for a group.</summary>
     public TokenValueKind Kind { get; }
 
@@ -144,7 +152,7 @@ public sealed class TokenDetails
     /// <see cref="TokenFontFamily"/>, <see cref="TokenFontWeight"/>, <see cref="TokenCubicBezier"/>,
     /// <see cref="TokenStrokeStyle"/>, <see cref="TokenBorder"/>, <see cref="TokenShadow"/>, <see cref="TokenGradient"/>,
     /// <see cref="TokenTransition"/> or <see cref="TokenTypography"/>, the kinds
-    /// <see cref="EditorViewModel.EditTypedValue"/> takes. Null for a group, a token in error, and a token of a type kept
+    /// <see cref="EditorViewModel.EditTypedValue(object)"/> takes. Null for a group, a token in error, and a token of a type kept
     /// as raw JSON.
     /// </summary>
     public object? TypedValue { get; private init; }
@@ -175,18 +183,26 @@ public sealed class TokenDetails
     // A number token's resolved value, which Value shows as text; null otherwise.
     internal double? Number { get; }
 
-    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references)
+    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references, TokenDocument? document)
     {
         double? resolved = info.Kind == TokenValueKind.Number && set.TryGetDouble(info.Path, out var number) ? number : null;
+        var path = info.Path;
         return new TokenDetails(info, ShownValue(set, info), resolved, ColorOf(set, info), errors, references)
         {
             TypedValue = info.IsGroup || info.IsInError ? null : TypedValueOf(set, info),
             Uses = Chain(set, info),
+            ownType = document is null || info.IsInherited ? null : new Lazy<string?>(() => OwnTypeOf(document, path)),
         };
     }
 
+    private static string? OwnTypeOf(TokenDocument document, string path)
+    {
+        using var written = WrittenJson.Parse(document);
+        return written is not null && WrittenJson.TryFind(written.RootElement, path, out var item) ? WrittenJson.OwnString(item, "$type") : null;
+    }
+
     // The reads return false for a group's path and for a token in error with no value.
-    private static string? ShownValue(TokenSet set, TokenInfo info)
+    internal static string? ShownValue(TokenSet set, TokenInfo info)
     {
         if (info.Kind == TokenValueKind.Number)
         {

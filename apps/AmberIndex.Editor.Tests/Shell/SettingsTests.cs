@@ -16,7 +16,7 @@ public sealed class SettingsTests
         settings.Window.ShouldBeNull();
         settings.TreePaneWidth.ShouldBeNull();
         settings.ProblemsPaneHeight.ShouldBeNull();
-        settings.ProblemsOpen.ShouldBeFalse();
+        settings.ProblemsOpen.ShouldBeTrue();
         settings.LastDirectory.ShouldBeNull();
         settings.RecentFiles.Paths.ShouldBeEmpty();
     }
@@ -30,7 +30,7 @@ public sealed class SettingsTests
         settings.Window = new WindowPlacement(-1200, 40, 1024.5, 700, IsMaximized: true);
         settings.TreePaneWidth = 412;
         settings.ProblemsPaneHeight = 180.25;
-        settings.ProblemsOpen = true;
+        settings.ProblemsOpen = false;
         settings.LastDirectory = "C:/games/tokens";
         settings.RecentFiles.Add("C:/games/a.tokens.json");
         settings.RecentFiles.Add("C:/games/\"quoted\" \u00e9.tokens.json");
@@ -42,7 +42,7 @@ public sealed class SettingsTests
         reloaded.Window.ShouldBe(new WindowPlacement(-1200, 40, 1024.5, 700, IsMaximized: true));
         reloaded.TreePaneWidth.ShouldBe(412);
         reloaded.ProblemsPaneHeight.ShouldBe(180.25);
-        reloaded.ProblemsOpen.ShouldBeTrue();
+        reloaded.ProblemsOpen.ShouldBeFalse();
         reloaded.LastDirectory.ShouldBe("C:/games/tokens");
         reloaded.RecentFiles.Paths.ShouldBe(["C:/games/\"quoted\" \u00e9.tokens.json", "C:/games/a.tokens.json"]);
     }
@@ -56,7 +56,7 @@ public sealed class SettingsTests
         settings.Save();
         file.Writes.ShouldBe(0);
 
-        settings.ProblemsOpen = true;
+        settings.ProblemsOpen = false;
         settings.Save();
         settings.Save();
         file.Writes.ShouldBe(1);
@@ -75,7 +75,7 @@ public sealed class SettingsTests
 
         settings.Theme.ShouldBe(EditorTheme.System);
         settings.Window.ShouldBeNull();
-        settings.ProblemsOpen.ShouldBeFalse();
+        settings.ProblemsOpen.ShouldBeTrue();
         settings.RecentFiles.Paths.ShouldBeEmpty();
     }
 
@@ -111,7 +111,7 @@ public sealed class SettingsTests
     {
         var file = new InMemorySettingsFile { Content = "{\"future.setting\": \"on\"}" };
         var settings = new EditorSettings(new JsonSettingsStore(file));
-        settings.ProblemsOpen = true;
+        settings.ProblemsOpen = false;
         settings.Save();
 
         new JsonSettingsStore(file).Get("future.setting").ShouldBe("on");

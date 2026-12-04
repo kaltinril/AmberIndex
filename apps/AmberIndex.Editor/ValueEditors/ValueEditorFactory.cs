@@ -70,8 +70,8 @@ public static class ValueEditorFactory
         _ => null,
     };
 
-    // True when the written value parses and holds no alias string and no $ref member at any depth.
-    private static bool IsPlainValue(string writtenJson)
+    /// <summary>Returns whether the written value parses and holds no alias string and no <c>$ref</c> member at any depth.</summary>
+    internal static bool IsPlainValue(string writtenJson)
     {
         try
         {

@@ -4,8 +4,8 @@ using System.Runtime.InteropServices.JavaScript;
 
 /// <summary>
 /// The JavaScript half of the browser's shell (<c>wwwroot/shell.js</c>, registered under this module name by
-/// <c>main.js</c>): local storage for the settings, whether the page runs on a Mac, and the shortcuts whose browser
-/// defaults the page prevents.
+/// <c>main.js</c>): local storage for the settings, whether the page runs on a Mac, the shortcuts whose browser
+/// defaults the page prevents, and the tab's title.
 /// </summary>
 internal static partial class BrowserShell
 {
@@ -22,6 +22,10 @@ internal static partial class BrowserShell
     /// <summary>Gets whether the page runs on a Mac (Cmd shortcuts).</summary>
     [JSImport("isMac", Module)]
     public static partial bool IsMac();
+
+    /// <summary>Sets the tab's title (<c>document.title</c>).</summary>
+    [JSImport("setTitle", Module)]
+    public static partial void SetTitle(string title);
 
     /// <summary>Prevents the browser's defaults of these shortcuts (<c>ctrl+s</c>, <c>meta+p</c>), replacing the last list.</summary>
     [JSImport("setReservedShortcuts", Module)]

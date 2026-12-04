@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
 using AmberIndex.Editor.Tests.Support;
+using AmberIndex.Editor.ValueEditors;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -53,8 +54,10 @@ public sealed class MainViewTests
 
         viewModel.Editor.SelectedNode.ShouldNotBeNull().Path.ShouldBe("Enemy.Speed");
         window.Find<SelectableTextBlock>("DetailsPath").Text.ShouldBe("Enemy.Speed");
-        window.Find<SelectableTextBlock>("DetailsValue").Text.ShouldBe("120");
-        window.Find<TextBlock>("DetailsDescription").Text.ShouldBe("Walk speed in pixels per second");
+        window.Find<ContentControl>("ValueEditorHost").Content.ShouldBeOfType<NumberEditor>().Field.TextBox.Text.ShouldBe("120");
+        window.Find<TextBox>("DescriptionBox").Text.ShouldBe("Walk speed in pixels per second");
+        window.Find<Expander>("AdvancedExpander").IsExpanded = true;
+        Ui.Settle();
         window.Find<TextBox>("ValueBox").Text.ShouldBe("120");
     });
 
@@ -68,8 +71,10 @@ public sealed class MainViewTests
         viewModel.Editor.Select("Enemy.Run").ShouldBeTrue();
         Ui.Settle();
 
-        window.Find<SelectableTextBlock>("DetailsAlias").Text.ShouldBe("{Enemy.Speed}");
-        window.Find<SelectableTextBlock>("DetailsValue").Text.ShouldBe("120");
+        window.Find<TextBlock>("AliasChipText").Text.ShouldBe("{Enemy.Speed}");
+        window.Find<TextBlock>("ResolvedValueText").Text.ShouldBe("120");
+        window.Find<Expander>("AdvancedExpander").IsExpanded = true;
+        Ui.Settle();
         window.Find<TextBox>("ValueBox").Text.ShouldBe("{Enemy.Speed}");
     });
 

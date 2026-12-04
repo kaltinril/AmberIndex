@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using AmberIndex.Editor.Core;
+using AmberIndex.Editor.Shell;
 using Avalonia.Threading;
 
 /// <summary>
@@ -19,10 +20,13 @@ using Avalonia.Threading;
 /// <remarks>
 /// It owns no file I/O: the host passes the <see cref="IFileAccess"/> that opens and saves files (the desktop file
 /// system, the browser's picker), and the view model is itself the <see cref="IUserPrompt"/>, shown as a card over the
-/// view, so the same question serves the toolbar's Close, New and Open and the desktop window's close button.
+/// view, so the same question serves the toolbar's Close, New and Open and the desktop window's close button. What an
+/// edit did, or why it was refused, is told through <see cref="Toasts"/>.
 /// </remarks>
-public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
+public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
 {
+    private const string ProductName = "AmberIndex Editor";
+
     private readonly DelegateCommand saveCommand;
     private readonly DelegateCommand saveAsCommand;
     private readonly DelegateCommand closeCommand;
@@ -31,6 +35,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
     private readonly DelegateCommand deleteCommand;
     private readonly DelegateCommand addTokenCommand;
     private readonly DelegateCommand addGroupCommand;
+    private readonly DelegateCommand undoCommand;
+    private readonly DelegateCommand redoCommand;
     private TaskCompletionSource<bool>? pendingPrompt;
     private CancellationTokenRegistration promptCancellation;
     private string? fileNote;
@@ -50,12 +56,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
     private string? jumpedPath;
     private bool jumping;
 
-    /// <summary>Creates the view model.</summary>
+    /// <summary>Creates the view model, with toasts timed on the UI thread.</summary>
     /// <param name="fileAccess">How the host opens and saves token files.</param>
     /// <exception cref="ArgumentNullException"><paramref name="fileAccess"/> is <see langword="null"/>.</exception>
     public MainViewModel(IFileAccess fileAccess)
+        : this(fileAccess, DispatcherShellScheduler.Instance)
+    {
+    }
+
+    /// <summary>Creates the view model with the clock its toasts are timed by (a fake one in tests).</summary>
+    internal MainViewModel(IFileAccess fileAccess, IShellScheduler scheduler)
     {
         ArgumentNullException.ThrowIfNull(fileAccess);
+        ArgumentNullException.ThrowIfNull(scheduler);
+        Toasts = new ToastQueue(scheduler);
         Editor = new EditorViewModel(fileAccess, this);
         Editor.PropertyChanged += OnEditorChanged;
 
@@ -65,10 +79,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
         saveAsCommand = new DelegateCommand(() => Run(() => SaveAsync(saveAs: true)), CanSave);
         closeCommand = new DelegateCommand(() => Run(CloseFileAsync), () => HasFile);
         applyCommand = new DelegateCommand(Apply, () => CanEditValue);
-        renameCommand = new DelegateCommand(Rename, () => HasSelection);
-        deleteCommand = new DelegateCommand(Delete, () => HasSelection);
+        renameCommand = new DelegateCommand(RenameFromBox, () => HasSelection);
+        deleteCommand = new DelegateCommand(DeleteFromButton, () => HasSelection);
         addTokenCommand = new DelegateCommand(AddToken, () => CanAdd);
         addGroupCommand = new DelegateCommand(AddGroup, () => CanAdd);
+        undoCommand = new DelegateCommand(() => Undo(), () => Editor.CanUndo);
+        redoCommand = new DelegateCommand(() => Redo(), () => Editor.CanRedo);
         DiscardCommand = new DelegateCommand(() => AnswerPrompt(true));
         KeepCommand = new DelegateCommand(() => AnswerPrompt(false));
     }
@@ -78,6 +94,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
 
     /// <summary>Gets the editor core's view model: the open file, its tree, the selection, its details and problems.</summary>
     public EditorViewModel Editor { get; }
+
+    /// <summary>Gets the toasts: what an edit or a save did, or why it was refused, some with an Undo.</summary>
+    public ToastQueue Toasts { get; }
+
+    /// <summary>Gets the command that undoes the last edit.</summary>
+    public ICommand UndoCommand => undoCommand;
+
+    /// <summary>Gets the command that redoes the last undone edit.</summary>
+    public ICommand RedoCommand => redoCommand;
+
+    /// <summary>
+    /// Gets the window's (and the browser tab's) title: the open file's name, marked with <c>*</c> while it has unsaved
+    /// changes, then the product; only the product with no file open.
+    /// </summary>
+    public string WindowTitle => Editor.FileName is { } name ? name + (Editor.IsDirty ? "*" : string.Empty) + " - " + ProductName : ProductName;
 
     /// <summary>Gets the command that starts a new file, asking first about unsaved changes.</summary>
     public ICommand NewCommand { get; }
@@ -202,7 +233,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
     public string AddType
     {
         get => addType;
-        set => Set(ref addType, value ?? string.Empty, nameof(AddType));
+        set
+        {
+            if (addType == (value ?? string.Empty))
+            {
+                return;
+            }
+
+            addType = value ?? string.Empty;
+            OnPropertyChanged(nameof(AddType));
+            OnAddTypeChanged();
+        }
     }
 
     /// <summary>Gets or sets the add form's value.</summary>
@@ -399,11 +440,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
         {
             var saved = await (saveAs ? Editor.SaveAsAsync() : Editor.SaveAsync()).ConfigureAwait(true);
             SetFileNote(saved ? "Saved" : "Not saved", isError: false);
+            if (saved)
+            {
+                Toasts.Show(ToastKind.Success, "Saved " + Editor.FileName);
+            }
+
             return saved;
         }
         catch (Exception exception) when (IsRecoverable(exception))
         {
             SetFileNote("Could not save: " + exception.Message, isError: true);
+            Toasts.Show(ToastKind.Error, "Could not save: " + exception.Message);
             return false;
         }
     }
@@ -441,63 +488,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
 
     private bool CanSave() => HasFile && !Editor.IsSaving;
 
-    private void Apply()
-    {
-        MessageAt(add: false);
-        Edited(Editor.EditValue(ValueText));
-    }
-
-    private void Rename()
-    {
-        MessageAt(add: false);
-        Edited(Editor.RenameSelected(RenameText));
-    }
-
-    private void Delete()
-    {
-        MessageAt(add: false);
-        Edited(Editor.DeleteSelected());
-    }
-
-    private void AddToken()
-    {
-        MessageAt(add: true);
-        if (Edited(Editor.AddToken(AddName, AddType, AddValue, AddDescription)))
-        {
-            AddName = string.Empty;
-            AddValue = string.Empty;
-            AddDescription = string.Empty;
-        }
-    }
-
-    private void AddGroup()
-    {
-        MessageAt(add: true);
-        if (Edited(Editor.AddGroup(AddName)))
-        {
-            AddName = string.Empty;
-        }
-    }
-
-    // A refusal from another section may carry the same message, which raises no change of its own.
-    private void MessageAt(bool add)
-    {
-        messageAtAdd = add;
-        OnPropertyChanged(nameof(EditSectionMessage));
-        OnPropertyChanged(nameof(AddSectionMessage));
-    }
-
-    // An applied edit replaces the last save's outcome, a failure included, with the file's state.
-    private bool Edited(bool applied)
-    {
-        if (applied)
-        {
-            SetFileNote(null, isError: false);
-        }
-
-        return applied;
-    }
-
     private void AnswerPrompt(bool discard)
     {
         var prompt = pendingPrompt;
@@ -527,10 +517,27 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
         {
             case nameof(EditorViewModel.FileName) or nameof(EditorViewModel.IsUntitled):
                 OnPropertyChanged(nameof(Title));
+                OnPropertyChanged(nameof(WindowTitle));
                 OnPropertyChanged(nameof(StatusText));
                 break;
             case nameof(EditorViewModel.IsDirty):
                 OnPropertyChanged(nameof(StatusText));
+                OnPropertyChanged(nameof(WindowTitle));
+                break;
+            case nameof(EditorViewModel.CanUndo):
+                undoCommand.RaiseCanExecuteChanged();
+                break;
+            case nameof(EditorViewModel.CanRedo):
+                redoCommand.RaiseCanExecuteChanged();
+                break;
+            case nameof(EditorViewModel.Roots):
+                RefreshFilterTypes();
+                break;
+            case nameof(EditorViewModel.IsFilterActive) or nameof(EditorViewModel.FilterMatchCount):
+                OnPropertyChanged(nameof(MatchCountText));
+                break;
+            case nameof(EditorViewModel.FilterType):
+                OnPropertyChanged(nameof(SelectedFilterType));
                 break;
             case nameof(EditorViewModel.IsSaving):
                 OnPropertyChanged(nameof(StatusText));
@@ -544,6 +551,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
                 OnPropertyChanged(nameof(ShowsSelectionHint));
                 OnPropertyChanged(nameof(CanAdd));
                 OnPropertyChanged(nameof(AddTarget));
+                CloseAdd();
                 saveCommand.RaiseCanExecuteChanged();
                 saveAsCommand.RaiseCanExecuteChanged();
                 closeCommand.RaiseCanExecuteChanged();
@@ -565,13 +573,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IUserPrompt
                 break;
             case nameof(EditorViewModel.Details):
                 // A new selection, or a new state of the selected token after an edit, starts the boxes from it: an alias as
-                // written, so applying it unchanged keeps the alias, while the details show the value it resolves to.
-                ValueText = Editor.Details?.Alias ?? Editor.Details?.Value ?? string.Empty;
+                // written, so applying it unchanged keeps the alias, and any other value as the file writes it, so an alias
+                // inside a composite stays one; the inspector shows the value it resolves to.
+                ValueText = Editor.Details?.Alias ?? Editor.Details?.ValueJson ?? Editor.Details?.Value ?? string.Empty;
                 RenameText = Editor.SelectedNode?.Name ?? string.Empty;
                 detailProblems = Rows(Editor.Details?.Errors ?? []);
                 OnPropertyChanged(nameof(DetailProblems));
                 OnPropertyChanged(nameof(HasDetailProblems));
                 OnPropertyChanged(nameof(ValueLabel));
+                LoadInspector();
                 break;
             case nameof(EditorViewModel.ValueEditKind):
                 OnPropertyChanged(nameof(CanEditValue));

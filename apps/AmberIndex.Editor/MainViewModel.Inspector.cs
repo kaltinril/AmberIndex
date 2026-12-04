@@ -1,0 +1,407 @@
+namespace AmberIndex.Editor;
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using AmberIndex.Editor.Core;
+using AmberIndex.Editor.ValueEditors;
+using Avalonia.Threading;
+
+/// <content>
+/// What the inspector card shows and edits for the selection: its name, type, value in words, alias, description,
+/// deprecation and references. The fields start from the selection each time it (or its state) changes; each commits
+/// its own edit.
+/// </content>
+public sealed partial class MainViewModel
+{
+    private string descriptionText = string.Empty;
+    private string deprecationReasonText = string.Empty;
+    private bool isDeprecatedChecked;
+    private IReadOnlyList<TypeChoice> typeChoices = [];
+    private TypeChoice? selectedTypeChoice;
+    private IReadOnlyList<ReferenceRow> usesRows = [];
+    private IReadOnlyList<ReferenceRow> usedByRows = [];
+    private bool loadingInspector;
+
+    /// <summary>Gets whether a token is selected.</summary>
+    public bool IsTokenSelected => Editor.Details is { IsGroup: false };
+
+    /// <summary>Gets whether a group is selected.</summary>
+    public bool IsGroupSelected => Editor.Details is { IsGroup: true };
+
+    /// <summary>Gets the inspector's kind label: <c>TOKEN</c> or <c>GROUP</c>.</summary>
+    public string InspectorKind => IsGroupSelected ? "GROUP" : "TOKEN";
+
+    /// <summary>Gets whether the selected token's value is an alias (or a whole-value <c>$ref</c>).</summary>
+    public bool IsAliasValue => Editor.Details is { IsGroup: false, Uses.Count: > 0 };
+
+    /// <summary>Gets the alias as written, such as <c>{Enemy.Speed}</c>, or the path a <c>$ref</c> names.</summary>
+    public string AliasTargetText => Editor.Details?.Alias ?? (Editor.Details?.Uses is [var first, ..] ? "{" + first.Path + "}" : string.Empty);
+
+    /// <summary>Gets the value the alias resolves to, in words.</summary>
+    public string ResolvedValueText => ValueSummary.Format(Editor.Details?.Type, Editor.Details?.Value);
+
+    /// <summary>Gets the selected token's value in words, for a value with no form editor.</summary>
+    public string ValueSummaryText => ValueSummary.Format(Editor.Details?.Type, Editor.Details?.ValueJson ?? Editor.Details?.Value);
+
+    /// <summary>Gets whether the alias names a token that exists, so Go to target has somewhere to go.</summary>
+    public bool CanGoToAliasTarget => Editor.Details?.Uses is [{ Exists: true }, ..];
+
+    /// <summary>Gets whether the alias can be detached: it is written in the file and resolves to a value.</summary>
+    public bool CanDetach => IsAliasValue && Editor.Details is { IsInherited: false, Value: not null };
+
+    /// <summary>Gets whether the selected token's literal value can become an alias (written in the file, not one already).</summary>
+    public bool CanMakeAlias => Editor.Details is { IsGroup: false, IsInherited: false } && !IsAliasValue;
+
+    /// <summary>Gets whether the selection's own fields can be edited (it is written in the file, not inherited).</summary>
+    public bool CanEditSelection => Editor.Details is { IsInherited: false };
+
+    /// <summary>Gets how many tokens the selected group holds, in words.</summary>
+    public string GroupTokenCountText => Editor.SelectedNode is { IsGroup: true } group
+        ? group.TokenCount == 1 ? "1 token" : group.TokenCount.ToString(CultureInfo.CurrentCulture) + " tokens"
+        : string.Empty;
+
+    /// <summary>Gets or sets the description box's text; committed by <see cref="CommitDescription"/>.</summary>
+    public string DescriptionText
+    {
+        get => descriptionText;
+        set => Set(ref descriptionText, value ?? string.Empty, nameof(DescriptionText));
+    }
+
+    /// <summary>Gets or sets whether the selection is deprecated; setting it writes or removes <c>$deprecated</c>.</summary>
+    public bool IsDeprecatedChecked
+    {
+        get => isDeprecatedChecked;
+        set
+        {
+            if (isDeprecatedChecked == value)
+            {
+                return;
+            }
+
+            isDeprecatedChecked = value;
+            OnPropertyChanged(nameof(IsDeprecatedChecked));
+            if (!loadingInspector && Editor.SelectedNode is not null && !SetDeprecated(value, DeprecationReasonText))
+            {
+                Dispatcher.UIThread.Post(LoadInspector);
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the deprecation reason box's text; committed by <see cref="CommitDeprecationReason"/>.</summary>
+    public string DeprecationReasonText
+    {
+        get => deprecationReasonText;
+        set => Set(ref deprecationReasonText, value ?? string.Empty, nameof(DeprecationReasonText));
+    }
+
+    /// <summary>Gets the type dropdown's choices: inherit (or no type), the official types, and an unofficial type in use.</summary>
+    public IReadOnlyList<TypeChoice> TypeChoices => typeChoices;
+
+    /// <summary>Gets or sets the type dropdown's choice; choosing another writes it with the library's <c>SetType</c>.</summary>
+    public TypeChoice? SelectedTypeChoice
+    {
+        get => selectedTypeChoice;
+        set
+        {
+            if (value is null || value == selectedTypeChoice)
+            {
+                return;
+            }
+
+            selectedTypeChoice = value;
+            OnPropertyChanged(nameof(SelectedTypeChoice));
+            if (!loadingInspector && Editor.SelectedNode is not null && value.Value != Editor.Details?.OwnType)
+            {
+                MessageAt(add: false);
+                if (!Edited(Editor.SetType(value.Value)))
+                {
+                    // The dropdown is mid-change; it shows the file's type again once it has settled.
+                    Dispatcher.UIThread.Post(LoadInspector);
+                }
+            }
+        }
+    }
+
+    /// <summary>Gets the alias chain from the selected token to its final value, each step one row.</summary>
+    public IReadOnlyList<ReferenceRow> UsesRows => usesRows;
+
+    /// <summary>Gets the tokens that use the selection, each one row.</summary>
+    public IReadOnlyList<ReferenceRow> UsedByRows => usedByRows;
+
+    /// <summary>Gets whether the selected token's value is a reference.</summary>
+    public bool HasUses => usesRows.Count > 0;
+
+    /// <summary>Gets whether any token uses the selection.</summary>
+    public bool HasUsedBy => usedByRows.Count > 0;
+
+    /// <summary>Gets whether the references section has anything to show.</summary>
+    public bool HasReferences => HasUses || HasUsedBy;
+
+    /// <summary>Writes the description box's text when it differs from the file's.</summary>
+    /// <returns>Whether the file has the box's description afterwards.</returns>
+    public bool CommitDescription()
+    {
+        if (loadingInspector || Editor.Details is not { } details || descriptionText == (details.Description ?? string.Empty))
+        {
+            return true;
+        }
+
+        MessageAt(add: false);
+        return Edited(Editor.SetDescription(descriptionText));
+    }
+
+    /// <summary>
+    /// Writes a description typed for the token or group at <paramref name="path"/>, which may no longer be the selection
+    /// (the box commits when it loses the keyboard, after another row was clicked); the selection stays where it is.
+    /// </summary>
+    /// <returns>Whether the file has the description afterwards.</returns>
+    public bool CommitDescriptionAt(string path, string text) =>
+        AtPath(path, () => (Editor.Details?.Description ?? string.Empty) == text || EditedQuietly(Editor.SetDescription(text)));
+
+    /// <summary>Puts the file's description back into the box.</summary>
+    public void RevertDescription()
+    {
+        descriptionText = Editor.Details?.Description ?? string.Empty;
+        OnPropertyChanged(nameof(DescriptionText));
+    }
+
+    /// <summary>Puts the file's deprecation reason back into the box.</summary>
+    public void RevertDeprecationReason()
+    {
+        deprecationReasonText = Editor.Details?.DeprecationReason ?? string.Empty;
+        OnPropertyChanged(nameof(DeprecationReasonText));
+    }
+
+    /// <summary>Puts the selection's name back into the name box.</summary>
+    public void RevertName()
+    {
+        RenameText = Editor.SelectedNode?.Name ?? string.Empty;
+        OnPropertyChanged(nameof(RenameText));
+    }
+
+    /// <summary>Writes the reason box's text when the selection is deprecated and the reason differs from the file's.</summary>
+    /// <returns>Whether the file has the box's reason afterwards.</returns>
+    public bool CommitDeprecationReason()
+    {
+        if (loadingInspector || Editor.Details is not { IsDeprecated: true } details || deprecationReasonText == (details.DeprecationReason ?? string.Empty))
+        {
+            return true;
+        }
+
+        return SetDeprecated(true, deprecationReasonText);
+    }
+
+    /// <summary>Writes a deprecation reason typed for the token or group at <paramref name="path"/>, as <see cref="CommitDescriptionAt"/> does.</summary>
+    /// <returns>Whether the file has the reason afterwards.</returns>
+    public bool CommitDeprecationReasonAt(string path, string text) =>
+        AtPath(path, () => Editor.Details is not { IsDeprecated: true } details || (details.DeprecationReason ?? string.Empty) == text
+            || EditedQuietly(Editor.SetDeprecated(true, text)));
+
+    /// <summary>Renames the token or group at <paramref name="path"/> to a name typed for it, as <see cref="CommitDescriptionAt"/> does.</summary>
+    /// <returns>Whether it has the name afterwards.</returns>
+    public bool RenameAt(string path, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(newName);
+        var dot = path.LastIndexOf('.');
+        var renamed = dot < 0 ? newName : path[..(dot + 1)] + newName;
+        var back = Editor.SelectedNode?.Path;
+        if (back == path)
+        {
+            return Rename(newName);
+        }
+
+        if (!Editor.Select(path))
+        {
+            return false;
+        }
+
+        var applied = Rename(newName);
+        Reselect(back is not null && back.StartsWith(path + ".", StringComparison.Ordinal) && applied ? renamed + back[path.Length..] : back);
+        return applied;
+    }
+
+    // Runs an edit of the token or group at a path with it selected, then selects again what was selected.
+    private bool AtPath(string path, Func<bool> edit)
+    {
+        var back = Editor.SelectedNode?.Path;
+        if (back == path)
+        {
+            return edit();
+        }
+
+        if (!Editor.Select(path))
+        {
+            return false;
+        }
+
+        var applied = edit();
+        Reselect(back);
+        return applied;
+    }
+
+    private void Reselect(string? path)
+    {
+        if (path is null)
+        {
+            Editor.SelectedNode = null;
+        }
+        else
+        {
+            Editor.Select(path);
+        }
+    }
+
+    private bool EditedQuietly(bool applied)
+    {
+        MessageAt(add: false);
+        return Edited(applied);
+    }
+
+    /// <summary>Returns the tokens the selected token may alias, best match first, for the inspector's alias picker.</summary>
+    /// <param name="query">The search text.</param>
+    public IReadOnlyList<AliasCandidate> GetAliasCandidates(string? query)
+    {
+        var nodes = Editor.GetAliasCandidates(query);
+        var rows = new AliasCandidate[nodes.Count];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            rows[i] = new AliasCandidate(nodes[i], Editor.GetShownValue);
+        }
+
+        return rows;
+    }
+
+    private bool SetDeprecated(bool deprecated, string? reason)
+    {
+        MessageAt(add: false);
+        return Edited(Editor.SetDeprecated(deprecated, reason));
+    }
+
+    // Starts every field from the selection's current state; nothing is written while it does.
+    private void LoadInspector()
+    {
+        loadingInspector = true;
+        try
+        {
+            var details = Editor.Details;
+            DescriptionText = details?.Description ?? string.Empty;
+            DeprecationReasonText = details?.DeprecationReason ?? string.Empty;
+            isDeprecatedChecked = details?.IsDeprecated ?? false;
+            var choices = details is null ? [] : TypeChoicesFor(details, Editor.SelectedNode);
+            if (!SameChoices(choices, typeChoices))
+            {
+                typeChoices = choices;
+            }
+
+            selectedTypeChoice = Choice(typeChoices, details?.OwnType);
+            usesRows = details is null ? [] : UsesOf(details);
+            usedByRows = details is null ? [] : UsedByOf(details);
+            foreach (var name in InspectorProperties)
+            {
+                OnPropertyChanged(name);
+            }
+        }
+        finally
+        {
+            loadingInspector = false;
+        }
+    }
+
+    private static readonly string[] InspectorProperties =
+    [
+        nameof(IsDeprecatedChecked), nameof(TypeChoices), nameof(SelectedTypeChoice), nameof(UsesRows), nameof(UsedByRows),
+        nameof(HasUses), nameof(HasUsedBy), nameof(HasReferences), nameof(IsTokenSelected), nameof(IsGroupSelected),
+        nameof(InspectorKind), nameof(IsAliasValue), nameof(AliasTargetText), nameof(ResolvedValueText), nameof(ValueSummaryText),
+        nameof(CanMakeAlias), nameof(CanEditSelection), nameof(GroupTokenCountText), nameof(CanGoToAliasTarget), nameof(CanDetach),
+    ];
+
+    // The type a token or group takes from the groups above it, which the inherit choice names.
+    internal static string? InheritedType(TokenNodeViewModel? node)
+    {
+        for (var group = node?.Parent; group is not null; group = group.Parent)
+        {
+            if (group.Type is { } type)
+            {
+                return type;
+            }
+        }
+
+        return null;
+    }
+
+    internal static TypeChoice InheritChoice(string? inherited, bool forGroup) =>
+        new(null, inherited is not null ? "Inherit (" + inherited + ")" : forGroup ? "No type" : "No type of its own", inherited);
+
+    private static List<TypeChoice> TypeChoicesFor(TokenDetails details, TokenNodeViewModel? node)
+    {
+        var inherited = InheritedType(node) ?? (details is { IsGroup: false, OwnType: null } ? details.Type : null);
+        var choices = new List<TypeChoice> { InheritChoice(inherited, details.IsGroup) };
+        foreach (var type in ValueEditorFactory.SupportedTypes)
+        {
+            choices.Add(new TypeChoice(type, type));
+        }
+
+        if (details.OwnType is { } own && !ValueEditorFactory.IsSupported(own))
+        {
+            choices.Add(new TypeChoice(own, own + " (not an official type)"));
+        }
+
+        return choices;
+    }
+
+    private static bool SameChoices(IReadOnlyList<TypeChoice> a, IReadOnlyList<TypeChoice> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (a[i] != b[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static TypeChoice? Choice(IReadOnlyList<TypeChoice> choices, string? value)
+    {
+        foreach (var choice in choices)
+        {
+            if (choice.Value == value)
+            {
+                return choice;
+            }
+        }
+
+        return choices.Count > 0 ? choices[0] : null;
+    }
+
+    private List<ReferenceRow> UsesOf(TokenDetails details)
+    {
+        var rows = new List<ReferenceRow>();
+        foreach (var step in details.Uses)
+        {
+            var path = step.Path;
+            rows.Add(new ReferenceRow(path, ValueSummary.Format(details.Type, step.Alias ?? step.Value), step.Exists, () => Editor.Reveal(path)));
+        }
+
+        return rows;
+    }
+
+    private List<ReferenceRow> UsedByOf(TokenDetails details)
+    {
+        var rows = new List<ReferenceRow>();
+        foreach (var path in details.UsedBy)
+        {
+            var target = path;
+            rows.Add(new ReferenceRow(target, null, exists: true, () => Editor.Reveal(target)));
+        }
+
+        return rows;
+    }
+}

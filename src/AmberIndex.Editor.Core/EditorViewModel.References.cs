@@ -64,6 +64,19 @@ public sealed partial class EditorViewModel
         return candidates.ConvertAll(candidate => candidate.Node);
     }
 
+    /// <summary>
+    /// Returns the value <see cref="TokenDetails.Value"/> would show for the token at a path, selected or not, such as a
+    /// candidate's in the alias picker: a number as its shortest text, any other value as raw JSON, an alias resolved.
+    /// </summary>
+    /// <param name="path">The dot path.</param>
+    /// <returns>The value; null for a group, a path with no token, or a token in error with no value.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    public string? GetShownValue(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return tokens.TryGetInfo(path, out var info) && info is { IsGroup: false } ? TokenDetails.ShownValue(tokens, info) : null;
+    }
+
     // A token inherited through $extends is not written here, so it counts as typed: its type stays the one it has.
     private static bool HasOwnType(TokenDocument document, string path)
     {

@@ -18,6 +18,9 @@ internal sealed class PickerFileAccess : IFileAccess
     // Where a save writes: the writable file last opened or saved as, or null when that file can only be downloaded.
     private IWritableFile? target;
 
+    // A file dropped on the view, which the next open takes instead of asking (for that one open only).
+    private PickedFile? dropped;
+
     /// <param name="picker">The platform's file picker, writable handles and download.</param>
     /// <exception cref="ArgumentNullException"><paramref name="picker"/> is <see langword="null"/>.</exception>
     public PickerFileAccess(IFilePicker picker)
@@ -26,9 +29,32 @@ internal sealed class PickerFileAccess : IFileAccess
         this.picker = picker;
     }
 
+    /// <summary>
+    /// Runs an open (the toolbar's, which asks about unsaved changes first) that takes a file dropped on the view instead
+    /// of asking for one. When the open never asks (the user kept their changes), the dropped file is forgotten.
+    /// </summary>
+    /// <param name="file">The dropped file; with no writable handle, saving it downloads.</param>
+    /// <param name="open">The open, such as <c>MainViewModel.OpenAsync</c>.</param>
+    /// <returns>What the open returned.</returns>
+    public async Task<bool> OpenDroppedAsync(PickedFile file, Func<Task<bool>> open)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(open);
+        dropped = file;
+        try
+        {
+            return await open().ConfigureAwait(true);
+        }
+        finally
+        {
+            dropped = null;
+        }
+    }
+
     public async Task<OpenedFile?> OpenAsync(CancellationToken cancellationToken)
     {
-        var picked = await picker.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var picked = dropped ?? await picker.OpenAsync(cancellationToken).ConfigureAwait(false);
+        dropped = null;
         if (picked is null)
         {
             return null;

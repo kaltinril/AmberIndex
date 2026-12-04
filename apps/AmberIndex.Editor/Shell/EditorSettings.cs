@@ -75,10 +75,10 @@ public sealed class EditorSettings
         set => Store.SetDouble(ProblemsPaneHeightKey, value);
     }
 
-    /// <summary>Gets or sets whether the problems panel is open.</summary>
+    /// <summary>Gets or sets whether the problems panel is open; open until the user closes it.</summary>
     public bool ProblemsOpen
     {
-        get => Store.GetBoolean(ProblemsOpenKey) ?? false;
+        get => Store.GetBoolean(ProblemsOpenKey) ?? true;
         set => Store.SetBoolean(ProblemsOpenKey, value);
     }
 

@@ -6,7 +6,7 @@ tests and dependency list never see Avalonia or KNI.
 
 | Project | What it is |
 |---|---|
-| `AmberIndex.Editor` | Shared UI: `App` (the Fluent theme, the amber palette, the line icons and the editor's styles), `MainView`, a host-agnostic UserControl over `MainViewModel`, and `MainWindow`, the desktop window around it. All editing logic is the editor core's (`src/AmberIndex.Editor.Core`); the view owns no file I/O: its host passes an `IFileAccess`. The token tree is a virtualized list of the core's `VisibleNodes` (indented rows; a click on a group, its chevron, Right or Enter expands it, and Left collapses it or goes to the group above; collapsing the group that holds the selection selects the group), not Avalonia's `TreeView`, which realizes every row of an expanded group: a 2,500-token group took 3.8 s to expand as a `TreeView` and takes one screen of rows as a list |
+| `AmberIndex.Editor` | Shared UI: `App` (the Fluent theme, the amber palette, the line icons and the editor's styles), `MainView`, a host-agnostic UserControl over `MainViewModel`, and `MainWindow`, the desktop window around it. All editing logic is the editor core's (`src/AmberIndex.Editor.Core`); the view owns no file I/O: its host passes an `IFileAccess`. `MainView` is the tree pane, the inspector (`InspectorView`), the problems panel, the add dialog (`AddTokenDialog`), the command palette and the toasts; see [Using the editor](#using-the-editor). `ValueEditors/` holds the typed value editors, `Shell/` the commands, shortcuts, palette, toasts, settings and recent files. The token tree is a virtualized list of the core's `VisibleNodes`, not Avalonia's `TreeView`, which realizes every row of an expanded group: a 2,500-token group took 3.8 s to expand as a `TreeView` and takes one screen of rows as a list |
 | `AmberIndex.Editor.Desktop` | The desktop head (Windows, Linux, macOS): the window, the system's open and save dialogs through Avalonia's storage provider, the token file named on the command line, and the off-screen `--snapshot` mode |
 | `AmberIndex.Editor.Web` | The browser head (Avalonia.Browser, WebAssembly): `MainView` in a single-view lifetime, published as a static site that `docs.yml` puts on GitHub Pages at <https://kaltinril.github.io/AmberIndex/editor/>; see [Browser head](#browser-head-webassembly) |
 | `AmberIndex.Editor.Tests` | Headless UI tests of `MainView`, `MainWindow` and `MainViewModel` (Avalonia's headless platform drawn with Skia, in-memory file access, no display, no disk), and the browser head's save decisions (`PickerFileAccess` over a fake picker) |
@@ -35,6 +35,26 @@ dotnet run --project apps/samples/KniDesktop/AmberIndex.Samples.KniDesktop.cspro
 
 The header's sun or moon button switches between light and dark; until it is used, the editor follows the system.
 
+## Using the editor
+
+A non-coder never needs to read or write JSON for the official DTCG types; the raw JSON stays reachable for everything
+else.
+
+| Area | What it does |
+|---|---|
+| Header | The open file as a tab (unsaved dot, close button), New, Open, Save as, Undo and Redo (tooltips name the step and the shortcut), Add, Save, the command palette and the theme toggle. The window title, and the browser tab's, read `name* - AmberIndex Editor` while there are unsaved changes |
+| Tree | A search box (Ctrl+F; the match count shows inside it) and filter chips (a type, Deprecated, Errors; Esc or the cross clears them), Expand all and Collapse all. Rows show a type icon or a color swatch, groups their token count, filter matches in amber. A click on a group's row toggles it; Right, Left and Enter work as in a file tree. Right-click: Rename (F2), Duplicate (Ctrl+D), Delete (Del), Copy path, Copy as alias, Copy value, Add token here, Add group here, Move to..., Expand all, Collapse all. F2 or a slow second click on a token's name renames it in place (Enter commits, Esc cancels). Drag a row onto a group (or below the rows for the top level) to move it; a label follows the pointer and the target group is outlined |
+| Inspector | One card for the selection: swatch or type icon, the name (an edit box; Enter renames), the path with a copy button, the type as a dropdown of the official types (plus Inherit and an unofficial type in use), the value through the type's form editor (or, for an alias, a chip naming the target with the resolved value, Change target..., Go to target and an explicit Detach; Make alias... turns a value into an alias), the description and Deprecated with a reason (written when the box loses the keyboard; Esc puts back what the file says), the problems of the selection, Uses (the alias chain) and Used by, each clickable, and Advanced: the raw JSON value and `$extensions`. A group shows its token count and Add token / Add group |
+| Add dialog | Name, type (Inherit or an official type), the value through the type's form editor starting from a default (black, 0px, 0ms, ...) or an alias picked from the tokens of that type, and a description; Enter adds, Esc cancels, and the library's refusal shows in the dialog |
+| Problems | Every error and warning of the file; clicking one selects its token. Resizable, and it remembers its height and whether it is open (Ctrl+J toggles it) |
+| Feedback | Toasts for saves, failed saves, deletes and moves (with Undo), duplicates, copies, refused edits (the library's reason) and undo or redo |
+| Commands | Every command is in the palette (Ctrl+Shift+P or Ctrl+K); Go to token is Ctrl+P. On macOS the shortcuts use Cmd |
+| Files | The welcome screen has Open, New and (desktop) the recent files; dropping a token file anywhere on the window opens it, asking first about unsaved changes. In the browser a dropped file opens too and saving it downloads it, as the browser gives no handle to write it back (not yet tried by hand in a browser) |
+
+The pane sizes and the problems panel's state are kept in the editor's settings (`EditorSettings`): the desktop's
+settings file, the browser's local storage. A value typed into a form editor is written to the token it was typed for
+even when the click that ends it selects another row.
+
 ## Off-screen snapshots
 
 `--snapshot <out.png>` never shows a window, needs no display and takes no input: it runs on Avalonia's headless
@@ -50,9 +70,9 @@ path. With neither a file nor `--new` it shows the empty start.
 | `--theme light` or `--theme dark` | draw that theme (default: light, the headless system's) |
 | `--select <path>` | select a token or group |
 | `--jump-error <index>` | pick a problem in the problems list, which selects its token |
-| `--edit <text>` | type into the value box and Apply |
+| `--edit <text>` | type into the raw JSON value box (the inspector's Advanced section) and Apply |
 | `--add-group <name>` | Add group |
-| `--add-token <name>` with `--type`, `--value`, `--description` | Add token |
+| `--add-token <name>` with `--type`, `--value`, `--description` | Add token (the value as raw JSON) |
 | `--rename <name>` | Rename the selection |
 | `--delete` | Delete the selection |
 | `--save-as <path>` | Save as, to that path instead of the dialog |
@@ -173,6 +193,16 @@ unsaved-changes prompt takes the keyboard on "Keep editing", and Escape keeps ed
 path) and problem row (its severity, kind, path and message) has an automation name for screen readers.
 
 ## Tests and the headless session
+
+`UiSnapshotTests` draws the editor's main states in both themes (the welcome screen, the inspector for a color, a
+shadow, an alias, a group, an error and an unofficial type, the filtered tree, the add dialog, the context menu, the
+command palette and the narrowest window) and checks each frame in memory; with `AMBERINDEX_UI_SNAPSHOTS` set to a
+folder it also writes them there as `ui2-*.png` to look at. `ShellSnapshotTests` does the same for the shell's
+controls with `AMBERINDEX_SHELL_SNAPSHOTS`.
+
+```bash
+AMBERINDEX_UI_SNAPSHOTS=/tmp/ui dotnet test --project apps/AmberIndex.Editor.Tests -- --filter-class "*UiSnapshotTests"
+```
 
 The UI tests call Avalonia.Headless's `HeadlessUnitTestSession` directly from xunit.v3 `[Fact]`s (`Support/Headless.cs`)
 instead of using `Avalonia.Headless.XUnit`: every 12.x release of that package is built against xunit.v3 3.2 and fails

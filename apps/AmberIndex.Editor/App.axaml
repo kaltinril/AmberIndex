@@ -97,6 +97,11 @@
           <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#E5E1DB" />
           <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="Transparent" />
           <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="Transparent" />
+          <!-- The color picker's tab strip, a quiet band instead of Fluent's grey block. -->
+          <SolidColorBrush x:Key="ColorViewTabBackgroundBrush" Color="#F1EFEB" />
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="#F1EFEB" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#ECE9E4" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#E5E1DB" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="Amber.WindowBackground" Color="#161412" />
@@ -154,6 +159,10 @@
           <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#35302B" />
           <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="Transparent" />
           <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="Transparent" />
+          <SolidColorBrush x:Key="ColorViewTabBackgroundBrush" Color="#2B2723" />
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="#2A2622" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#332E29" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#3B352F" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

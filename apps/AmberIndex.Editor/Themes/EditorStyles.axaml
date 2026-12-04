@@ -236,6 +236,251 @@
     <Setter Property="Margin" Value="4,1" />
   </Style>
 
+
+  <!-- Panes: the tree's surface, flush with the window edges. -->
+  <Style Selector="Border.pane">
+    <Setter Property="Background" Value="{DynamicResource Amber.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Border}" />
+  </Style>
+  <Style Selector="Border.vsep">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Margin" Value="6,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Amber.Border}" />
+  </Style>
+
+  <!-- Splitters: a hairline that turns amber while hovered or dragged. -->
+  <Style Selector="GridSplitter.pane">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}">
+          <Border x:Name="Line" Background="{DynamicResource Amber.Border}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="GridSplitter.pane[ResizeDirection=Columns] /template/ Border#Line">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="GridSplitter.pane[ResizeDirection=Rows] /template/ Border#Line">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="GridSplitter.pane:pointerover /template/ Border#Line, GridSplitter.pane:pressed /template/ Border#Line">
+    <Setter Property="Background" Value="{DynamicResource Amber.Accent}" />
+  </Style>
+  <Style Selector="GridSplitter.pane[ResizeDirection=Columns]:pointerover /template/ Border#Line">
+    <Setter Property="Width" Value="2" />
+  </Style>
+  <Style Selector="GridSplitter.pane[ResizeDirection=Rows]:pointerover /template/ Border#Line">
+    <Setter Property="Height" Value="2" />
+  </Style>
+
+  <!-- The search box and its filter chips. -->
+  <Style Selector="TextBox.search">
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="4,5,8,5" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+  <Style Selector="TextBox.search editor|Icon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Margin" Value="10,0,2,0" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
+  </Style>
+  <Style Selector="ToggleButton.chip">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="CornerRadius" Value="13" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.BorderStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.BorderStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextPrimary}" />
+  </Style>
+  <Style Selector="ToggleButton.chip:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+  </Style>
+  <Style Selector="ToggleButton.chip:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+  </Style>
+  <Style Selector="ComboBox.chip">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="10,0,0,0" />
+    <Setter Property="CornerRadius" Value="13" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.BorderStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+  </Style>
+  <Style Selector="ComboBox.chip.active /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Accent}" />
+  </Style>
+  <Style Selector="ComboBox.chip.active">
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+  </Style>
+
+  <!-- Quiet buttons: icon squares in panes, and text links in the inspector. -->
+  <Style Selector="Button.subtle">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+  </Style>
+  <Style Selector="Button.subtle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextPrimary}" />
+  </Style>
+  <Style Selector="Button.subtle:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.subtle.icon">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinWidth" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.subtle.icon editor|Icon">
+    <Setter Property="Width" Value="15" />
+    <Setter Property="Height" Value="15" />
+  </Style>
+  <Style Selector="Button.small">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+  <Style Selector="Button.small editor|Icon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+  </Style>
+  <Style Selector="Button.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+  </Style>
+  <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+  </Style>
+  <Style Selector="Button.link editor|Icon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+  </Style>
+
+  <!-- The inspector: label column, section titles, the name box that reads as a heading. -->
+  <Style Selector="TextBlock.fieldLabel">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="0,7,12,0" />
+  </Style>
+  <Style Selector="TextBox.heading">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="Margin" Value="-7,0,0,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="TextBox.heading:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="TextBox.heading:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource TextControlBackgroundFocused}" />
+  </Style>
+  <Style Selector="Border.section">
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Border}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="20,14" />
+  </Style>
+  <Style Selector="Border.aliasChip">
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+  <Style Selector="Button.aliasChip">
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="10,4" />
+  </Style>
+  <Style Selector="Button.aliasChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Accent}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.popover">
+    <Setter Property="Background" Value="{DynamicResource Amber.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Amber.DialogShadow}" />
+  </Style>
+  <Style Selector="Button.reference">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Button.reference:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceHover}" />
+  </Style>
+
+  <!-- The tree's filter matches and drop target. -->
+  <Style Selector="ListBox.tokens TextBlock.match">
+    <Setter Property="Foreground" Value="{DynamicResource Amber.AccentText}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="ListBox.tokens ListBoxItem.dropTarget">
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Accent}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource Amber.AccentSubtle}" />
+  </Style>
+  <Style Selector="ListBox.tokens ListBoxItem.dragging">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <Style Selector="TextBox.inlineRename">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="4,1" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Margin" Value="-5,0,0,0" />
+  </Style>
+  <Style Selector="TextBlock.count">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
   <Style Selector="editor|Icon.muted">
     <Setter Property="Foreground" Value="{DynamicResource Amber.TextMuted}" />
   </Style>

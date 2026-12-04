@@ -32,6 +32,37 @@ public sealed class PickerFileAccessTests
     }
 
     [Fact]
+    public async Task A_dropped_file_opens_without_the_picker_and_saves_by_download()
+    {
+        var picker = new FakeFilePicker();
+        var access = new PickerFileAccess(picker);
+        Editor.Core.OpenedFile? opened = null;
+
+        var result = await access.OpenDroppedAsync(new PickedFile("dropped.tokens.json", Original, null), async () =>
+        {
+            opened = await access.OpenAsync(Cancel);
+            return opened is not null;
+        });
+
+        result.ShouldBeTrue();
+        opened.ShouldNotBeNull().Name.ShouldBe("dropped.tokens.json");
+        opened.Content.ToArray().ShouldBe(Original);
+        (await access.SaveAsync("dropped.tokens.json", Edited, Cancel)).ShouldBeTrue();
+        picker.Downloads.ShouldHaveSingleItem().Content.ShouldBe(Edited);
+    }
+
+    [Fact]
+    public async Task A_dropped_file_that_the_open_never_asked_for_is_forgotten()
+    {
+        var picker = new FakeFilePicker().OpenCancelled();
+        var access = new PickerFileAccess(picker);
+
+        (await access.OpenDroppedAsync(new PickedFile("dropped.tokens.json", Original, null), () => Task.FromResult(false))).ShouldBeFalse();
+
+        (await access.OpenAsync(Cancel)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Save_after_opening_a_writable_file_writes_it_in_place_and_downloads_nothing()
     {
         var file = new FakeWritableFile("game.tokens.json");

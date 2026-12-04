@@ -40,12 +40,46 @@ public sealed partial class EditorViewModel
     public bool EditTypedValue(object value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (ValueEditKind == ValueEditKind.None || Document is not { } document)
+        if (ValueEditKind == ValueEditKind.None || Document is null)
         {
             throw new InvalidOperationException(NoValueMessage);
         }
 
-        var path = selectedNode!.Path;
+        return EditTypedValueAt(selectedNode!.Path, value, Details);
+    }
+
+    /// <summary>
+    /// Edits the value of the token at <paramref name="path"/>, selected or not, as <see cref="EditTypedValue(object)"/>
+    /// edits the selection's, keeping the selection: for a form editor that commits when it loses the keyboard, after the
+    /// user may already have selected another token.
+    /// </summary>
+    /// <param name="path">The dot path of the token the value was edited for.</param>
+    /// <param name="value">As for <see cref="EditTypedValue(object)"/>.</param>
+    /// <returns>
+    /// As for <see cref="EditTypedValue(object)"/>; also <see langword="false"/>, with <see cref="EditMessage"/> saying why,
+    /// when no token written in the file has the path any more (it was renamed, moved or deleted), or it is a group or a
+    /// token inherited through <c>$extends</c>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">No file is open.</exception>
+    public bool EditTypedValue(string path, object value)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(value);
+        OpenDocument();
+        if (!nodes.TryGetValue(path, out var node) || node.IsGroup || node.IsInherited || !tokens.TryGetInfo(path, out var info))
+        {
+            SetEditOutcome(null, $"No token written in the file has the path {path} any more: it was renamed, moved or deleted, or it is a group or inherited through $extends.");
+            return false;
+        }
+
+        var shown = ReferenceEquals(node, selectedNode) ? Details : TokenDetails.Describe(tokens, info, [], references, document: null);
+        return EditTypedValueAt(path, value, shown);
+    }
+
+    private bool EditTypedValueAt(string path, object value, TokenDetails? shown)
+    {
+        var document = OpenDocument();
         Func<TokenEditResult>? edit = value switch
         {
             double number => () => document.SetValue(path, number),
@@ -74,7 +108,7 @@ public sealed partial class EditorViewModel
             return false;
         }
 
-        if (SameTypedValue(value, Details))
+        if (SameTypedValue(value, shown))
         {
             return Unchanged();
         }
@@ -91,7 +125,7 @@ public sealed partial class EditorViewModel
             return false;
         }
 
-        return ValueEdited(result, path);
+        return ValueEdited(result);
     }
 
     private static bool SameTypedValue(object value, TokenDetails? shown)
@@ -156,6 +190,29 @@ public sealed partial class EditorViewModel
     {
         ArgumentNullException.ThrowIfNull(targetPath);
         return EditSelected("set alias of ", (document, path) => document.SetAlias(path, targetPath));
+    }
+
+    /// <summary>
+    /// Replaces the selected token's alias (or whole-value <c>$ref</c>) with the value it resolves to, as the token at the
+    /// end of the chain writes it, through the library's <see cref="TokenDocument.SetRawValue"/>; one undo step.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when the value was written; <see langword="false"/> when the value is not a reference or does
+    /// not resolve, or the library refused, with <see cref="EditMessage"/> saying why and the document unchanged.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
+    public bool DetachAlias()
+    {
+        var (document, node) = SelectedOrThrow();
+        var path = node.Path;
+        if (node.IsInherited || Details is not { Uses.Count: > 0 } || !tokens.TryGetRaw(path, out var resolved))
+        {
+            SetEditOutcome(null, "Only a token whose value is an alias that resolves can be detached into the value it resolves to.");
+            return false;
+        }
+
+        var json = resolved.GetRawText();
+        return Structural("detach alias of " + path, () => document.SetRawValue(path, json), path, fallbackPath: null, ExpandedPaths());
     }
 
     /// <summary>

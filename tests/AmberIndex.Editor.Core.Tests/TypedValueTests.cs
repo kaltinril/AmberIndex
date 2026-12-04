@@ -7,7 +7,7 @@ using Xunit;
 namespace AmberIndex.Editor.Core.Tests;
 
 /// <summary>
-/// Typed value edits: <see cref="EditorViewModel.EditTypedValue"/> takes exactly the library's typed value kinds and
+/// Typed value edits: <see cref="EditorViewModel.EditTypedValue(object)"/> takes exactly the library's typed value kinds and
 /// writes them through the matching <c>SetValue</c> overload, byte for byte; <see cref="TokenDetails.TypedValue"/> reads
 /// the resolved typed value, and an alias whose resolved value is applied again stays an alias.
 /// </summary>

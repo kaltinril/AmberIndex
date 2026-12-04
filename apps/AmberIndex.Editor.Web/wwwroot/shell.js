@@ -1,5 +1,5 @@
 // The browser half of the editor's shell (BrowserShell.cs): settings in local storage, whether the page runs on a Mac,
-// and the shortcuts whose browser defaults the page prevents.
+// the shortcuts whose browser defaults the page prevents, and the tab's title.
 
 const settingsPrefix = 'amberindex.editor.';
 
@@ -53,4 +53,9 @@ export function setReservedShortcuts(combinations) {
         globalThis.addEventListener('keydown', preventReserved, { capture: true });
         listening = true;
     }
+}
+
+// The tab's title: the open file's name, marked with * while it has unsaved changes.
+export function setTitle(title) {
+    document.title = title;
 }
