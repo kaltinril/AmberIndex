@@ -36,6 +36,14 @@ An edit is refused when it would leave the file worse than before: an alias that
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/EditingSnippets.cs#add-delete)]
 
+To see what a delete would break before trying it, list the references: from `GetTokens()` or `TryGetInfo`, `TokenInfo.ReferencedPath` gives the path a whole-value alias or `$ref` pointer names (`"{Enemy.Speed}"` and `"#/Enemy/Speed"` both give `Enemy.Speed`; a pointer into a value gives the token holding that place), and `TokenInfo.GetReferencedPaths()` gives every token a value names, including aliases and `{"$ref"}` objects inside composite values, found the same way `Delete` finds what it would leave pointing at nothing. The paths are as written, so one may name nothing; `TokenSet.Errors` reports that. `WrittenValue` is null for a `$ref` token, whose target `ReferencedPath` gives.
+
+## Duplicating
+
+`TokenDocument.Duplicate(path, newName)` copies a token, or a group with everything in it, as a new member of the same group right after it. The copy is the original's text written again under the new name: `$extensions`, `$extends`, unknown members, comments inside it and number text come along unchanged, and its aliases, pointers and `$extends` keep naming what they named. It is laid out like a member added at that position. A comment above the original, or after it on its line, stays with the original, and a copied `$root` becomes an ordinary token of its group. A copy changes no reference, so it is a document edit, not a set edit.
+
+`Duplicate` is refused, with the document unchanged, when the path names nothing written in this document (an item that exists only through `$extends` has no text to copy), when the group already has a member named `newName` (`DuplicateKey`), when `newName` is not a valid name (`InvalidName`), or when the copy would add an error, such as a copy of an alias that names nothing. Under `Strict`, a copy of comments, unknown members or trailing commas adds errors, so it is refused too.
+
 ## Renaming and moving
 
 Renaming or moving changes every reference to the item, so these edits belong to the `TokenSet`: they change every layer that writes the item and rewrite every alias, `$ref` pointer and `$extends` that names it or anything in it, in every layer. Each changed layer gets one new version with only the renamed key and the rewritten references changed; a moved item is written at the end of its new group, laid out like its new neighbours. The set reads the result.

@@ -124,6 +124,20 @@ dotnet build apps/AmberIndex.Editor.slnx -c Release                             
 dotnet test --solution apps/AmberIndex.Editor.slnx -c Release                           # headless UI tests (Avalonia.Headless, no display)
 ```
 
+The snapshot tests check every frame in memory and write nothing unless asked. To look at the frames, set one of these to a folder (PowerShell: `$env:NAME = "..."` first); the tests then also write PNGs there, the only time the UI tests touch the disk. Look at them after any visible change to the shared UI: no CI job compares them (Phase 19, F19.8).
+
+| Variable | Test class | Writes |
+|---|---|---|
+| `AMBERINDEX_UI_SNAPSHOTS` | `UiSnapshotTests` | `ui2-*.png`: the main view's states in both themes (welcome, the inspector for a color, shadow, alias, group, error and unofficial type, the filtered tree, the add dialog, the context menu, the palette, the narrowest window) |
+| `AMBERINDEX_EDITOR_SNAPSHOT_DIR` | `ValueEditorRenderTests` | `editors-<sample>-<theme>.png`: every typed value editor |
+| `AMBERINDEX_SHELL_SNAPSHOTS` | `ShellSnapshotTests` | `shell-*.png`: the palette, toasts and recent files list |
+
+```bash
+AMBERINDEX_UI_SNAPSHOTS=artifacts/ui dotnet test --project apps/AmberIndex.Editor.Tests -- --filter-class "*UiSnapshotTests"
+AMBERINDEX_EDITOR_SNAPSHOT_DIR=artifacts/editors dotnet test --project apps/AmberIndex.Editor.Tests -- --filter-class "*ValueEditorRenderTests"
+AMBERINDEX_SHELL_SNAPSHOTS=artifacts/shell dotnet test --project apps/AmberIndex.Editor.Tests -- --filter-class "*ShellSnapshotTests"
+```
+
 Desktop head, Native AOT, from a clean `obj/` (a native compile MSBuild finds up to date prints no warnings), then the snapshot of the published binary, as `binaries.yml` runs it. The publish needs the same `vswhere.exe` PATH fix as the Native AOT smoke above; use `-r linux-x64` or `-r osx-arm64` on those systems.
 
 ```bash
