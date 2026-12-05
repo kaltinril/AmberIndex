@@ -82,7 +82,6 @@ Unknown and non-standard types from other tools are read, kept and written back 
 ### Not in scope
 
 - Code generation for CSS or other platforms (that is [Style Dictionary](https://styledictionary.com/)'s job).
-- How a content file references a token. Each tool keeps its own convention (for example `{Boss:Eye.Spread}` in the AnimationEditor's `.achx` files).
 - Reading DTCG Resolver Module documents (sets and modifiers) in v1. Override layers use AmberIndex's own API, but they merge the way the [Resolver Module](https://www.designtokens.org/TR/2025.10/resolver/) defines: later layers win, and aliases resolve after the merge.
 
 ## Who it's for

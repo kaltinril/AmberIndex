@@ -18,7 +18,7 @@ Source of truth for statements about the project. One short fact per line. Updat
 ## Consumers
 
 - Every consumer references AmberIndex as a NuGet package; a project reference or a local feed only during development.
-- FRB2 AnimationEditor: parse, resolve, per-token errors, a token list for a picker, reload on change. Victor owns its adoption and switches it himself, later; its parser lives in the FlatRedBall2 repo, and `.achx` references (`{Boss:Shubby.Eye.SpreadRight}`), file aliases, re-baking, locks and paste mapping stay there.
+- FRB2 AnimationEditor: parse, resolve, per-token errors, a token list for a picker, reload on change. Victor owns its adoption and switches it himself, later; its parser lives in the FlatRedBall2 repo. Its `{Alias:Path}` reference syntax and file aliases have a shared home in AmberIndex (`TokenReferenceContext`); how `.achx` stores them, finding token files, re-baking, locks and paste mapping stay there.
 - Gum tool: the same plus an embedded editor panel. FRB2 game runtimes (desktop, mobile, web): loading from a stream, per-frame reads by path, hot reload. FlatRedBall editor: parse and resolve. ShadowDusk and KernSmith: intended consumers whose needs the design doc does not list. Unity: the reason `netstandard2.0` exists (Mono and IL2CPP).
 
 ## Stack

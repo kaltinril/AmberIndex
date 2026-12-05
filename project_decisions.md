@@ -9,7 +9,7 @@ Decisions made, with the why; consult before re-litigating anything. One per lin
 ## Scope and format
 
 - Implement the DTCG Format Module 2025.10 and define no format of our own, because every consumer and every other DTCG tool must agree on what a file means.
-- Leave content-file token references (`{Boss:Eye.Spread}` in `.achx`) to each tool, because they are each editor's convention, not DTCG.
+- Share one content-file reference syntax, `Property = {Alias:Token.Path}` (`TokenReference`, `TokenReferenceContext`), not one per tool, because the AnimationEditor and the Gum tool both need it and two copies drift; how a content file stores its references and alias list stays each tool's format. Each aliased file is its own one-layer `TokenSet`, never a layer of one set, because the files are unrelated.
 - Write our own C# implementation, not wrap or port FnTools.DesignTokens, because it is F# and AGPL-3.0 and no maintained spec-compliant C# library exists.
 - Official DTCG types only, not Terrazzo's `boolean` and `string`, because spec §8 says every token MUST use one of the spec's types. Overrides the design doc's *Requirements* item 8, the *DTCG spec coverage* "Game types" paragraph, *Prior art* and the *Open questions* line on those types.
 - Resolve `number` first, then the remaining official types in a fixed order (`dimension`, `duration`, `color`, `fontWeight`, `fontFamily`, `cubicBezier`, the composites), not "on demand", because the owner wants the full set and games need these first. Overrides "Other types ... Only on demand".

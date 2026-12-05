@@ -16,7 +16,7 @@ How each consumer would adopt AmberIndex. Each path is checked against the Amber
   - **Desktop:** a `TokenFileWatcher(tokens, folder)` flags changed files, and `tokens.ApplyPendingChanges()` in `Update` reads them on the game's thread. The watcher matches files by `TokenDocument.SourcePath`, so it needs layers loaded with `LoadFile`. `apps/samples/KniDesktop` does exactly this.
   - **Web and other players without file watching:** `tokens.Reload(layerIndex, stream)` with the new content.
   - **Either way:** `Changed` fires on the caller's thread for exactly what changed, and `ErrorsChanged` reports problems. A reload never throws for bad content, and handles keep their last good value.
-- **References stay the consumer's.** How a content file names a token (`{Boss:Eye.Spread}` in `.achx`) is each tool's own convention. The consumer maps its reference to a set and a dot path, then reads that path.
+- **References share one syntax.** A content file names a token as `Property = {Alias:Token.Path}`. `TokenReference` parses and formats it, and `TokenReferenceContext` maps each alias to a token file relative to the content file and resolves a reference to a typed value or a `TokenReferenceError` (`docs/articles/token-references.md`). How the content file stores its references and alias list, and finding token files, stay the consumer's.
 
 ## FRB2 runtimes (F08.4)
 
@@ -54,7 +54,7 @@ Checked against Gum at `2fb4361f2`.
   - T08.3.1, the spike in a Gum runtime project on MonoGame desktop and KNI web, is owner-directed.
 - **What the Gum tool needs beyond the core (T08.3.2, for Victor):**
   - An editor panel: Phase 11, on `AmberIndex.Editor.Core`.
-  - A way for Gum projects to reference tokens: Gum's own convention, never AmberIndex's. FRB2 already describes its frame bindings as "Gum-style".
+  - A way for Gum projects to reference tokens: the shared `{Alias:Token.Path}` syntax through `TokenReferenceContext`, as the AnimationEditor uses; where a Gum project stores its references and aliases is Gum's.
   - Finding the token files a project can bind to, as the AnimationEditor's `TokenFileFinder` does for `*.tokens.json`: tool code.
   - Writing a value back: `TokenDocument` edits, which keep every other byte of the file.
 
