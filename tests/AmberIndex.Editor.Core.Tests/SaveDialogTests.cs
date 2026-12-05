@@ -8,8 +8,8 @@ using Xunit;
 namespace AmberIndex.Editor.Core.Tests;
 
 /// <summary>
-/// T21.1.2: the desktop head's side of the save dialog. The dialog itself is the operating system's; these check when the
-/// head asks for it and what it hands it, without showing one.
+/// T21.1.2: the desktop head's side of the save picker. The picker itself is Avalonia's (the system's dialog); these check
+/// when the head asks for it and what it hands it, without showing one.
 /// </summary>
 public sealed class SaveDialogTests
 {
@@ -41,12 +41,4 @@ public sealed class SaveDialogTests
         access.HasStartupFile.ShouldBeTrue();
         (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/game/game.tokens.json");
     }
-
-    [Theory]
-    [InlineData("untitled.tokens.json", "\"untitled.tokens.json\"")]
-    [InlineData("my \"game\".tokens.json", "\"my \\\"game\\\".tokens.json\"")]
-    [InlineData("back\\slash.json", "\"back\\\\slash.json\"")]
-    [InlineData("\" & (do shell script \"x\") & \"", "\"\\\" & (do shell script \\\"x\\\") & \\\"\"")]
-    public void The_macOS_dialog_gets_the_suggested_name_as_one_AppleScript_string(string name, string expected) =>
-        NativeSaveDialog.AppleScriptText(name).ShouldBe(expected);
 }

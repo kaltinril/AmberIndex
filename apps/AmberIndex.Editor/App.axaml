@@ -1,0 +1,170 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="AmberIndex.Editor.App"
+             Name="AmberIndex Editor"
+             RequestedThemeVariant="Default">
+
+  <!--
+    The look: Avalonia's Fluent theme with an amber accent (the logo's #E98A25, darkened in the light theme so white text
+    on it keeps a 4.5:1 contrast), warm neutral surfaces, Inter for text and the system's monospace face for paths and
+    values. Light and dark follow the system until the header's toggle picks one. Every color the editor adds is a
+    resource below, so both themes stay in step.
+  -->
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#B45309" RegionColor="#F5F4F1" />
+        <ColorPaletteResources x:Key="Dark" Accent="#E98A25" RegionColor="#161412" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://AmberIndex.Editor/Themes/EditorStyles.axaml" />
+    <StyleInclude Source="avares://AmberIndex.Editor/ValueEditors/ValueEditorStyles.axaml" />
+  </Application.Styles>
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://AmberIndex.Editor/Themes/Icons.axaml" />
+        <ResourceInclude Source="avares://AmberIndex.Editor/Shell/ShellResources.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Thickness x:Key="ButtonBorderThemeThickness">1</Thickness>
+      <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="Transparent" />
+      <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPointerOver" Color="Transparent" />
+      <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPressed" Color="Transparent" />
+      <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent" />
+      <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="Transparent" />
+      <Thickness x:Key="ExpanderContentPadding">4,0,4,8</Thickness>
+      <FontFamily x:Key="ContentControlThemeFontFamily">fonts:Inter#Inter, $Default</FontFamily>
+      <FontFamily x:Key="Amber.MonoFont">Cascadia Mono, Consolas, SF Mono, Menlo, DejaVu Sans Mono, Liberation Mono, $Default</FontFamily>
+
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Amber.WindowBackground" Color="#F5F4F1" />
+          <SolidColorBrush x:Key="Amber.Surface" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Amber.SurfaceSubtle" Color="#F8F7F4" />
+          <SolidColorBrush x:Key="Amber.SurfaceHover" Color="#F1EFEB" />
+          <SolidColorBrush x:Key="Amber.Border" Color="#E5E1DB" />
+          <SolidColorBrush x:Key="Amber.BorderStrong" Color="#D3CEC6" />
+          <SolidColorBrush x:Key="Amber.TextPrimary" Color="#1F1B16" />
+          <SolidColorBrush x:Key="Amber.TextSecondary" Color="#4F4942" />
+          <SolidColorBrush x:Key="Amber.TextMuted" Color="#6B645C" />
+          <SolidColorBrush x:Key="Amber.Accent" Color="#B45309" />
+          <SolidColorBrush x:Key="Amber.AccentHover" Color="#9A4508" />
+          <SolidColorBrush x:Key="Amber.AccentPressed" Color="#7F3907" />
+          <SolidColorBrush x:Key="Amber.OnAccent" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Amber.AccentSubtle" Color="#FDF0DA" />
+          <SolidColorBrush x:Key="Amber.AccentText" Color="#8A3F06" />
+          <SolidColorBrush x:Key="Amber.Danger" Color="#B42318" />
+          <SolidColorBrush x:Key="Amber.DangerSubtle" Color="#FDECEA" />
+          <SolidColorBrush x:Key="Amber.Warning" Color="#8A5300" />
+          <SolidColorBrush x:Key="Amber.WarningSubtle" Color="#FEF3D7" />
+          <SolidColorBrush x:Key="Amber.Overlay" Color="#661C1917" />
+          <SolidColorBrush x:Key="Amber.SwatchBorder" Color="#33000000" />
+          <BoxShadows x:Key="Amber.CardShadow">0 1 2 0 #0F1C1917</BoxShadows>
+          <BoxShadows x:Key="Amber.DialogShadow">0 12 32 0 #331C1917</BoxShadows>
+
+          <!-- Fluent's own keys: a quiet amber selection and outlined neutral buttons. -->
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#FCEBD2" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#FAE2BE" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="#F7D8A8" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#F3F1ED" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundPressed" Color="#ECE9E4" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#1F1B16" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedDisabled" Color="#FCEBD2" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#1F1B16" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed" Color="#1F1B16" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#FCEBD2" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#FAE2BE" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#F7D8A8" />
+          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#F3F1ED" />
+          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#ECE9E4" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#F5F3EF" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#ECE9E4" />
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#FAF9F7" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#D3CEC6" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#BDB6AC" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#BDB6AC" />
+          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#E5E1DB" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#F8F7F4" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#D3CEC6" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#BDB6AC" />
+          <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#E5E1DB" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="Transparent" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="Transparent" />
+          <!-- The color picker's tab strip, a quiet band instead of Fluent's grey block. -->
+          <SolidColorBrush x:Key="ColorViewTabBackgroundBrush" Color="#F1EFEB" />
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="#F1EFEB" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#ECE9E4" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#E5E1DB" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Amber.WindowBackground" Color="#161412" />
+          <SolidColorBrush x:Key="Amber.Surface" Color="#211E1B" />
+          <SolidColorBrush x:Key="Amber.SurfaceSubtle" Color="#1A1816" />
+          <SolidColorBrush x:Key="Amber.SurfaceHover" Color="#2B2723" />
+          <SolidColorBrush x:Key="Amber.Border" Color="#35302B" />
+          <SolidColorBrush x:Key="Amber.BorderStrong" Color="#4A433C" />
+          <SolidColorBrush x:Key="Amber.TextPrimary" Color="#F3F0EB" />
+          <SolidColorBrush x:Key="Amber.TextSecondary" Color="#CFC8BF" />
+          <SolidColorBrush x:Key="Amber.TextMuted" Color="#A39A8F" />
+          <SolidColorBrush x:Key="Amber.Accent" Color="#EE9A3A" />
+          <SolidColorBrush x:Key="Amber.AccentHover" Color="#F4AC57" />
+          <SolidColorBrush x:Key="Amber.AccentPressed" Color="#D9862A" />
+          <SolidColorBrush x:Key="Amber.OnAccent" Color="#1F1305" />
+          <SolidColorBrush x:Key="Amber.AccentSubtle" Color="#3A2914" />
+          <SolidColorBrush x:Key="Amber.AccentText" Color="#F6B868" />
+          <SolidColorBrush x:Key="Amber.Danger" Color="#FF8A80" />
+          <SolidColorBrush x:Key="Amber.DangerSubtle" Color="#3B1D1A" />
+          <SolidColorBrush x:Key="Amber.Warning" Color="#EBC04B" />
+          <SolidColorBrush x:Key="Amber.WarningSubtle" Color="#342A10" />
+          <SolidColorBrush x:Key="Amber.Overlay" Color="#99000000" />
+          <SolidColorBrush x:Key="Amber.SwatchBorder" Color="#40FFFFFF" />
+          <BoxShadows x:Key="Amber.CardShadow">0 1 2 0 #40000000</BoxShadows>
+          <BoxShadows x:Key="Amber.DialogShadow">0 16 40 0 #80000000</BoxShadows>
+
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#3D2C17" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#48341B" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="#553D20" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#2B2723" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundPressed" Color="#332E29" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#F3F0EB" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedDisabled" Color="#3D2C17" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#F3F0EB" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPressed" Color="#F3F0EB" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#3D2C17" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#48341B" />
+          <SolidColorBrush x:Key="SystemControlHighlightListAccentHighBrush" Color="#553D20" />
+          <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#2B2723" />
+          <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#332E29" />
+          <SolidColorBrush x:Key="ButtonBackground" Color="#2A2622" />
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#332E29" />
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#3B352F" />
+          <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#24211E" />
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#4A433C" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#5E564D" />
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#5E564D" />
+          <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#35302B" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#1A1816" />
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#1D1A18" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1A1816" />
+          <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#1E1B18" />
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#4A433C" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#5E564D" />
+          <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#35302B" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="Transparent" />
+          <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="Transparent" />
+          <SolidColorBrush x:Key="ColorViewTabBackgroundBrush" Color="#2B2723" />
+          <SolidColorBrush x:Key="ToggleButtonBackground" Color="#2A2622" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPointerOver" Color="#332E29" />
+          <SolidColorBrush x:Key="ToggleButtonBackgroundPressed" Color="#3B352F" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

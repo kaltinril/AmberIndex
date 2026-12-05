@@ -25,17 +25,12 @@
   </ItemGroup>
 
   <!--
-    The editor app's code that uses only the base library (the game-loop context, T04.3.4, the errors pane heading, the tree's row window, and the desktop head's file access and its open and save dialogs) is
-    compiled in here instead of referencing apps/AmberIndex.Editor, which would bring KNI and Gum into AmberIndex.slnx and
-    the core CI.
+    The desktop head's file access (the command-line file, then the open and save pickers) uses only the base library and
+    the editor core, so its source is compiled in here instead of referencing apps/AmberIndex.Editor.Desktop, which would
+    bring Avalonia into AmberIndex.slnx and the core CI.
   -->
   <ItemGroup>
-    <Compile Include="../../apps/AmberIndex.Editor/GameLoopSynchronizationContext.cs" Link="Apps/GameLoopSynchronizationContext.cs" />
-    <Compile Include="../../apps/AmberIndex.Editor/ProblemSummary.cs" Link="Apps/ProblemSummary.cs" />
-    <Compile Include="../../apps/AmberIndex.Editor/RowWindow.cs" Link="Apps/RowWindow.cs" />
     <Compile Include="../../apps/AmberIndex.Editor.Desktop/CommandLineFileAccess.cs" Link="Apps/CommandLineFileAccess.cs" />
-    <Compile Include="../../apps/AmberIndex.Editor.Desktop/NativeOpenDialog.cs" Link="Apps/NativeOpenDialog.cs" />
-    <Compile Include="../../apps/AmberIndex.Editor.Desktop/NativeSaveDialog.cs" Link="Apps/NativeSaveDialog.cs" />
   </ItemGroup>
 
 </Project>

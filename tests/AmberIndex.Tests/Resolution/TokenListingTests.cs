@@ -120,6 +120,67 @@ public sealed class TokenListingTests
         set.GetDouble("Enemy.Eye").ShouldBe(3);
     }
 
+    // A whole-value reference's target path, read from the alias or pointer as written (matrix A07): the token a pointer
+    // names, or holds the place it points into; null for a literal and a group.
+    [Fact]
+    public void ReferencedPath_is_the_path_a_whole_value_alias_or_ref_names()
+    {
+        var set = Set("""
+            {"$type": "number",
+             "base": {"$value": 1},
+             "alias": {"$value": "{base}"},
+             "ref": {"$ref": "#/base"},
+             "refValue": {"$ref": "#/base/$value"},
+             "valueRef": {"$value": {"$ref": "#/base"}},
+             "a/b": {"$value": 5},
+             "escaped": {"$ref": "#/a~1b"},
+             "dims": {"$type": "dimension", "$value": {"value": 4, "unit": "px"}},
+             "inside": {"$ref": "#/dims/$value/value"},
+             "missing": {"$value": "{nowhere}"},
+             "g": {"x": {"$value": 3}},
+             "derived": {"$extends": "{g}"}}
+            """);
+
+        Info(set, "alias").ReferencedPath.ShouldBe("base");
+        Info(set, "ref").ReferencedPath.ShouldBe("base");
+        Info(set, "refValue").ReferencedPath.ShouldBe("base");
+        Info(set, "valueRef").ReferencedPath.ShouldBe("base");
+        Info(set, "escaped").ReferencedPath.ShouldBe("a/b");
+        Info(set, "inside").ReferencedPath.ShouldBe("dims");
+        Info(set, "missing").ReferencedPath.ShouldBe("nowhere");
+        Info(set, "base").ReferencedPath.ShouldBeNull();
+        Info(set, "dims").ReferencedPath.ShouldBeNull();
+        Info(set, "g").ReferencedPath.ShouldBeNull();
+        Info(set, "g.x").ReferencedPath.ShouldBeNull();
+        set.GetDouble("escaped").ShouldBe(5);
+        set.GetDouble("inside").ShouldBe(4);
+    }
+
+    // Every token a value names, for "used by": the whole-value reference, aliases where the token's type reads them
+    // (matrix A18) and {"$ref"} objects anywhere in the value (A07), each once, in source order.
+    [Fact]
+    public void GetReferencedPaths_lists_every_token_the_value_names_inside_composites_too()
+    {
+        var set = Set("""
+            {"tint": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}},
+             "gap": {"$type": "dimension", "$value": {"value": 4, "unit": "px"}},
+             "frame": {"$type": "border", "$value": {"color": "{tint}", "width": {"$ref": "#/gap"}, "style": "solid"}},
+             "custom": {"$type": "custom", "$value": {"a": ["{gap}", {"$ref": "#/tint/$value"}], "b": "{gap}"}},
+             "plain": {"$type": "number", "$value": 1},
+             "alias": {"$value": "{plain}"},
+             "ref": {"$ref": "#/plain"},
+             "g": {"x": {"$type": "number", "$value": 2}}}
+            """);
+
+        Info(set, "frame").GetReferencedPaths().ShouldBe(["tint", "gap"]);
+        Info(set, "custom").GetReferencedPaths().ShouldBe(["gap", "tint"]);
+        Info(set, "alias").GetReferencedPaths().ShouldBe(["plain"]);
+        Info(set, "ref").GetReferencedPaths().ShouldBe(["plain"]);
+        Info(set, "plain").GetReferencedPaths().ShouldBeEmpty();
+        Info(set, "g").GetReferencedPaths().ShouldBeEmpty();
+        set.GetBorder("frame").Width.ShouldBe(new TokenDimension(4, TokenDimensionUnit.Px));
+    }
+
     // T02.8.2 (QA on PR #37): an error with no path, such as ExtendsTooLarge, blocks no token and not the whole set.
     [Fact]
     public void An_error_with_no_path_blocks_nothing()

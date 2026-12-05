@@ -1,0 +1,122 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editor="using:AmberIndex.Editor"
+             x:Class="AmberIndex.Editor.AddTokenDialog"
+             x:DataType="editor:MainViewModel">
+
+  <!--
+    The add dialog: a compact card with the name, the type (Inherit or an official type), the value as the type's form
+    editor starting from a default or as an alias picked from the tokens of that type, and a description. Enter adds,
+    Escape cancels; the library's refusal shows in the card, which stays open.
+  -->
+  <UserControl.Styles>
+    <Style Selector="RadioButton.segment">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="Segment" Background="{TemplateBinding Background}" CornerRadius="5" Padding="12,4" MinHeight="26">
+            <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.TextSecondary}" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked">
+      <Setter Property="Background" Value="{DynamicResource Amber.Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Amber.TextPrimary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked /template/ Border#Segment">
+      <Setter Property="BoxShadow" Value="{DynamicResource Amber.CardShadow}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border x:Name="AddCard" Classes="card" Width="500" Padding="22,18,22,20" BoxShadow="{DynamicResource Amber.DialogShadow}">
+    <StackPanel Spacing="14">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Amber.AccentSubtle}" Margin="0,0,12,0">
+          <editor:Icon Data="{StaticResource Icon.Plus}" Foreground="{DynamicResource Amber.AccentText}" Width="16" Height="16" />
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+          <TextBlock x:Name="AddDialogTitle" Text="{Binding AddDialogTitle}" FontSize="15" FontWeight="SemiBold" />
+          <TextBlock Classes="muted" Text="{Binding AddTarget}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Button Grid.Column="2" x:Name="AddCloseButton" Classes="subtle icon" VerticalAlignment="Top" Click="OnCancelClicked"
+                ToolTip.Tip="Close (Esc)" AutomationProperties.Name="Close the add dialog">
+          <editor:Icon Data="{StaticResource Icon.Close}" />
+        </Button>
+      </Grid>
+
+      <StackPanel>
+        <TextBlock Classes="label" Text="Name" />
+        <TextBox x:Name="AddNameBox" Classes="mono" Text="{Binding AddName, Mode=TwoWay}" PlaceholderText="such as Speed (no dots or braces)"
+                 AutomationProperties.Name="New name" />
+      </StackPanel>
+
+      <StackPanel IsVisible="{Binding AddIsToken}">
+        <TextBlock Classes="label" Text="Type" />
+        <ComboBox x:Name="AddTypeBox" Classes="ve-combo" HorizontalAlignment="Stretch" ItemsSource="{Binding AddTypeChoices}"
+                  SelectedItem="{Binding SelectedAddTypeChoice, Mode=TwoWay}" AutomationProperties.Name="New type">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="editor:TypeChoice">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <editor:Icon Classes="muted" Width="14" Height="14" Data="{Binding IconType, Converter={x:Static editor:TypeIcons.Converter}}" />
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+
+      <StackPanel IsVisible="{Binding AddIsToken}" Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="label" Text="Value" VerticalAlignment="Center" Margin="0" />
+          <Border Grid.Column="1" Background="{DynamicResource Amber.SurfaceHover}" CornerRadius="7" Padding="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <RadioButton x:Name="AddValueMode" Classes="segment" GroupName="AddValueKind" IsChecked="{Binding AddValueIsLiteral, Mode=TwoWay}"
+                           Content="Value" AutomationProperties.Name="A value of its own" />
+              <RadioButton x:Name="AddAliasMode" Classes="segment" GroupName="AddValueKind" IsChecked="{Binding AddValueIsAlias, Mode=TwoWay}"
+                           Content="Alias" AutomationProperties.Name="An alias of another token" />
+            </StackPanel>
+          </Border>
+        </Grid>
+        <ContentControl x:Name="AddValueHost" HorizontalContentAlignment="Stretch" IsVisible="{Binding AddShowsTypedValue}" />
+        <TextBox x:Name="AddValueBox" Classes="mono" Text="{Binding AddValue, Mode=TwoWay}" PlaceholderText="one JSON value, such as 0 or &quot;text&quot;"
+                 IsVisible="{Binding AddShowsRawValue}" AutomationProperties.Name="New value as JSON" />
+        <StackPanel Spacing="6" IsVisible="{Binding AddValueIsAlias}">
+          <Border Classes="aliasChip" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <editor:Icon Data="{StaticResource Icon.Alias}" Width="14" Height="14" Foreground="{DynamicResource Amber.AccentText}" />
+              <TextBlock x:Name="AddAliasText" Classes="mono" FontSize="12.5" Text="{Binding AddAliasText}" Foreground="{DynamicResource Amber.AccentText}" />
+            </StackPanel>
+          </Border>
+          <editor:AliasPicker x:Name="AddAliasPicker" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel IsVisible="{Binding AddIsToken}">
+        <TextBlock Classes="label" Text="Description" />
+        <TextBox x:Name="AddDescriptionBox" Text="{Binding AddDescription, Mode=TwoWay}" PlaceholderText="optional" AutomationProperties.Name="New description" />
+      </StackPanel>
+
+      <Border Classes="callout error" IsVisible="{Binding AddSectionMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Grid ColumnDefinitions="Auto,*">
+          <editor:Icon Data="{StaticResource Icon.Error}" Margin="0,1,10,0" VerticalAlignment="Top" />
+          <TextBlock Grid.Column="1" x:Name="AddMessageText" Text="{Binding AddSectionMessage}" TextWrapping="Wrap" FontSize="12.5" />
+        </Grid>
+      </Border>
+
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Classes="muted" Text="Enter to add, Esc to cancel" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="AddCancelButton" Click="OnCancelClicked" AutomationProperties.Name="Cancel">
+          <TextBlock Text="Cancel" />
+        </Button>
+        <Button Grid.Column="2" x:Name="AddConfirmButton" Classes="primary" Click="OnConfirmClicked" AutomationProperties.Name="{Binding AddDialogTitle}">
+          <StackPanel><editor:Icon Data="{StaticResource Icon.Plus}" /><TextBlock Text="{Binding AddDialogTitle}" /></StackPanel>
+        </Button>
+      </Grid>
+    </StackPanel>
+  </Border>
+</UserControl>

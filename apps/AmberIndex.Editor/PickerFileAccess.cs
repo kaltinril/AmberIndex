@@ -1,0 +1,99 @@
+namespace AmberIndex.Editor;
+
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using AmberIndex.Editor.Core;
+
+/// <summary>
+/// File access for a head with no file system of its own (the browser): open through the system's file picker; save
+/// writes back into the file last opened or saved as when the platform gave a writable handle to it, and otherwise
+/// downloads the bytes under the file's name. Save as asks for a file to write when the platform can, and otherwise
+/// downloads under the suggested name. Either way the bytes are exactly the editor's.
+/// </summary>
+internal sealed class PickerFileAccess : IFileAccess
+{
+    private readonly IFilePicker picker;
+
+    // Where a save writes: the writable file last opened or saved as, or null when that file can only be downloaded.
+    private IWritableFile? target;
+
+    // A file dropped on the view, which the next open takes instead of asking (for that one open only).
+    private PickedFile? dropped;
+
+    /// <param name="picker">The platform's file picker, writable handles and download.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="picker"/> is <see langword="null"/>.</exception>
+    public PickerFileAccess(IFilePicker picker)
+    {
+        ArgumentNullException.ThrowIfNull(picker);
+        this.picker = picker;
+    }
+
+    /// <summary>
+    /// Runs an open (the toolbar's, which asks about unsaved changes first) that takes a file dropped on the view instead
+    /// of asking for one. When the open never asks (the user kept their changes), the dropped file is forgotten.
+    /// </summary>
+    /// <param name="file">The dropped file; with no writable handle, saving it downloads.</param>
+    /// <param name="open">The open, such as <c>MainViewModel.OpenAsync</c>.</param>
+    /// <returns>What the open returned.</returns>
+    public async Task<bool> OpenDroppedAsync(PickedFile file, Func<Task<bool>> open)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(open);
+        dropped = file;
+        try
+        {
+            return await open().ConfigureAwait(true);
+        }
+        finally
+        {
+            dropped = null;
+        }
+    }
+
+    public async Task<OpenedFile?> OpenAsync(CancellationToken cancellationToken)
+    {
+        var picked = dropped ?? await picker.OpenAsync(cancellationToken).ConfigureAwait(false);
+        dropped = null;
+        if (picked is null)
+        {
+            return null;
+        }
+
+        target = picked.Writable;
+        return new OpenedFile(picked.Name, picked.Content);
+    }
+
+    public async Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    {
+        if (target is null)
+        {
+            picker.Download(name, content.Span);
+            return true;
+        }
+
+        await target.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    public async Task<string?> SaveAsAsync(string suggestedName, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    {
+        if (!picker.CanChooseSaveTarget)
+        {
+            picker.Download(suggestedName, content.Span);
+            target = null;
+            return suggestedName;
+        }
+
+        var chosen = await picker.ChooseSaveTargetAsync(suggestedName, cancellationToken).ConfigureAwait(false);
+        if (chosen is null)
+        {
+            return null;
+        }
+
+        // The chosen file becomes the save target only once it holds the bytes, as on the desktop.
+        await chosen.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+        target = chosen;
+        return chosen.Name;
+    }
+}

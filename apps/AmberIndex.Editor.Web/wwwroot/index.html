@@ -1,66 +1,49 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AmberIndex Editor</title>
-    <base href="./" />
-    <link href="css/app.css" rel="stylesheet" />
+    <meta name="description" content="Open, edit and save DTCG design token files in your browser. Saving changes only what you edited.">
+    <meta name="color-scheme" content="light dark">
+    <!-- Every path is relative: the site is served from a subfolder (editor/ on GitHub Pages), so no <base href="/">. -->
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="app.css">
+    <link rel="preload" id="webassembly" />
+    <script type="importmap"></script>
+    <script type="module" src="main#[.{fingerprint}].js"></script>
 </head>
 
 <body>
-    <div id="app">
-        <div id="loading">Loading...</div>
+    <div id="out">
+        <!-- Shown while the runtime downloads; Avalonia hides it (splash-close) once the editor draws. -->
+        <div class="avalonia-splash" role="status" aria-live="polite">
+            <div class="splash-card">
+                <svg class="splash-logo" xmlns="http://www.w3.org/2000/svg" viewBox="65 11 252 252" aria-hidden="true">
+                    <path fill="#404446" d="M94 55H226Q240 55 240 69V75H126Q104 75 104 98V170H96Q81 170 81 155V70Q81 55 94 55Z"/>
+                    <path fill="#A7A8A8" d="M126 83H256Q270 83 270 97V103H158Q135 103 135 126V194H127Q112 194 112 179V98Q112 83 126 83Z"/>
+                    <rect x="144" y="110" width="157" height="108" rx="13" fill="#E98A25"/>
+                    <path d="M171 139H275M171 169H275M171 198H275" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+                    <g fill="#fff"><circle cx="210" cy="139" r="10.5"/><circle cx="247" cy="169" r="10.5"/><circle cx="221" cy="198" r="10.5"/></g>
+                </svg>
+                <h1>AmberIndex Editor</h1>
+                <p id="splash-status">Loading the editor...</p>
+                <div class="splash-bar" aria-hidden="true"><div></div></div>
+            </div>
+        </div>
     </div>
-
-    <div id="blazor-error-ui">
-        An unhandled error has occurred.
-        <a href="" class="reload">Reload</a>
-        <a class="dismiss">x</a>
-    </div>
-
-    <script src="_framework/blazor.webassembly.js"></script>
-
-    <!-- KNI's BlazorGL platform calls into these; the version suffix follows the nkast.Wasm packages KNI pulls in. -->
-    <script src="_content/nkast.Wasm.JSInterop/js/JSObject.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.Dom/js/Window.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.Dom/js/Document.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.Dom/js/Navigator.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.Dom/js/Gamepad.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.Dom/js/Media.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.XHR/js/XHR.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.Canvas/js/Canvas.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.Canvas/js/CanvasGLContext.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.Audio/js/Audio.10.0.3.js"></script>
-    <script src="_content/nkast.Wasm.XR/js/XR.10.0.3.js"></script>
-
-    <script>
-        function tickJS() {
-            window.theInstance.invokeMethod('TickDotNet');
-            window.requestAnimationFrame(tickJS);
-        }
-
-        window.initRenderJS = (instance) => {
-            window.theInstance = instance;
-
-            var canvas = document.getElementById('theCanvas');
-            var holder = document.getElementById('canvasHolder');
-            canvas.width = holder.clientWidth;
-            canvas.height = holder.clientHeight;
-            canvas.addEventListener("contextmenu", e => e.preventDefault());
-
-            window.requestAnimationFrame(tickJS);
-        };
-
-        // Keep arrow keys, space and the mouse wheel from scrolling an embedding page.
-        window.addEventListener("keydown", function (event) {
-            if ([32, 37, 38, 39, 40].indexOf(event.keyCode) > -1)
-                event.preventDefault();
-        });
-        window.addEventListener("wheel", function (event) {
-            event.preventDefault();
-        }, { passive: false });
+    <noscript>
+        <div class="notice">
+            <h1>AmberIndex Editor</h1>
+            <p>The editor runs in your browser with JavaScript and WebAssembly. Turn on JavaScript for this page, or use the
+                desktop editor from the <a href="https://github.com/kaltinril/AmberIndex/releases">releases page</a>.</p>
+        </div>
+    </noscript>
+    <!-- Browsers too old for JavaScript modules never run main.js. -->
+    <script nomodule>
+        document.getElementById("splash-status").textContent =
+            "This browser is too old to run the editor. Use a current Chrome, Edge, Firefox or Safari, or the desktop editor.";
     </script>
 </body>
 
