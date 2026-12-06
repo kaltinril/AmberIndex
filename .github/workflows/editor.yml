@@ -1,9 +1,11 @@
 name: Editor
 
-# The Gum-based token editor (apps/) has its own solution and packages, so its Gum check and build run here and never
-# in ci.yml; the core CI and AmberIndex.slnx stay free of KNI and Gum. Its Native AOT publish per RID, through the
-# trim and AOT warning gate, is binaries.yml, which ci.yml calls on every pull request into main.
-# It compiles the core and the editor core through project references, so their changes run it too.
+# The Avalonia token editor (apps/) has its own solution and packages, so its build and its headless UI tests run here
+# and never in ci.yml; the core CI and AmberIndex.slnx stay free of Avalonia and KNI. Its Native AOT publish per RID,
+# through the trim and AOT warning gate, is binaries.yml, which ci.yml calls on every pull request into main; its
+# browser head is published to GitHub Pages under /editor/ by docs.yml.
+# It compiles the core and the editor core through project references, and inherits the root build settings, so their
+# changes run it too.
 on:
   pull_request:
     branches: [main]
@@ -11,7 +13,9 @@ on:
       - 'apps/**'
       - 'src/AmberIndex/**'
       - 'src/AmberIndex.Editor.Core/**'
-      - '.config/**'
+      - 'global.json'
+      - 'Directory.Build.props'
+      - '.github/actions/setup-dotnet-cached/**'
       - '.github/workflows/editor.yml'
   push:
     branches: [main]
@@ -19,7 +23,9 @@ on:
       - 'apps/**'
       - 'src/AmberIndex/**'
       - 'src/AmberIndex.Editor.Core/**'
-      - '.config/**'
+      - 'global.json'
+      - 'Directory.Build.props'
+      - '.github/actions/setup-dotnet-cached/**'
       - '.github/workflows/editor.yml'
 
 permissions:
@@ -33,12 +39,12 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
-  GUM_PROJECT: apps/AmberIndex.Editor/Content/GumProject/GumProject.gumj
 
 jobs:
-  check-build:
-    name: Gum check and build
+  build-test:
+    name: Editor build and test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,14 +54,24 @@ jobs:
         with:
           cache-name: editor
 
-      # gumcli is a local tool pinned in .config/dotnet-tools.json.
-      - name: Restore tools
-        run: dotnet tool restore
+      # The solution holds the browser head (apps/AmberIndex.Editor.Web, Avalonia.Browser), whose build links
+      # SkiaSharp's and HarfBuzz's WebAssembly native files into dotnet.wasm with Emscripten: the wasm-tools workload.
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
 
-      # Exit code 0 is clean, 1 is errors in the project, 2 is a project that could not be loaded; bash
-      # fails the step on either non-zero code.
-      - name: Gum project check
-        run: dotnet gumcli check "$GUM_PROJECT" --json
+      # The headless tests render through Skia (libSkiaSharp.so), which loads libfontconfig.so.1. ubuntu-latest has it;
+      # this installs it only if a runner image ever drops it. No display or X11 libraries are needed headless.
+      - name: Check the Skia native dependencies
+        shell: bash
+        run: |
+          if ! ldconfig -p | grep -q 'libfontconfig\.so\.1'; then
+            sudo apt-get update && sudo apt-get install -y libfontconfig1
+          fi
 
-      - name: Build
+      - name: Build (warnings are errors)
         run: dotnet build apps/AmberIndex.Editor.slnx -c Release
+
+      # The headless UI tests (apps/AmberIndex.Editor.Tests, Avalonia.Headless driven from xunit.v3) and the browser
+      # head's file access tests: no display and no browser needed.
+      - name: Test
+        run: dotnet test --solution apps/AmberIndex.Editor.slnx -c Release --no-build

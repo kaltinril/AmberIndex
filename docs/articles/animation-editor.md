@@ -24,13 +24,13 @@ A picker and an errors panel, for example:
 
 ## What stays in the AnimationEditor
 
-These are the editor's conventions for its own content files, not part of DTCG, so AmberIndex never handles them:
+These are the editor's own:
 
-- `.achx` token references such as `{Boss:Shubby.Eye.SpreadRight}`, and the file aliases they use;
+- how `.achx` stores its token references and its `TokenFiles` alias list;
 - finding token files;
 - re-baking, locks and paste mapping.
 
-A `.achx` reference resolves in two steps: the AnimationEditor maps the file alias (`Boss`) to a token file, and AmberIndex reads the path (`Shubby.Eye.SpreadRight`) from that file's `TokenSet`.
+The references themselves (`RelativeX = {Boss:Shubby.Eye.SpreadRight}`), alias generation (`Boss2` on a clash) and resolving a reference to a value are shared with other tools: `TokenReference` and `TokenReferenceContext` replace the editor's `TokenReference`, `TokenLibrary` and the resolving half of `TokenResolver` ([Token references in content files](token-references.md)).
 
 ## Behavior to check when switching
 
@@ -43,7 +43,7 @@ A `.achx` reference resolves in two steps: the AnimationEditor maps the file ali
 Consumers reference AmberIndex as a NuGet package. Add it from nuget.org:
 
 ```bash
-dotnet add package AmberIndex --version 0.2.0
+dotnet add package AmberIndex --version 0.3.0
 ```
 
 To try an unreleased build from source, pack it into a local folder, add that folder as a package source, and reference the version the pack printed:

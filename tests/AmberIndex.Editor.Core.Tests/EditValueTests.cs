@@ -399,6 +399,7 @@ public sealed class EditValueTests
             [
                 nameof(EditorViewModel.Errors), nameof(EditorViewModel.Roots), nameof(EditorViewModel.VisibleNodes),
                 nameof(EditorViewModel.SelectedNode), nameof(EditorViewModel.Details), nameof(EditorViewModel.IsDirty),
+                nameof(EditorViewModel.CanUndo), nameof(EditorViewModel.UndoDescription),
             ],
             ignoreOrder: true);
     }

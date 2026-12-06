@@ -1,0 +1,126 @@
+/* The page around the editor: the loading splash and the no-JavaScript notice, in the editor's palette (App.axaml). */
+
+:root {
+    --background: #F5F4F1;
+    --surface: #FFFFFF;
+    --border: #E5E1DB;
+    --text: #1F1B16;
+    --muted: #6B645C;
+    --accent: #B45309;
+    --danger: #B42318;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --background: #161412;
+        --surface: #211E1B;
+        --border: #35302B;
+        --text: #F3F0EB;
+        --muted: #A39A8F;
+        --accent: #EE9A3A;
+        --danger: #FF8A80;
+    }
+}
+
+html, body, #out {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    overflow: hidden;
+    background: var(--background);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.avalonia-splash {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--background);
+}
+
+.avalonia-splash.splash-close {
+    display: none;
+}
+
+.splash-card, .notice {
+    box-sizing: border-box;
+    width: min(520px, calc(100% - 32px));
+    padding: 32px 32px 28px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    text-align: center;
+}
+
+.splash-logo {
+    width: 72px;
+    height: 72px;
+}
+
+.splash-card h1, .notice h1 {
+    margin: 16px 0 6px;
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.splash-card p, .notice p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.splash-card p.splash-error {
+    color: var(--danger);
+}
+
+.notice a {
+    color: var(--accent);
+}
+
+.splash-bar {
+    position: relative;
+    height: 4px;
+    margin: 20px auto 0;
+    width: 60%;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--border);
+}
+
+.splash-bar > div {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 35%;
+    border-radius: 2px;
+    background: var(--accent);
+    animation: splash-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes splash-slide {
+    from { left: -35%; }
+    to { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .splash-bar > div {
+        animation: none;
+        left: 0;
+        width: 100%;
+        opacity: 0.6;
+    }
+}
+
+noscript .notice {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}

@@ -18,11 +18,14 @@ runs:
         dotnet-version: 10.0.x
 
     # setup-dotnet's own cache needs packages.lock.json files, which this repository does not use.
-    # ~/.nuget/packages is NuGet's default global packages folder on Windows, Linux and macOS.
+    # ~/.nuget/packages is NuGet's default global packages folder on Windows, Linux and macOS. The key covers every
+    # Directory.Packages.props (the root one and the editor apps' apps/Directory.Packages.props), so a version bump in
+    # either saves a fresh cache instead of restoring a stale one that never saves again. Workloads (wasm-tools) are
+    # not installed here; the jobs that build the editor's browser head (editor.yml, docs.yml) install it.
     - uses: actions/cache@v6
       with:
         path: ~/.nuget/packages
-        key: nuget-${{ runner.os }}-${{ inputs.cache-name }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+        key: nuget-${{ runner.os }}-${{ inputs.cache-name }}-${{ hashFiles('global.json', '**/Directory.Packages.props', '**/*.csproj') }}
         restore-keys: |
           nuget-${{ runner.os }}-${{ inputs.cache-name }}-
           nuget-${{ runner.os }}-

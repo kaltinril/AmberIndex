@@ -4,12 +4,18 @@ name: Docs
 # plus the articles). docfx runs with --warningsAsErrors, so any docfx warning fails the build: a broken
 # link between pages or to an API page, a missing bookmark, an unresolved xref or cref, or a project
 # docfx cannot load. docfx does not check external (http/https) links.
+# The standalone editor's browser head (Avalonia.Browser, browser-wasm) is published beside the docs on the same
+# GitHub Pages site, under editor/ (https://<owner>.github.io/<repo>/editor/), so it is built here too.
 on:
   pull_request:
     branches: [main]
     paths:
       - 'docs/**'
       - 'src/**/*.cs'
+      - 'src/AmberIndex.Editor.Core/**'
+      - 'apps/AmberIndex.Editor/**'
+      - 'apps/AmberIndex.Editor.Web/**'
+      - 'apps/Directory.Packages.props'
       - '.config/**'
       - '.github/workflows/docs.yml'
   push:
@@ -17,6 +23,10 @@ on:
     paths:
       - 'docs/**'
       - 'src/**/*.cs'
+      - 'src/AmberIndex.Editor.Core/**'
+      - 'apps/AmberIndex.Editor/**'
+      - 'apps/AmberIndex.Editor.Web/**'
+      - 'apps/Directory.Packages.props'
       - '.config/**'
       - '.github/workflows/docs.yml'
 
@@ -31,11 +41,15 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  WEB_PROJECT: apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj
 
 jobs:
   build:
     name: Build the docs site
     runs-on: ubuntu-latest
+    # The editor's browser head is compiled to WebAssembly and relinked with Emscripten, which takes minutes (about
+    # four on a developer machine); a hang still stops.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,6 +75,33 @@ jobs:
         env:
           DOTNET_ROLL_FORWARD: LatestMajor
         run: dotnet docfx docs/docfx.json --warningsAsErrors
+
+      # SkiaSharp and HarfBuzz ship WebAssembly native files that are linked into dotnet.wasm, and the Release publish
+      # compiles the IL to WebAssembly (RunAOTCompilation): both need the wasm-tools workload (Emscripten).
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
+
+      # The static site is the publish folder's wwwroot (index.html, fingerprinted main.js and files.js, _framework/).
+      # It is served from a subpath, so index.html must load everything by relative path: a <base href="/"> would fetch
+      # from the site root. The publish keeps the repository's warnings as errors, so any trim or AOT warning fails it.
+      # No .nojekyll is needed: Pages deployed from GitHub Actions serve the artifact as is, never through Jekyll, so
+      # _framework/ is served.
+      - name: Publish the editor's browser head into the site under editor/
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish "$WEB_PROJECT" -c Release -o artifacts/editor-web
+          site=artifacts/editor-web/wwwroot
+          if [ ! -f "$site/index.html" ] || [ ! -d "$site/_framework" ]; then
+            echo "::error::$site does not hold index.html and _framework/; the browser head published no static site."
+            exit 1
+          fi
+          if grep -qiE '<base[^>]+href="/"' "$site/index.html"; then
+            echo "::error::$site/index.html sets <base href=\"/\">; the editor is served from editor/ and would load nothing."
+            exit 1
+          fi
+          mkdir -p docs/_site/editor
+          cp -R "$site/." docs/_site/editor/
 
       # T15.1.2: on a push to main, publish the built site as the Pages artifact the deploy job serves.
       - name: Upload the site for GitHub Pages

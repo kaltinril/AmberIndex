@@ -163,6 +163,84 @@ public sealed partial class TokenDocument
         }
     }
 
+    /// <summary>
+    /// Copies a token or a group with everything in it to a new member of the same group, right after it, writing the
+    /// member's text again verbatim under the new name.
+    /// </summary>
+    /// <param name="path">The dot path of the token or group, such as <c>Enemy.Speed</c> or <c>accent.$root</c>. Case-sensitive.</param>
+    /// <param name="newName">The copy's name, such as <c>Pace</c>; the copy is <c>Enemy.Pace</c>.</param>
+    /// <returns>
+    /// The result: applied, or refused with a <see cref="TokenError"/> and the document unchanged. Refused when no token
+    /// or group written in this document has the path, or it is empty (the root group; <see cref="TokenErrorKind.PathNotFound"/>),
+    /// when the path is written more than once or the group already has a member named <paramref name="newName"/>
+    /// (<see cref="TokenErrorKind.DuplicateKey"/>), when <paramref name="newName"/> is empty, holds <c>{</c>, <c>}</c> or
+    /// <c>.</c>, or starts with <c>$</c> (<see cref="TokenErrorKind.InvalidName"/>, spec 5.1.1), when it holds an unpaired
+    /// surrogate (<see cref="TokenErrorKind.InvalidUtf8"/>), when the copy would add an error, for example a copy of an
+    /// alias that names nothing (that error's kind), or, with the document's own load error, when the document could not
+    /// be read.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> or <paramref name="newName"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// The copy is the member's text from after its name to the end of its value, byte for byte: <c>$extensions</c>,
+    /// <c>$extends</c>, unknown members, notes, comments inside it and number text are kept, and its aliases, pointers and
+    /// <c>$extends</c> keep naming what they named. It is placed like a member added at that position (its own line, or
+    /// on the line in a single-line group, with the comma style of its neighbours), and its later lines are re-indented
+    /// only where the new line's indent differs from the original's. A comment above the original or after it on its line
+    /// stays with the original. A token or group that exists only through <c>$extends</c> has no text here to copy.
+    /// <para>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</para>
+    /// </remarks>
+    public TokenEditResult Duplicate(string path, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(newName);
+        using (EnterEdit())
+        {
+            var current = state;
+            if (current.Root is not null && path.Length == 0)
+            {
+                return TokenEditResult.Refused(Refusal(TokenErrorKind.PathNotFound, path, "The root group cannot be duplicated."));
+            }
+
+            if (FindObject(current, path, out var node) is { } refusal)
+            {
+                return TokenEditResult.Refused(refusal);
+            }
+
+            if (!TokenPath.IsValidName(newName.AsSpan(), out _))
+            {
+                return TokenEditResult.Refused(Refusal(TokenErrorKind.InvalidName, path, $"'{Excerpt.Of(newName)}' is not a valid name: names are not empty, hold no brace or period, and do not start with $ (spec 5.1.1)."));
+            }
+
+            var parent = node!.Parent!;
+            var holder = node.Holder!;
+            if (parent.Find(newName) is { } taken)
+            {
+                var copyPath = parent.Path.Length == 0 ? newName : parent.Path + "." + newName;
+                return TokenEditResult.Refused(Refusal(current, TokenErrorKind.DuplicateKey, path, $"'{Excerpt.Of(copyPath)}' already exists: its group already has a member with that name.", taken.KeySpan.Start));
+            }
+
+            if (JsonText.QuoteOrNull(newName) is not { } key)
+            {
+                return TokenEditResult.Refused(Refusal(TokenErrorKind.InvalidUtf8, path, "The new name holds an unpaired surrogate, which UTF-8 cannot encode."));
+            }
+
+            var source = current.Source;
+            var position = IndexOf(parent, holder) + 1;
+            var layout = NewMemberText.For(source, DocumentFormatting.Infer(source, defaults), parent, position, trailingCommas: !strict);
+            var format = layout.Format;
+            var text = key + JsonText.Text(source.AsSpan(holder.KeySpan.End, holder.ValueSpan.End - holder.KeySpan.End).ToArray());
+            var oldIndent = MemberWriter.LineIndent(source, holder.KeySpan.Start);
+            if (format.MemberOnOwnLine && !string.Equals(oldIndent, format.MemberIndent, StringComparison.Ordinal))
+            {
+                text = Reindent(text, oldIndent, format.MemberIndent, format.Newline);
+            }
+
+            // The copy resolves like the original but under another path, so the resolution backstop refuses a copy that
+            // would hold an error, such as an alias that names nothing.
+            return Apply(path, current, [MemberWriter.Insert(source, parent, position, format, text)], verify: null, resolves: true, structural: true);
+        }
+    }
+
     // The first reference outside node that names node or anything in it, which would name nothing after the delete: an
     // alias (the whole value, or inside an object or array value where the token's type reads one, ValueAliases), a $ref
     // pointer (a $ref token's, or a {"$ref"} object anywhere in a value), or a group's $extends. Matched name by name

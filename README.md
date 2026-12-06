@@ -6,7 +6,7 @@
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
 
-> **Status: stable `0.x` packages; the API may change between minor versions until 1.0.** Reading, typed values for every official DTCG type, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)), as do typed accessors and object/token mapping through source generators (or the optional reflection package). Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+> **Status: stable `0.x` packages; the API may change between minor versions until 1.0.** Reading, typed values for every official DTCG type, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)), as do typed accessors and object/token mapping through source generators (or the optional reflection package) and shared content-file token references (`{Alias:Token.Path}`). Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
 
 ## Why AmberIndex
 
@@ -32,6 +32,7 @@ The core package holds:
 - **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, one per DTCG type (`GetDimension`, `GetDuration`, ...), plus `TryGet...` forms and a raw lookup that returns any token as the JSON it was written as.
 - **Cached handles** for per-frame reads that update in place on reload and raise their own change events.
 - **Hot reload with change events**: a set-wide `Changed` event listing every changed path with its old and new value. A reload never throws; handles keep their last good value and an `Errors` list says what is wrong.
+- **Content-file token references**: `TokenReference` and `TokenReferenceContext` parse and resolve `Property = {Alias:Token.Path}` lines, so every tool binds content to tokens with the same syntax.
 - **A writer** that edits only the text it changes. Load then save with no edits returns the exact bytes, and `$extensions`, unknown `$type` values and unknown members survive every edit.
 
 ### The API at a glance
@@ -82,7 +83,6 @@ Unknown and non-standard types from other tools are read, kept and written back 
 ### Not in scope
 
 - Code generation for CSS or other platforms (that is [Style Dictionary](https://styledictionary.com/)'s job).
-- How a content file references a token. Each tool keeps its own convention (for example `{Boss:Eye.Spread}` in the AnimationEditor's `.achx` files).
 - Reading DTCG Resolver Module documents (sets and modifiers) in v1. Override layers use AmberIndex's own API, but they merge the way the [Resolver Module](https://www.designtokens.org/TR/2025.10/resolver/) defines: later layers win, and aliases resolve after the merge.
 
 ## Who it's for
@@ -111,14 +111,14 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 ## Installation
 
 ```bash
-dotnet add package AmberIndex --version 0.2.0
+dotnet add package AmberIndex --version 0.3.0
 ```
 
 The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
 
 Tooling that cannot run a source generator can add the optional `AmberIndex.Reflection` package, which writes objects as tokens and maps tokens into objects through reflection, by the same rules and attributes as the generators. It is opt-in and **not for Native AOT, trimmed apps or Unity IL2CPP** (its entry points warn with IL2026 and IL3050); the `AmberIndex.Generators` source generators are the recommended path. See [Native AOT and trimming](docs/articles/aot-and-trimming.md#the-optional-reflection-package).
 
-The `amberindex` command-line tool checks, queries, diffs and edits token files from a terminal or a CI job. From `0.2.0` it ships as the `AmberIndex.Cli` .NET tool (`dotnet tool install -g AmberIndex.Cli`) and as Native AOT zips on each GitHub Release, beside the standalone token editor's; see [the command-line tool](docs/articles/cli.md#install) and [the token editor](docs/articles/editor.md#download).
+The `amberindex` command-line tool checks, queries, diffs and edits token files from a terminal or a CI job. From `0.2.0` it ships as the `AmberIndex.Cli` .NET tool (`dotnet tool install -g AmberIndex.Cli`) and as Native AOT zips on each GitHub Release, beside the standalone token editor's; see [the command-line tool](docs/articles/cli.md#install) and [the token editor](docs/articles/editor.md#download). The token editor also runs in the browser, with nothing to install: <https://kaltinril.github.io/AmberIndex/editor/>.
 
 ## Usage
 
@@ -150,7 +150,7 @@ TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text
 document.Save(output);
 ```
 
-The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [hot reload and threading](docs/articles/hot-reload.md), [typed accessors](docs/articles/typed-accessors.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [the command-line tool](docs/articles/cli.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md), [Unity](docs/articles/unity.md) and [moving from the AnimationEditor parser](docs/articles/animation-editor.md); the C# snippets in them are compiled and run by the test suite, apart from the generated-code example in the typed accessors article.
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [hot reload and threading](docs/articles/hot-reload.md), [typed accessors](docs/articles/typed-accessors.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [the command-line tool](docs/articles/cli.md), [token references in content files](docs/articles/token-references.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md), [Unity](docs/articles/unity.md) and [moving from the AnimationEditor parser](docs/articles/animation-editor.md); the C# snippets in them are compiled and run by the test suite, apart from the generated-code example in the typed accessors article.
 
 ## Building from source
 
@@ -165,7 +165,7 @@ dotnet tool restore
 dotnet docfx docs/docfx.json --warningsAsErrors
 ```
 
-The standalone token editor has its own solution and instructions in [`apps/README.md`](apps/README.md). The Native AOT, browser-wasm and package checks are listed in the [`local-test` skill](.claude/skills/local-test/SKILL.md).
+The standalone token editor (Avalonia, desktop and browser) has its own solution and instructions in [`apps/README.md`](apps/README.md); building it needs the WebAssembly workload (`dotnet workload install wasm-tools`). The Native AOT, browser-wasm and package checks are listed in the [`local-test` skill](.claude/skills/local-test/SKILL.md).
 
 ## Repository layout
 

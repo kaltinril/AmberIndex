@@ -8,7 +8,7 @@ C# source generators for [AmberIndex](https://www.nuget.org/packages/AmberIndex)
   attributes in `AmberIndex.Mapping`.
 
 ```bash
-dotnet add package AmberIndex.Generators --version 0.2.0
+dotnet add package AmberIndex.Generators --version 0.3.0
 ```
 
 For typed accessors, mark the token file with one piece of metadata:

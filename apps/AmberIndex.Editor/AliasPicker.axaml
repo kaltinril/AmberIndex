@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editor="using:AmberIndex.Editor"
+             x:Class="AmberIndex.Editor.AliasPicker">
+
+  <!--
+    A searchable list of the tokens an alias may name, each with its swatch or type icon, its path, its type and the value
+    it resolves to. Up and Down move, Enter picks, Escape cancels; a click picks.
+  -->
+  <UserControl.Styles>
+    <Style Selector="ListBox#Results">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#Results ListBoxItem">
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Margin" Value="4,1" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Classes="popover" Padding="0,0,0,4">
+    <StackPanel>
+      <TextBox x:Name="SearchField" Classes="search" Margin="8,8,8,4" PlaceholderText="Search tokens by name or path"
+               AutomationProperties.Name="Search the tokens to alias">
+        <TextBox.InnerLeftContent>
+          <editor:Icon Data="{StaticResource Icon.Search}" />
+        </TextBox.InnerLeftContent>
+      </TextBox>
+      <ListBox x:Name="Results" MaxHeight="248" AutomationProperties.Name="Tokens to alias">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="editor:AliasCandidate">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Background="Transparent">
+              <Panel Grid.Column="0" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
+                <Border Classes="swatch" CornerRadius="4" Background="{Binding Swatch}" IsVisible="{Binding HasSwatch}" />
+                <editor:Icon Classes="muted" Width="14" Height="14" Data="{Binding Type, Converter={x:Static editor:TypeIcons.Converter}}"
+                             IsVisible="{Binding !HasSwatch}" />
+              </Panel>
+              <TextBlock Grid.Column="1" Classes="mono" FontSize="12.5" Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Classes="muted mono" FontSize="11.5" Text="{Binding Value}" Margin="12,0,0,0" MaxWidth="160"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="3" Classes="muted" FontSize="11" Text="{Binding Type}" Margin="10,0,2,0" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="EmptyText" Classes="muted" Margin="12,6,12,8" TextWrapping="Wrap" IsVisible="False" />
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -24,7 +24,7 @@
 - **The AnimationEditor switch-over and parity work.** Victor owns the AnimationEditor's adoption and will switch it himself, later, in the FlatRedBall2 repo where its parser lives. Informational only: the design doc's *Migration* section lists what moves into the library and what stays in the AnimationEditor, and Phase 15 can supply a migration note if he wants one.
 - Integration packages per engine (MonoGame, KNI, FRB, Gum). The core needs none: loading through `TitleContainer.OpenStream` is one call. Samples in Phase 15 show it instead. Revisit only if a consumer shows repeated glue code.
 - The Gum tool's embedded editor panel (Phase 11).
-- Changing any consumer's content-file conventions (design non-goal).
+- Changing how a consumer stores references in its content files (each tool's format).
 
 ## Features
 
