@@ -17,11 +17,12 @@ internal static partial class BrowserFiles
     public static partial bool HasFileSystemAccess();
 
     /// <summary>
-    /// Asks for a file through a file input and reads it: <c>{ name, bytes }</c>, or <see langword="null"/> when the user
-    /// cancels.
+    /// Asks for a file through a file input and reads it: <c>{ name, bytes }</c>, <c>{ name, tooLarge: true }</c> for a
+    /// file larger than <paramref name="maxSize"/> bytes (refused before and while it is read), or <see langword="null"/>
+    /// when the user cancels.
     /// </summary>
     [JSImport("pickFile", Module)]
-    public static partial Task<JSObject?> PickFileAsync(string accept);
+    public static partial Task<JSObject?> PickFileAsync(string accept, [JSMarshalAs<JSType.Number>] long maxSize);
 
     /// <summary>Downloads a copy of the bytes under the given name.</summary>
     [JSImport("download", Module)]

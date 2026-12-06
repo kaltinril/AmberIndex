@@ -6,7 +6,7 @@
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
 
-> **Status: stable `0.x` packages; the API may change between minor versions until 1.0.** Reading, typed values for every official DTCG type, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)), as do typed accessors and object/token mapping through source generators (or the optional reflection package). Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
+> **Status: stable `0.x` packages; the API may change between minor versions until 1.0.** Reading, typed values for every official DTCG type, override layers, the token listing, errors, editing with byte-identical saves, cached handles, hot reload with change events and the file watcher work today (see [Usage](#usage)), as do typed accessors and object/token mapping through source generators (or the optional reflection package) and shared content-file token references (`{Alias:Token.Path}`). Phase status lives in [`plan/master-plan.md`](plan/master-plan.md).
 
 ## Why AmberIndex
 
@@ -32,6 +32,7 @@ The core package holds:
 - **Queries by dot path**, the same path DTCG aliases use, with accessors named after .NET runtime types the way `JsonElement` does it: `GetSingle`, `GetDouble`, `GetInt32`, one per DTCG type (`GetDimension`, `GetDuration`, ...), plus `TryGet...` forms and a raw lookup that returns any token as the JSON it was written as.
 - **Cached handles** for per-frame reads that update in place on reload and raise their own change events.
 - **Hot reload with change events**: a set-wide `Changed` event listing every changed path with its old and new value. A reload never throws; handles keep their last good value and an `Errors` list says what is wrong.
+- **Content-file token references**: `TokenReference` and `TokenReferenceContext` parse and resolve `Property = {Alias:Token.Path}` lines, so every tool binds content to tokens with the same syntax.
 - **A writer** that edits only the text it changes. Load then save with no edits returns the exact bytes, and `$extensions`, unknown `$type` values and unknown members survive every edit.
 
 ### The API at a glance
@@ -110,7 +111,7 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 ## Installation
 
 ```bash
-dotnet add package AmberIndex --version 0.2.0
+dotnet add package AmberIndex --version 0.3.0
 ```
 
 The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
@@ -149,7 +150,7 @@ TokenEditResult result = document.SetValue("Enemy.Speed", 140); // only the text
 document.Save(output);
 ```
 
-The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [hot reload and threading](docs/articles/hot-reload.md), [typed accessors](docs/articles/typed-accessors.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [the command-line tool](docs/articles/cli.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md), [Unity](docs/articles/unity.md) and [moving from the AnimationEditor parser](docs/articles/animation-editor.md); the C# snippets in them are compiled and run by the test suite, apart from the generated-code example in the typed accessors article.
+The articles in [`docs/articles/`](docs/articles/getting-started.md) cover [getting started](docs/articles/getting-started.md), [layers and overrides](docs/articles/layers.md), [value types](docs/articles/value-types.md), [hot reload and threading](docs/articles/hot-reload.md), [typed accessors](docs/articles/typed-accessors.md), [errors and `Strict`](docs/articles/errors-and-strict.md), [editing and saving](docs/articles/editing.md), [mapping tokens to and from classes](docs/articles/mapping.md), [the token editor](docs/articles/editor.md), [the command-line tool](docs/articles/cli.md), [token references in content files](docs/articles/token-references.md), [one value, many systems](docs/articles/one-value-many-systems.md), [Native AOT and trimming](docs/articles/aot-and-trimming.md), [Unity](docs/articles/unity.md) and [moving from the AnimationEditor parser](docs/articles/animation-editor.md); the C# snippets in them are compiled and run by the test suite, apart from the generated-code example in the typed accessors article.
 
 ## Building from source
 

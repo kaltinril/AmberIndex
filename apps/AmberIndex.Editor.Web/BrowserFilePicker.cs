@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
+using AmberIndex.Editor.Core;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 
@@ -88,10 +89,16 @@ internal sealed class BrowserFilePicker(Func<TopLevel?> topLevel) : IFilePicker
 
     private static async Task<PickedFile?> OpenThroughInputAsync()
     {
-        using var picked = await BrowserFiles.PickFileAsync(InputAccept).ConfigureAwait(true);
-        return picked is null
-            ? null
-            : new PickedFile(picked.GetPropertyAsString("name") ?? string.Empty, picked.GetPropertyAsByteArray("bytes") ?? [], Writable: null);
+        using var picked = await BrowserFiles.PickFileAsync(InputAccept, EditorViewModel.MaxFileSize).ConfigureAwait(true);
+        if (picked is null)
+        {
+            return null;
+        }
+
+        var name = picked.GetPropertyAsString("name") ?? string.Empty;
+        return picked.GetPropertyAsBoolean("tooLarge")
+            ? throw new IOException(PickedFileReader.TooLargeMessage(name))
+            : new PickedFile(name, picked.GetPropertyAsByteArray("bytes") ?? [], Writable: null);
     }
 
     private async Task<PickedFile?> OpenThroughStorageProviderAsync(CancellationToken cancellationToken)
@@ -108,13 +115,10 @@ internal sealed class BrowserFilePicker(Func<TopLevel?> topLevel) : IFilePicker
         }
 
         var file = files[0];
-        using var buffer = new MemoryStream();
-        await using (var stream = await file.OpenReadAsync().ConfigureAwait(true))
-        {
-            await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(true);
-        }
-
-        return new PickedFile(file.Name, buffer.ToArray(), new HandleFile(file));
+        var properties = await file.GetBasicPropertiesAsync().ConfigureAwait(true);
+        var content = await PickedFileReader.ReadAsync(properties.Size, file.OpenReadAsync, EditorViewModel.MaxFileSize, cancellationToken).ConfigureAwait(true)
+            ?? throw new IOException(PickedFileReader.TooLargeMessage(file.Name));
+        return new PickedFile(file.Name, content, new HandleFile(file));
     }
 
     /// <summary>A file picked through the File System Access API, written back through its handle.</summary>

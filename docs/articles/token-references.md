@@ -18,7 +18,7 @@ There is a `TryResolve` method for every type `TokenSet` reads (`TryResolveDoubl
 
 ## When a reference does not resolve
 
-A reference that does not resolve gives a `TokenReferenceError`, never an exception. Its `Kind` says why:
+A reference that does not resolve gives a `TokenReferenceError`, never an exception; exceptions are only for mistakes in the calling code, such as a `null` argument, an alias `AddFile` is given that another file already has, or a `TokenReference` constructed from an empty part (`TryParse` returns false instead). The error's `Kind` says why:
 
 | Kind | Meaning |
 |---|---|
@@ -27,10 +27,11 @@ A reference that does not resolve gives a `TokenReferenceError`, never an except
 | `UnreadableFile` | The file cannot be read, or is not a token file (for example malformed JSON); `TokenError` holds the file's error when the content is the cause. |
 | `MissingToken` | No token has the path; a group's path included. |
 | `TokenInError` | The token is in error and never had a good value; `TokenError` holds its error. |
-| `WrongType` | The token is another type; `ActualType` names it. |
+| `WrongType` | The token is another type (`ActualType` names it), or a `number` out of range or not whole for `TryResolveInt32` or `TryResolveSingle`. |
 
 ## Aliases, files and reloads
 
+- `AddFile(alias, path)` takes a path relative to the base folder (`..` included) or a full local path on any drive. It refuses network and device paths (`\\server\share`, `//server/share`, `\\.\`, `\\?\`) and characters no Windows file name holds (`"*<>?|`, control characters, a `:` past the drive) with an `ArgumentException` on every system, so a content file that loads on one system loads on all. Errors name the file as the content file wrote it; `FilePath` holds its full path. The same file named with other casing loads once on Windows and macOS.
 - `SuggestAlias(path)` returns the alias a file already has, or one made from its file name: `Boss.tokens.json` is `Boss`, and `Boss2` when `Boss` is taken. It adds nothing; `AddFile(alias, path)` does.
 - `RemoveFile(alias)` drops an alias; its file is forgotten once no alias names it.
 - `TryGetTokenSet(alias, out tokens)` gives the file's `TokenSet`, for a picker (`GetTokens`) or for handles.

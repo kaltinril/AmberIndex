@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using Shouldly;
 using Xunit;
@@ -119,7 +120,8 @@ public sealed class TokenReferenceContextTests
 
         error.Kind.ShouldBe(TokenReferenceErrorKind.MissingFile);
         error.FilePath.ShouldBe(Full("Boss.tokens.json"));
-        error.Message.ShouldContain(Full("Boss.tokens.json"), Case.Sensitive);
+        error.Message.ShouldContain("'Boss.tokens.json'", Case.Sensitive);
+        error.Message.ShouldNotContain(Base, Case.Insensitive);
     }
 
     [Fact]
@@ -199,6 +201,60 @@ public sealed class TokenReferenceContextTests
         fraction.ShouldNotBeNull().Kind.ShouldBe(TokenReferenceErrorKind.WrongType);
     }
 
+    // The token is a number, so the message names why the value does not fit rather than calling it the wrong type.
+    [Theory]
+    [InlineData("n", "Int32", "not a whole number")]
+    [InlineData("huge", "Int32", "out of range")]
+    [InlineData("huge", "Single", "out of range")]
+    public void A_number_that_does_not_fit_says_why(string path, string target, string reason)
+    {
+        disk[Full("all.tokens.json")] = """{"n": {"$type": "number", "$value": 1.5}, "huge": {"$type": "number", "$value": 1e300}}""";
+        var context = NewContext();
+        context.AddFile("All", "all.tokens.json");
+
+        TokenReferenceError? error;
+        if (target == "Int32")
+        {
+            context.TryResolveInt32(Ref("{All:" + path + "}"), out _, out error).ShouldBeFalse();
+        }
+        else
+        {
+            context.TryResolveSingle(Ref("{All:" + path + "}"), out _, out error).ShouldBeFalse();
+        }
+
+        error.ShouldNotBeNull().Kind.ShouldBe(TokenReferenceErrorKind.WrongType);
+        error.ActualType.ShouldBe("number");
+        error.Message.ShouldContain(reason, Case.Sensitive);
+        error.Message.ShouldContain(target, Case.Sensitive);
+        error.Message.ShouldNotContain("not a number", Case.Sensitive);
+    }
+
+    [Theory]
+    [InlineData("{All:missing}")]
+    [InlineData("{All:broken}")]
+    [InlineData("{All:c}")]
+    [InlineData("{Bad:x}")]
+    [InlineData("{Locked:x}")]
+    [InlineData("{Missing:x}")]
+    public void A_message_names_the_file_as_written_not_its_full_path(string text)
+    {
+        disk[Full("all.tokens.json")] = Every;
+        disk[Full("bad.tokens.json")] = "{ not json";
+        var context = new TokenReferenceContext(Base, path => path.EndsWith("locked.tokens.json", StringComparison.Ordinal)
+            ? throw new IOException("The process cannot access the file '" + path + "' because it is being used by another process.")
+            : Open(path));
+        context.AddFile("All", "all.tokens.json");
+        context.AddFile("Bad", "bad.tokens.json");
+        context.AddFile("Locked", "locked.tokens.json");
+        context.AddFile("Missing", "missing.tokens.json");
+
+        context.TryResolveSingle(Ref(text), out _, out var error).ShouldBeFalse();
+
+        error.ShouldNotBeNull().FilePath.ShouldStartWith(Base);
+        error.Message.ShouldContain(".tokens.json'", Case.Sensitive);
+        error.Message.ShouldNotContain(Base, Case.Insensitive);
+    }
+
     [Fact]
     public void Reload_reads_the_file_again_into_the_same_set_and_raises_Changed()
     {
@@ -247,6 +303,82 @@ public sealed class TokenReferenceContextTests
     }
 
     [Fact]
+    public void A_reload_whose_stream_fails_while_read_returns_false_and_keeps_its_tokens()
+    {
+        disk[Full("all.tokens.json")] = """{"n": {"$type": "number", "$value": 1}}""";
+        var failing = false;
+        var context = new TokenReferenceContext(Base, path => failing ? new FailingStream() : Open(path));
+        context.AddFile("All", "all.tokens.json");
+        Resolve<double>(context.TryResolveDouble, "n").ShouldBe(1);
+        failing = true;
+
+        context.Reload("All").ShouldBeFalse();
+
+        failing = false;
+        Resolve<double>(context.TryResolveDouble, "n").ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_file_named_with_other_casing_is_the_same_file_where_the_file_system_ignores_case()
+    {
+        disk[Full("all.tokens.json")] = Every;
+        var context = NewContext();
+        context.AddFile("All", "all.tokens.json");
+        context.AddFile("Upper", "ALL.TOKENS.JSON");
+        var ignoresCase = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+
+        Resolve<double>(context.TryResolveDouble, "n").ShouldBe(1.5);
+        context.TryResolveDouble(Ref("{Upper:n}"), out _, out _).ShouldBe(ignoresCase);
+        context.SuggestAlias("All.Tokens.Json").ShouldBe(ignoresCase ? "All" : "All2");
+        context.RemoveFile("All").ShouldBeTrue();
+        context.TryResolveDouble(Ref("{Upper:n}"), out _, out _).ShouldBe(ignoresCase);
+
+        opened.Count.ShouldBe(ignoresCase ? 1 : 2);
+    }
+
+    [Theory]
+    [InlineData(typeof(ArgumentException))]
+    [InlineData(typeof(NotSupportedException))]
+    public void An_opener_that_refuses_the_path_is_UnreadableFile_never_an_exception(Type exceptionType)
+    {
+        var context = new TokenReferenceContext(Base, _ => throw (Exception)Activator.CreateInstance(exceptionType, "refused")!);
+        context.AddFile("Boss", "Boss.tokens.json");
+
+        Fails(context, "{Boss:Eye}").Kind.ShouldBe(TokenReferenceErrorKind.UnreadableFile);
+        context.TryGetTokenSet("Boss", out _).ShouldBeFalse();
+        context.Reload("Boss").ShouldBeFalse();
+        context.RemoveFile("Boss").ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_reload_whose_opener_refuses_the_path_returns_false_and_keeps_its_tokens()
+    {
+        disk[Full("all.tokens.json")] = """{"n": {"$type": "number", "$value": 1}}""";
+        var refusing = false;
+        var context = new TokenReferenceContext(Base, path => refusing ? throw new NotSupportedException("refused") : Open(path));
+        context.AddFile("All", "all.tokens.json");
+        Resolve<double>(context.TryResolveDouble, "n").ShouldBe(1);
+        refusing = true;
+
+        context.Reload("All").ShouldBeFalse();
+
+        Resolve<double>(context.TryResolveDouble, "n").ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_file_whose_full_path_is_too_long_is_an_error_never_an_exception()
+    {
+        var context = NewContext();
+        context.AddFile("Long", new string('a', 40000) + ".tokens.json");
+
+        Fails(context, "{Long:x}").Kind.ShouldBeOneOf(TokenReferenceErrorKind.MissingFile, TokenReferenceErrorKind.UnreadableFile);
+        context.TryGetTokenSet("Long", out _).ShouldBeFalse();
+        context.Reload("Long").ShouldBeFalse();
+        context.SuggestAlias(new string('a', 40000) + ".tokens.json").ShouldBe("Long");
+        context.RemoveFile("Long").ShouldBeTrue();
+    }
+
+    [Fact]
     public void A_reload_after_a_missing_file_appears_reads_it()
     {
         var context = NewContext();
@@ -290,6 +422,60 @@ public sealed class TokenReferenceContextTests
         Should.Throw<ArgumentException>(() => context.AddFile("Bo:ss", "Other.tokens.json"));
         Should.Throw<ArgumentException>(() => context.AddFile("", "Other.tokens.json"));
         Should.Throw<ArgumentException>(() => context.AddFile("Other", ""));
+    }
+
+    // Owner decision: a content file names local token files only, so a network or device path is refused before any
+    // read, as is a character no file name on Windows can hold.
+    [Theory]
+    [InlineData(@"\\server\share\Boss.tokens.json")]
+    [InlineData("//server/share/Boss.tokens.json")]
+    [InlineData(@"\\.\C:\Boss.tokens.json")]
+    [InlineData(@"\\?\C:\Boss.tokens.json")]
+    [InlineData("//./C:/Boss.tokens.json")]
+    [InlineData("//?/C:/Boss.tokens.json")]
+    [InlineData("Bo\0ss.tokens.json")]
+    [InlineData("Bo|ss.tokens.json")]
+    [InlineData("Bo<ss.tokens.json")]
+    [InlineData("Bo\"ss.tokens.json")]
+    [InlineData("Bo\u0001ss.tokens.json")]
+    [InlineData("x/{:}.tokens.json")]
+    public void AddFile_refuses_a_network_or_device_path_or_an_invalid_character(string path)
+    {
+        var context = NewContext();
+
+        Should.Throw<ArgumentException>(() => context.AddFile("Boss", path)).ParamName.ShouldBe("path");
+
+        context.Files.ShouldBeEmpty();
+        opened.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("../../Boss.tokens.json")]
+    [InlineData("sub/./../Boss.tokens.json")]
+    [InlineData("D:/tokens/Boss.tokens.json")]
+    [InlineData(@"D:\tokens\Boss.tokens.json")]
+    [InlineData("/home/me/Boss.tokens.json")]
+    public void AddFile_takes_a_relative_path_or_a_local_full_path_on_any_drive(string path)
+    {
+        var context = NewContext();
+
+        context.AddFile("Boss", path);
+
+        context.Files["Boss"].ShouldBe(path);
+        Fails(context, "{Boss:x}").Kind.ShouldBe(TokenReferenceErrorKind.MissingFile);
+    }
+
+    // netstandard2.0 on .NET Framework refuses a ':' past the drive in Path.GetFullPath where .NET 10 does not; the alias
+    // comes from the name as written on both.
+    [Theory]
+    [InlineData("x/{:}.tokens.json", "Tokens")]
+    [InlineData("x/B:oss.tokens.json", "Boss")]
+    [InlineData("B|oss.tokens.json", "B|oss")]
+    [InlineData("Bo\0ss.tokens.json", "Bo\0ss")]
+    [InlineData("//server/share/Boss.tokens.json", "Boss")]
+    public void SuggestAlias_takes_any_path_without_throwing(string path, string alias)
+    {
+        NewContext().SuggestAlias(path).ShouldBe(alias);
     }
 
     [Theory]
@@ -370,6 +556,11 @@ public sealed class TokenReferenceContextTests
     }
 
     private static string Full(string relative) => Path.GetFullPath(Path.Combine(Base, relative));
+
+    private sealed class FailingStream : MemoryStream
+    {
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("The disk went away.");
+    }
 
     private Stream Open(string fullPath)
     {

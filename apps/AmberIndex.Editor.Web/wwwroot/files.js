@@ -6,9 +6,10 @@ export function hasFileSystemAccess() {
     return typeof globalThis.showOpenFilePicker === 'function' && typeof globalThis.showSaveFilePicker === 'function';
 }
 
-// Asks for one file through a file input and reads it: { name, bytes }, or null when the dialog is cancelled. The
-// input's cancel event (Firefox 91, Safari 16.4, Chrome 113) is what lets a cancelled dialog answer at all.
-export function pickFile(accept) {
+// Asks for one file through a file input and reads it: { name, bytes }, { name, tooLarge: true } for a file larger than
+// maxSize bytes, or null when the dialog is cancelled. The input's cancel event (Firefox 91, Safari 16.4, Chrome 113) is
+// what lets a cancelled dialog answer at all.
+export function pickFile(accept, maxSize) {
     return new Promise((resolve, reject) => {
         const input = document.createElement('input');
         input.type = 'file';
@@ -30,13 +31,49 @@ export function pickFile(accept) {
             }
 
             try {
-                resolve({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+                const bytes = await readCapped(file, maxSize);
+                resolve(bytes ? { name: file.name, bytes } : { name: file.name, tooLarge: true });
             } catch (error) {
                 reject(error);
             }
         }, { once: true });
         input.click();
     });
+}
+
+// The file's bytes, or null when it is larger than maxSize: checked against its size first, and counted while read so a
+// size that is wrong cannot make the tab hold more.
+async function readCapped(file, maxSize) {
+    if (file.size > maxSize) {
+        return null;
+    }
+
+    const reader = file.stream().getReader();
+    const chunks = [];
+    let length = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+            break;
+        }
+
+        length += value.length;
+        if (length > maxSize) {
+            await reader.cancel();
+            return null;
+        }
+
+        chunks.push(value);
+    }
+
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.length;
+    }
+
+    return bytes;
 }
 
 // Downloads a copy of the bytes (a MemoryView over .NET memory, copied here before returning) under the given name. A

@@ -26,7 +26,10 @@ An edit is refused when it would leave the file worse than before: an alias that
 - `SetAlias` makes the token's `$value` an alias such as `"{Enemy.Speed}"`.
 - `SetValue` also takes a typed value of every official type (`TokenDimension`, `TokenColor`, `TokenShadow` and the rest) and rewrites only the parts that change, keeping member order, formatting and aliases whose resolved part is unchanged.
 - `SetRawValue` writes one strict JSON value: the way to edit a type AmberIndex keeps raw, such as the non-standard `boolean`, or to write a value exactly as you want it. A value on several lines is indented to fit where it lands.
+- `SetType` changes, adds or (with `null`) removes the `$type` of a token or group. A type the value does not fit is refused.
+- `SetTypeAndValue` writes a token's `$type` and `$value` as one edit, so a token can take a type its current value does not fit (a `number` becoming a `dimension`, with `{ "value": 16, "unit": "px" }` as its value), which `SetType` and `SetRawValue` each refuse alone. Only those two texts change. It is refused as one, with the document unchanged, when the token would be left without a valid type or value or a token that names it would stop resolving.
 - `SetDescription` changes, adds or (with `null`) removes the `$description` of a token, a group or the root group.
+- `SetDeprecated` marks a token or group deprecated, with or without a reason, or removes its `$deprecated`.
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/EditingSnippets.cs#alias-and-raw)]
 

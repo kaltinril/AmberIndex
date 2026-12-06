@@ -53,23 +53,23 @@ public sealed class JsonNumberRoundTripTests
     }
 
 #if NET
+    // The runtime's parser checks the value, and the shortest-form check trusts no runtime formatter ("R" on .NET 10.0.12
+    // writes text that does not round-trip, such as for 2^-25): a text of n significant digits is shortest when neither
+    // (n-1)-digit decimal around it parses to the value. Any shorter decimal in the value's rounding interval would put one
+    // of those two in it too, since the interval is convex and holds the text.
     [Fact]
-    public void FormatDouble_matches_the_runtime_round_trip_format_in_value_and_uses_no_more_digits()
+    public void FormatDouble_parses_back_with_the_runtime_parser_and_has_no_shorter_form()
     {
-        // Lengths of whole strings are not comparable ("R" writes 1E+20 where the ECMAScript layout writes 21 digits),
-        // so the oracle comparison is on significant digits and on the value both texts parse to (except zero,
-        // where "R" keeps the sign and D-08 writes 0).
         var failures = new List<string>();
         foreach (var value in SampleDoubles())
         {
             var ours = JsonNumber.FormatDouble(value);
-            var runtime = value.ToString("R", CultureInfo.InvariantCulture);
-            var sameValue = value == 0
-                || NumberBits.Of(double.Parse(ours, NumberStyles.Float, CultureInfo.InvariantCulture))
-                    == NumberBits.Of(double.Parse(runtime, NumberStyles.Float, CultureInfo.InvariantCulture));
-            if (!sameValue || SignificantDigits(ours).Length > SignificantDigits(runtime).Length)
+            var magnitude = NumberBits.Of(Math.Abs(value));
+            var sameValue = value == 0 || NumberBits.Of(double.Parse(ours, NumberStyles.Float, CultureInfo.InvariantCulture)) == NumberBits.Of(value);
+            var shorter = ShorterNeighbours(ours).Find(text => NumberBits.Of(double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)) == magnitude);
+            if (!sameValue || (value != 0 && shorter is not null))
             {
-                Report(failures, $"{NumberBits.Hex(NumberBits.Of(value))}: \"{ours}\" versus \"{runtime}\"");
+                Report(failures, $"{NumberBits.Hex(NumberBits.Of(value))}: \"{ours}\"{(shorter is null ? " parses to another value" : " has the shorter form " + shorter)}");
             }
         }
 
@@ -77,19 +77,18 @@ public sealed class JsonNumberRoundTripTests
     }
 
     [Fact]
-    public void FormatSingle_matches_the_runtime_round_trip_format_in_value_and_uses_no_more_digits()
+    public void FormatSingle_parses_back_with_the_runtime_parser_and_has_no_shorter_form()
     {
         var failures = new List<string>();
         foreach (var value in SampleSingles())
         {
             var ours = JsonNumber.FormatSingle(value);
-            var runtime = value.ToString("R", CultureInfo.InvariantCulture);
-            var sameValue = value == 0
-                || NumberBits.Of(float.Parse(ours, NumberStyles.Float, CultureInfo.InvariantCulture))
-                    == NumberBits.Of(float.Parse(runtime, NumberStyles.Float, CultureInfo.InvariantCulture));
-            if (!sameValue || SignificantDigits(ours).Length > SignificantDigits(runtime).Length)
+            var magnitude = NumberBits.Of(Math.Abs(value));
+            var sameValue = value == 0 || NumberBits.Of(float.Parse(ours, NumberStyles.Float, CultureInfo.InvariantCulture)) == NumberBits.Of(value);
+            var shorter = ShorterNeighbours(ours).Find(text => NumberBits.Of(float.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)) == magnitude);
+            if (!sameValue || (value != 0 && shorter is not null))
             {
-                Report(failures, $"{NumberBits.Hex(NumberBits.Of(value))}: \"{ours}\" versus \"{runtime}\"");
+                Report(failures, $"{NumberBits.Hex(NumberBits.Of(value))}: \"{ours}\"{(shorter is null ? " parses to another value" : " has the shorter form " + shorter)}");
             }
         }
 
@@ -130,19 +129,45 @@ public sealed class JsonNumberRoundTripTests
         failures.ShouldBeEmpty();
     }
 
-    private static string SignificantDigits(string text)
+    // The positive decimals of one significant digit fewer just below and just above a number's text, as lexemes; none
+    // for a one-digit text.
+    private static List<string> ShorterNeighbours(string text)
     {
-        var mantissa = text.Split('e', 'E')[0];
-        var digits = new StringBuilder();
-        foreach (var c in mantissa)
+        var parts = text.TrimStart('-').Split('e', 'E');
+        var exponent = parts.Length > 1 ? int.Parse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) : 0;
+        var mantissa = parts[0];
+        var point = mantissa.IndexOf('.');
+        var digits = point < 0 ? mantissa : mantissa.Remove(point, 1);
+        if (point >= 0)
         {
-            if (c >= '0' && c <= '9')
-            {
-                digits.Append(c);
-            }
+            exponent -= mantissa.Length - point - 1;
         }
 
-        return digits.ToString().Trim('0');
+        var significant = digits.TrimEnd('0');
+        exponent += digits.Length - significant.Length;
+        significant = significant.TrimStart('0');
+        if (significant.Length <= 1)
+        {
+            return [];
+        }
+
+        var below = significant.Substring(0, significant.Length - 1);
+        var above = below.ToCharArray();
+        var i = above.Length - 1;
+        while (i >= 0 && above[i] == '9')
+        {
+            above[i--] = '0';
+        }
+
+        var aboveText = i < 0 ? "1" + new string(above) : IncrementAt(above, i);
+        var scale = "e" + (exponent + 1).ToString(CultureInfo.InvariantCulture);
+        return [below + scale, aboveText + scale];
+    }
+
+    private static string IncrementAt(char[] digits, int index)
+    {
+        digits[index]++;
+        return new string(digits);
     }
 
     private static IEnumerable<string> SampleLexemes(ulong seed)

@@ -62,7 +62,7 @@ problems and references, and edits each of them in place. An edit the library re
 one that would leave an alias pointing nowhere, shows the library's reason in a notice and leaves the file unchanged.
 
 - **Name.** Type a new name and press Enter, or press F2 (or click a selected token's name again, slowly) to rename it in the tree; Enter commits and Escape cancels. A rename rewrites every alias, `$ref` and `$extends` in the file that names the token or group or anything in it.
-- **Type.** A dropdown of the official DTCG types, plus **Inherit** (no `$type` of its own: it takes its group's or its alias target's type). An unofficial type the file uses is listed too.
+- **Type.** A dropdown of the official DTCG types, plus **Inherit** (no `$type` of its own: it takes its group's or its alias target's type). An unofficial type the file uses is listed too. A value that fits the new type keeps its text. One that does not is converted in the same edit (`16` becomes `16px`, `4px` becomes `4`, `120` becomes `120ms`), with a notice offering **Undo**; when no conversion keeps it, the editor asks before replacing it with the new type's default.
 - **Value.** A form for the token's type (below), or for an alias, a chip naming the target (see [Aliases](#aliases)).
 - **Description** and **Deprecated** (with a reason). Each is written when its box loses the keyboard; Escape puts back what the file says.
 - **Problems** of the selected token, and **Uses** (the alias chain down to the final value) and **Used by** (every token that names this one through an alias or a `$ref` pointer, also inside composite values). Click a row to go to that token.
@@ -83,7 +83,7 @@ Every official type has its own form:
 | `number` | A number field |
 | `dimension` | A number field and a `px` or `rem` unit; typing `1.5rem` sets both |
 | `duration` | A number field and an `ms` or `s` unit |
-| `color` | A swatch that opens a color picker (with alpha), a hex box and an opacity percentage for `srgb`. A color in another space is edited through that space's own components and converted only when you click **Convert to sRGB**; its swatch shows the library's conversion to sRGB. A `hex` fallback the color has is kept in step |
+| `color` | A swatch that opens a color picker (with alpha), a hex box and an opacity percentage for `srgb`. `srgb` channels show as 0 to 255, with a switch to 0 to 1 the editor remembers; a channel you type reads back as the same byte, and one you leave alone is never rewritten. A color in another space is edited through that space's own components and converted only when you click **Convert to sRGB**; its swatch shows the library's conversion to sRGB. A `hex` fallback the color has is kept in step |
 | `fontFamily` | The names in fallback order, each renamed, moved or removed in place, and a box that adds one |
 | `fontWeight` | A weight by name (such as `bold`) or by number |
 | `cubicBezier` | The curve with two draggable handles, the CSS presets (`ease`, `ease-in`, ...) and the four coordinates |
@@ -156,7 +156,7 @@ hovering over one keeps it open.
 ## Settings
 
 The editor remembers the theme, the window's position and size (moved back onto a screen if that screen is gone), the
-tree's width, the problems panel's height and whether it is open, the recent files and the last folder. On the desktop
+tree's width, the problems panel's height and whether it is open, the color channel scale, the recent files and the last folder. On the desktop
 they are in `AmberIndex/editor-settings.json` in your user application data folder (`%APPDATA%` on Windows,
 `~/.config` on Linux, `~/Library/Application Support` on macOS); a damaged file is ignored and the defaults used. In
 the browser they are in the page's local storage.
@@ -239,7 +239,6 @@ The apps README lists every step option.
 
 ## Limits
 
-- **A type change must fit the value.** Changing a token's type to one its value does not fit (a `number` to `color`, say) is refused, because type and value cannot yet change in one edit. Edit the value as JSON under **Advanced** to the new type's form first, then change the type.
 - **One file at a time.** It opens a single file, not a stack of [layers](layers.md).
 - **No reload on outside changes.** A file changed by another program while it is open is not reloaded; close and open it again.
 - **Dragging does not scroll.** While dragging a row, the tree does not scroll by itself; collapse groups or use **Move to...** for a distant target.
