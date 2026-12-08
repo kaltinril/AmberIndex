@@ -57,7 +57,7 @@ A composite value is read with every sub-value typed: aliases and `$ref` pointer
 
 ## Older token files
 
-Files written for the drafts before the 2025.10 format hold colors, dimensions and durations as strings: `"#ff0000"` (also `#f00`, `#ff000080` and `#f008`), `"16px"`, `"0.5rem"`, `"200ms"`, `"0.5s"`. These are read as the same typed values (a hex color as `srgb`), with a `LegacyValueForm` warning for each token, or an error under `Strict`. The text stays as written until you edit the value.
+Files written for the drafts before the 2025.10 format hold colors, dimensions and durations as strings: `"#ff0000"` (also `#f00`, `#ff000080` and `#f008`), `"16px"`, `"0.5rem"`, `"200ms"`, `"0.5s"`. These are read as the same typed values (a hex color as `srgb`), with a `LegacyValueForm` warning for each token, or an error under `Strict`. A six- or eight-digit hex color is read with no warning, because AmberIndex writes that form when asked (see [Editing](editing.md)); it is still an error under `Strict`. The text stays as written until you edit the value, and editing a hex color keeps it a hex string where one can hold the new color.
 
 ## Non-standard types
 

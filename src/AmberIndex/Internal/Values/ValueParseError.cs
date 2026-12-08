@@ -16,10 +16,11 @@ namespace AmberIndex.Internal.Values;
 /// last one wins (D-07), so an earlier bad duplicate is not reported.
 /// </para>
 /// <para>
-/// <see cref="LegacyStringForm"/>, <see cref="InvalidHex"/> and <see cref="UnknownMember"/> are warnings that
-/// accompany a successful parse; every other member except <see cref="None"/> is a failure. A composite carries one
-/// warning, the first in checking order: its members' warnings in member order (array elements in document order),
-/// then its own <see cref="UnknownMember"/>.
+/// <see cref="LegacyStringForm"/>, <see cref="InvalidHex"/>, <see cref="UnknownMember"/> and <see cref="HexString"/>
+/// are warnings that accompany a successful parse; every other member except <see cref="None"/> is a failure. A composite
+/// carries one warning, the first in checking order: its members' warnings in member order (array elements in document
+/// order), then its own <see cref="UnknownMember"/>; any other warning replaces <see cref="HexString"/>, which is
+/// reported only under Strict.
 /// </para>
 /// </remarks>
 internal enum ValueParseError
@@ -132,4 +133,10 @@ internal enum ValueParseError
     /// raw text and the parse succeeds. Single-value types ignore extra members instead.
     /// </summary>
     UnknownMember,
+
+    /// <summary>
+    /// The value parsed from a <c>"#rrggbb"</c> or <c>"#rrggbbaa"</c> color, the form <c>TokenColorForm.Hex</c> writes. Not
+    /// the 2025.10 form, so reported (as <c>LegacyValueForm</c>) only under Strict.
+    /// </summary>
+    HexString,
 }

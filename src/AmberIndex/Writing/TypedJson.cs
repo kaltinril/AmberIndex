@@ -48,6 +48,47 @@ internal static class TypedJson
     public static Node Of(TokenDuration value) => new ObjectPart(
         [("value", Number(value.Value)), ("unit", new Scalar(value.Unit == TokenDurationUnit.Milliseconds ? "\"ms\"" : "\"s\""))], ["value", "unit"]);
 
+    /// <summary>A color as a hex string where <paramref name="hex"/> asks and one holds it exactly, else as <see cref="Of(TokenColor)"/>.</summary>
+    public static Node Of(TokenColor value, bool hex) =>
+        hex && HexText(value) is { } text ? new Scalar("\"" + text + "\"") : Of(value);
+
+    /// <summary>Whether the value at <paramref name="span"/> is a color written as a hex string, not an alias.</summary>
+    public static bool IsHexString(byte[] source, TextSpan span, RawValueKind kind) =>
+        kind == RawValueKind.String && Decode(source, span) is { Length: > 0 } text && text[0] == '#';
+
+    // "#rrggbb", or "#rrggbbaa" below an alpha of 1, for an srgb color whose channels are each exactly a byte over 255 (the
+    // value the reader gives back) and whose hex fallback, if any, names the same color; null for any other color.
+    private static string? HexText(TokenColor value)
+    {
+        if (value.ColorSpace != TokenColorSpace.Srgb)
+        {
+            return null;
+        }
+
+        var channels = value.Alpha == 1 ? 3 : 4;
+        var text = new StringBuilder("#", 9);
+        for (var i = 0; i < channels; i++)
+        {
+            var channel = i < 3 ? value.GetComponent(i) : value.Alpha;
+            if (channel is not { } number || !(number >= 0 && number <= 1))
+            {
+                return null;
+            }
+
+            var b = (int)Math.Round(number * 255);
+            if (b / 255d != number)
+            {
+                return null;
+            }
+
+            const string Digits = "0123456789abcdef";
+            text.Append(Digits[b >> 4]).Append(Digits[b & 15]);
+        }
+
+        var written = text.ToString();
+        return value.Hex is null || string.Equals(value.Hex, written.Substring(0, 7), StringComparison.OrdinalIgnoreCase) ? written : null;
+    }
+
     public static Node Of(TokenColor value)
     {
         var members = new List<(string, Node)>

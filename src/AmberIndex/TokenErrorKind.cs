@@ -152,6 +152,10 @@ public enum TokenErrorKind
     /// <summary>A token's whole-value reference chain is longer than <see cref="TokenLoadOptions.MaxAliasChainLength"/>.</summary>
     AliasChainTooLong,
 
-    /// <summary>A <c>color</c>, <c>dimension</c> or <c>duration</c> in the pre-2025.10 string form (<c>"#ff0000"</c>, <c>"16px"</c>); the value is used. A warning.</summary>
+    /// <summary>
+    /// A <c>color</c>, <c>dimension</c> or <c>duration</c> in the pre-2025.10 string form (<c>"#f00"</c>, <c>"16px"</c>); the
+    /// value is used. A warning. A <c>"#rrggbb"</c> or <c>"#rrggbbaa"</c> color, the form <see cref="TokenColorForm.Hex"/>
+    /// writes, is reported only under <see cref="TokenLoadOptions.Strict"/>.
+    /// </summary>
     LegacyValueForm,
 }

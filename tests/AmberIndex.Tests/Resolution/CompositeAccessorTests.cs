@@ -135,7 +135,7 @@ public sealed class CompositeAccessorTests
     [Fact]
     public void A_sub_value_in_the_older_string_form_is_read_with_a_warning()
     {
-        var value = "{\"color\": \"#ff0000\", \"width\": " + Px1 + ", \"style\": \"solid\"}";
+        var value = "{\"color\": \"#f00\", \"width\": " + Px1 + ", \"style\": \"solid\"}";
         var set = Set("{\"t\": {\"$type\": \"border\", \"$value\": " + value + "}}");
 
         set.Errors.Select(e => (e.Kind, e.Severity, e.Path)).ShouldBe([(TokenErrorKind.LegacyValueForm, TokenErrorSeverity.Warning, (string?)"t")]);

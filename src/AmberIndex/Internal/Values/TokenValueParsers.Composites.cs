@@ -669,7 +669,7 @@ internal static partial class TokenValueParsers
     }
 
     private static bool IsFailure(ValueParseError error) =>
-        error is not (ValueParseError.None or ValueParseError.LegacyStringForm or ValueParseError.InvalidHex or ValueParseError.UnknownMember);
+        error is not (ValueParseError.None or ValueParseError.LegacyStringForm or ValueParseError.InvalidHex or ValueParseError.UnknownMember or ValueParseError.HexString);
 
     // Where a sub-value sits, as up to three pointer segments held inline, so walking a value allocates nothing and the
     // pointer string is built only for a reference. Three is the deepest a composite goes (/style/dashArray/0).
@@ -742,7 +742,8 @@ internal static partial class TokenValueParsers
     }
 
     // A composite's problems: the first failure, where an error-class reason replaces a Violation-class one and any
-    // failure replaces UnresolvedReference (a substitution cannot repair another member), and the first warning.
+    // failure replaces UnresolvedReference (a substitution cannot repair another member), and the first warning, where any
+    // other warning replaces HexString (reported only under Strict).
     private struct Outcome
     {
         private ValueParseError _failure;
@@ -761,7 +762,7 @@ internal static partial class TokenValueParsers
 
             if (!IsFailure(error))
             {
-                _warning = _warning == ValueParseError.None ? error : _warning;
+                _warning = _warning is ValueParseError.None or ValueParseError.HexString ? error : _warning;
             }
             else if (_failure == ValueParseError.None || (_failure == ValueParseError.UnresolvedReference && error != ValueParseError.UnresolvedReference))
             {
