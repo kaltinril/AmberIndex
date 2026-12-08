@@ -46,4 +46,4 @@ A value that does not fit its official type at all, such as a `dimension` with n
 
 [!code-csharp[](../../tests/AmberIndex.Tests/Docs/ErrorsSnippets.cs#strict)]
 
-`Strict` changes only what is reported and at what severity. It never changes what is parsed, kept or saved, and a comment or trailing comma reported under `Strict` blocks no token from resolving. It is set per document, when it is loaded. An edit that would add a `Strict` error is refused, so a `Strict` document refuses `TokenColorForm.Hex`.
+`Strict` changes only what is reported and at what severity. It never changes what is parsed, kept or saved, and a comment or trailing comma reported under `Strict` blocks no token from resolving. It is set per document, when it is loaded. An edit that would add a `Strict` error is refused, so a `Strict` document refuses to make a token a hex string with `TokenColorForm.Hex`.

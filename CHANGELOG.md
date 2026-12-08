@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A `"#rrggbb"` or `"#rrggbbaa"` color is read with no `LegacyValueForm` warning; it is still an error under `Strict`. The three- and four-digit forms keep the warning.
-- `SetValue(path, color)` on a token written as a hex string keeps it a hex string where one holds the new color, instead of rewriting it as an object.
+- `SetValue(path, color)` on a token written as a hex string keeps it a hex string where one holds the new color, in the letter case it was written in, instead of rewriting it as an object.
 - The token editor keeps a color written as a hex string a hex string when you edit it (picker, hex box, channel fields or opacity): each channel it sets is stored as a whole byte, the only channels a hex string holds.
 
 ## [0.3.0] - 2026-12-05

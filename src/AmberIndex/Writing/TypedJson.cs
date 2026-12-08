@@ -467,6 +467,13 @@ internal static class TypedJson
         public abstract bool HasInvalidString { get; }
     }
 
+    /// <summary>A hex string <paramref name="json"/> in upper case where the hex string at <paramref name="span"/> has an upper-case digit; anything else unchanged.</summary>
+    public static Node InHexCaseOf(byte[] source, TextSpan span, Node json) =>
+        json is Scalar { Text: var text } && text.StartsWith("\"#", StringComparison.Ordinal)
+            && Decode(source, span) is { } written && written.IndexOfAny(['A', 'B', 'C', 'D', 'E', 'F']) >= 0
+            ? new Scalar(text.ToUpperInvariant())
+            : json;
+
     internal sealed class Scalar : Node
     {
         public Scalar(string text)

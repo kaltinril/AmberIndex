@@ -151,6 +151,40 @@ public sealed class ColorFormEditTests
     }
 
     [Fact]
+    public void A_form_alone_changes_a_hex_string_to_the_object_at_an_equal_value()
+    {
+        var document = TokenDocument.Load("""{"c": {"$type": "color", "$value": "#9c0606"}}""");
+
+        document.SetValue("c", DarkRed, TokenColorForm.Object).Error.ShouldBeNull();
+
+        document.ToString().ShouldContain("\"colorSpace\"", Case.Sensitive);
+        Resolve(document).GetColor("c").ShouldBe(DarkRed);
+    }
+
+    [Fact]
+    public void A_form_alone_changes_the_object_to_a_hex_string_at_an_equal_value()
+    {
+        var document = TokenDocument.Load("""{"c": {"$type": "color", "$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}}""");
+
+        document.SetValue("c", new TokenColor(TokenColorSpace.Srgb, 1, 0, 0), TokenColorForm.Hex).Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("""{"c": {"$type": "color", "$value": "#ff0000"}}""");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_edit_keeps_the_letter_case_of_a_hex_string(bool explicitForm)
+    {
+        var document = TokenDocument.Load("""{"c": {"$type": "color", "$value": "#9C0606"}}""");
+        var red = new TokenColor(TokenColorSpace.Srgb, 1, 0, 0);
+
+        (explicitForm ? document.SetValue("c", red, TokenColorForm.Hex) : document.SetValue("c", red)).Error.ShouldBeNull();
+
+        document.ToString().ShouldBe("""{"c": {"$type": "color", "$value": "#FF0000"}}""");
+    }
+
+    [Fact]
     public void A_hex_string_written_then_read_gives_the_same_color()
     {
         var document = TokenDocument.Create();
