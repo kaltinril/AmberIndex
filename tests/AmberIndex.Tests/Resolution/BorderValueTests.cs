@@ -81,7 +81,7 @@ public sealed class BorderValueTests
     [Fact]
     public void Legacy_hex_color_parses_with_the_warning()
     {
-        Parse(Border("\"#ff0000\"", OnePx, "\"solid\""), out var border).ShouldBe("True LegacyStringForm");
+        Parse(Border("\"#f00\"", OnePx, "\"solid\""), out var border).ShouldBe("True LegacyStringForm");
 
         border.Color.ShouldBe(new TokenColor(TokenColorSpace.Srgb, 1, 0, 0));
     }
@@ -97,7 +97,16 @@ public sealed class BorderValueTests
     [Fact]
     public void First_warning_in_member_order_wins_over_an_extra_member()
     {
-        Parse("{\"extra\": 1, \"color\": \"#ff0000\", \"width\": " + OnePx + ", \"style\": \"solid\"}", out _).ShouldBe("True LegacyStringForm");
+        Parse("{\"extra\": 1, \"color\": \"#f00\", \"width\": " + OnePx + ", \"style\": \"solid\"}", out _).ShouldBe("True LegacyStringForm");
+    }
+
+    // A "#rrggbb" color is reported only under Strict, so it never hides another warning.
+    [Fact]
+    public void A_hex_string_color_gives_way_to_any_other_warning()
+    {
+        Parse(Border("\"#ff0000\"", OnePx, "\"solid\""), out var border).ShouldBe("True HexString");
+        Parse("{\"extra\": 1, \"color\": \"#ff0000\", \"width\": " + OnePx + ", \"style\": \"solid\"}", out _).ShouldBe("True UnknownMember");
+        border.Color.ShouldBe(new TokenColor(TokenColorSpace.Srgb, 1, 0, 0));
     }
 
     [Fact]

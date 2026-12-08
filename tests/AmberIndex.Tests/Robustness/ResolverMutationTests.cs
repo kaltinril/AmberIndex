@@ -63,7 +63,11 @@ public sealed class ResolverMutationTests
             var again = TokenResolver.Resolve(lenient);
             var strict = TokenResolver.Resolve(TokenDocument.Load(input, new TokenLoadOptions { Strict = true }));
             Describe(again).ShouldBe(Describe(first), "a second resolve");
-            strict.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)).ShouldBe(first.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)), "Strict");
+            // Strict adds only LegacyValueForm, for a "#rrggbb" or "#rrggbbaa" color, which the lenient mode does not report.
+            var lenientFindings = first.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column)).ToList();
+            strict.Errors.Select(e => (e.Kind, e.Path, e.Line, e.Column))
+                .Where(e => e.Kind != TokenErrorKind.LegacyValueForm || lenientFindings.Contains(e))
+                .ShouldBe(lenientFindings, "Strict");
             strict.Tokens.Select(Describe).ShouldBe(first.Tokens.Select(Describe), "Strict");
 
             // The naive route reads written paths only; $extends (inherited paths, types from a target) is left to the unit

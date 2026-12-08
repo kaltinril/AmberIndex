@@ -22,8 +22,8 @@ public sealed class CompositeTypeSuiteTests
 
     // Every negative fixture the conformance matrix assigns to F10.4 that a composite parser can judge alone: the six
     // type folders and composite-json-pointer-missing-required, whose $ref cannot supply the missing members.
-    // border-wrong-color-type parses with the LegacyStringForm warning ("#ff0000", A27), a Violation, so it is invalid
-    // under Strict as the suite expects.
+    // border-wrong-color-type parses with the HexString warning ("#ff0000", A27), reported only under Strict, so it is
+    // invalid under Strict as the suite expects.
     private static readonly Dictionary<string, (string Path, string Error)> ExpectedNegatives = new(StringComparer.Ordinal)
     {
         ["negative/borders/border-composite-color-wrong-type.json"] = ("invalid-border", nameof(ValueParseError.WrongJsonKind)),
@@ -31,7 +31,7 @@ public sealed class CompositeTypeSuiteTests
         ["negative/borders/border-missing-style.json"] = ("invalid-border", nameof(ValueParseError.MissingProperty)),
         ["negative/borders/border-missing-width.json"] = ("invalid-border", nameof(ValueParseError.MissingProperty)),
         ["negative/borders/border-style-wrong-type.json"] = ("invalid-border", nameof(ValueParseError.WrongJsonKind)),
-        ["negative/borders/border-wrong-color-type.json"] = ("invalid-border", nameof(ValueParseError.LegacyStringForm)),
+        ["negative/borders/border-wrong-color-type.json"] = ("invalid-border", nameof(ValueParseError.HexString)),
         ["negative/gradients/gradient-empty-array.json"] = ("invalid-gradient", nameof(ValueParseError.WrongArrayLength)),
         ["negative/gradients/gradient-missing-color.json"] = ("invalid-gradient", nameof(ValueParseError.MissingProperty)),
         ["negative/gradients/gradient-missing-position.json"] = ("invalid-gradient", nameof(ValueParseError.MissingProperty)),

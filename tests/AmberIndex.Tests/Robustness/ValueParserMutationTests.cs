@@ -103,14 +103,14 @@ public sealed class ValueParserMutationTests
         if (outcome.Ok)
         {
             outcome.Error.ShouldBeOneOf(
-                [ValueParseError.None, ValueParseError.LegacyStringForm, ValueParseError.InvalidHex, ValueParseError.UnknownMember],
+                [ValueParseError.None, ValueParseError.LegacyStringForm, ValueParseError.InvalidHex, ValueParseError.UnknownMember, ValueParseError.HexString],
                 $"{parser.Type}: a success carries at most a warning");
             outcome.References.ShouldBeEmpty($"{parser.Type}: a success lists no references");
             return;
         }
 
         outcome.Error.ShouldNotBeOneOf(
-            [ValueParseError.None, ValueParseError.LegacyStringForm, ValueParseError.InvalidHex, ValueParseError.UnknownMember],
+            [ValueParseError.None, ValueParseError.LegacyStringForm, ValueParseError.InvalidHex, ValueParseError.UnknownMember, ValueParseError.HexString],
             $"{parser.Type}: a failure has a failure reason");
         outcome.ValueIsDefault.ShouldBeTrue($"{parser.Type}: a failure leaves the value default, not {outcome.Value}");
         if (!parser.IsComposite)

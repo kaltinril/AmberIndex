@@ -28,6 +28,9 @@ internal sealed class LayerErrors
     public void AddViolation(int layer, TokenErrorKind kind, int offset, object? path, string message) =>
         collectors[layer].AddViolation(kind, offset, path, message);
 
+    /// <summary>Gets whether <paramref name="layer"/> was loaded with <see cref="TokenLoadOptions.Strict"/>.</summary>
+    public bool IsStrict(int layer) => layers[layer].Strict;
+
     /// <summary>Returns each layer's findings, in source order.</summary>
     public TokenError[][] ToErrors()
     {

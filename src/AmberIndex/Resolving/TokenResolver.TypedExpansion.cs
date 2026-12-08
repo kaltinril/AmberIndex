@@ -138,8 +138,10 @@ internal static partial class TokenResolver
                 token.Typed = outcome.Value;
 
                 // A bad hex fallback, which is never used, a member a composite does not define (spec 9.2) or the
-                // pre-2025.10 string form (spec 6.8): the value stands, with a Violation.
-                if (error is ValueParseError.InvalidHex or ValueParseError.UnknownMember or ValueParseError.LegacyStringForm && MayName(token))
+                // pre-2025.10 string form (spec 6.8): the value stands, with a Violation. A "#rrggbb" or "#rrggbbaa" color
+                // is the form TokenColorForm.Hex writes, reported only under Strict.
+                if ((error is ValueParseError.InvalidHex or ValueParseError.UnknownMember or ValueParseError.LegacyStringForm
+                    || (error == ValueParseError.HexString && errors.IsStrict(token.Layer))) && MayName(token))
                 {
                     errors.AddViolation(token.Layer, TypedValues.ErrorKind(error), at, token, outcome.Message ??= TypedValues.Message(type, error, location.Kind));
                 }
@@ -343,7 +345,7 @@ internal static partial class TokenResolver
             }
 
             var outcome = Outcome(target, kind, type);
-            var node = !outcome.Parsed || outcome.Error != ValueParseError.LegacyStringForm ? null
+            var node = !outcome.Parsed || outcome.Error is not (ValueParseError.LegacyStringForm or ValueParseError.HexString) ? null
                 : outcome.Value switch
                 {
                     TokenDimension dimension => Writing.TypedJson.Of(dimension),

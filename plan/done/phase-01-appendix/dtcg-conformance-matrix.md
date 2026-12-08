@@ -449,7 +449,7 @@ Each entry gives the spec text, the behavior AmberIndex adopts, Terrazzo's behav
 ### A27 "Deprecated patterns" (6.8)
 
 - **Spec:** 6.8: tools "SHOULD provide warnings for deprecated patterns", with no list of patterns.
-- **AmberIndex:** DECIDED: no warning in v1. In Phase 10, warn when a value uses a pre-2025.10 string form (`"#ff0000"` colors, `"16px"` dimensions, `"200ms"` durations), the one pattern the 2025.10 format clearly retired.
+- **AmberIndex:** DECIDED: no warning in v1. In Phase 10, warn when a value uses a pre-2025.10 string form (`"#ff0000"` colors, `"16px"` dimensions, `"200ms"` durations), the one pattern the 2025.10 format clearly retired. A `"#rrggbb"` or `"#rrggbbaa"` color, which AmberIndex writes by choice (`TokenColorForm.Hex`), is reported only under `Strict` (project_decisions, Scope and format).
 - **Terrazzo:** warns that "string colors will be deprecated in a future version" (`packages/parser/src/parse/normalize.ts` line 188).
 - **Tests:** `Spec_6_8_LegacyStringColorRaisesWarning` (Phase 10).
 

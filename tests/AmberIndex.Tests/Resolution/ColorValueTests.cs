@@ -240,16 +240,16 @@ public sealed class ColorValueTests
     }
 
     [Theory]
-    [InlineData("\"#ff0000\"", 1d, 0d, 0d, 1d)]
-    [InlineData("\"#FF8000\"", 1d, 128d / 255, 0d, 1d)]
-    [InlineData("\"#ff000080\"", 1d, 0d, 0d, 128d / 255)]
-    [InlineData("\"#f00\"", 1d, 0d, 0d, 1d)]
-    [InlineData("\"#f008\"", 1d, 0d, 0d, 136d / 255)]
-    public void Legacy_hex_string_color_parses_as_srgb_with_a_warning(string json, double red, double green, double blue, double alpha)
+    [InlineData("\"#ff0000\"", 1d, 0d, 0d, 1d, "HexString")]
+    [InlineData("\"#FF8000\"", 1d, 128d / 255, 0d, 1d, "HexString")]
+    [InlineData("\"#ff000080\"", 1d, 0d, 0d, 128d / 255, "HexString")]
+    [InlineData("\"#f00\"", 1d, 0d, 0d, 1d, "LegacyStringForm")]
+    [InlineData("\"#f008\"", 1d, 0d, 0d, 136d / 255, "LegacyStringForm")]
+    public void Legacy_hex_string_color_parses_as_srgb_with_a_warning(string json, double red, double green, double blue, double alpha, string expected)
     {
         var ok = TokenValueParsers.TryParseColor(RawValues.InFile(json, "color"), out var color, out var error);
 
-        (ok, error).ShouldBe((true, ValueParseError.LegacyStringForm));
+        (ok, error.ToString()).ShouldBe((true, expected));
         (color.ColorSpace, color.Component0, color.Component1, color.Component2, color.Alpha, color.Hex)
             .ShouldBe((TokenColorSpace.Srgb, (double?)red, (double?)green, (double?)blue, alpha, (string?)null));
     }
