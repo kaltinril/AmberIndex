@@ -115,6 +115,11 @@ public sealed partial class InspectorView : UserControl
         {
             try
             {
+                if (editor is ColorEditor color)
+                {
+                    color.WrittenAsHex = ValueEditorFactory.IsHexString(details.ValueJson);
+                }
+
                 editor.Value = typed;
                 ShowSummary(details, show: false);
                 return;

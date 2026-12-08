@@ -426,4 +426,22 @@ public sealed class InspectorTests
 
         viewModel.Toasts.Items.ShouldContain(t => t.IsWarning && t.Message.Contains("Enemy.Gone", System.StringComparison.Ordinal));
     });
+
+    [Theory]
+    [InlineData("HexBox", "#9C1234", "#9c1234")]
+    [InlineData("Component0Field", "200", "#c80606")]
+    [InlineData("AlphaField", "50", "#9c060680")]
+    public Task An_edit_of_a_color_written_as_a_hex_string_keeps_it_a_hex_string(string field, string text, string expected) => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync("""{ "c": { "$type": "color", "$value": "#9c0606" } }""");
+        viewModel.Editor.Select("c");
+        Ui.Settle();
+        var editor = window.Find<ContentControl>("ValueEditorHost").Content.ShouldBeOfType<ColorEditor>();
+
+        window.Type(editor.GetVisualDescendants().OfType<TextBox>().First(b => b.Name == field || b.FindAncestorOfType<NumberField>()?.Name == field), text);
+        window.PressKey(Key.Enter);
+        Ui.Settle();
+
+        Encoding.UTF8.GetString(Bytes(viewModel)).ShouldBe("{ \"c\": { \"$type\": \"color\", \"$value\": \"" + expected + "\" } }");
+    });
 }
