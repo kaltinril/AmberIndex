@@ -49,14 +49,32 @@ public sealed partial class TokenDocument
     /// <summary>
     /// Sets a <c>color</c> token's value, rewriting only the parts that change, as for
     /// <see cref="SetValue(string, TokenDimension)"/>. A <c>none</c> component is written <c>"none"</c>; an alpha of 1 and
-    /// a null <see cref="TokenColor.Hex"/> are not written, and an alpha of 1 already written is kept.
+    /// a null <see cref="TokenColor.Hex"/> are not written, and an alpha of 1 already written is kept. The value keeps the
+    /// form the token has: a hex string (<c>"#9c0606"</c>) stays one where <see cref="TokenColorForm.Hex"/> can hold the
+    /// new value (a three- or four-digit hex string is rewritten with six or eight digits), and anything else is written as an object.
     /// </summary>
     /// <param name="path">The token's dot path, such as <c>brand.primary</c>. Case-sensitive.</param>
     /// <param name="value">The new value.</param>
     /// <returns>The result, as for <see cref="SetValue(string, TokenDimension)"/> with the type read as <c>color</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <remarks>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</remarks>
-    public TokenEditResult SetValue(string path, TokenColor value) => SetTyped(path, "color", value, TypedJson.Of(value));
+    public TokenEditResult SetValue(string path, TokenColor value) => SetTyped(path, "color", value, null);
+
+    /// <summary>
+    /// Sets a <c>color</c> token's value in <paramref name="form"/>, whatever form the token has now, as for
+    /// <see cref="SetValue(string, TokenColor)"/>. A token already in that form changes only the text that differs.
+    /// </summary>
+    /// <param name="path">The token's dot path, such as <c>brand.primary</c>. Case-sensitive.</param>
+    /// <param name="value">The new value.</param>
+    /// <param name="form">The form to write; <see cref="TokenColorForm.Hex"/> falls back to the object for a color no hex string holds exactly.</param>
+    /// <returns>
+    /// The result, as for <see cref="SetValue(string, TokenDimension)"/> with the type read as <c>color</c>; a document loaded
+    /// with <see cref="TokenLoadOptions.Strict"/> refuses to make a token a hex string, with <see cref="TokenErrorKind.LegacyValueForm"/>
+    /// (an edit adds no error, so a token already written as one stays one).
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <remarks>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</remarks>
+    public TokenEditResult SetValue(string path, TokenColor value, TokenColorForm form) => SetTyped(path, "color", value, TypedJson.Of(value, form == TokenColorForm.Hex));
 
     /// <summary>Sets a <c>fontWeight</c> token's value: its name when it has one, else its number, rewriting only what changes.</summary>
     /// <param name="path">The token's dot path, such as <c>typography.bold</c>. Case-sensitive.</param>
@@ -163,10 +181,12 @@ public sealed partial class TokenDocument
             // The current resolved value, where the token has one of this type: an equal value changes nothing, and a
             // reference inside the value that resolves to the new part is kept.
             T? now = null;
+            var isHex = value is TokenColor && TypedJson.IsHexString(current.Source, span, member.ValueKind);
             var views = new CheckViews(this, current, current);
             if (views.Before.TryGet(path, out var resolved) && !resolved.IsBroken && resolved.Typed is T typed)
             {
-                if (typed.Equals(value))
+                // A color given an explicit form other than the one written changes form even at an equal value.
+                if (typed.Equals(value) && !(value is TokenColor && json is not null && json is TypedJson.Scalar != isHex))
                 {
                     return TokenEditResult.Success;
                 }
@@ -176,7 +196,19 @@ public sealed partial class TokenDocument
 
             // A shadow keeps the current single-object or array form.
             var isArray = member.ValueKind == RawValueKind.Array;
-            json ??= value is TokenShadow shadow ? TypedJson.Of(shadow, asArray: isArray || shadow.Shadows.Count != 1) : null;
+            // A color keeps a hex string form.
+            json ??= value switch
+            {
+                TokenShadow shadow => TypedJson.Of(shadow, asArray: isArray || shadow.Shadows.Count != 1),
+                TokenColor color => TypedJson.Of(color, hex: isHex),
+                _ => null,
+            };
+            if (isHex)
+            {
+                // A hex string keeps the letter case it was written in.
+                json = TypedJson.InHexCaseOf(current.Source, span, json!);
+            }
+
             var before = now is { } old ? TypedJson.OfAny(old, isArray) : null;
             if (json!.HasInvalidString)
             {

@@ -16,7 +16,7 @@ using Avalonia.Media;
 /// </summary>
 /// <remarks>
 /// A channel set from the picker or the hex box is stored as its 8-bit value over 255, rounded to four decimals (which
-/// reads back as the same byte). A hex fallback (<c>hex</c>) the color has is kept in step with every change, in the
+/// reads back as the same byte), or exactly the byte over 255 when the token is written as a hex string. A hex fallback (<c>hex</c>) the color has is kept in step with every change, in the
 /// letter case it was written in; a color without one gets none.
 /// </remarks>
 public sealed class ColorEditor : ValueEditor<TokenColor>
@@ -126,6 +126,12 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
     /// <inheritdoc/>
     public override string TokenType => "color";
 
+    /// <summary>
+    /// Gets or sets whether the token is written as a hex string (<c>"#9c0606"</c>). Then every channel an edit sets,
+    /// from any control, is stored as a whole byte over 255, exactly, so the library keeps the token a hex string.
+    /// </summary>
+    public bool WrittenAsHex { get; set; }
+
     /// <summary>Gets or sets whether an <c>srgb</c> color hides its component fields (picker, hex and opacity only), for a color inside a composite.</summary>
     public bool IsCompact
     {
@@ -234,6 +240,11 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
     // Builds a color with the current hex fallback, if any, recomputed for it in the fallback's letter case.
     private TokenColor Rebuild(TokenColorSpace space, double? c0, double? c1, double? c2, double alphaValue)
     {
+        if (WrittenAsHex && space == TokenColorSpace.Srgb)
+        {
+            (c0, c1, c2, alphaValue) = (ToByte(c0), ToByte(c1), ToByte(c2), ToByte(alphaValue) ?? alphaValue);
+        }
+
         var color = new TokenColor(space, c0, c1, c2, alphaValue);
         if (TypedValue.Hex is not { } oldHex || !color.TryToSrgbBytes(out var r, out var g, out var b, out _))
         {
@@ -243,6 +254,9 @@ public sealed class ColorEditor : ValueEditor<TokenColor>
         var upper = oldHex.AsSpan(1).IndexOfAny("ABCDEF") >= 0;
         return new TokenColor(space, c0, c1, c2, alphaValue, HexColor.Format(r, g, b, 255, upper));
     }
+
+    // A channel in 0 to 1 as the nearest whole byte over 255, exactly: the only channels a hex string holds.
+    private static double? ToByte(double? channel) => channel is { } c && c >= 0 && c <= 1 ? Math.Round(c * 255) / 255 : channel;
 
     private void CommitHex()
     {

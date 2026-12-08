@@ -13,7 +13,7 @@ namespace AmberIndex.Internal.Values;
 /// (D-03); numbers go through <see cref="JsonNumber"/> (D-08). Parsers never throw: a problem is a
 /// <see cref="ValueParseError"/>, and on failure <c>value</c> is <c>default</c>. A successful parse may still carry a
 /// warning (<see cref="ValueParseError.LegacyStringForm"/>, <see cref="ValueParseError.InvalidHex"/>,
-/// <see cref="ValueParseError.UnknownMember"/>).
+/// <see cref="ValueParseError.UnknownMember"/>, <see cref="ValueParseError.HexString"/>).
 /// </summary>
 /// <remarks>
 /// References are not followed here. A whole-value alias or a <c>$ref</c> object (one member, a string <c>$ref</c>;
@@ -532,7 +532,8 @@ internal static partial class TokenValueParsers
         return true;
     }
 
-    // Pre-2025.10 drafts wrote colors as a CSS hex string; #rgb, #rgba, #rrggbb and #rrggbbaa are read as srgb.
+    // Pre-2025.10 drafts wrote colors as a CSS hex string; #rgb, #rgba, #rrggbb and #rrggbbaa are read as srgb. The long
+    // forms are what TokenColorForm.Hex writes, so they are HexString, reported only under Strict.
     private static bool TryReadLegacyColor(ref Utf8JsonReader reader, out TokenColor value, out ValueParseError error)
     {
         value = default;
@@ -564,7 +565,7 @@ internal static partial class TokenValueParsers
         }
 
         value = new TokenColor(TokenColorSpace.Srgb, channels[0], channels[1], channels[2], channels[3]);
-        error = ValueParseError.LegacyStringForm;
+        error = perChannel == 2 ? ValueParseError.HexString : ValueParseError.LegacyStringForm;
         return true;
     }
 

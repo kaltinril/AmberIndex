@@ -138,6 +138,16 @@ public sealed class TokenDocumentBuilder
     /// <exception cref="ArgumentException">The path is not a valid token path, is already added, or runs through a token.</exception>
     public TokenDocumentBuilder Token(string path, TokenColor value) => Add(path, "color", TypedJson.Write(TypedJson.Of(value)));
 
+    /// <summary>Adds a <c>color</c> token written in <paramref name="form"/>; see <see cref="Token(string, double)"/>.</summary>
+    /// <param name="path">The token's dot path.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="form">The form to write; <see cref="TokenColorForm.Hex"/> falls back to the object for a color no hex string holds exactly.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The path is not a valid token path, is already added, or runs through a token.</exception>
+    public TokenDocumentBuilder Token(string path, TokenColor value, TokenColorForm form) =>
+        Add(path, "color", TypedJson.Write(TypedJson.Of(value, form == TokenColorForm.Hex)));
+
     /// <summary>Adds a <c>fontWeight</c> token; see <see cref="Token(string, double)"/>.</summary>
     /// <param name="path">The token's dot path.</param>
     /// <param name="value">The value.</param>

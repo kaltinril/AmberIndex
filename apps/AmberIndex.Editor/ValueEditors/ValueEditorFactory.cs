@@ -46,7 +46,7 @@ public static class ValueEditorFactory
             ("number", _) when AsDouble(currentTypedValue) is { } number && double.IsFinite(number) => new NumberEditor(number),
             ("dimension", TokenDimension v) => new DimensionEditor(v),
             ("duration", TokenDuration v) => new DurationEditor(v),
-            ("color", TokenColor v) => new ColorEditor(v),
+            ("color", TokenColor v) => new ColorEditor(v) { WrittenAsHex = IsHexString(writtenJson) },
             ("fontFamily", TokenFontFamily v) when v.Names.Count > 0 => new FontFamilyEditor(v),
             ("fontWeight", TokenFontWeight v) when v.Value is >= 1 and <= 1000 => new FontWeightEditor(v),
             ("cubicBezier", TokenCubicBezier v) => new CubicBezierEditor(v),
@@ -69,6 +69,9 @@ public static class ValueEditorFactory
         decimal m => (double)m,
         _ => null,
     };
+
+    /// <summary>Returns whether the written value is a JSON string starting with <c>#</c>: a color written as a hex string.</summary>
+    internal static bool IsHexString(string? writtenJson) => writtenJson is not null && writtenJson.TrimStart().StartsWith("\"#", StringComparison.Ordinal);
 
     /// <summary>Returns whether the written value parses and holds no alias string and no <c>$ref</c> member at any depth.</summary>
     internal static bool IsPlainValue(string writtenJson)

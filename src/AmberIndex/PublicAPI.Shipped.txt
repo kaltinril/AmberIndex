@@ -722,3 +722,8 @@ override AmberIndex.TokenReference.GetHashCode() -> int
 override AmberIndex.TokenReference.ToString() -> string!
 override AmberIndex.TokenReferenceError.ToString() -> string!
 static AmberIndex.TokenReference.TryParse(string? text, out AmberIndex.TokenReference? reference) -> bool
+AmberIndex.TokenColorForm
+AmberIndex.TokenColorForm.Hex = 1 -> AmberIndex.TokenColorForm
+AmberIndex.TokenColorForm.Object = 0 -> AmberIndex.TokenColorForm
+AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenColor value, AmberIndex.TokenColorForm form) -> AmberIndex.TokenEditResult!
+AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenColor value, AmberIndex.TokenColorForm form) -> AmberIndex.TokenDocumentBuilder!

@@ -100,6 +100,19 @@ public sealed class ColorEditorTests
     });
 
     [Fact]
+    public Task A_color_written_as_hex_stores_a_0_to_1_entry_as_the_nearest_whole_byte() => Headless.Run(() =>
+    {
+        ColorEditor.ByteChannels = false;
+        var editor = new ColorEditor(new TokenColor(TokenColorSpace.Srgb, 156 / 255d, 6 / 255d, 6 / 255d)) { WrittenAsHex = true };
+        var events = new EditorEvents(editor);
+        var window = EditorHost.Show(editor);
+
+        window.Enter(editor.Part<NumberField>("Component0Field").TextBox, "0.25");
+
+        events.Commits.ShouldBe([new TokenColor(TokenColorSpace.Srgb, 64 / 255d, 6 / 255d, 6 / 255d)]);
+    });
+
+    [Fact]
     public Task Srgb_channels_show_as_0_to_255_by_default() => Headless.Run(() =>
     {
         var (editor, _, _) = Show("color");
