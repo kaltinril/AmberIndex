@@ -2,6 +2,11 @@
   <img src="AmberIndex.svg" alt="AmberIndex" width="320" />
 </p>
 
+<p align="center">
+  <a href="https://www.nuget.org/packages/AmberIndex"><img src="https://img.shields.io/nuget/v/AmberIndex.svg?logo=nuget" alt="NuGet" /></a>
+  <a href="https://discord.gg/qBGnE8JwgP"><img src="https://img.shields.io/badge/Discord-chat-5865F2?logo=discord&amp;logoColor=white" alt="Discord" /></a>
+</p>
+
 # AmberIndex
 
 A .NET library that reads, resolves, writes and hot-reloads [DTCG design token](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/) files, so every tool and game runtime that shares a token file agrees on what it means.
