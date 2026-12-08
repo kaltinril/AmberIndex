@@ -12,7 +12,7 @@ AmberIndex is a .NET library that reads, resolves, writes and hot-reloads [DTCG 
 ## Quick start
 
 ```bash
-dotnet add package AmberIndex --version 0.3.0
+dotnet add package AmberIndex --version 0.4.0
 ```
 
 ```csharp

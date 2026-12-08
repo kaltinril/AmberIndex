@@ -1,6 +1,1 @@
 #nullable enable
-AmberIndex.TokenColorForm
-AmberIndex.TokenColorForm.Hex = 1 -> AmberIndex.TokenColorForm
-AmberIndex.TokenColorForm.Object = 0 -> AmberIndex.TokenColorForm
-AmberIndex.TokenDocument.SetValue(string! path, AmberIndex.TokenColor value, AmberIndex.TokenColorForm form) -> AmberIndex.TokenEditResult!
-AmberIndex.TokenDocumentBuilder.Token(string! path, AmberIndex.TokenColor value, AmberIndex.TokenColorForm form) -> AmberIndex.TokenDocumentBuilder!

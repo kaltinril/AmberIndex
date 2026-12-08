@@ -83,7 +83,7 @@ Every official type has its own form:
 | `number` | A number field |
 | `dimension` | A number field and a `px` or `rem` unit; typing `1.5rem` sets both |
 | `duration` | A number field and an `ms` or `s` unit |
-| `color` | A swatch that opens a color picker (with alpha), a hex box and an opacity percentage for `srgb`. `srgb` channels show as 0 to 255, with a switch to 0 to 1 the editor remembers; a channel you type reads back as the same byte, and one you leave alone is never rewritten. A color in another space is edited through that space's own components and converted only when you click **Convert to sRGB**; its swatch shows the library's conversion to sRGB. A `hex` fallback the color has is kept in step |
+| `color` | A swatch that opens a color picker (with alpha), a hex box and an opacity percentage for `srgb`. `srgb` channels show as 0 to 255, with a switch to 0 to 1 the editor remembers; a channel you type reads back as the same byte, and one you leave alone is never rewritten. A color in another space is edited through that space's own components and converted only when you click **Convert to sRGB**; its swatch shows the library's conversion to sRGB. A color written as a hex string stays one: each channel you set is stored as a whole byte. A `hex` fallback the color has is kept in step |
 | `fontFamily` | The names in fallback order, each renamed, moved or removed in place, and a box that adds one |
 | `fontWeight` | A weight by name (such as `bold`) or by number |
 | `cubicBezier` | The curve with two draggable handles, the CSS presets (`ease`, `ease-in`, ...) and the four coordinates |

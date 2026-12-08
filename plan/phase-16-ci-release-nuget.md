@@ -1,6 +1,6 @@
 # Phase 16: CI, release and NuGet publishing
 
-> **Status**: Partial. `0.1.0-preview.1`, `0.1.0-preview.2` and `0.2.0` are published through `release.yml`, `0.2.0` with the editor and CLI zips attached. Deferred: the Unity smoke has not run (T16.5.2, T16.5.5: Unity 2022.3.5f1 is installed, but the Unity Hub is not logged in, so the Editor cannot run in batch mode) and Unity CI automation (T16.5.4)
+> **Status**: Partial. `0.1.0-preview.1`, `0.1.0-preview.2`, `0.2.0` and `0.3.0` are published through `release.yml`, `0.2.0` and later with the editor and CLI zips attached. Deferred: the Unity smoke has not run (T16.5.2, T16.5.5: Unity 2022.3.5f1 is installed, but the Unity Hub is not logged in, so the Editor cannot run in batch mode) and Unity CI automation (T16.5.4)
 
 **Goal:** Every pull request into and push to `main` is built and tested on `net10.0` (Windows, Linux, macOS) and on the `net48` `netstandard2.0` host (Windows), and every pull request into `develop` gets the light build-and-test job; the AOT and browser smoke tests run, Unity reach is checked by a documented manual smoke check, and a release publishes the packages to nuget.org through Trusted Publishing.
 

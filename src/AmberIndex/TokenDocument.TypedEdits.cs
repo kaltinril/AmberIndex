@@ -51,7 +51,7 @@ public sealed partial class TokenDocument
     /// <see cref="SetValue(string, TokenDimension)"/>. A <c>none</c> component is written <c>"none"</c>; an alpha of 1 and
     /// a null <see cref="TokenColor.Hex"/> are not written, and an alpha of 1 already written is kept. The value keeps the
     /// form the token has: a hex string (<c>"#9c0606"</c>) stays one where <see cref="TokenColorForm.Hex"/> can hold the
-    /// new value, and anything else is written as an object.
+    /// new value (a three- or four-digit hex string is rewritten with six or eight digits), and anything else is written as an object.
     /// </summary>
     /// <param name="path">The token's dot path, such as <c>brand.primary</c>. Case-sensitive.</param>
     /// <param name="value">The new value.</param>
@@ -67,7 +67,10 @@ public sealed partial class TokenDocument
     /// <param name="path">The token's dot path, such as <c>brand.primary</c>. Case-sensitive.</param>
     /// <param name="value">The new value.</param>
     /// <param name="form">The form to write; <see cref="TokenColorForm.Hex"/> falls back to the object for a color no hex string holds exactly.</param>
-    /// <returns>The result, as for <see cref="SetValue(string, TokenDimension)"/> with the type read as <c>color</c>.</returns>
+    /// <returns>
+    /// The result, as for <see cref="SetValue(string, TokenDimension)"/> with the type read as <c>color</c>; a document loaded
+    /// with <see cref="TokenLoadOptions.Strict"/> refuses a hex string with <see cref="TokenErrorKind.LegacyValueForm"/>.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <remarks>When the document is a layer of a <see cref="TokenSet"/>, an applied edit updates the set at once and raises its events, after the document's lock is released.</remarks>
     public TokenEditResult SetValue(string path, TokenColor value, TokenColorForm form) => SetTyped(path, "color", value, TypedJson.Of(value, form == TokenColorForm.Hex));

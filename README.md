@@ -22,7 +22,7 @@ Change the value once, and every system that reads it follows. ShadowDusk, KernS
 
 ## What it is
 
-AmberIndex implements the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/). It defines no file format of its own: a token file AmberIndex reads is a plain DTCG file that any other DTCG tool can read too.
+AmberIndex implements the [DTCG Format Module 2025.10](https://www.w3.org/community/reports/design-tokens/CG-FINAL-format-20251028/). It defines no file format of its own. The one exception is opt-in: colors written as `"#rrggbb"` or `"#rrggbbaa"` strings (`TokenColorForm.Hex`), which are easier to edit by hand; AmberIndex reads them in every mode and `Strict` reports them, but other DTCG tools may not. Without it, a file AmberIndex writes is a plain DTCG file that any other DTCG tool can read.
 
 The core package holds:
 
@@ -73,7 +73,7 @@ AmberIndex follows the official DTCG types only. It parses the whole file struct
 | `$extends`, `$root` | Yes |
 | `$deprecated`, `$extensions` | Read and exposed, never interpreted |
 | `number`, `dimension`, `duration`, `fontWeight`, `fontFamily`, `cubicBezier` | Resolved |
-| `color` | Resolved in every Color Module space; converted to 8-bit sRGB from every space (CSS Color 4 gamut mapping) |
+| `color` | Resolved in every Color Module space; converted to 8-bit sRGB from every space (CSS Color 4 gamut mapping); written as the 2025.10 object, or opt-in as a `"#rrggbb"`/`"#rrggbbaa"` string (`TokenColorForm.Hex`, outside the spec) |
 | Composite types (`strokeStyle`, `border`, `transition`, `shadow`, `gradient`, `typography`) | Resolved, with aliases and `$ref` inside them |
 | `boolean`, `string` (not DTCG types; extensions some tools such as [Terrazzo](https://terrazzo.app/docs/reference/tokens/) add) | Raw JSON; planned later as a separate, clearly marked non-standard extension |
 | Math expressions (Tokens Studio extension) | No, not in the spec |
@@ -111,7 +111,7 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 ## Installation
 
 ```bash
-dotnet add package AmberIndex --version 0.3.0
+dotnet add package AmberIndex --version 0.4.0
 ```
 
 The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.

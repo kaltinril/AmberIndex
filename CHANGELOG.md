@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Added
 
 - Colors can be written as hex strings, which are easier to read and edit by hand: `TokenDocument.SetValue(path, color, TokenColorForm.Hex)` and `TokenDocumentBuilder.Token(path, color, TokenColorForm.Hex)` write an `srgb` color as `"#9c0606"`, or `"#9c060680"` with an alpha below 1. A color no hex string holds exactly (another space, a `none` component, a channel that is not a whole byte) is written as the 2025.10 object. The form is outside the DTCG format, so a document loaded with `Strict` refuses it. Without a form, the output is unchanged.
@@ -15,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A `"#rrggbb"` or `"#rrggbbaa"` color is read with no `LegacyValueForm` warning; it is still an error under `Strict`. The three- and four-digit forms keep the warning.
 - `SetValue(path, color)` on a token written as a hex string keeps it a hex string where one holds the new color, instead of rewriting it as an object.
+- The token editor keeps a color written as a hex string a hex string when you edit it (picker, hex box, channel fields or opacity): each channel it sets is stored as a whole byte, the only channels a hex string holds.
 
 ## [0.3.0] - 2026-12-05
 

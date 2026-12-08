@@ -8,8 +8,8 @@ public enum TokenColorForm
 
     /// <summary>
     /// A hex string, <c>"#rrggbb"</c>, or <c>"#rrggbbaa"</c> when the alpha is below 1: easier to read and edit by hand, but
-    /// not the 2025.10 form, so a document loaded with <see cref="TokenLoadOptions.Strict"/> reports it as
-    /// <see cref="TokenErrorKind.LegacyValueForm"/>. Written only for an <c>srgb</c> color whose components and alpha are
+    /// not the 2025.10 form, so a document loaded with <see cref="TokenLoadOptions.Strict"/> reports one it reads as
+    /// <see cref="TokenErrorKind.LegacyValueForm"/> and refuses an edit that would write one. Written only for an <c>srgb</c> color whose components and alpha are
     /// each a byte over 255 and whose <see cref="TokenColor.Hex"/> is null or names the same color; any other color is
     /// written as <see cref="Object"/>, so nothing is lost.
     /// </summary>
