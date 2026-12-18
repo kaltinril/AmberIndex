@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The token editor opens several token files as a stack of layers, each later file overriding the ones below it as a game that loads the same stack sees it: **Add layer** (toolbar, the layers list's **+** or the palette) puts a file on top, and the layers list above the tree reorders them, removes one (asking first about its unsaved changes) and picks the active layer, where **Add token** and **Add group** write. An edit to a token changes the file that defines it; a rename or move rewrites references in every file; undo and redo cover every file; **Save** writes each file with unsaved changes, and a failed write names its file. The inspector names the file a token comes from and lists the values it overrides in the files below, a filter shows only the tokens one file defines, problems name their file, and the window title counts the layers. On the desktop, several files named on the command line open as a stack, the first as the base, and `--snapshot` takes several files too.
+- The token editor shows what a rename or move will rewrite before it changes anything: each alias, `$ref` and `$extends` elsewhere (in any layer) with what it is written as now and what it becomes, with **Apply** (Enter) or **Cancel** (Escape). It is the library's own edit run on a copy, so the list is exactly what gets written; a rename or move that rewrites nothing elsewhere applies at once.
+- The desktop token editor notices when an open file is changed by another program: a file with no unsaved changes reloads in place, keeping the selection; one with unsaved changes asks whether to **Reload from disk** or **Keep my version**; a file deleted or moved away stays open with a warning, and **Save** writes it back.
+
+### Fixed
+
+- The token editor's **Type** box no longer shows blank after you select a token that inherits a different type from the token selected before.
+- In the browser, the token editor's shortcuts did nothing until something was clicked; the editor now takes the keyboard as soon as it shows, and a click on empty space gives it back (never taking it from a text box).
+
+### Security
+
+- The core's `netstandard2.0` dependency is `System.Text.Json` 10.0.16, which fixes two high-severity denial-of-service advisories in 10.0.15 and earlier, CVE-2026-128145 (GHSA-jhxf-6qff-p2jg) and CVE-2026-136570 (GHSA-mr7c-36pq-2g89). AmberIndex 0.4.0 and earlier depend on 10.0.15: until this release, `net8.0`, `net9.0`, .NET Framework and Unity consumers should reference `System.Text.Json` 10.0.16 themselves (`net10.0` uses the runtime's own copy). The typed-accessor generator bundles 11.0.1 for the same advisories.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

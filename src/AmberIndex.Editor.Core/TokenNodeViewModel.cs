@@ -30,6 +30,7 @@ public sealed class TokenNodeViewModel : INotifyPropertyChanged
         IsInherited = info.IsInherited;
         IsInError = info.IsInError;
         Description = info.Description;
+        LayerIndex = info.LayerIndex;
         this.isExpanded = isExpanded;
         this.expandedChanged = expandedChanged;
         parent?.children.Add(this);
@@ -67,6 +68,12 @@ public sealed class TokenNodeViewModel : INotifyPropertyChanged
 
     /// <summary>Gets the <c>$description</c>, or null when there is none.</summary>
     public string? Description { get; }
+
+    /// <summary>
+    /// Gets the index in <see cref="EditorViewModel.Layers"/> of the layer that defines it (<see cref="TokenInfo.LayerIndex"/>):
+    /// for a group, the last one that writes it. The whole tree is replaced when the layers change.
+    /// </summary>
+    public int LayerIndex { get; }
 
     /// <summary>Gets how many tokens the group holds, at any depth, for a label such as <c>Enemy (12)</c>; 0 for a token.</summary>
     public int TokenCount { get; internal set; }

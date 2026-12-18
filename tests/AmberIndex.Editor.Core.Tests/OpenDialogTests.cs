@@ -18,10 +18,37 @@ public sealed class OpenDialogTests
     public async Task The_command_line_file_opens_first_without_asking()
     {
         var asked = 0;
-        var access = new CommandLineFileAccess("C:/game/game.tokens.json", _ => { asked++; return Task.FromResult<string?>("C:/other.tokens.json"); }, NoSaveDialog);
+        var access = new CommandLineFileAccess(["C:/game/game.tokens.json"], _ => { asked++; return Task.FromResult<string?>("C:/other.tokens.json"); }, NoSaveDialog);
 
         (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/game/game.tokens.json");
         asked.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Several_command_line_files_open_in_order_one_per_open_and_then_the_dialog_asks()
+    {
+        var asked = 0;
+        var access = new CommandLineFileAccess(["C:/base.tokens.json", "C:/hard.tokens.json"], _ => { asked++; return Task.FromResult<string?>("C:/picked.tokens.json"); }, NoSaveDialog);
+
+        (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/base.tokens.json");
+        access.HasStartupFile.ShouldBeTrue();
+        (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/hard.tokens.json");
+        access.HasStartupFile.ShouldBeFalse();
+        asked.ShouldBe(0);
+        (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/picked.tokens.json");
+        asked.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Forgotten_command_line_files_leave_the_next_open_to_the_dialog()
+    {
+        var access = new CommandLineFileAccess(["C:/base.tokens.json", "C:/hard.tokens.json"], _ => Task.FromResult<string?>("C:/picked.tokens.json"), NoSaveDialog);
+        await access.ChoosePathAsync(TestContext.Current.CancellationToken);
+
+        access.ForgetStartupFiles();
+
+        access.HasStartupFile.ShouldBeFalse();
+        (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/picked.tokens.json");
     }
 
     [Fact]
@@ -29,7 +56,7 @@ public sealed class OpenDialogTests
     {
         var answers = new Queue<string?>(["C:/second.tokens.json", null]);
         var asked = 0;
-        var access = new CommandLineFileAccess("C:/first.tokens.json", _ => { asked++; return Task.FromResult(answers.Dequeue()); }, NoSaveDialog);
+        var access = new CommandLineFileAccess(["C:/first.tokens.json"], _ => { asked++; return Task.FromResult(answers.Dequeue()); }, NoSaveDialog);
 
         await access.ChoosePathAsync(TestContext.Current.CancellationToken);
         (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/second.tokens.json");
@@ -41,7 +68,7 @@ public sealed class OpenDialogTests
     public async Task Without_a_command_line_file_the_first_open_asks()
     {
         CancellationToken passed = default;
-        var access = new CommandLineFileAccess(null, token => { passed = token; return Task.FromResult<string?>("C:/picked.tokens.json"); }, NoSaveDialog);
+        var access = new CommandLineFileAccess([], token => { passed = token; return Task.FromResult<string?>("C:/picked.tokens.json"); }, NoSaveDialog);
 
         (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/picked.tokens.json");
         passed.ShouldBe(TestContext.Current.CancellationToken);

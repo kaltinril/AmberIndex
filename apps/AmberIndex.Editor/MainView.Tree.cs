@@ -1,6 +1,7 @@
 namespace AmberIndex.Editor;
 
 using System;
+using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
 using Avalonia;
 using Avalonia.Controls;
@@ -175,8 +176,7 @@ public sealed partial class MainView
             e.Handled = true;
             if (target is not null && node is not null && viewModel is { } vm && vm.Editor.Select(node.Path))
             {
-                vm.MoveSelected(target);
-                FocusSelectedRowSoon();
+                _ = MoveSelectedAsync(vm, target);
             }
 
             return;
@@ -343,7 +343,7 @@ public sealed partial class MainView
         {
             // After the event that ended it: leaving the box by clicking another row must not replace the rows mid-click.
             var path = node.Path;
-            Dispatcher.UIThread.Post(() => vm.RenameAt(path, text));
+            Dispatcher.UIThread.Post(() => _ = vm.RenameAtAsync(path, text));
         }
 
         if (refocus)
@@ -373,6 +373,13 @@ public sealed partial class MainView
         {
             TokenTree.ScrollIntoView(item);
         }
+    }
+
+    // The move may wait for the prompt's answer; the keyboard goes back to the selection either way.
+    private async Task MoveSelectedAsync(MainViewModel vm, string target)
+    {
+        await vm.MoveSelectedAsync(target);
+        FocusSelectedRowSoon();
     }
 
     // New rows replace the focused one, so the keyboard stays on the selection.

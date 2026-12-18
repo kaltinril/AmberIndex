@@ -124,7 +124,7 @@ dotnet build apps/AmberIndex.Editor.slnx -c Release                             
 dotnet test --solution apps/AmberIndex.Editor.slnx -c Release                           # headless UI tests (Avalonia.Headless, no display)
 ```
 
-The snapshot tests check every frame in memory and write nothing unless asked. To look at the frames, set one of these to a folder (PowerShell: `$env:NAME = "..."` first); the tests then also write PNGs there, the only time the UI tests touch the disk. Look at them after any visible change to the shared UI: no CI job compares them (Phase 19, F19.8).
+The snapshot tests check every frame in memory and write nothing unless asked. On Linux (CI's `editor.yml` runs `ubuntu-latest`; WSL Ubuntu 24.04 works locally) they also compare every frame with its committed baseline in `apps/AmberIndex.Editor.Tests/Baselines/` and fail when more than 40 pixels differ by more than 24 in a channel; Windows and macOS skip the comparison (their font stacks draw glyphs differently). A frame with no baseline fails on Linux, so a new snapshot test commits its baseline in the same PR. To look at the frames, set one of these to a folder (PowerShell: `$env:NAME = "..."` first); the tests then also write PNGs there, the only time the UI tests touch the disk. Look at them after any visible change to the shared UI.
 
 | Variable | Test class | Writes |
 |---|---|---|
@@ -138,6 +138,12 @@ AMBERINDEX_EDITOR_SNAPSHOT_DIR=artifacts/editors dotnet test --project apps/Ambe
 AMBERINDEX_SHELL_SNAPSHOTS=artifacts/shell dotnet test --project apps/AmberIndex.Editor.Tests -- --filter-class "*ShellSnapshotTests"
 ```
 
+After an intended visual change, update the baselines on Linux: `AMBERINDEX_UPDATE_BASELINES=<folder>` writes every compared frame there instead of comparing; look at them and copy them into `apps/AmberIndex.Editor.Tests/Baselines/`. `AMBERINDEX_BASELINE_DIFFS=<folder>` writes, for each failing frame, `<name>.actual.png` and `<name>.diff.png`; CI uploads the same as the artifact `editor-baseline-diffs`, whose `.actual.png` files (renamed to `<name>.png`) can serve as the new baselines.
+
+```bash
+AMBERINDEX_UPDATE_BASELINES=/tmp/baselines dotnet test --project apps/AmberIndex.Editor.Tests     # Linux or WSL
+```
+
 Desktop head, Native AOT, from a clean `obj/` (a native compile MSBuild finds up to date prints no warnings), then the snapshot of the published binary, as `binaries.yml` runs it. The publish needs the same `vswhere.exe` PATH fix as the Native AOT smoke above; use `-r linux-x64` or `-r osx-arm64` on those systems.
 
 ```bash
@@ -147,7 +153,7 @@ artifacts/editor-aot/AmberIndex.Editor.Desktop.exe --snapshot artifacts/editor-l
 artifacts/editor-aot/AmberIndex.Editor.Desktop.exe --snapshot artifacts/editor-dark.png --theme dark docs/articles/examples/game.tokens.json --select Enemy.Speed
 ```
 
-`--snapshot <out.png> [file]` runs headless (Skia, no display), writes a 1280 by 800 PNG, prints the frame time and exits 1 when the named file does not open. Its steps run in this order: `--new`, `--theme light|dark` (default light), `--select <path>`, `--jump-error <index>`, `--edit <text>`, `--add-group <name>`, `--add-token <name>` with `--type`, `--value` and `--description`, `--rename <name>`, `--delete`, `--save-as <path>`, `--save`. Look at both PNGs: they are the only check that the UI renders. From source, `dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- <file> --snapshot editor.png` does the same.
+`--snapshot <out.png> [file...]` runs headless (Skia, no display), writes a 1280 by 800 PNG, prints the frame time and exits 1 when a named file does not open; several files open as a layer stack, the first as the base. Its steps run in this order: `--new`, `--theme light|dark` (default light), `--select <path>`, `--jump-error <index>`, `--edit <text>`, `--add-group <name>`, `--add-token <name>` with `--type`, `--value` and `--description`, `--rename <name>` (a rename that rewrites references elsewhere answers Apply on the preview card, so the rename is applied and the frame shows the result), `--delete`, `--save-as <path>`, `--save`. Look at both PNGs: they are the only check that the UI renders. From source, `dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -c Release -- <file> --snapshot editor.png` does the same.
 
 Browser head, for a change to the shared UI (`apps/AmberIndex.Editor`), the browser head or the editor core: the Release publish is trimmed and compiled to WebAssembly (about four minutes; `-p:RunAOTCompilation=false` gives the interpreted build in about one), and any warning fails it, as in `docs.yml`. Serve it from a subfolder, as Pages does (every path in `index.html` must stay relative, with no `<base href="/">`), and open it in a browser: open a token file, edit, save (Chromium writes back; Firefox downloads).
 
@@ -155,9 +161,10 @@ Browser head, for a change to the shared UI (`apps/AmberIndex.Editor`), the brow
 dotnet publish apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj -c Release -o artifacts/editor-web
 mkdir -p artifacts/site/editor && cp -R artifacts/editor-web/wwwroot/. artifacts/site/editor/
 python -m http.server 8080 --directory artifacts/site                                   # then open http://localhost:8080/editor/
+node eng/editor-web-smoke.mjs artifacts/editor-web/wwwroot --screenshots artifacts/editor-web-smoke   # the browser smoke, about 5 s
 ```
 
-For a quick look in Debug, `dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj` serves it at http://localhost:5235/. There is no automated browser smoke in CI (T04.9.3), so this by-hand check is the only one.
+The browser smoke (Node only, no packages; headless Chrome or Edge, found in the usual places or named with `--browser <path>` or `EDITOR_SMOKE_BROWSER`) is due for any change to the browser head or the shared UI: it serves the site under `/editor/`, opens a token file through the file input, edits one number, saves by download and compares the bytes, then opens a two-file stack through Chromium's File System Access pickers (answered with handles in the origin's private file system), edits a token in each layer, saves once and checks both files, and prints `Editor web smoke OK`. `docs.yml` runs it after the publish ("Browser smoke of the editor", screenshots in the artifact `editor-web-smoke` on failure). The system's own picker dialogs stay a by-hand check: a headless browser cannot answer them. For a quick look in Debug, `dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj` serves it at http://localhost:5235/.
 
 ## On demand
 

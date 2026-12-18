@@ -64,8 +64,8 @@ public sealed partial class EditorViewModel
         set => SetFilter(ref filterFuzzy, value, nameof(FilterFuzzy));
     }
 
-    /// <summary>Gets whether any filter is set: search text, a type, deprecated or in error.</summary>
-    public bool IsFilterActive => filterText.Trim().Length > 0 || filterType is not null || filterDeprecated || filterHasErrors;
+    /// <summary>Gets whether any filter is set: search text, a type, deprecated, in error or a defining layer.</summary>
+    public bool IsFilterActive => filterText.Trim().Length > 0 || filterType is not null || filterDeprecated || filterHasErrors || filterLayer is not null;
 
     /// <summary>Gets how many tokens and groups match the filters; 0 when none is set.</summary>
     public int FilterMatchCount => filterMatches.Count;
@@ -102,6 +102,12 @@ public sealed partial class EditorViewModel
         {
             filterHasErrors = false;
             changed.Add(nameof(FilterHasErrors));
+        }
+
+        if (filterLayer is not null)
+        {
+            filterLayer = null;
+            changed.Add(nameof(FilterLayer));
         }
 
         foreach (var name in changed)
@@ -237,6 +243,7 @@ public sealed partial class EditorViewModel
 
         expandedBeforeFilter ??= ExpandedPaths();
         var query = filterText.Trim();
+        var layerIndex = filterLayer is null ? -1 : layers.IndexOf(filterLayer);
         var scored = new List<(TokenNodeViewModel Node, int Score, int Order)>();
         var shown = new HashSet<TokenNodeViewModel>();
         deferVisibleNodes = true;
@@ -245,7 +252,7 @@ public sealed partial class EditorViewModel
             for (var i = 0; i < orderedNodes.Count; i++)
             {
                 var node = orderedNodes[i];
-                var score = Match(node, query);
+                var score = Match(node, query, layerIndex);
                 node.IsFilterMatch = score is not null;
                 if (score is null)
                 {
@@ -273,9 +280,10 @@ public sealed partial class EditorViewModel
         return true;
     }
 
-    private int? Match(TokenNodeViewModel node, string query)
+    private int? Match(TokenNodeViewModel node, string query, int layerIndex)
     {
         if ((filterType is not null && (node.IsGroup || node.Type != filterType))
+            || (filterLayer is not null && (node.IsGroup || node.LayerIndex != layerIndex))
             || (filterDeprecated && !node.IsDeprecated)
             || (filterHasErrors && !node.IsInError))
         {

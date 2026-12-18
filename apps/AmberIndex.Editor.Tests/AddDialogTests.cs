@@ -64,6 +64,24 @@ public sealed class AddDialogTests
     });
 
     [Fact]
+    public Task The_add_dialog_opened_again_in_a_group_with_no_type_shows_the_type_it_starts_with() => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync();
+        viewModel.Editor.Select("Enemy");
+        viewModel.OpenAdd(group: false, parentPath: null);
+        Ui.Settle();
+        viewModel.CloseAdd();
+        viewModel.Editor.Select("color");
+        Ui.Settle();
+
+        viewModel.OpenAdd(group: false, parentPath: null);
+        Ui.Settle();
+
+        // The first opening's list began with Inherit (number); this one starts at the last type used.
+        window.Find<ComboBox>("AddTypeBox").SelectedItem.ShouldBeOfType<TypeChoice>().Value.ShouldBe("number");
+    });
+
+    [Fact]
     public Task A_token_in_a_typed_group_inherits_its_type_and_takes_the_value_typed_into_its_editor() => Headless.Run(async () =>
     {
         var (viewModel, window) = await OpenAsync();

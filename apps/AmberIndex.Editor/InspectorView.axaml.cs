@@ -40,7 +40,7 @@ public sealed partial class InspectorView : UserControl
         }
 
         RenameBox.AddHandler(KeyDownEvent, OnRenameKeyDown, RoutingStrategies.Tunnel);
-        RenameBox.LostFocus += (_, _) => CommitLater(vm => vm.RenameText, (vm, path, text) => vm.RenameAt(path, text));
+        RenameBox.LostFocus += (_, _) => CommitLater(vm => vm.RenameText, (vm, path, text) => RenameLater(vm, path, text));
         DescriptionBox.AddHandler(KeyDownEvent, OnDescriptionKeyDown, RoutingStrategies.Tunnel);
         DescriptionBox.LostFocus += (_, _) => CommitLater(vm => vm.DescriptionText, (vm, path, text) => vm.CommitDescriptionAt(path, text));
         DeprecationReasonBox.AddHandler(KeyDownEvent, OnReasonKeyDown, RoutingStrategies.Tunnel);
@@ -201,6 +201,13 @@ public sealed partial class InspectorView : UserControl
         Dispatcher.UIThread.Post(() => commit(vm, path, typed));
     }
 
+    // The rename may wait for the prompt's answer; the box has nothing more to do with it.
+    private static bool RenameLater(MainViewModel vm, string path, string text)
+    {
+        _ = vm.RenameAtAsync(path, text);
+        return true;
+    }
+
     private void OnRenameKeyDown(object? sender, KeyEventArgs e)
     {
         if (viewModel is not { } vm)
@@ -212,7 +219,7 @@ public sealed partial class InspectorView : UserControl
         {
             if (vm.Editor.SelectedNode?.Path is { } path)
             {
-                vm.RenameAt(path, vm.RenameText);
+                _ = vm.RenameAtAsync(path, vm.RenameText);
             }
 
             e.Handled = true;

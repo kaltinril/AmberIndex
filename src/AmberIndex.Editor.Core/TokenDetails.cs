@@ -180,10 +180,22 @@ public sealed class TokenDetails
     /// </summary>
     public IReadOnlyList<string> UsedBy => usedBy ??= references.Value.UsedBy(Path, IsGroup);
 
+    /// <summary>
+    /// Gets the layer that defines the token, whose value is the one shown and whose file an edit changes; null for a group,
+    /// and when only one file is open.
+    /// </summary>
+    public EditorLayer? Layer { get; private init; }
+
+    /// <summary>
+    /// Gets what the layers below <see cref="Layer"/> write at the same path, hidden by it, the nearest layer first; empty
+    /// when none does, for a group, and when only one file is open.
+    /// </summary>
+    public IReadOnlyList<OverriddenValue> Overridden { get; private init; } = [];
+
     // A number token's resolved value, which Value shows as text; null otherwise.
     internal double? Number { get; }
 
-    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references, Func<string, string?>? ownTypeOf)
+    internal static TokenDetails Describe(TokenSet set, TokenInfo info, IReadOnlyList<TokenError> errors, Lazy<ReferenceIndex> references, Func<string, string?>? ownTypeOf, EditorLayer? layer, IReadOnlyList<OverriddenValue> overridden)
     {
         double? resolved = info.Kind == TokenValueKind.Number && set.TryGetDouble(info.Path, out var number) ? number : null;
         var path = info.Path;
@@ -191,6 +203,8 @@ public sealed class TokenDetails
         {
             TypedValue = info.IsGroup || info.IsInError ? null : TypedValueOf(set, info),
             Uses = Chain(set, info),
+            Layer = layer,
+            Overridden = overridden,
             ownType = ownTypeOf is null || info.IsInherited ? null : new Lazy<string?>(() => ownTypeOf(path)),
         };
     }

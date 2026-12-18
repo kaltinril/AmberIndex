@@ -161,6 +161,22 @@ public sealed class InspectorTests
     });
 
     [Fact]
+    public Task The_type_dropdown_shows_the_inherit_choice_after_a_token_of_another_inherited_type_was_selected() => Headless.Run(async () =>
+    {
+        // The inherit choice is named for the type inherited, so the two tokens' lists differ in their first item.
+        var (viewModel, window) = await OpenAsync(Fixtures.Showcase);
+        viewModel.Editor.Select("brand.amber");
+        Ui.Settle();
+        window.Find<ComboBox>("TypeBox").SelectedItem.ShouldBeOfType<TypeChoice>().Label.ShouldBe("Inherit (color)");
+
+        viewModel.Editor.Select("Enemy.Speed");
+        Ui.Settle();
+
+        viewModel.SelectedTypeChoice.ShouldNotBeNull().Label.ShouldBe("Inherit (number)");
+        window.Find<ComboBox>("TypeBox").SelectedItem.ShouldBeOfType<TypeChoice>().Label.ShouldBe("Inherit (number)");
+    });
+
+    [Fact]
     public Task A_type_change_that_would_break_a_token_naming_this_one_is_refused_with_a_warning_and_the_dropdown_goes_back() => Headless.Run(async () =>
     {
         // "twice" has a number $type of its own and aliases "base", so base cannot become a dimension.
@@ -235,6 +251,10 @@ public sealed class InspectorTests
         Ui.Settle();
 
         window.Type(window.Find<TextBox>("RenameBox"), "Pace");
+        window.PressKey(Key.Enter);
+
+        // Enemy.Run names it, so the rename lists that alias first; Enter applies it.
+        viewModel.IsPromptOpen.ShouldBeTrue();
         window.PressKey(Key.Enter);
 
         Bytes(viewModel).ShouldBe(Expected((_, set) => set.Rename("Enemy.Speed", "Pace")));
@@ -366,6 +386,12 @@ public sealed class InspectorTests
         Ui.Settle();
 
         window.Type(window.Find<TextBox>("RenameBox"), "Pace");
+        window.Find<TextBox>("DescriptionBox").Focus();
+        Ui.Settle();
+
+        // Leaving the name box renames, which lists the alias Enemy.Run first; Enter applies it.
+        viewModel.IsPromptOpen.ShouldBeTrue();
+        window.PressKey(Key.Enter);
         window.Type(window.Find<TextBox>("DescriptionBox"), "Walk");
         window.Find<TextBox>("SearchBox").Focus();
         Ui.Settle();
@@ -385,12 +411,15 @@ public sealed class InspectorTests
         Ui.Settle();
         var name = window.Find<TextBox>("RenameBox");
 
+        // Each rename lists the alias Enemy.Run first; Enter applies it.
         window.Type(name, "Pace");
         window.Find<TextBox>("SearchBox").Focus();
         Ui.Settle();
+        window.PressKey(Key.Enter);
         window.Type(name, "Stride");
         window.Find<TextBox>("SearchBox").Focus();
         Ui.Settle();
+        window.PressKey(Key.Enter);
 
         viewModel.Editor.Select("Enemy.Stride").ShouldBeTrue();
     });

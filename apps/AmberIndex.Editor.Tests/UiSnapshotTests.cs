@@ -141,6 +141,84 @@ public sealed class UiSnapshotTests
         menu.Close();
     });
 
+    // A two-layer stack: the layers list above the tree, the layer chip, the inspector's layer section with the value it
+    // overrides, and a problem naming its file.
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public Task A_stack_of_two_layers(string theme) => Headless.Run(async () =>
+    {
+        const string Hard = """
+            {
+              "brand": { "amber": { "$value": { "colorSpace": "srgb", "components": [0.851, 0.373, 0.008], "hex": "#d95f02" } } },
+              "Enemy": { "Speed": { "$value": 180 }, "Rage": { "$value": "{Enemy.Fury}" } }
+            }
+            """;
+        var files = new FakeFileAccess().Returns("showcase.tokens.json", Fixtures.Showcase).Returns("hard.tokens.json", Hard);
+        var viewModel = new MainViewModel(files);
+        var window = new MainWindow { DataContext = viewModel, Width = 1280, Height = 800, RequestedThemeVariant = Theme(theme) };
+        EditorShell.SetShell(window, Ui.Shell());
+        window.Show();
+        await viewModel.OpenAsync();
+        await viewModel.AddLayerAsync();
+        viewModel.Editor.Select("brand.amber").ShouldBeTrue();
+        viewModel.Editor.Select("Enemy.Speed").ShouldBeTrue();
+        viewModel.Editor.EditValue("200").ShouldBeTrue();
+        Ui.Settle();
+
+        using var frame = Capture(window, "ui2-layers-" + theme);
+        Ui.DistinctColors(frame, 0, 60, 300, 200).ShouldBeGreaterThan(20);
+    });
+
+    // A rename in a two-layer stack that rewrites an alias in one file and an alias and a $ref pointer in the other: the
+    // card lists each before anything changes.
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public Task The_rename_preview(string theme) => Headless.Run(async () =>
+    {
+        const string Hard = """
+            {
+              "Enemy": { "Dash": { "$value": "{Enemy.Speed}" }, "Charge": { "$value": { "$ref": "#/Enemy/Speed/$value" } } }
+            }
+            """;
+        var files = new FakeFileAccess().Returns("showcase.tokens.json", Fixtures.Showcase).Returns("hard.tokens.json", Hard);
+        var viewModel = new MainViewModel(files);
+        var window = new MainWindow { DataContext = viewModel, Width = 1280, Height = 800, RequestedThemeVariant = Theme(theme) };
+        EditorShell.SetShell(window, Ui.Shell());
+        window.Show();
+        await viewModel.OpenAsync();
+        await viewModel.AddLayerAsync();
+        viewModel.Editor.Select("Enemy.Speed").ShouldBeTrue();
+        Ui.Settle();
+
+        _ = viewModel.RenameAsync("Pace");
+        Ui.Settle();
+
+        viewModel.PromptRewrites.Count.ShouldBe(3);
+        using var frame = Capture(window, "ui2-rename-preview-" + theme);
+        Ui.DistinctColors(frame, 340, 200, 600, 400).ShouldBeGreaterThan(20);
+    });
+
+    // The file changed on disk while the editor has unsaved changes to it: the card asks whether to reload or keep them.
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public Task The_external_change_question(string theme) => Headless.Run(async () =>
+    {
+        var (viewModel, window) = await OpenAsync(theme);
+        viewModel.Editor.Select("Enemy.Speed").ShouldBeTrue();
+        viewModel.Editor.EditValue("130").ShouldBeTrue();
+        Ui.Settle();
+
+        _ = viewModel.ApplyExternalChangeAsync(viewModel.Editor.Layers[0], System.Text.Encoding.UTF8.GetBytes(Fixtures.Showcase.Replace("120", "150")));
+        Ui.Settle();
+
+        viewModel.IsPromptOpen.ShouldBeTrue();
+        using var frame = Capture(window, "ui2-external-change-" + theme);
+        Ui.DistinctColors(frame, 400, 250, 480, 300).ShouldBeGreaterThan(20);
+    });
+
     [Fact]
     public Task The_narrowest_window() => Headless.Run(async () =>
     {
@@ -162,6 +240,7 @@ public sealed class UiSnapshotTests
             frame.Save(Path.Combine(folder, name + ".png"), PngBitmapEncoderOptions.Default);
         }
 
+        Baselines.Check(frame, name);
         return frame;
     }
 }
