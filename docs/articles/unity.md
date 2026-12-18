@@ -37,7 +37,7 @@ The smoke check (F16.5) is a manual Unity build. It covers Unity 2021.3 or 2022.
 
 Download each package below from nuget.org. Use the **Download package** link on its page to get the `.nupkg` file.
 
-**Use the exact versions AmberIndex depends on.** To find them, open the AmberIndex package page on nuget.org and expand **Dependencies > .NETStandard 2.0**, which lists the `System.Text.Json` version. The other versions come from that `System.Text.Json` version's own dependencies. The tables on this page are for **System.Text.Json 10.0.15**, the version AmberIndex is built against.
+**Use the versions AmberIndex depends on.** To find them, open the AmberIndex package page on nuget.org and expand **Dependencies > .NETStandard 2.0**, which lists the `System.Text.Json` version. The other versions come from that `System.Text.Json` version's own dependencies. The tables on this page are for **System.Text.Json 10.0.16**, the version AmberIndex is built against. AmberIndex 0.4.0 and earlier name 10.0.15, which has two high-severity denial-of-service advisories (CVE-2026-128145 and CVE-2026-136570); copy the 10.0.16 DLLs from this table instead, the patched release of the same version line.
 
 Each download is the full package: every target framework, documentation and analyzers. You copy only one DLL from each.
 
@@ -50,16 +50,16 @@ Each download is the full package: every target framework, documentation and ana
 
 ### Unity 2021.2 and later
 
-| Package | Version (System.Text.Json 10.0.15) | Copy this file |
+| Package | Version (System.Text.Json 10.0.16) | Copy this file |
 |---|---|---|
 | AmberIndex | the release you want | `lib/netstandard2.0/AmberIndex.dll` |
-| System.Text.Json | 10.0.15 | `lib/netstandard2.0/System.Text.Json.dll` |
-| System.Text.Encodings.Web | 10.0.15 | `lib/netstandard2.0/System.Text.Encodings.Web.dll` |
-| System.IO.Pipelines | 10.0.15 | `lib/netstandard2.0/System.IO.Pipelines.dll` |
-| Microsoft.Bcl.AsyncInterfaces | 10.0.15 | `lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll` (**the `netstandard2.1` build**) |
+| System.Text.Json | 10.0.16 | `lib/netstandard2.0/System.Text.Json.dll` |
+| System.Text.Encodings.Web | 10.0.16 | `lib/netstandard2.0/System.Text.Encodings.Web.dll` |
+| System.IO.Pipelines | 10.0.16 | `lib/netstandard2.0/System.IO.Pipelines.dll` |
+| Microsoft.Bcl.AsyncInterfaces | 10.0.16 | `lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll` (**the `netstandard2.1` build**) |
 | System.Runtime.CompilerServices.Unsafe | 6.1.2 | `lib/netstandard2.0/System.Runtime.CompilerServices.Unsafe.dll` (**only if your project doesn't already have one**, see [Step 4](#step-4-keep-exactly-one-systemruntimecompilerservicesunsafe)) |
 
-The five dependency DLLs add about 0.93 MiB with System.Text.Json 10.0.15, plus `AmberIndex.dll` itself.
+The five dependency DLLs add about 0.94 MiB with System.Text.Json 10.0.16, plus `AmberIndex.dll` itself.
 
 Notes:
 
@@ -86,7 +86,7 @@ Older Unity versions use the .NET Standard 2.0 and .NET 4.x profiles, which lack
 - Take `Microsoft.Bcl.AsyncInterfaces` from `lib/netstandard2.0/` instead of `lib/netstandard2.1/`.
 - Also copy these, each from `lib/netstandard2.0/`:
 
-| Package | Version (System.Text.Json 10.0.15) |
+| Package | Version (System.Text.Json 10.0.16) |
 |---|---|
 | System.Memory | 4.6.3 |
 | System.Buffers | 4.6.1 |

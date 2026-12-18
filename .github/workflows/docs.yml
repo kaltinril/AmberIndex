@@ -17,6 +17,7 @@ on:
       - 'apps/AmberIndex.Editor.Web/**'
       - 'apps/Directory.Packages.props'
       - '.config/**'
+      - 'eng/editor-web-smoke.mjs'
       - '.github/workflows/docs.yml'
   push:
     branches: [main]
@@ -28,6 +29,7 @@ on:
       - 'apps/AmberIndex.Editor.Web/**'
       - 'apps/Directory.Packages.props'
       - '.config/**'
+      - 'eng/editor-web-smoke.mjs'
       - '.github/workflows/docs.yml'
 
 permissions:
@@ -102,6 +104,20 @@ jobs:
           fi
           mkdir -p docs/_site/editor
           cp -R "$site/." docs/_site/editor/
+
+      # T04.9.3: the published site in headless Chrome (preinstalled on ubuntu-latest), served from editor/ as Pages
+      # serves it: open a token file through the file input, edit a number, save, and compare the download byte for
+      # byte. Node alone drives the browser (eng/editor-web-smoke.mjs); it prints "Editor web smoke OK".
+      - name: Browser smoke of the editor
+        run: node eng/editor-web-smoke.mjs artifacts/editor-web/wwwroot --screenshots artifacts/editor-web-smoke
+
+      - name: Upload the browser smoke's screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: editor-web-smoke
+          path: artifacts/editor-web-smoke
+          if-no-files-found: ignore
 
       # T15.1.2: on a push to main, publish the built site as the Pages artifact the deploy job serves.
       - name: Upload the site for GitHub Pages

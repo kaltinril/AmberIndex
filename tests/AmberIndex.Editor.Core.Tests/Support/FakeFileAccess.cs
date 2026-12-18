@@ -13,11 +13,18 @@ namespace AmberIndex.Editor.Core.Tests.Support;
 internal sealed class FakeFileAccess : IFileAccess
 {
     private readonly Queue<OpenedFile?> files = new();
-    private readonly Queue<string?> saveAsNames = new();
+    private readonly Queue<SavedFile?> saveAsFiles = new();
+    private readonly Dictionary<object, Exception> failures = [];
 
     public List<(string Name, byte[] Content)> Saves { get; } = [];
 
+    // The identity of the file each save was for, as Returns or SavesAs gave it.
+    public List<object?> SavedFiles { get; } = [];
+
     public List<(string SuggestedName, byte[] Content)> SaveAses { get; } = [];
+
+    // The files the last save as was told are open as other layers.
+    public IReadOnlyCollection<object> OpenElsewhere { get; private set; } = [];
 
     public bool CancelSaves { get; set; }
 
@@ -29,11 +36,11 @@ internal sealed class FakeFileAccess : IFileAccess
 
     public Exception? SaveFailure { get; set; }
 
-    public FakeFileAccess Returns(string name, string json) => Returns(name, Encoding.UTF8.GetBytes(json));
+    public FakeFileAccess Returns(string name, string json, object? file = null) => Returns(name, Encoding.UTF8.GetBytes(json), file);
 
-    public FakeFileAccess Returns(string name, byte[] content)
+    public FakeFileAccess Returns(string name, byte[] content, object? file = null)
     {
-        files.Enqueue(new OpenedFile(name, content));
+        files.Enqueue(new OpenedFile(name, content, file));
         return this;
     }
 
@@ -43,11 +50,21 @@ internal sealed class FakeFileAccess : IFileAccess
         return this;
     }
 
-    // The name the next save as answers with; null is a cancelled save as.
-    public FakeFileAccess SavesAs(string? name)
+    // The file the next save as answers with; a null name is a cancelled save as.
+    public FakeFileAccess SavesAs(string? name, object? file = null)
     {
-        saveAsNames.Enqueue(name);
+        saveAsFiles.Enqueue(name is null ? null : new SavedFile(name, file));
         return this;
+    }
+
+    // Makes every save of one file fail, or with null work again.
+    public void FailsFor(object file, Exception? failure)
+    {
+        failures.Remove(file);
+        if (failure is not null)
+        {
+            failures.Add(file, failure);
+        }
     }
 
     public async Task<OpenedFile?> OpenAsync(CancellationToken cancellationToken)
@@ -60,22 +77,23 @@ internal sealed class FakeFileAccess : IFileAccess
         return files.Dequeue();
     }
 
-    public async Task<string?> SaveAsAsync(string suggestedName, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    public async Task<SavedFile?> SaveAsAsync(string suggestedName, ReadOnlyMemory<byte> content, IReadOnlyCollection<object> openElsewhere, CancellationToken cancellationToken)
     {
         // Every request is recorded, a cancelled one included, as the user was asked either way.
         SaveAses.Add((suggestedName, content.ToArray()));
-        var name = saveAsNames.Dequeue();
-        if (name is null)
+        OpenElsewhere = openElsewhere;
+        var saved = saveAsFiles.Dequeue();
+        if (saved is null)
         {
             return null;
         }
 
-        return SaveGate is { } gate && !await gate.Task ? null : name;
+        return SaveGate is { } gate && !await gate.Task ? null : saved;
     }
 
-    public Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    public Task<bool> SaveAsync(object? file, string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
-        if (SaveFailure is { } failure)
+        if ((SaveFailure ?? (file is null ? null : failures.GetValueOrDefault(file))) is { } failure)
         {
             return Task.FromException<bool>(failure);
         }
@@ -86,6 +104,7 @@ internal sealed class FakeFileAccess : IFileAccess
         }
 
         Saves.Add((name, content.ToArray()));
+        SavedFiles.Add(file);
         return SaveGate?.Task ?? Task.FromResult(true);
     }
 }

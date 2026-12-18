@@ -20,6 +20,11 @@
     <PackageReference Include="Avalonia.HarfBuzz" />
   </ItemGroup>
 
+  <!-- The visual regression baselines (Support/Baselines.cs), embedded so the tests read nothing from disk. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Baselines/*.png" LogicalName="Baselines/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../AmberIndex.Editor/AmberIndex.Editor.csproj" />
   </ItemGroup>

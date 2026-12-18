@@ -155,7 +155,7 @@ public sealed class CloseTests
         Ui.ShowWindow(viewModel);
         var uiThread = Environment.CurrentManagedThreadId;
         using var cancel = new System.Threading.CancellationTokenSource();
-        var answer = viewModel.ConfirmDiscardChangesAsync("game.tokens.json", cancel.Token);
+        var answer = viewModel.ConfirmDiscardChangesAsync(["game.tokens.json"], cancel.Token);
         int? raisedOn = null;
         viewModel.PropertyChanged += (_, e) => raisedOn ??= e.PropertyName == nameof(MainViewModel.IsPromptOpen) ? Environment.CurrentManagedThreadId : null;
 

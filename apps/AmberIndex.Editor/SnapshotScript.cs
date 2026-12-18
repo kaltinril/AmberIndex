@@ -11,6 +11,9 @@ internal sealed class SnapshotScript
     /// <summary>Gets whether to open a file through the file access first, as the Open button does.</summary>
     public bool Open { get; init; }
 
+    /// <summary>Gets how many files to add on top after the open, as Add layer does each.</summary>
+    public int AddLayers { get; init; }
+
     /// <summary>Gets whether to start a new file, as the New button does, instead of opening one.</summary>
     public bool New { get; init; }
 
@@ -38,7 +41,10 @@ internal sealed class SnapshotScript
     /// <summary>Gets the description typed into the add form for <see cref="AddToken"/>, if any.</summary>
     public string? TokenDescription { get; init; }
 
-    /// <summary>Gets the new name for the selection, as the Rename button applies it, if any.</summary>
+    /// <summary>
+    /// Gets the new name for the selection, as the Rename button applies it, if any; when the rename lists references it
+    /// rewrites, the step answers Apply, so the snapshot shows the renamed file.
+    /// </summary>
     public string? Rename { get; init; }
 
     /// <summary>Gets whether to delete the selection, as the Delete button does.</summary>
@@ -52,8 +58,8 @@ internal sealed class SnapshotScript
 
     /// <summary>Runs the steps.</summary>
     /// <returns>
-    /// <see langword="false"/> when the file to open did not open (or the new file did not start), so the snapshot would
-    /// show the start card instead of the file; the later steps are not run.
+    /// <see langword="false"/> when a file to open did not open (or the new file did not start), so the snapshot would
+    /// not show what was asked for; the later steps are not run.
     /// </returns>
     public async Task<bool> RunAsync(MainViewModel viewModel)
     {
@@ -65,6 +71,14 @@ internal sealed class SnapshotScript
         if (!New && Open && !await viewModel.OpenAsync().ConfigureAwait(true))
         {
             return false;
+        }
+
+        for (var i = 0; i < AddLayers; i++)
+        {
+            if (!await viewModel.AddLayerAsync().ConfigureAwait(true))
+            {
+                return false;
+            }
         }
 
         var editor = viewModel.Editor;
@@ -111,7 +125,15 @@ internal sealed class SnapshotScript
         if (Rename is { } name)
         {
             viewModel.RenameText = name;
-            viewModel.RenameCommand.Execute(null);
+            var renaming = viewModel.RenameAsync(name);
+
+            // A rename that rewrites references lists them and waits for Apply; the scripted step is the user's answer.
+            if (viewModel is { IsPromptOpen: true, PromptIsDestructive: false })
+            {
+                viewModel.DiscardCommand.Execute(null);
+            }
+
+            await renaming.ConfigureAwait(true);
         }
 
         if (Delete)

@@ -50,11 +50,13 @@ public sealed class ValueEditorRenderTests
         editor.PickerFlyout.Content = null;
         picker.Color = ColorEditor.ToAvalonia(editor.TypedValue);
 
-        Render(picker, $"editors-colorpicker-{theme}.png", theme, width: 460);
+        // Avalonia's ColorSpectrum draws its gradient on a background task, so whether a frame holds it depends on timing:
+        // the picker is drawn and checked, but not compared with a baseline.
+        Render(picker, $"editors-colorpicker-{theme}.png", theme, width: 460, compareWithBaseline: false);
     });
 
     /// <summary>Draws <paramref name="content"/> in a details card, checks it drew something, and writes the PNG when asked.</summary>
-    internal static void Render(Control content, string fileName, string theme, double width = 600)
+    internal static void Render(Control content, string fileName, string theme, double width = 600, bool compareWithBaseline = true)
     {
         var card = new Border
         {
@@ -87,6 +89,11 @@ public sealed class ValueEditorRenderTests
         {
             Directory.CreateDirectory(folder);
             frame.Save(Path.Combine(folder, fileName), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+
+        if (compareWithBaseline)
+        {
+            Baselines.Check(frame, Path.GetFileNameWithoutExtension(fileName));
         }
 
         window.Close();

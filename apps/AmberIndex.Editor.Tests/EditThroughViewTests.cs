@@ -105,6 +105,10 @@ public sealed class EditThroughViewTests
         window.Type(window.Find<TextBox>("RenameBox"), "Pace");
         window.PressKey(Avalonia.Input.Key.Enter);
 
+        // Enemy.Run names it, so the rename lists that alias first; Enter applies it.
+        viewModel.IsPromptOpen.ShouldBeTrue();
+        window.PressKey(Avalonia.Input.Key.Enter);
+
         var expected = new TokenSet();
         var document = TokenDocument.Load(Encoding.UTF8.GetBytes(Fixtures.Game));
         expected.AddLayer(document);

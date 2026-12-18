@@ -105,10 +105,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
     public ICommand RedoCommand => redoCommand;
 
     /// <summary>
-    /// Gets the window's (and the browser tab's) title: the open file's name, marked with <c>*</c> while it has unsaved
-    /// changes, then the product; only the product with no file open.
+    /// Gets the window's (and the browser tab's) title: the open file's name (the active layer's), marked with <c>*</c>
+    /// while any open file has unsaved changes, with the number of layers in a stack, then the product; only the product
+    /// with no file open.
     /// </summary>
-    public string WindowTitle => Editor.FileName is { } name ? name + (Editor.IsDirty ? "*" : string.Empty) + " - " + ProductName : ProductName;
+    public string WindowTitle => Editor.FileName is { } name
+        ? name + (Editor.IsDirty ? "*" : string.Empty) + (Editor.IsStack ? " (" + LayerCountText + ")" : string.Empty) + " - " + ProductName
+        : ProductName;
 
     /// <summary>Gets the command that starts a new file, asking first about unsaved changes.</summary>
     public ICommand NewCommand { get; }
@@ -204,8 +207,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
     public string AddTarget => Editor.AddParent switch
     {
         null => "Start or open a file to add tokens and groups",
-        "" => "To the top level of the file",
-        var parent => "Into " + parent,
+        "" => Editor.IsStack ? "To the top level of " + Editor.FileName : "To the top level of the file",
+        var parent => "Into " + parent + (Editor.IsStack ? " in " + Editor.FileName : string.Empty),
     };
 
     /// <summary>Gets or sets the value box's text; a new selection fills it with the token's alias as written, else its value.</summary>
@@ -362,13 +365,79 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
     /// <summary>Gets the text of the prompt's button that keeps things as they are, which Escape presses.</summary>
     public string PromptCancelText { get; private set; } = "Keep editing";
 
+    /// <summary>
+    /// Gets whether the prompt's confirm answer loses something (discard changes, replace a value), so the keyboard starts
+    /// on the cancel answer; otherwise (apply a rename) it starts on the confirm answer, which Enter presses.
+    /// </summary>
+    public bool PromptIsDestructive { get; private set; } = true;
+
+    /// <summary>Gets the references the prompt's rename or move rewrites, listed in the card; empty for other questions.</summary>
+    public IReadOnlyList<RewriteRow> PromptRewrites { get; private set; } = [];
+
+    /// <summary>Gets whether the prompt lists references.</summary>
+    public bool HasPromptRewrites => PromptRewrites.Count > 0;
+
     /// <inheritdoc/>
-    public Task<bool> ConfirmDiscardChangesAsync(string fileName, CancellationToken cancellationToken) =>
-        AskAsync("Discard unsaved changes?", fileName + " has unsaved changes. Discard them, or keep editing?", "Discard changes", "Keep editing", cancellationToken);
+    public Task<bool> ConfirmDiscardChangesAsync(IReadOnlyList<string> fileNames, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fileNames);
+        var have = fileNames.Count == 1 ? " has" : " have";
+        return AskAsync("Discard unsaved changes?", Names(fileNames) + have + " unsaved changes. Discard them, or keep editing?", "Discard changes", "Keep editing", cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public Task<bool> ConfirmReloadAsync(string fileName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        return AskAsync(
+            "Reload " + fileName + " from disk?",
+            fileName + " changed on disk while you have unsaved changes to it. Reload it and lose your changes, or keep your version? Saving your version replaces the file on disk.",
+            "Reload from disk",
+            "Keep my version",
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Applies a change made outside the editor to a layer's file (the desktop head watches the files; see
+    /// <see cref="EditorViewModel.ApplyExternalChangeAsync"/>), and says in a toast what it did.
+    /// </summary>
+    /// <param name="layer">The layer whose file changed.</param>
+    /// <param name="content">The file's bytes now, or <see langword="null"/> when it no longer exists.</param>
+    /// <returns>What it did; <see cref="ExternalChange.Busy"/> while another question is shown, so the head tells it again later.</returns>
+    internal async Task<ExternalChange> ApplyExternalChangeAsync(EditorLayer layer, byte[]? content)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+
+        // One question at a time: the reload question waits for the one shown, and nothing reloads under it.
+        if (IsPromptOpen)
+        {
+            return ExternalChange.Busy;
+        }
+
+        var name = layer.FileName;
+        var outcome = await Editor.ApplyExternalChangeAsync(layer, content).ConfigureAwait(true);
+        switch (outcome)
+        {
+            case ExternalChange.Reloaded:
+                Toasts.Show(ToastKind.Info, "Reloaded " + name + ": it changed on disk");
+                break;
+            case ExternalChange.KeptMine:
+                Toasts.Show(ToastKind.Info, "Kept your version of " + name + "; saving it replaces the file on disk");
+                break;
+            case ExternalChange.Missing:
+                Toasts.Show(ToastKind.Warning, name + " was deleted or moved outside the editor. It stays open; Save writes it back.");
+                break;
+        }
+
+        return outcome;
+    }
 
     /// <summary>Shows the prompt with a question and two answers; Escape or the cancel answer gives false.</summary>
     /// <returns><see langword="true"/> for the confirm answer; <see langword="false"/> when another question is still shown.</returns>
-    public Task<bool> AskAsync(string title, string text, string confirmText, string cancelText, CancellationToken cancellationToken = default)
+    public Task<bool> AskAsync(string title, string text, string confirmText, string cancelText, CancellationToken cancellationToken = default) =>
+        Ask(title, text, confirmText, cancelText, destructive: true, [], cancellationToken);
+
+    private Task<bool> Ask(string title, string text, string confirmText, string cancelText, bool destructive, IReadOnlyList<RewriteRow> rewrites, CancellationToken cancellationToken)
     {
         // One question at a time: a second request while one is shown keeps things as they are.
         if (pendingPrompt is not null)
@@ -382,12 +451,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
         PromptText = text;
         PromptConfirmText = confirmText;
         PromptCancelText = cancelText;
+        PromptIsDestructive = destructive;
+        PromptRewrites = rewrites;
         // A token may be cancelled on any thread; the answer changes what the view shows, so it is given on the UI thread.
         promptCancellation = cancellationToken.Register(() => Dispatcher.UIThread.Post(() => AnswerPrompt(false)));
         OnPropertyChanged(nameof(PromptTitle));
         OnPropertyChanged(nameof(PromptText));
         OnPropertyChanged(nameof(PromptConfirmText));
         OnPropertyChanged(nameof(PromptCancelText));
+        OnPropertyChanged(nameof(PromptIsDestructive));
+        OnPropertyChanged(nameof(PromptRewrites));
+        OnPropertyChanged(nameof(HasPromptRewrites));
         OnPropertyChanged(nameof(IsPromptOpen));
         return prompt.Task;
     }
@@ -446,7 +520,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
         return false;
     }
 
-    /// <summary>Saves, as the Save or Save as button does; a file that cannot be written is reported, not thrown.</summary>
+    /// <summary>
+    /// Saves, as the Save or Save as button does; a file that cannot be written is reported, not thrown. In a stack Save
+    /// writes every file with unsaved changes and the toast names them; Save as moves the active layer to a new file.
+    /// </summary>
     /// <param name="saveAs">Whether to ask where to save.</param>
     /// <returns>Whether the file was written.</returns>
     public async Task<bool> SaveAsync(bool saveAs)
@@ -456,19 +533,34 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
             return false;
         }
 
+        var dirty = new List<EditorLayer>();
+        foreach (var layer in Editor.Layers)
+        {
+            if (layer.IsDirty)
+            {
+                dirty.Add(layer);
+            }
+        }
+
         try
         {
             var saved = await (saveAs ? Editor.SaveAsAsync() : Editor.SaveAsync()).ConfigureAwait(true);
-            SetFileNote(saved ? "Saved" : "Not saved", isError: false);
-            if (saved)
+            var written = saveAs || !Editor.IsStack ? [Editor.FileName ?? string.Empty] : dirty.FindAll(layer => !layer.IsDirty).ConvertAll(layer => layer.FileName);
+            SetFileNote(saved ? (written.Count > 0 ? "Saved" : "No unsaved changes") : "Not saved", isError: false);
+            if (written.Count > 0 && (saved || Editor.IsStack))
             {
-                Toasts.Show(ToastKind.Success, "Saved " + Editor.FileName);
+                Toasts.Show(ToastKind.Success, "Saved " + Names(written));
             }
 
             return saved;
         }
         catch (Exception exception) when (IsRecoverable(exception))
         {
+            if (Editor.IsStack && dirty.FindAll(layer => !layer.IsDirty).ConvertAll(layer => layer.FileName) is { Count: > 0 } written)
+            {
+                Toasts.Show(ToastKind.Success, "Saved " + Names(written));
+            }
+
             SetFileNote("Could not save: " + exception.Message, isError: true);
             Toasts.Show(ToastKind.Error, "Could not save: " + exception.Message);
             return false;
@@ -544,6 +636,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
                 OnPropertyChanged(nameof(StatusText));
                 OnPropertyChanged(nameof(WindowTitle));
                 break;
+            case nameof(EditorViewModel.Layers):
+                RefreshLayers();
+                break;
+            case nameof(EditorViewModel.ActiveLayer):
+                OnPropertyChanged(nameof(SelectedLayerRow));
+                OnPropertyChanged(nameof(AddTarget));
+                RaiseLayerCommands();
+                break;
+            case nameof(EditorViewModel.FilterLayer):
+                OnPropertyChanged(nameof(SelectedLayerChoice));
+                break;
             case nameof(EditorViewModel.CanUndo):
                 undoCommand.RaiseCanExecuteChanged();
                 break;
@@ -597,7 +700,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
                 // inside a composite stays one; the inspector shows the value it resolves to.
                 ValueText = Editor.Details?.Alias ?? Editor.Details?.ValueJson ?? Editor.Details?.Value ?? string.Empty;
                 LoadName();
-                detailProblems = Rows(Editor.Details?.Errors ?? []);
+                detailProblems = Rows(Editor.Details?.Errors ?? [], Editor);
                 OnPropertyChanged(nameof(DetailProblems));
                 OnPropertyChanged(nameof(HasDetailProblems));
                 OnPropertyChanged(nameof(ValueLabel));
@@ -666,7 +769,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
 
     private void ShowProblems()
     {
-        problems = Rows(Editor.Errors);
+        problems = Rows(Editor.Errors, Editor);
         selectedProblem = null;
         var errors = 0;
         foreach (var problem in problems)
@@ -684,12 +787,25 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
         OnPropertyChanged(nameof(HasOnlyWarnings));
     }
 
-    private static ProblemRow[] Rows(IReadOnlyList<TokenError> errors)
+    // In a stack each problem names the file it is in.
+    private static ProblemRow[] Rows(IReadOnlyList<TokenError> errors, EditorViewModel editor)
     {
         var rows = new ProblemRow[errors.Count];
         for (var i = 0; i < rows.Length; i++)
         {
-            rows[i] = new ProblemRow(errors[i]);
+            string? file = null;
+            if (editor.IsStack)
+            {
+                foreach (var layer in editor.Layers)
+                {
+                    if (ReferenceEquals(layer.Document, errors[i].Document))
+                    {
+                        file = layer.FileName;
+                    }
+                }
+            }
+
+            rows[i] = new ProblemRow(errors[i], file);
         }
 
         return rows;

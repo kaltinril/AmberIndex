@@ -226,6 +226,36 @@
   </Style>
 
   <!-- The problems list -->
+  <!-- The layers list above the tree: compact rows, the active one marked by an accent bar. -->
+  <Style Selector="Border.layers">
+    <Setter Property="Background" Value="{DynamicResource Amber.SurfaceSubtle}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Amber.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="ListBox.layers">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.layers ListBoxItem">
+    <Setter Property="Padding" Value="4,0,2,0" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Margin" Value="4,1" />
+  </Style>
+  <Style Selector="ListBox.layers Button.subtle.icon">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="MinWidth" Value="22" />
+    <Setter Property="MinHeight" Value="22" />
+  </Style>
+  <Style Selector="ListBox.layers Button.subtle.icon editor|Icon">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+  </Style>
+  <Style Selector="ListBox.layers TextBlock.active">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <Style Selector="ListBox.problems">
     <Setter Property="Background" Value="Transparent" />
   </Style>

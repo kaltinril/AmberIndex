@@ -1,8 +1,7 @@
 # Token editor
 
-> **Experimental.** The token editor creates, opens, browses, searches and edits token files and saves them, but it is
-> still being checked by hand on each operating system. Layer stacks and reloading a file changed outside the editor
-> are planned in Phase 19.
+> **Experimental.** The token editor creates, opens, browses, searches and edits token files and stacks of them and
+> saves them, but it is still being checked by hand on each operating system.
 
 The token editor is a standalone app for looking at and changing a DTCG token file without reading or writing JSON. It
 is built on the library, so it shows exactly what a game that loads the same file gets, and it saves through the same
@@ -14,10 +13,11 @@ which follow the system until you switch with the sun or moon button in the tool
 
 ## The window
 
-- **Toolbar.** The open file as a tab, with a dot while it has unsaved changes and a button to close it; **New**, **Open...**, **Save as...**, **Undo** and **Redo** (their tooltips name the step and the shortcut), **Add**, **Save**, the command palette and the theme button. The window title, and in the browser the tab's title, reads `name* - AmberIndex Editor` while there are unsaved changes.
+- **Toolbar.** The open file as a tab, with a dot while it has unsaved changes and a button to close it; **New**, **Open...**, **Add layer**, **Save as...**, **Undo** and **Redo** (their tooltips name the step and the shortcut), **Add**, **Save**, the command palette and the theme button. The window title, and in the browser the tab's title, reads `name* - AmberIndex Editor` while there are unsaved changes, and `name (2 layers) - AmberIndex Editor` for a stack.
+- **Layers.** With two or more files open, the list of them above the tree (see [Layers](#layers)).
 - **Tree.** The file's groups and tokens, in the file's order, with a search box and filters at the top (see [Searching](#searching)).
 - **Inspector.** One card for the selected token or group (see [Editing a token](#editing-a-token)).
-- **Problems.** Every error and warning in the file, the same list `TokenSet.Errors` gives (see [Errors and Strict](errors-and-strict.md)). Clicking one selects its token. The panel can be resized and closed (Ctrl+J).
+- **Problems.** Every error and warning in the file, the same list `TokenSet.Errors` gives (see [Errors and Strict](errors-and-strict.md)). Clicking one selects its token; in a stack each problem names its file. The panel can be resized and closed (Ctrl+J).
 - **Status bar.** The outcome of the last file command, or the open file's state.
 
 The tree's width and the problems panel's height can be dragged, and the editor remembers them. With no file open,
@@ -25,13 +25,30 @@ the welcome screen offers **Open**, **New** and, on the desktop, the recent file
 
 ## Opening and saving
 
-- **Open.** On the desktop, the file named on the command line opens at startup. **Open...** (Ctrl+O) shows the system's open dialog, and dropping a token file anywhere on the window opens it too. A file with problems still opens, with its problems listed. In the browser, see [In the browser](#in-the-browser).
+- **Open.** On the desktop, the file named on the command line opens at startup; several files named there open as a stack of [layers](#layers), the first as the base (a file that does not open stops the stack there). **Open...** (Ctrl+O) shows the system's open dialog, and dropping a token file anywhere on the window opens it too. A file with problems still opens, with its problems listed. In the browser, see [In the browser](#in-the-browser).
 - **New.** **New** (Ctrl+N) starts an empty token file, `untitled.tokens.json`, holding exactly what `TokenDocument.Create()` writes: `{}` and a line break. It has no file on disk until you save it.
-- **Save in place.** **Save** (Ctrl+S) writes the file over the one it opened, keeping a backup beside it until the write has finished.
-- **Save under a new name.** **Save as...** (Ctrl+Shift+S) shows the system's save dialog, which asks before replacing an existing file, and later saves go to the file you chose. **Save** on a new file that was never saved does the same.
-- **Unsaved changes.** **New**, **Open...**, **Close** (Ctrl+W), dropping a file and closing the window ask before discarding them; **Keep editing** cancels.
+- **Save in place.** **Save** (Ctrl+S) writes the file over the one it opened, keeping a backup beside it until the write has finished. In a stack it writes every file with unsaved changes, the base first, and no other; if one fails, the message names it, and the files already written are saved.
+- **Save under a new name.** **Save as...** (Ctrl+Shift+S) shows the system's save dialog, which asks before replacing an existing file, and later saves go to the file you chose. **Save** on a new file that was never saved does the same. In a stack, **Save as...** saves the active layer, and refuses a file that is open as another layer.
+- **Unsaved changes.** **New**, **Open...**, **Close** (Ctrl+W), dropping a file and closing the window ask before discarding them, naming every file with unsaved changes; **Keep editing** cancels.
+- **Changed outside the editor** (desktop). When another program changes an open file, a file with no unsaved changes reloads in place, keeping the selection and the open groups (the undo history is cleared). Over unsaved changes the editor asks: **Reload from disk** loses them, **Keep my version** keeps yours, and the editor does not ask again about the same file content; saving then replaces the file. A file deleted or moved away stays open with a warning, and **Save** writes it back.
 
 Saving writes the document's own text, as [Editing and saving](editing.md) describes: indentation, key order, number spelling, comments and line endings stay as they were, and only what you changed is different.
+
+## Layers
+
+A stack of [layers](layers.md) is several token files read as one: a later file overrides an earlier one by path, and
+aliases resolve after the merge, as the library's `TokenSet` and the [DTCG Resolver Module](https://www.designtokens.org/TR/2025.10/resolver/)
+read them. **Add layer** (in the toolbar, the palette, or the **+** of the layers list) opens a file on top of the
+stack.
+
+With two or more files open, the layers list above the tree shows them with the top layer first, the one that wins.
+Each row shows the file's name, a dot while it has unsaved changes and `base` on the bottom file; the accent bar marks
+the active layer. Click a row to make it active, use its arrows to move it up or down, and its cross to remove it from
+the stack (the editor asks first when it has unsaved changes).
+
+- **Where an edit goes.** An edit to an existing token changes the file that defines the value shown. **Add token** and **Add group** write into the active layer. A group's description or deprecation changes in the top file that writes it. A rename or move rewrites references in every file.
+- **What overrides what.** The inspector's **Layer** section names the file a token's value comes from and lists the values it overrides in the files below, as each file writes them. The layer filter below the other filter chips (**All layers**, or one file) shows only the tokens one file defines.
+- **Undo and redo** cover every file: a step that changed two files undoes both. Adding or removing a layer clears the history; reordering keeps it.
 
 ## Browsing
 
@@ -49,9 +66,9 @@ its shortcut.
 
 The search box (Ctrl+F) filters the tree as you type. It matches a token's or group's name, path or description, and
 also paths that hold the letters you type in order (`espd` finds `Enemy.Speed`), ranked below the plain matches. The
-chips beside it narrow the tree to one type, to deprecated tokens or to tokens in error. The match count shows in the
-box, matching text is highlighted, and the groups above a match open. Escape or the box's cross clears the search and
-puts the tree back as it was.
+chips beside it narrow the tree to one type, to deprecated tokens, to tokens in error or, in a stack, to the tokens one
+file defines. The match count shows in the box, matching text is highlighted, and the groups above a match open.
+Escape or the box's cross clears the search and puts the tree back as it was.
 
 To jump straight to a token, **Go to token** (Ctrl+P) finds it by typing part of its path.
 
@@ -61,10 +78,11 @@ The inspector shows the selected token's name, path (with a copy button), type, 
 problems and references, and edits each of them in place. An edit the library refuses, such as a name already taken or
 one that would leave an alias pointing nowhere, shows the library's reason in a notice and leaves the file unchanged.
 
-- **Name.** Type a new name and press Enter, or press F2 (or click a selected token's name again, slowly) to rename it in the tree; Enter commits and Escape cancels. A rename rewrites every alias, `$ref` and `$extends` in the file that names the token or group or anything in it.
+- **Name.** Type a new name and press Enter, or press F2 (or click a selected token's name again, slowly) to rename it in the tree; Enter commits and Escape cancels. A rename rewrites every alias, `$ref` and `$extends` in the open files that names the token or group or anything in it; when it rewrites any outside what is renamed, the editor lists them first (see [Moving](#adding-moving-and-deleting)).
 - **Type.** A dropdown of the official DTCG types, plus **Inherit** (no `$type` of its own: it takes its group's or its alias target's type). An unofficial type the file uses is listed too. A value that fits the new type keeps its text. One that does not is converted in the same edit (`16` becomes `16px`, `4px` becomes `4`, `120` becomes `120ms`), with a notice offering **Undo**; when no conversion keeps it, the editor asks before replacing it with the new type's default.
 - **Value.** A form for the token's type (below), or for an alias, a chip naming the target (see [Aliases](#aliases)).
 - **Description** and **Deprecated** (with a reason). Each is written when its box loses the keyboard; Escape puts back what the file says.
+- **Layer** (in a stack): the file the value comes from and the values it overrides below.
 - **Problems** of the selected token, and **Uses** (the alias chain down to the final value) and **Used by** (every token that names this one through an alias or a `$ref` pointer, also inside composite values). Click a row to go to that token.
 - **Advanced.** The value as raw JSON, with **Apply**, and the token's `$extensions` as written. Use it for types without a form and for anything the form cannot express.
 
@@ -115,6 +133,7 @@ An alias token shows a chip naming its target with the value it resolves to:
 
 - **Add.** **Add** in the toolbar, **Add token** or **Add group** on a group, or **Add token here** in the right-click menu opens the add dialog: a name, a type (**Inherit** or an official type), the value through the type's form, starting from a default (black, `0px`, `0ms`, ...) or an alias to a token of that type, and an optional description. Enter adds, Escape cancels, and a refusal shows in the dialog. The new token or group goes into the selected group, the selected token's group, or the top level, is written like its neighbours, and is selected.
 - **Move.** Drag a row onto a group to move it there; a label follows the pointer and the target group is outlined. Dropping onto a token moves into that token's group, and dropping below the rows moves to the top level. **Move to...** picks the group from a list instead. A move rewrites every alias, `$ref` and `$extends` that names what moved.
+- **Preview of a rename or move.** When a rename or move would rewrite an alias, `$ref` or `$extends` outside what it renames or moves, a card lists each one first: its file in a stack, its path, what it is written as now and what it becomes. **Apply** (Enter) makes the change as one undo step; **Cancel** (Escape) changes nothing. One that rewrites nothing elsewhere applies at once.
 - **Duplicate.** **Duplicate** (Ctrl+D) copies the selected token or group, with everything it holds, right after it under a new name. The copy is the original's text, so `$extensions`, unknown members and comments inside it come along, and its aliases keep naming what they named.
 - **Delete.** **Delete** (Del) removes the selected token, or the selected group with everything in it, and selects its neighbour. A notice offers **Undo**. A delete that would leave an alias pointing nowhere is refused.
 
@@ -122,7 +141,8 @@ An alias token shows a chip naming its target with the value it resolves to:
 
 **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z) step through every edit, putting back the file's exact bytes,
 and select what was selected at that step. Undoing back to the saved file clears the unsaved mark. Opening, starting or
-closing a file clears the history.
+closing a file clears the history, and so do adding or removing a layer and reloading a file changed outside the
+editor.
 
 ## Commands and shortcuts
 
@@ -166,7 +186,7 @@ differ only in case as one file on Windows and macOS.
 
 ## Download
 
-From `0.2.0` on, the [GitHub Release](https://github.com/kaltinril/AmberIndex/releases) has the editor as a Native AOT program that needs no .NET installed: `AmberIndex.Editor-<version>-win-x64.zip`, `-linux-x64.zip` and `-osx-arm64.zip` (macOS on Apple silicon). Unzip it anywhere and run `AmberIndex.Editor.Desktop` (`AmberIndex.Editor.Desktop.exe` on Windows) from its folder, keeping the libraries beside it; a token file named on the command line opens at startup. On macOS it is a plain program, not an app bundle, so start it from Terminal.
+From `0.2.0` on, the [GitHub Release](https://github.com/kaltinril/AmberIndex/releases) has the editor as a Native AOT program that needs no .NET installed: `AmberIndex.Editor-<version>-win-x64.zip`, `-linux-x64.zip` and `-osx-arm64.zip` (macOS on Apple silicon). Unzip it anywhere and run `AmberIndex.Editor.Desktop` (`AmberIndex.Editor.Desktop.exe` on Windows) from its folder, keeping the libraries beside it; a token file named on the command line opens at startup, and several open as a stack of layers. On macOS it is a plain program, not an app bundle, so start it from Terminal.
 
 Every zip is built by the repository's release workflow on GitHub Actions, never on a developer's machine, and carries a GitHub build provenance attestation that ties it to that workflow run; the release's `SHA256SUMS.txt` lists each zip's SHA-256. To check a download:
 
@@ -209,7 +229,8 @@ dotnet build apps/AmberIndex.Editor.slnx
 dotnet run --project apps/AmberIndex.Editor.Desktop/AmberIndex.Editor.Desktop.csproj -- path/to/game.tokens.json
 ```
 
-The path is optional. Without it the editor starts empty, **New** starts a file, and **Open...** picks one.
+The path is optional, and several paths open as a stack of layers, the first as the base. Without one the editor
+starts empty, **New** starts a file, and **Open...** picks one.
 `dotnet run --project apps/AmberIndex.Editor.Web/AmberIndex.Editor.Web.csproj` serves the browser version locally
 instead.
 
@@ -227,9 +248,9 @@ including how to publish the browser version.
 ## Off-screen snapshots
 
 `--snapshot <out.png>` draws the editor into a PNG without showing a window or needing a display, which is how CI
-checks each download. It opens the file named on the command line (if any), applies the steps given (select, edit the raw JSON value,
+checks each download. It opens the files named on the command line (if any; several open as a stack), applies the steps given (select, edit the raw JSON value,
 add, rename, delete, save), writes a 1280 by 800 picture, prints how long a frame took, and exits; the exit code is 1
-when the named file does not open. `--theme light` or `--theme dark` picks the theme (light by default):
+when a named file does not open. `--theme light` or `--theme dark` picks the theme (light by default):
 
 ```bash
 AmberIndex.Editor.Desktop path/to/game.tokens.json --snapshot editor.png --theme dark --select Enemy.Speed
@@ -239,9 +260,12 @@ The apps README lists every step option.
 
 ## Limits
 
-- **One file at a time.** It opens a single file, not a stack of [layers](layers.md).
-- **No reload on outside changes.** A file changed by another program while it is open is not reloaded; close and open it again.
+- **Dropping a file replaces the stack.** A file dropped on the window opens on its own; use **Add layer** to put it on top of a stack.
+- **Layers with the same name look alike.** Two layers with the same file name from different folders show the same name.
+- **Duplicating a group several layers write is refused.** The message names the files; duplicate its tokens one by one, or make the group in one file.
+- **Reload on outside changes is desktop only.** In the browser, a file changed by another program is not reloaded.
+- **Leaving the name box** with a changed name renames at once, showing the rename preview first when it rewrites references.
 - **Dragging does not scroll.** While dragging a row, the tree does not scroll by itself; collapse groups or use **Move to...** for a distant target.
 - **Right-click on empty space acts on the selection.** The menu on the tree's empty area applies to the selected row.
 - **Keep the `.tokens.json` extension.** A name typed in the save dialog without an extension may be saved with only `.json`, or as typed, depending on the system's dialog.
-- **Safari is untested.** The browser editor is checked in Chromium browsers and Firefox. Dropping a file onto the browser editor is covered by automated tests only.
+- **Safari is untested.** The browser editor is checked in Chromium browsers and Firefox. Dropping a file onto the browser editor is covered by automated tests only. Saving a stack is checked in headless Chrome, each file written back through its own handle; in a real Chromium browser each layer's first save asks for permission to edit that file, and Firefox may ask before several downloads in a row.

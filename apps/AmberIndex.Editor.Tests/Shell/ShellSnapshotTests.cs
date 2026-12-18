@@ -145,6 +145,7 @@ public sealed class ShellSnapshotTests
             frame.Save(Path.Combine(folder, name + ".png"), PngBitmapEncoderOptions.Default);
         }
 
+        Baselines.Check(frame, name);
         return frame;
     }
 }

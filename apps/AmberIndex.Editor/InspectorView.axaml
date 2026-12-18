@@ -170,6 +170,35 @@
             </Grid>
           </Border>
 
+          <!-- In a stack: the layer whose value is shown, and the values it hides in the layers below. -->
+          <Border Classes="section" x:Name="LayerSection" IsVisible="{Binding HasLayerInfo}">
+            <Grid ColumnDefinitions="104,*">
+              <TextBlock Classes="fieldLabel" Text="Layer" />
+              <StackPanel Grid.Column="1" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="The layer that defines this token: its value wins, and an edit changes this file">
+                  <editor:Icon Data="{StaticResource Icon.Layers}" Width="14" Height="14" Foreground="{DynamicResource Amber.AccentText}" VerticalAlignment="Center" />
+                  <TextBlock x:Name="DefiningLayerText" Classes="mono" FontSize="12.5" Text="{Binding DefiningLayerText}" VerticalAlignment="Center" />
+                </StackPanel>
+                <ItemsControl x:Name="OverriddenList" ItemsSource="{Binding OverriddenRows}" IsVisible="{Binding HasOverridden}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="editor:OverriddenRow">
+                      <Grid ColumnDefinitions="Auto,Auto,*" AutomationProperties.Name="{Binding AccessibleName}"
+                            ToolTip.Tip="A layer below writes this value; the layer above overrides it">
+                        <TextBlock Classes="muted" Text="overrides" Margin="22,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Classes="mono" FontSize="12.5" Text="{Binding FileName}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Classes="muted mono" FontSize="12" Text="{Binding Value}" TextDecorations="Strikethrough"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Grid>
+          </Border>
+
           <!-- A group's contents and adding into it. -->
           <Border Classes="section" IsVisible="{Binding IsGroupSelected}">
             <Grid ColumnDefinitions="104,*">

@@ -72,6 +72,18 @@ jobs:
         run: dotnet build apps/AmberIndex.Editor.slnx -c Release
 
       # The headless UI tests (apps/AmberIndex.Editor.Tests, Avalonia.Headless driven from xunit.v3) and the browser
-      # head's file access tests: no display and no browser needed.
+      # head's file access tests: no display and no browser needed. On Linux they are also the visual regression check
+      # (F19.8): every snapshot frame is compared with its committed baseline (apps/AmberIndex.Editor.Tests/Baselines/),
+      # and a frame that differs is written, with a mask of what changed, to the folder uploaded below.
       - name: Test
+        env:
+          AMBERINDEX_BASELINE_DIFFS: ${{ github.workspace }}/artifacts/baseline-diffs
         run: dotnet test --solution apps/AmberIndex.Editor.slnx -c Release --no-build
+
+      - name: Upload the frames that differ from their baselines
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: editor-baseline-diffs
+          path: artifacts/baseline-diffs
+          if-no-files-found: ignore

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,12 +12,12 @@ using System.Threading.Tasks;
 namespace AmberIndex.Editor.Core;
 
 /// <summary>
-/// The editor's top-level view model: the open token file, its tree of tokens and groups, the selected node's details,
-/// the file's problems and value edits.
+/// The editor's top-level view model: the open token file, or the stack of them (<see cref="Layers"/>), its tree of tokens
+/// and groups, the selected node's details, the problems and value edits.
 /// </summary>
 /// <remarks>
-/// The tree, details and problems come from one live <see cref="TokenSet"/> holding <see cref="Document"/>, so they
-/// show types, aliases and <c>$extends</c> resolved. The set raises its events for every change to the document,
+/// The tree, details and problems come from one live <see cref="TokenSet"/> holding every layer's document, so they
+/// show types, aliases, <c>$extends</c> and overrides resolved. The set raises its events for every change to a document,
 /// whether made through this view model or not, and the view model then replaces the tree from the set's listing,
 /// keeping the selection and the expanded groups by path. The set raises its events on the thread that changes the
 /// document, so change it on the thread that owns the view (the UI thread), as the view model's own edits do.
@@ -46,21 +48,13 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     private List<TokenNodeViewModel> visibleNodes = [];
     private Lazy<ReferenceIndex> references = new(() => ReferenceIndex.Build([]));
     private TokenNodeViewModel? selectedNode;
-    private int savedVersion;
-    private byte[]? savedBytes;
-    private int dirtyCheckedVersion = -1;
-    private bool dirtyChecked;
     private bool reportedDirty;
     private bool fileCommandRunning;
     private bool editing;
     private bool refreshPending;
     private bool deferVisibleNodes;
     private bool visibleNodesStale;
-    private byte[]? bytes;
-    private TokenDocument? bytesDocument;
-    private int bytesVersion = -1;
-    private TokenDocument? referencesDocument;
-    private int referencesVersion = -1;
+    private List<(TokenDocument Document, int Version)> referencesState = [];
 
     /// <summary>Creates the view model.</summary>
     /// <param name="fileAccess">How the head lets the user pick files.</param>
@@ -83,11 +77,11 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         this.prompt = prompt;
     }
 
-    /// <summary>Closes the open file, asking first when it has unsaved changes.</summary>
+    /// <summary>Closes every open file, asking first when any has unsaved changes.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
     /// <see langword="false"/> when the user keeps editing, or another file command (an open, save or save as) is still
-    /// running; the file stays open.
+    /// running; everything stays open.
     /// </returns>
     public async Task<bool> CloseAsync(CancellationToken cancellationToken = default)
     {
@@ -106,7 +100,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
             return false;
         }
 
-        Show(null, null, untitled: false);
+        Show(null);
         return true;
     }
 
@@ -114,26 +108,29 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>
-    /// Gets the name of the open file, <c>untitled.tokens.json</c> for a new one until its first save, or
-    /// <see langword="null"/> when none is open.
+    /// Gets the name of the open file (the <see cref="ActiveLayer"/>'s), <c>untitled.tokens.json</c> for a new one until
+    /// its first save, or <see langword="null"/> when none is open.
     /// </summary>
-    public string? FileName { get; private set; }
+    public string? FileName => activeLayer?.FileName;
 
     /// <summary>
-    /// Gets whether the open file is a new one (<see cref="NewAsync"/>) that has never been saved, so it has no file to save
-    /// into: <see cref="SaveAsync"/> asks where, as <see cref="SaveAsAsync"/> does.
+    /// Gets whether the open file (the <see cref="ActiveLayer"/>) is a new one (<see cref="NewAsync"/>) that has never been
+    /// saved, so it has no file to save into: <see cref="SaveAsync"/> asks where, as <see cref="SaveAsAsync"/> does.
     /// </summary>
-    public bool IsUntitled { get; private set; }
-
-    /// <summary>Gets the open document, with every applied edit, or <see langword="null"/> when none is open.</summary>
-    public TokenDocument? Document { get; private set; }
+    public bool IsUntitled => activeLayer is { IsUntitled: true };
 
     /// <summary>
-    /// Gets every problem of the open file (<see cref="TokenSet.Errors"/>): what loading it found and what resolving its
-    /// types, aliases, pointers and <c>$extends</c> found, ordered by line and column; empty when none is open.
+    /// Gets the open document (the <see cref="ActiveLayer"/>'s), with every applied edit, or <see langword="null"/> when
+    /// none is open.
+    /// </summary>
+    public TokenDocument? Document => activeLayer?.Document;
+
+    /// <summary>
+    /// Gets every problem of the open files (<see cref="TokenSet.Errors"/>): what loading them found and what resolving
+    /// their types, aliases, pointers and <c>$extends</c> found, ordered by layer, line and column; empty when none is open.
     /// </summary>
     /// <remarks>
-    /// Each entry's <see cref="TokenError.Document"/> is <see cref="Document"/>, and its line and column count in the
+    /// Each entry's <see cref="TokenError.Document"/> is its layer's document, and its line and column count in that
     /// document's current text.
     /// </remarks>
     public IReadOnlyList<TokenError> Errors => tokens.Errors;
@@ -231,7 +228,8 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     /// Edits the selected token's value through the library: a <c>number</c> token's with
     /// <see cref="TokenDocument.SetValue(string, long)"/> for an integer <see cref="long"/> holds and
     /// <see cref="TokenDocument.SetValue(string, double)"/> otherwise, any other token's with
-    /// <see cref="TokenDocument.SetRawValue(string, string)"/>.
+    /// <see cref="TokenDocument.SetRawValue(string, string)"/>. In a stack the layer that defines the token is edited, as
+    /// for every edit of something that exists.
     /// </summary>
     /// <param name="text">
     /// A number for a <see cref="ValueEditKind.Number"/> token; one JSON value for any other; or, for either, an alias such
@@ -258,7 +256,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     {
         ArgumentNullException.ThrowIfNull(text);
         var kind = ValueEditKind;
-        if (kind == ValueEditKind.None || Document is not { } document)
+        if (kind == ValueEditKind.None)
         {
             throw new InvalidOperationException("The selection has no value to edit: select a token written in the file.");
         }
@@ -266,6 +264,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         // The shown value is the resolved one, compared by value, so the same value typed another way (120.0, a raw
         // value with other line breaks) leaves an alias, and the file's own spelling, alone.
         var path = selectedNode!.Path;
+        var document = LayerOf(selectedNode).Document;
         var shown = Details;
         TokenEditResult result;
         if (TokenDetails.AliasText(text) is { } alias)
@@ -355,7 +354,9 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
 
     /// <summary>
     /// Adds a token to the <see cref="AddParent"/> group through the library's
-    /// <see cref="TokenDocument.AddToken(string, string, string, string)"/>, and selects it.
+    /// <see cref="TokenDocument.AddToken(string, string, string, string)"/>, and selects it. In a stack it is written into
+    /// the <see cref="ActiveLayer"/>, with the groups that layer lacks, and may override a token of a layer below; a path a
+    /// layer above it writes is refused, since that layer's definition would hide the add.
     /// </summary>
     /// <param name="name">The token's name, joined to <see cref="AddParent"/> with a dot to make the path the library is given.</param>
     /// <param name="type">The token's <c>$type</c>; <see langword="null"/> or empty writes none.</param>
@@ -365,8 +366,9 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     /// </param>
     /// <param name="description">The token's <c>$description</c>; <see langword="null"/> or empty writes none.</param>
     /// <returns>
-    /// <see langword="true"/> when the token was added; <see langword="false"/> when the library refused it, with
-    /// <see cref="EditError"/> and <see cref="EditMessage"/> saying why and the document, tree and selection unchanged.
+    /// <see langword="true"/> when the token was added; <see langword="false"/> when it was refused, with
+    /// <see cref="EditMessage"/> (and, for a refusal by the library, <see cref="EditError"/>) saying why and the document,
+    /// tree and selection unchanged.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No file is open.</exception>
@@ -381,12 +383,18 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         // typed; one holding a backslash is passed on unquoted, so the library refuses it as malformed JSON instead of
         // reading it as an escape.
         var json = TokenDetails.AliasText(value) is { } alias && alias.IndexOf('\\') < 0 ? "\"" + alias + "\"" : value;
+        if (WrittenAbove(path))
+        {
+            return false;
+        }
+
         return Structural("add " + path, () => document.AddToken(path, NullIfEmpty(type), json, NullIfEmpty(description)), path, fallbackPath: null, ExpandedPaths());
     }
 
     /// <summary>
     /// Adds an empty group to the <see cref="AddParent"/> group through the library's <see cref="TokenDocument.AddGroup"/>,
-    /// and selects it.
+    /// and selects it; in a stack, in the <see cref="ActiveLayer"/>, refused as <see cref="AddToken"/> is for a path a layer
+    /// above it writes.
     /// </summary>
     /// <param name="name">The group's name, joined to <see cref="AddParent"/> with a dot to make the path the library is given.</param>
     /// <returns>As for <see cref="AddToken"/>.</returns>
@@ -397,12 +405,29 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(name);
         var document = OpenDocument();
         var path = PathInAddParent(name);
-        return Structural("add group " + path, () => document.AddGroup(path), path, fallbackPath: null, ExpandedPaths());
+        return !WrittenAbove(path) && Structural("add group " + path, () => document.AddGroup(path), path, fallbackPath: null, ExpandedPaths());
+    }
+
+    // A layer above the active one that writes the path overrides whatever an add writes there, so the add would change
+    // the file and nothing shown: it is refused, naming the layer whose definition shows.
+    private bool WrittenAbove(string path)
+    {
+        for (var i = layers.Count - 1; i >= 0 && layers[i] != activeLayer; i--)
+        {
+            if (layers[i].TryGetWritten(path, out _))
+            {
+                SetEditOutcome(null, path + " is already defined in " + layers[i].FileName + ", which overrides this layer; select that layer to edit it.");
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
     /// Deletes the selected token or group, with everything in it, through the library's <see cref="TokenDocument.Delete"/>,
-    /// and selects the token or group after it in its group, else the one before it, else its group.
+    /// and selects the token or group after it in its group, else the one before it, else its group. In a stack it is
+    /// deleted from the layer that defines it; when another layer writes it too, that layer's shows and stays selected.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> when it was deleted; <see langword="false"/> when the library refused, for example because an
@@ -412,7 +437,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
     public bool DeleteSelected()
     {
-        var (document, node) = SelectedOrThrow();
+        var (layer, node) = SelectedOrThrow();
         var siblings = node.Parent?.Children ?? roots;
         var index = 0;
         while (!ReferenceEquals(siblings[index], node))
@@ -422,12 +447,14 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
 
         var neighbour = index + 1 < siblings.Count ? siblings[index + 1] : index > 0 ? siblings[index - 1] : null;
         var parent = node.Parent?.Path;
-        return Structural("delete " + node.Path, () => document.Delete(node.Path), neighbour?.Path ?? parent, parent, ExpandedPaths());
+        var next = layers.Exists(other => other != layer && other.TryGetWritten(node.Path, out _)) ? node.Path : neighbour?.Path ?? parent;
+        return Structural("delete " + node.Path, () => layer.Document.Delete(node.Path), next, parent, ExpandedPaths());
     }
 
     /// <summary>
     /// Renames the selected token or group through the library's <see cref="TokenSet.Rename"/>, which rewrites every
-    /// alias, <c>$ref</c> and <c>$extends</c> that names it or anything in it, and selects it under its new name.
+    /// alias, <c>$ref</c> and <c>$extends</c> that names it or anything in it, in every layer, and selects it under its new
+    /// name.
     /// </summary>
     /// <param name="newName">The new name; the token or group stays in its group.</param>
     /// <returns>
@@ -484,9 +511,10 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
 
     private TokenDocument OpenDocument() => Document ?? throw new InvalidOperationException("No file is open.");
 
-    private (TokenDocument Document, TokenNodeViewModel Node) SelectedOrThrow() =>
-        Document is { } document && selectedNode is { } node
-            ? (document, node)
+    // The selection and the layer that defines it.
+    private (EditorLayer Layer, TokenNodeViewModel Node) SelectedOrThrow() =>
+        selectedNode is { } node
+            ? (LayerOf(node), node)
             : throw new InvalidOperationException("Nothing is selected: select a token or group.");
 
     private string PathInAddParent(string name) => AddParent is { Length: > 0 } parent ? parent + "." + name : name;
@@ -494,28 +522,11 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     private static string? NullIfEmpty(string? text) => string.IsNullOrEmpty(text) ? null : text;
 
     /// <summary>
-    /// Gets whether <see cref="Document"/> has edits that are not saved: its bytes differ from those it was opened with or
-    /// last saved as, so undoing or editing back to the saved text makes it clean again. A head asks before discarding them.
+    /// Gets whether any open file has edits that are not saved (<see cref="EditorLayer.IsDirty"/>): its bytes differ from
+    /// those it was opened with or last saved as, so undoing or editing back to the saved text makes it clean again. A head
+    /// asks before discarding them.
     /// </summary>
-    public bool IsDirty
-    {
-        get
-        {
-            if (Document is not { } document || document.Version == savedVersion)
-            {
-                return false;
-            }
-
-            // Compared once per version: the text changes only with a new version.
-            if (document.Version != dirtyCheckedVersion)
-            {
-                dirtyCheckedVersion = document.Version;
-                dirtyChecked = savedBytes is null || !CurrentBytes(document).AsSpan().SequenceEqual(savedBytes);
-            }
-
-            return dirtyChecked;
-        }
-    }
+    public bool IsDirty => layers.Exists(layer => layer.IsDirty);
 
     /// <summary>
     /// Gets whether a <see cref="SaveAsync"/> or <see cref="SaveAsAsync"/> is running; any file command asked for meanwhile
@@ -527,20 +538,32 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     /// <summary>
     /// Saves the open document through the head's <see cref="IFileAccess.SaveAsync"/>: the bytes
     /// <see cref="TokenDocument.Save(System.IO.Stream)"/> writes, so an untouched file is written back exactly as it was read.
-    /// A new file that was never saved (<see cref="IsUntitled"/>) is saved as <see cref="SaveAsAsync"/> saves it.
+    /// In a stack, saves every layer with unsaved changes into its own file, base first, and writes no other. A new file
+    /// that was never saved (<see cref="EditorLayer.IsUntitled"/>) is saved as <see cref="SaveAsAsync"/> saves it.
     /// </summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
-    /// <see langword="false"/> when nothing was written: the head wrote nothing (the user cancelled), or another file
-    /// command was still running (an open, or a save: <see cref="IsSaving"/>); <see cref="IsDirty"/> is unchanged.
+    /// <see langword="false"/> when a file was not written: the head wrote nothing (the user cancelled), which ends the
+    /// save, or another file command was still running (an open, or a save: <see cref="IsSaving"/>). The files written
+    /// before that are clean and the others' <see cref="EditorLayer.IsDirty"/> is unchanged. <see langword="true"/> for a
+    /// stack with no unsaved changes, which has nothing to write.
     /// </returns>
     /// <exception cref="InvalidOperationException">No file is open.</exception>
-    /// <remarks>What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller.</remarks>
-    public Task<bool> SaveAsync(CancellationToken cancellationToken = default) => WriteAsync(saveAs: IsUntitled, cancellationToken);
+    /// <remarks>
+    /// What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller; in a
+    /// stack as an <see cref="System.IO.IOException"/> whose message names the file, with the layers already written clean
+    /// and the rest not written. Every layer's bytes are taken when the save starts, so the files belong to one state.
+    /// </remarks>
+    public Task<bool> SaveAsync(CancellationToken cancellationToken = default)
+    {
+        OpenDocument();
+        return WriteAsync(layers.Count == 1 ? [layers[0]] : layers.FindAll(layer => layer.IsDirty), saveAs: false, cancellationToken);
+    }
 
     /// <summary>
-    /// Saves the open document where the user chooses, through the head's <see cref="IFileAccess.SaveAsAsync"/>, with the
-    /// bytes <see cref="SaveAsync"/> writes; the chosen file becomes the open file, which later saves write to.
+    /// Saves the open document (the <see cref="ActiveLayer"/>'s only) where the user chooses, through the head's
+    /// <see cref="IFileAccess.SaveAsAsync"/>, with the bytes <see cref="SaveAsync"/> writes; the chosen file becomes the open
+    /// file, which later saves write to.
     /// </summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
@@ -549,10 +572,14 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     /// </returns>
     /// <exception cref="InvalidOperationException">No file is open.</exception>
     /// <remarks>What the head throws for a file it cannot write (an <see cref="System.IO.IOException"/>) reaches the caller.</remarks>
-    public Task<bool> SaveAsAsync(CancellationToken cancellationToken = default) => WriteAsync(saveAs: true, cancellationToken);
+    public Task<bool> SaveAsAsync(CancellationToken cancellationToken = default)
+    {
+        OpenDocument();
+        return WriteAsync([activeLayer!], saveAs: true, cancellationToken);
+    }
 
     /// <summary>
-    /// Starts a new, empty token file: the document <see cref="TokenDocument.Create()"/> makes, named
+    /// Starts a new, empty token file in place of every open one: the document <see cref="TokenDocument.Create()"/> makes, named
     /// <c>untitled.tokens.json</c> (<see cref="IsUntitled"/>) and clean until it is edited.
     /// </summary>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -560,7 +587,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     /// <see langword="false"/> when the user keeps unsaved changes, or another file command is still running, leaving the
     /// current file open.
     /// </returns>
-    /// <remarks>When the open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first.</remarks>
+    /// <remarks>When an open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first.</remarks>
     public async Task<bool> NewAsync(CancellationToken cancellationToken = default)
     {
         if (fileCommandRunning || !await MayDiscardChangesAsync(cancellationToken).ConfigureAwait(true) || fileCommandRunning)
@@ -568,19 +595,19 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
             return false;
         }
 
-        Show(TokenDocument.Create(), UntitledName, untitled: true);
+        Show(new EditorLayer(TokenDocument.Create(), UntitledName, file: null, isUntitled: true));
         return true;
     }
 
-    /// <summary>Asks the user for a token file and opens it.</summary>
+    /// <summary>Asks the user for a token file and opens it in place of every open one.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
     /// <see langword="false"/> when the user keeps unsaved changes or cancels the pick, or another file command (an open,
     /// save or save as) is still running, leaving the current file open.
     /// </returns>
     /// <remarks>
-    /// When the open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first. A file whose content has problems (malformed JSON, invalid names, unknown members) still opens; its
-    /// problems are listed in <see cref="Errors"/>.
+    /// When an open file has unsaved changes, the head's <see cref="IUserPrompt"/> is asked first. A file whose content has
+    /// problems (malformed JSON, invalid names, unknown members) still opens; its problems are listed in <see cref="Errors"/>.
     /// </remarks>
     public async Task<bool> OpenAsync(CancellationToken cancellationToken = default)
     {
@@ -591,6 +618,17 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
             return false;
         }
 
+        if (await ReadLayerAsync(cancellationToken).ConfigureAwait(true) is not { } layer)
+        {
+            return false;
+        }
+
+        Show(layer);
+        return true;
+    }
+
+    private async Task<EditorLayer?> ReadLayerAsync(CancellationToken cancellationToken)
+    {
         OpenedFile? file;
         fileCommandRunning = true;
         try
@@ -602,100 +640,139 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
             fileCommandRunning = false;
         }
 
-        if (file is null)
-        {
-            return false;
-        }
-
-        Show(TokenDocument.Load(file.Content.Span, new TokenLoadOptions { MaxFileSize = MaxFileSize }), file.Name, untitled: false);
-        return true;
+        return file is null
+            ? null
+            : new EditorLayer(TokenDocument.Load(file.Content.Span, new TokenLoadOptions { MaxFileSize = MaxFileSize }), file.Name, file.File, isUntitled: false);
     }
 
-    // One file command at a time: the head's dialogs leave its window live, and a head with a file system saves into the
-    // file it last opened or saved as, so an open or a save as finishing inside another command could point later saves
-    // at a file other than the one shown. Set before the first await, so a double click cannot run a command twice.
-    private async Task<bool> WriteAsync(bool saveAs, CancellationToken cancellationToken)
+    // One file command at a time: the head's dialogs leave its window live, so the files shown could otherwise change
+    // under a save still running. Set before the first await, so a double click cannot run a command twice.
+    private async Task<bool> WriteAsync(List<EditorLayer> targets, bool saveAs, CancellationToken cancellationToken)
     {
-        if (Document is not { } document || FileName is not { } name)
-        {
-            throw new InvalidOperationException("No file is open.");
-        }
-
         if (fileCommandRunning)
         {
             return false;
         }
 
         fileCommandRunning = true;
+        var (name, untitled) = (FileName, IsUntitled);
+        var names = layers.ConvertAll(layer => (layer.FileName, layer.File));
         SetSaving(true);
-        var version = document.Version;
-        byte[] content;
-        string? written;
         try
         {
-            content = CurrentBytes(document);
-            written = saveAs
-                ? await fileAccess.SaveAsAsync(name, content, cancellationToken).ConfigureAwait(true)
-                : await fileAccess.SaveAsync(name, content, cancellationToken).ConfigureAwait(true) ? name : null;
+            // Taken together, before the first write waits: an edit made meanwhile is in none of the files.
+            var contents = targets.ConvertAll(layer => (Layer: layer, layer.Document.Version, Bytes: layer.CurrentBytes()));
+            foreach (var (layer, version, content) in contents)
+            {
+                bool written;
+                try
+                {
+                    written = await WriteLayerAsync(layer, content, saveAs || layer.IsUntitled, cancellationToken).ConfigureAwait(true);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    layer.MarkWriteFailed();
+                    throw;
+                }
+
+                if (!written)
+                {
+                    return false;
+                }
+
+                layer.MarkSaved(version, content);
+            }
+
+            return true;
         }
         finally
         {
             fileCommandRunning = false;
             SetSaving(false);
-        }
+            if (FileName != name)
+            {
+                OnPropertyChanged(nameof(FileName));
+            }
 
-        if (written is null)
-        {
-            return false;
-        }
+            if (IsUntitled != untitled)
+            {
+                OnPropertyChanged(nameof(IsUntitled));
+            }
 
-        savedVersion = version;
-        savedBytes = content;
-        dirtyCheckedVersion = -1;
-        if (saveAs)
-        {
-            FileName = written;
-            OnPropertyChanged(nameof(FileName));
-            SetUntitled(false);
-        }
+            // A save as moves its layer to another file, which a list of the layers shows and a head watching the files
+            // follows, even under the same name.
+            if (!names.SequenceEqual(layers.ConvertAll(layer => (layer.FileName, layer.File))))
+            {
+                OnPropertyChanged(nameof(Layers));
+            }
 
-        RaiseIfDirtyChanged();
-        return true;
+            RaiseIfDirtyChanged();
+        }
     }
 
-    // Replaces the open file (none when closed) and shows it from the top, collapsed and with nothing selected.
-    private void Show(TokenDocument? document, string? name, bool untitled)
+    private async Task<bool> WriteLayerAsync(EditorLayer layer, byte[] content, bool saveAs, CancellationToken cancellationToken)
     {
-        savedVersion = document?.Version ?? 0;
-        savedBytes = document is null ? null : CurrentBytes(document);
-        dirtyCheckedVersion = -1;
-        Document = document;
-        FileName = name;
-        OnPropertyChanged(nameof(FileName));
-        OnPropertyChanged(nameof(Document));
-        SetUntitled(untitled);
-        Attach(document);
-        ResetHistory(document);
+        try
+        {
+            if (!saveAs)
+            {
+                return await fileAccess.SaveAsync(layer.File, layer.FileName, content, cancellationToken).ConfigureAwait(true);
+            }
+
+            var openElsewhere = new List<object>();
+            foreach (var other in layers)
+            {
+                if (other != layer && other.File is { } file)
+                {
+                    openElsewhere.Add(file);
+                }
+            }
+
+            if (await fileAccess.SaveAsAsync(layer.FileName, content, openElsewhere, cancellationToken).ConfigureAwait(true) is not { } saved)
+            {
+                return false;
+            }
+
+            layer.MarkSavedAs(saved);
+            return true;
+        }
+        catch (Exception exception) when (IsStack && exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw new IOException(layer.FileName + ": " + exception.Message, exception);
+        }
+    }
+
+    // Replaces every open file with one (none when closed) and shows it from the top, collapsed and with nothing selected.
+    private void Show(EditorLayer? layer)
+    {
+        var (wasStack, wasUntitled) = (IsStack, IsUntitled);
+        Attach(layer?.Document);
+        layers = layer is null ? [] : [layer];
+        SetActive(layer);
+        OnPropertyChanged(nameof(Layers));
+        RaiseActiveChanged(wasUntitled);
+        if (wasStack)
+        {
+            OnPropertyChanged(nameof(IsStack));
+        }
+
+        ClearHistory();
         ResetFilter();
         Rebuild(selectedPath: null, expandedPaths: null);
         RaiseIfDirtyChanged();
     }
 
-    private void SetUntitled(bool untitled)
+    private Task<bool> MayDiscardChangesAsync(CancellationToken cancellationToken) => MayDiscardAsync(layers, cancellationToken);
+
+    private async Task<bool> MayDiscardAsync(List<EditorLayer> closing, CancellationToken cancellationToken)
     {
-        if (IsUntitled != untitled)
-        {
-            IsUntitled = untitled;
-            OnPropertyChanged(nameof(IsUntitled));
-        }
+        var dirty = closing.FindAll(layer => layer.IsDirty);
+        return dirty.Count == 0 || prompt is null
+            || await prompt.ConfirmDiscardChangesAsync(dirty.ConvertAll(layer => layer.FileName), cancellationToken).ConfigureAwait(true);
     }
 
-    private async Task<bool> MayDiscardChangesAsync(CancellationToken cancellationToken) =>
-        !IsDirty || prompt is null || FileName is null
-        || await prompt.ConfirmDiscardChangesAsync(FileName, cancellationToken).ConfigureAwait(true);
-
-    // The opened document joins a new live set (none when the file is closed); the previous file's set, and the
-    // document it holds, are dropped.
+    // The opened document joins a new live set (none when the file is closed); the previous files' set, and the
+    // documents it holds, are dropped.
     private void Attach(TokenDocument? document)
     {
         tokens.Changed -= OnTokensChanged;
@@ -715,8 +792,8 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
 
     private void OnTokensErrorsChanged(TokenErrorsChangedEventArgs e) => OnSetChanged();
 
-    // An edit made through the view model (EditValue, an add, a delete, a rename) refreshes once when it returns; any other
-    // change to the document refreshes here.
+    // An edit made through the view model (EditValue, an add, a delete, a rename) or a change to the stack refreshes once when
+    // it returns; any other change to a document refreshes here.
     private void OnSetChanged()
     {
         if (editing)
@@ -732,17 +809,17 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
     }
 
     // Applies an edit as one undo step, recorded with the selection it started from, or with stepSelection, the token an
-    // edit addressed by path changes, so undoing it shows that token. A library edit is refused whole, leaving the text.
+    // edit addressed by path changes, so undoing it shows that token. A library edit is refused whole, leaving the text. Every
+    // layer is compared with its text from before, so the step holds whichever of them the edit changed.
     private TokenEditResult Edit(string description, Func<TokenEditResult> edit, string? stepSelection = null)
     {
-        var document = OpenDocument();
-        if (document.Version != historyVersion)
+        OpenDocument();
+        if (ChangedOutside())
         {
             ClearHistory();
         }
 
-        var before = CurrentBytes(document);
-        var version = document.Version;
+        var before = layers.ConvertAll(layer => layer.CurrentBytes());
         var selectedBefore = stepSelection ?? selectedNode?.Path;
         var expandedBefore = ExpandedPaths();
         TokenEditResult result;
@@ -754,29 +831,15 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         finally
         {
             editing = false;
-            historyVersion = document.Version;
+            MarkHistoryVersions();
         }
 
-        if (result.Error is null && document.Version != version)
+        if (result.Error is null)
         {
-            Record(description, before, CurrentBytes(document), selectedBefore, expandedBefore);
+            Record(description, before, selectedBefore, expandedBefore);
         }
 
         return result;
-    }
-
-    // The document's bytes at its current version, copied once per version: an edit, its undo record and the unsaved
-    // check all read the same text.
-    private byte[] CurrentBytes(TokenDocument document)
-    {
-        if (!ReferenceEquals(document, bytesDocument) || document.Version != bytesVersion || bytes is null)
-        {
-            bytes = document.ToUtf8Bytes();
-            bytesDocument = document;
-            bytesVersion = document.Version;
-        }
-
-        return bytes;
     }
 
     // Replaces the tree from the set's current listing, so the old listing (and the state of the set it keeps alive) is
@@ -814,12 +877,12 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         roots = nextRoots;
 
         // Built when first asked for, from this listing, so it describes the state the tree shows; once per version of the
-        // document, however often the tree is rebuilt.
-        if (!ReferenceEquals(referencesDocument, Document) || referencesVersion != (Document?.Version ?? -1))
+        // documents and order of the layers, however often the tree is rebuilt.
+        var state = layers.ConvertAll(layer => (layer.Document, layer.Document.Version));
+        if (!CollectionsMarshal.AsSpan(state).SequenceEqual(CollectionsMarshal.AsSpan(referencesState)))
         {
             references = new Lazy<ReferenceIndex>(() => ReferenceIndex.Build(listing));
-            referencesDocument = Document;
-            referencesVersion = Document?.Version ?? -1;
+            referencesState = state;
         }
 
         var filtered = ApplyFilter();
@@ -869,7 +932,7 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
         var previousNode = selectedNode;
         var previousDetails = Details;
         selectedNode = node;
-        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node), references, Document is null ? null : OwnTypeAt) : null;
+        Details = node is not null && tokens.TryGetInfo(node.Path, out var info) ? TokenDetails.Describe(tokens, info, ErrorsOf(node), references, OwnTypeAt, DefiningLayer(info), OverriddenBy(info)) : null;
         if (!ReferenceEquals(previousNode, node))
         {
             OnPropertyChanged(nameof(SelectedNode));
@@ -1021,6 +1084,11 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
 
     private void RaiseIfDirtyChanged()
     {
+        foreach (var layer in layers)
+        {
+            layer.RaiseIfDirtyChanged();
+        }
+
         if (reportedDirty != IsDirty)
         {
             reportedDirty = IsDirty;
