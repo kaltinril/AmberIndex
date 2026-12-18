@@ -34,6 +34,10 @@ On platforms with a file system, `TokenFileWatcher` watches a directory for the 
 
 Rapid saves coalesce into one change, and an editor that saves by writing a temporary file and renaming it is seen through the rename. A file caught half-written loads as bad JSON, so the set keeps its last good values until the next save. Creating the watcher throws when no layer's file lies inside the directory, so a mistyped directory fails at startup. The watcher is not available in the browser or on iOS and tvOS (`UnsupportedOSPlatform`); use `Reload` there.
 
+The watcher watches the directory's subdirectories too. `new TokenFileWatcher(tokens, directory, includeSubdirectories: false)` watches only the layers whose file lies directly in the directory, and the system needs one file watch for it however many folders lie under it; use it for a large folder, such as a user's home or downloads folder, where watching every subfolder can use up the system's file watches (Linux's inotify limit).
+
+When the system reports lost events (an overflowed buffer, or no file watches left), the watcher flags every watched layer, so the next `ApplyPendingChanges` reads them all, and watches the directory again. After three such reports in a row with no change to a layer seen between them, it flags the layers but keeps watching as it is instead of starting over, so a system out of file watches cannot make it loop; a file in a folder the system could not watch is then not seen. A change to a layer seen, or the directory created again, lets the next report watch again.
+
 ## Threading
 
 - **Reads are safe from any thread**, also while another thread changes the set. Every change builds a whole new state off to the side and publishes it in one step, so a read sees either the old state or the new one, never a mix.

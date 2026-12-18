@@ -9,11 +9,11 @@ The tool ships two ways, both from `0.2.0` on. To run a build that is not releas
 **As a .NET tool**, the `AmberIndex.Cli` package on nuget.org. It needs the .NET 10 runtime and runs on any system that has it:
 
 ```bash
-dotnet tool install -g AmberIndex.Cli
+dotnet tool install -g AmberIndex.Cli --version 0.5.0
 amberindex --help
 ```
 
-To pin the version a repository or CI job uses, install it as a local tool instead (`dotnet new tool-manifest`, then `dotnet tool install AmberIndex.Cli`) and run it as `dotnet amberindex`.
+To pin the version a repository or CI job uses, install it as a local tool instead (`dotnet new tool-manifest`, then `dotnet tool install AmberIndex.Cli --version 0.5.0`) and run it as `dotnet amberindex`.
 
 **As a Native AOT program** that needs no .NET at all: each [GitHub Release](https://github.com/kaltinril/AmberIndex/releases) has `amberindex-<version>-win-x64.zip`, `-linux-x64.zip` and `-osx-arm64.zip` (macOS on Apple silicon). Each holds one folder with the program, `amberindex` (`amberindex.exe` on Windows), and the licence; put the folder on your `PATH`. The release's `SHA256SUMS.txt` lists each zip's SHA-256.
 

@@ -37,6 +37,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
     private readonly DelegateCommand addGroupCommand;
     private readonly DelegateCommand undoCommand;
     private readonly DelegateCommand redoCommand;
+
+    // The failures of looks for outside changes already said, so a failure repeated on every look is said once.
+    private readonly HashSet<string> lookFaults = new(StringComparer.Ordinal);
     private TaskCompletionSource<bool>? pendingPrompt;
     private CancellationTokenRegistration promptCancellation;
     private string? fileNote;
@@ -432,6 +435,28 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
         return outcome;
     }
 
+    /// <summary>
+    /// Runs one look for changes made outside the editor (the desktop head's timer) so that it never faults unobserved: a
+    /// failure is said in a warning toast, each different one once, and the next look runs as usual.
+    /// </summary>
+    /// <param name="look">The look, such as the head's watcher's poll.</param>
+    /// <returns>A task that completes when the look has, whether it failed or not.</returns>
+    internal async Task LookForExternalChangesAsync(Func<Task> look)
+    {
+        try
+        {
+            await look().ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            var message = "Could not look for changes made outside the editor: " + exception.Message;
+            if (lookFaults.Add(message))
+            {
+                Toasts.Show(ToastKind.Warning, message);
+            }
+        }
+    }
+
     /// <summary>Shows the prompt with a question and two answers; Escape or the cancel answer gives false.</summary>
     /// <returns><see langword="true"/> for the confirm answer; <see langword="false"/> when another question is still shown.</returns>
     public Task<bool> AskAsync(string title, string text, string confirmText, string cancelText, CancellationToken cancellationToken = default) =>
@@ -640,6 +665,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IUserPrompt
                 RefreshLayers();
                 break;
             case nameof(EditorViewModel.ActiveLayer):
+                foreach (var row in layerRows)
+                {
+                    row.RaiseActiveChanged();
+                }
+
                 OnPropertyChanged(nameof(SelectedLayerRow));
                 OnPropertyChanged(nameof(AddTarget));
                 RaiseLayerCommands();

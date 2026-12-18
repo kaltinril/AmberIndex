@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -27,6 +29,11 @@ public sealed class ExternalChangeTests
         """;
 
     private static readonly byte[] Changed = Encoding.UTF8.GetBytes(Game.Replace("120", "150"));
+
+    private static readonly byte[] Again = Encoding.UTF8.GetBytes(Game.Replace("120", "160"));
+
+    // An empty file, and one cut off midway, as another program's save caught while it writes.
+    private static readonly byte[][] Unreadable = [[], Changed[..(Changed.Length / 2)]];
 
     private static async Task<(EditorViewModel Editor, FakeFileAccess Files, FakePrompt Prompt)> OpenAsync()
     {
@@ -192,29 +199,133 @@ public sealed class ExternalChangeTests
     }
 
     // A save that failed part way may leave part of the new bytes in the file: that is the editor's own write, not someone
-    // else's change, so it neither offers to reload it nor reports it, until a save succeeds.
+    // else's change. Unreadable, it waits for the next change; anything else is asked about, never reloaded or dropped
+    // silently, until a save succeeds.
     [Fact]
-    public async Task After_a_failed_save_changes_to_that_file_are_ignored_until_a_save_succeeds()
+    public async Task After_a_save_failed_part_way_a_change_to_that_file_is_asked_about_until_a_save_succeeds()
     {
         var (editor, files, prompt) = await OpenAsync();
         editor.Select("Enemy.Speed");
         editor.EditValue("130").ShouldBeTrue();
         var mine = Bytes(editor);
-        files.SaveFailure = new System.IO.IOException("Disk full. Its previous content is kept in '.game.tokens.json.1a2b3c4d.backup'.");
-        await Should.ThrowAsync<System.IO.IOException>(() => editor.SaveAsync(TestContext.Current.CancellationToken));
+        files.SaveFailure = new InPlaceFileWriter.PartlyWrittenException(
+            "Could not save 'game.tokens.json': Disk full. Its previous content is kept in '.game.tokens.json.1a2b3c4d.backup'.",
+            new IOException("Disk full."));
+        await Should.ThrowAsync<IOException>(() => editor.SaveAsync(TestContext.Current.CancellationToken));
         var partial = mine[..(mine.Length / 2)];
 
         (await editor.ApplyExternalChangeAsync(editor.Layers[0], partial, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.None);
-        (await editor.ApplyExternalChangeAsync(editor.Layers[0], null, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.None);
-
         prompt.ReloadAsked.ShouldBeEmpty();
         Bytes(editor).ShouldBe(mine);
         editor.IsDirty.ShouldBeTrue();
         editor.CanUndo.ShouldBeTrue();
 
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], Changed, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.KeptMine);
+        prompt.ReloadAsked.ShouldBe(["game.tokens.json"]);
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], null, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.Missing);
+        Bytes(editor).ShouldBe(mine);
+
         files.SaveFailure = null;
         (await editor.SaveAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
         (await editor.ApplyExternalChangeAsync(editor.Layers[0], Changed, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.Reloaded);
+        prompt.ReloadAsked.Count.ShouldBe(1);
+    }
+
+    // A clean layer whose save failed part way is not reloaded without asking either: the file may hold the editor's write.
+    [Fact]
+    public async Task After_a_save_of_a_clean_layer_failed_part_way_a_change_is_asked_about()
+    {
+        var (editor, files, prompt) = await OpenAsync();
+        files.SaveFailure = new InPlaceFileWriter.PartlyWrittenException("Could not save 'game.tokens.json'.", new IOException("Disk full."));
+        await Should.ThrowAsync<IOException>(() => editor.SaveAsync(TestContext.Current.CancellationToken));
+        editor.IsDirty.ShouldBeFalse();
+
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], Changed, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.KeptMine);
+
+        prompt.ReloadAsked.ShouldBe(["game.tokens.json"]);
+    }
+
+    // Save as writes the chosen file, never the layer's own, so its failure changes nothing about the layer's file.
+    [Fact]
+    public async Task After_a_failed_save_as_an_outside_change_reloads_a_clean_layer_and_asks_for_one_with_edits()
+    {
+        var (editor, files, prompt) = await OpenAsync();
+        files.SaveAsFailure = new IOException("The disk is full.");
+        await Should.ThrowAsync<IOException>(() => editor.SaveAsAsync(TestContext.Current.CancellationToken));
+
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], Changed, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.Reloaded);
+        prompt.ReloadAsked.ShouldBeEmpty();
+
+        editor.Select("Enemy.Speed");
+        editor.EditValue("130").ShouldBeTrue();
+        await Should.ThrowAsync<IOException>(() => editor.SaveAsAsync(TestContext.Current.CancellationToken));
+
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], Again, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.KeptMine);
+        prompt.ReloadAsked.ShouldBe(["game.tokens.json"]);
+    }
+
+    // A save refused before anything was written (the file is in use, or not writable) leaves the file as it was.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task After_a_save_refused_before_writing_an_outside_change_reloads_a_clean_layer_and_asks_for_one_with_edits(bool denied)
+    {
+        var (editor, files, prompt) = await OpenAsync();
+        files.SaveFailure = denied
+            ? new UnauthorizedAccessException("Access to the path is denied.")
+            : new IOException("The process cannot access the file because it is being used by another process.");
+        (await Should.ThrowAsync<Exception>(() => editor.SaveAsync(TestContext.Current.CancellationToken))).ShouldBeSameAs(files.SaveFailure);
+
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], Changed, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.Reloaded);
+        prompt.ReloadAsked.ShouldBeEmpty();
+
+        editor.Select("Enemy.Speed");
+        editor.EditValue("130").ShouldBeTrue();
+        await Should.ThrowAsync<Exception>(() => editor.SaveAsync(TestContext.Current.CancellationToken));
+
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], Again, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.KeptMine);
+        prompt.ReloadAsked.ShouldBe(["game.tokens.json"]);
+    }
+
+    // Another program's save caught midway (an empty or cut-off file) is not a token file: nothing is reloaded or asked,
+    // and the complete write that follows is applied as any change is.
+    [Fact]
+    public async Task Content_that_does_not_load_waits_for_the_next_change_on_a_clean_layer()
+    {
+        var (editor, _, prompt) = await OpenAsync();
+        var before = Bytes(editor);
+
+        foreach (var unreadable in Unreadable)
+        {
+            (await editor.ApplyExternalChangeAsync(editor.Layers[0], unreadable, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.None);
+            Bytes(editor).ShouldBe(before);
+            editor.IsDirty.ShouldBeFalse();
+        }
+
+        prompt.ReloadAsked.ShouldBeEmpty();
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], before, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.None);
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], Changed, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.Reloaded);
+        Bytes(editor).ShouldBe(Changed);
+    }
+
+    [Fact]
+    public async Task Content_that_does_not_load_waits_for_the_next_change_on_a_layer_with_edits()
+    {
+        var (editor, _, prompt) = await OpenAsync();
+        editor.Select("Enemy.Speed");
+        editor.EditValue("130").ShouldBeTrue();
+        var mine = Bytes(editor);
+
+        foreach (var unreadable in Unreadable)
+        {
+            (await editor.ApplyExternalChangeAsync(editor.Layers[0], unreadable, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.None);
+            Bytes(editor).ShouldBe(mine);
+            editor.IsDirty.ShouldBeTrue();
+        }
+
+        prompt.ReloadAsked.ShouldBeEmpty();
+        (await editor.ApplyExternalChangeAsync(editor.Layers[0], Changed, TestContext.Current.CancellationToken)).ShouldBe(ExternalChange.KeptMine);
+        prompt.ReloadAsked.ShouldBe(["game.tokens.json"]);
     }
 
     [Fact]

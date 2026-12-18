@@ -106,6 +106,22 @@ public sealed class LayerTests
         viewModel.AddTarget.ShouldBe("Into Enemy in game.tokens.json");
     });
 
+    // The rows stay when another layer becomes active, so their screen reader names must follow it.
+    [Fact]
+    public Task A_screen_reader_hears_active_on_the_active_layer_s_row_only() => Headless.Run(async () =>
+    {
+        var (viewModel, window, _) = await StackAsync();
+        var (top, bottom) = (Row(window, 0), Row(window, 1));
+
+        window.Click(Part<TextBlock>(bottom, "LayerName"));
+        Ui.Settle();
+
+        Row(window, 1).ShouldBeSameAs(bottom);
+        ControlAutomationPeer.CreatePeerForElement(top).GetName().ShouldBe("hard.tokens.json, layer");
+        ControlAutomationPeer.CreatePeerForElement(bottom).GetName().ShouldBe("game.tokens.json, base layer, active");
+        viewModel.Editor.ActiveLayer.ShouldBeSameAs(viewModel.Editor.Layers[0]);
+    });
+
     [Fact]
     public Task The_arrow_buttons_reorder_the_stack_and_the_shown_value_follows() => Headless.Run(async () =>
     {

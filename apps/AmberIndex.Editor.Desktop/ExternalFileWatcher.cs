@@ -11,8 +11,8 @@ using AmberIndex.Editor.Core;
 /// <summary>
 /// Watches the open layers' files for changes made outside the editor (F19.7) through the library: a second
 /// <see cref="TokenSet"/> holds each file as it is on disk (<see cref="TokenDocument.LoadFile(string, TokenLoadOptions)"/>,
-/// so <see cref="TokenDocument.SourcePath"/> names it), one <see cref="TokenFileWatcher"/> per folder flags the files that
-/// change, and <see cref="PollAsync"/>, called on the UI thread on a timer, re-reads them with
+/// so <see cref="TokenDocument.SourcePath"/> names it), one <see cref="TokenFileWatcher"/> per open file's folder, watching
+/// that folder without its subfolders, flags the files that change, and <see cref="PollAsync"/>, called on the UI thread on a timer, re-reads them with
 /// <see cref="TokenSet.ApplyPendingChanges"/> and hands each changed file's bytes, or its absence, to the editor, which
 /// decides (<see cref="EditorViewModel.ApplyExternalChangeAsync"/>). What is watched follows the open layers: a layer
 /// added, removed or saved as another file reads them again, a reorder does not.
@@ -44,7 +44,7 @@ internal sealed class ExternalFileWatcher : IDisposable
     }
 
     // Makes the watcher of one folder; a test makes its own to wait on what it flags.
-    internal Func<TokenSet, string, TokenFileWatcher> NewWatcher { get; init; } = static (set, folder) => new TokenFileWatcher(set, folder);
+    internal Func<TokenSet, string, TokenFileWatcher> NewWatcher { get; init; } = WatchFolder;
 
     /// <summary>
     /// Re-reads the files flagged since the last call and applies each changed one; with nothing flagged it re-reads
@@ -140,7 +140,8 @@ internal sealed class ExternalFileWatcher : IDisposable
         now.Count == watched.Count && now.TrueForAll(watched.Contains);
 
     // Reads every open layer's file as it is now, each compared with the editor's on the next look, and watches their
-    // folders: one watcher per folder, none inside another's, as each watches its subfolders too.
+    // folders: one watcher per folder, each without its subfolders, so a file opened from a large folder (a home folder)
+    // costs the system one file watch.
     private void Watch()
     {
         layersChanged = false;
@@ -181,19 +182,11 @@ internal sealed class ExternalFileWatcher : IDisposable
             }
         }
 
-        folders.Sort((a, b) => a.Length.CompareTo(b.Length));
-        var watched = new List<string>();
         foreach (var folder in folders)
         {
-            if (watched.Exists(outer => IsInside(folder, outer)))
-            {
-                continue;
-            }
-
             try
             {
                 watchers.Add(NewWatcher(disk, folder));
-                watched.Add(folder);
             }
             catch (Exception exception) when (exception is ArgumentException or IOException or InvalidOperationException or UnauthorizedAccessException
                 or PlatformNotSupportedException)
@@ -204,6 +197,9 @@ internal sealed class ExternalFileWatcher : IDisposable
         }
     }
 
+    // The watcher of one folder, as the editor watches it.
+    internal static TokenFileWatcher WatchFolder(TokenSet set, string folder) => new(set, folder, includeSubdirectories: false);
+
     private void StopWatching()
     {
         foreach (var watcher in watchers)
@@ -212,12 +208,6 @@ internal sealed class ExternalFileWatcher : IDisposable
         }
 
         watchers.Clear();
-    }
-
-    private static bool IsInside(string folder, string outer)
-    {
-        var prefix = outer.EndsWith(Path.DirectorySeparatorChar) ? outer : outer + Path.DirectorySeparatorChar;
-        return folder.StartsWith(prefix, PathComparison);
     }
 
     private sealed class Entry(EditorLayer layer, string path)

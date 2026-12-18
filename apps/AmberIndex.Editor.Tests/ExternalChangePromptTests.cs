@@ -1,3 +1,5 @@
+using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
@@ -40,6 +42,33 @@ public sealed class ExternalChangePromptTests
         Bytes(viewModel).ShouldBe(Changed);
         viewModel.IsPromptOpen.ShouldBeFalse();
         viewModel.Toasts.Items.ShouldContain(t => t.Message == "Reloaded game.tokens.json: it changed on disk");
+    });
+
+    // The desktop head looks for outside changes on a timer; a look that fails is said once in a warning toast, never lost
+    // and never repeated on every look, and the looks go on.
+    [Fact]
+    public Task A_failing_look_is_said_once_in_a_warning_toast_and_the_looks_go_on() => Headless.Run(async () =>
+    {
+        var (viewModel, _) = await OpenAsync();
+        var looks = 0;
+        Task Failing()
+        {
+            looks++;
+            return Task.FromException(new IOException("The network share is gone."));
+        }
+
+        await viewModel.LookForExternalChangesAsync(Failing);
+        await viewModel.LookForExternalChangesAsync(() => throw new IOException("The network share is gone."));
+        await viewModel.LookForExternalChangesAsync(Failing);
+        await viewModel.LookForExternalChangesAsync(() =>
+        {
+            looks++;
+            return Task.CompletedTask;
+        });
+
+        looks.ShouldBe(3);
+        viewModel.Toasts.Items.Where(t => t.IsWarning).Select(t => t.Message)
+            .ShouldBe(["Could not look for changes made outside the editor: The network share is gone."]);
     });
 
     [Fact]

@@ -669,8 +669,10 @@ public sealed partial class EditorViewModel : INotifyPropertyChanged
                 {
                     written = await WriteLayerAsync(layer, content, saveAs || layer.IsUntitled, cancellationToken).ConfigureAwait(true);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (!saveAs && !layer.IsUntitled && exception is InPlaceFileWriter.PartlyWrittenException or { InnerException: InPlaceFileWriter.PartlyWrittenException })
                 {
+                    // Only a write that began in the layer's own file can have left part of it there; a save refused before
+                    // writing, or a save as, which writes another file, leaves the layer's file as it was.
                     layer.MarkWriteFailed();
                     throw;
                 }

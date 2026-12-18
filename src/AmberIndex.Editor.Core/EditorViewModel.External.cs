@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -20,8 +21,10 @@ public sealed partial class EditorViewModel
     /// keeping the selection and the expansion; one with unsaved changes asks the head's <see cref="IUserPrompt"/> whether
     /// to reload (losing them) or keep the editor's version, which then stays unsaved and is not asked about again for the
     /// same content. A file that is gone leaves its layer open and unsaved, so a save writes it back; one that comes back
-    /// as it was keeps the edits without asking. After the editor's own save of the layer threw, its file may hold part of
-    /// that write, so changes to it are ignored until a save of it succeeds.
+    /// as it was keeps the edits without asking. Content that does not load as a token file with a root (empty, or cut off,
+    /// as another program's save caught midway) changes nothing and asks nothing: the complete write that follows is a new
+    /// change. After the editor's own save of the layer failed part way through writing its file, the file may hold part of
+    /// that write, so a change to it is asked about, even for a layer with no unsaved changes, until a save of it succeeds.
     /// </summary>
     /// <param name="layer">The layer whose file changed; one that is no longer open is ignored.</param>
     /// <param name="content">The file's bytes now, or <see langword="null"/> when it no longer exists.</param>
@@ -38,9 +41,7 @@ public sealed partial class EditorViewModel
     public async Task<ExternalChange> ApplyExternalChangeAsync(EditorLayer layer, byte[]? content, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(layer);
-        // After a failed save the file may hold part of the editor's own write (the head's message named the backup), which
-        // is not someone else's change to reload or report.
-        if (!layers.Contains(layer) || layer.WriteFailed)
+        if (!layers.Contains(layer))
         {
             return ExternalChange.None;
         }
@@ -82,7 +83,14 @@ public sealed partial class EditorViewModel
             return ExternalChange.None;
         }
 
-        if (layer.HasEditsSinceDisk)
+        // A save caught midway, another program's or the editor's own failed one, is no token file yet; reading it would
+        // empty a clean layer and asking about it would offer just that.
+        if (!HasRoot(TokenDocument.Load(content, layer.Document.Options)))
+        {
+            return ExternalChange.None;
+        }
+
+        if (layer.HasEditsSinceDisk || layer.WriteFailed)
         {
             bool reload;
             askingReload.Add(layer);
@@ -119,4 +127,9 @@ public sealed partial class EditorViewModel
             stackChanged: false);
         return ExternalChange.Reloaded;
     }
+
+    // Whether the load read a root object: a load that cannot reports one of these kinds, and reads nothing else.
+    private static bool HasRoot(TokenDocument document) =>
+        !document.Errors.Any(error => error.Kind is TokenErrorKind.MalformedJson or TokenErrorKind.MissingRootValue or TokenErrorKind.InvalidUtf8
+            or TokenErrorKind.UnsupportedEncoding or TokenErrorKind.NestingTooDeep or TokenErrorKind.FileTooLarge);
 }

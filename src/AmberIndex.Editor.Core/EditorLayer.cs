@@ -127,7 +127,8 @@ public sealed class EditorLayer : INotifyPropertyChanged
         WriteFailed = false;
     }
 
-    // Whether the editor's last write to the file threw: the file may hold part of it, which is no one else's change.
+    // Whether the editor's last save of the layer failed part way through writing its file (a PartlyWrittenException), so
+    // the file may hold part of that write: a change to it is then asked about, never reloaded without asking.
     internal bool WriteFailed { get; private set; }
 
     internal void MarkWriteFailed() => WriteFailed = true;
@@ -150,6 +151,7 @@ public sealed class EditorLayer : INotifyPropertyChanged
         savedVersion = CurrentBytes().AsSpan().SequenceEqual(content) ? Document.Version : -1;
         lastOnDisk = null;
         dirtyCheckedVersion = -1;
+        WriteFailed = false;
     }
 
     // The file is gone: the layer stays unsaved, whatever its text, until it is written again or the file comes back.

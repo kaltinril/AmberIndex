@@ -197,7 +197,8 @@ public sealed partial class MainViewModel
         return -1;
     }
 
-    // The rows are rebuilt when the stack changes; a change of the active layer only moves the list's selection.
+    // The rows are rebuilt when the stack changes; a change of the active layer only moves the list's selection and renames
+    // the rows for a screen reader.
     private void RefreshLayers()
     {
         var layers = Editor.Layers;

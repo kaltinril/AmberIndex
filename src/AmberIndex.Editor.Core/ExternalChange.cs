@@ -3,7 +3,10 @@ namespace AmberIndex.Editor.Core;
 /// <summary>What a change to an open file made outside the editor did (<see cref="EditorViewModel.ApplyExternalChangeAsync"/>).</summary>
 public enum ExternalChange
 {
-    /// <summary>Nothing: the file holds what the editor last read or wrote, what it shows, or what the user chose to keep.</summary>
+    /// <summary>
+    /// Nothing: the file holds what the editor last read or wrote, what it shows, or what the user chose to keep; or content
+    /// that does not load as a token file (a save caught midway), which waits for the next change.
+    /// </summary>
     None,
 
     /// <summary>The layer was reloaded with the file's content.</summary>
