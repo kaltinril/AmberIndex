@@ -34,9 +34,19 @@ internal sealed class FilePath : IEquatable<FilePath>
 
     public override string ToString() => Full;
 
-    // Walks the path from its root, replacing each folder, and then the file, that is a link by its final target. A
-    // target's own folders are not walked again, and a part that cannot be read stays as written.
+    // Links followed before a path is left as reached: a loop of links stops here instead of walking forever.
+    private const int MaxLinks = 40;
+
+    // Walks the path from its root, replacing each folder, and then the file, that is a link by its final target, whose
+    // own folders are walked in turn (a target may be written through another link, as macOS's /var leads to
+    // /private/var). A part that cannot be read stays as written.
     private static string Resolve(string full)
+    {
+        var links = 0;
+        return Resolve(full, ref links);
+    }
+
+    private static string Resolve(string full, ref int links)
     {
         var root = Path.GetPathRoot(full);
         if (string.IsNullOrEmpty(root))
@@ -48,7 +58,13 @@ internal sealed class FilePath : IEquatable<FilePath>
         foreach (var part in full[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
         {
             var next = Path.Combine(resolved, part);
-            resolved = FinalTarget(next) ?? next;
+            if (links < MaxLinks && FinalTarget(next) is { } target)
+            {
+                links++;
+                next = Resolve(target, ref links);
+            }
+
+            resolved = next;
         }
 
         return resolved;

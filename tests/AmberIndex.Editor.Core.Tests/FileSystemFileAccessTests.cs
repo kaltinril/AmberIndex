@@ -166,6 +166,46 @@ public sealed class FileSystemFileAccessTests : IDisposable
         }
     }
 
+    // A link whose target is written through another link (as macOS's /var is a link to /private/var) is followed to the
+    // end: the target's own folders are walked too.
+    [Fact]
+    public void A_file_reached_through_a_link_whose_target_holds_another_link_is_the_same_file()
+    {
+        var sub = Directory.CreateDirectory(Path.Combine(directory, "real", "sub")).FullName;
+        var path = Path.Combine(sub, "game.tokens.json");
+        File.WriteAllBytes(path, Game);
+        var first = Path.Combine(directory, "first");
+        var second = Path.Combine(directory, "second");
+        if (!TryLinkFolder(first, Path.Combine(directory, "real")))
+        {
+            Assert.Skip("This system cannot link a folder here (no symbolic link and no junction).");
+        }
+
+        try
+        {
+            if (!TryLinkFolder(second, Path.Combine(first, "sub")))
+            {
+                Assert.Skip("This system cannot link a folder here (no symbolic link and no junction).");
+            }
+
+            try
+            {
+                var linked = Path.Combine(second, "game.tokens.json");
+                new FilePath(linked).ShouldBe(new FilePath(path));
+                new FilePath(linked).GetHashCode().ShouldBe(new FilePath(path).GetHashCode());
+            }
+            finally
+            {
+                Directory.Delete(second);
+            }
+        }
+        finally
+        {
+            // The links alone, never their targets.
+            Directory.Delete(first);
+        }
+    }
+
     [Fact]
     public async Task A_file_that_cannot_be_read_throws()
     {
