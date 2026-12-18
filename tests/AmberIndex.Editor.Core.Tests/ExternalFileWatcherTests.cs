@@ -25,6 +25,9 @@ public sealed class ExternalFileWatcherTests : IDisposable
     private readonly string directory = Path.Combine(Path.GetTempPath(), "amberindex-watch-" + Guid.NewGuid().ToString("N"));
     private readonly List<(byte[]? Content, ExternalChange Outcome)> applied = [];
 
+    // Every folder a watcher was made for, in order.
+    private readonly List<string> watchedFolders = [];
+
     // Released each time a folder's watcher flags a file, on the watcher's thread. Never disposed: a late event of a
     // disposed watcher may still release it.
     private readonly SemaphoreSlim flags = new(0);
@@ -65,22 +68,23 @@ public sealed class ExternalFileWatcherTests : IDisposable
                     throw failure;
                 }
 
-                var watcher = new TokenFileWatcher(set, folder);
+                var watcher = ExternalFileWatcher.WatchFolder(set, folder);
+                watchedFolders.Add(folder);
                 watcher.Flagged += _ => flags.Release();
                 return watcher;
             },
         };
 
     // Looks as the head's timer does, once now and again each time a watcher flags a file, until the editor has been
-    // handed what the test waits for, or ten seconds pass.
-    private async Task<ExternalChange> AppliedAsync(ExternalFileWatcher watcher, Func<byte[]?, bool> content)
+    // handed what the test waits for (after the first <paramref name="from"/> hand-overs), or ten seconds pass.
+    private async Task<ExternalChange> AppliedAsync(ExternalFileWatcher watcher, Func<byte[]?, bool> content, int from = 0)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         while (true)
         {
             await watcher.PollAsync();
-            foreach (var (seen, outcome) in applied)
+            foreach (var (seen, outcome) in applied.Skip(from))
             {
                 if (content(seen))
                 {
@@ -193,6 +197,47 @@ public sealed class ExternalFileWatcherTests : IDisposable
         await File.WriteAllBytesAsync(hard, outside, TestContext.Current.CancellationToken);
         (await AppliedAsync(watcher, content => content is not null && content.SequenceEqual(outside))).ShouldBe(ExternalChange.Reloaded);
         editor.Layers[0].Document.ToUtf8Bytes().ShouldBe(outside);
+    }
+
+    // Another program's save caught midway: the cut-off file changes nothing and asks nothing, and each complete write after
+    // it is handed over as a change, the bytes the file held before included.
+    [Fact]
+    public async Task A_half_written_file_changes_nothing_and_the_writes_after_it_are_applied()
+    {
+        var (editor, watcher, path) = await OpenAsync();
+        using var _ = watcher;
+        var original = Encoding.UTF8.GetBytes(Game);
+        var half = original[..(original.Length / 2)];
+
+        await File.WriteAllBytesAsync(path, half, TestContext.Current.CancellationToken);
+        (await AppliedAsync(watcher, content => content is not null && content.SequenceEqual(half))).ShouldBe(ExternalChange.None);
+        editor.Document.ShouldNotBeNull().ToUtf8Bytes().ShouldBe(original);
+        editor.IsDirty.ShouldBeFalse();
+
+        var looks = applied.Count;
+        await File.WriteAllBytesAsync(path, original, TestContext.Current.CancellationToken);
+        (await AppliedAsync(watcher, content => content is not null && content.SequenceEqual(original), looks)).ShouldBe(ExternalChange.None);
+
+        var outside = Encoding.UTF8.GetBytes(Game.Replace("120", "175"));
+        await File.WriteAllBytesAsync(path, outside, TestContext.Current.CancellationToken);
+        (await AppliedAsync(watcher, content => content is not null && content.SequenceEqual(outside))).ShouldBe(ExternalChange.Reloaded);
+        editor.Document.ToUtf8Bytes().ShouldBe(outside);
+    }
+
+    // Opening a file watches its own folder alone, not every folder under it (a file in a home folder would otherwise use
+    // up the system's file watches): a folder inside another's open file's folder gets a watcher of its own.
+    [Fact]
+    public async Task Each_open_file_s_folder_is_watched_on_its_own()
+    {
+        var more = Directory.CreateDirectory(Path.Combine(directory, "more")).FullName;
+        var (editor, watcher, hard) = await TwoLayersAsync(directory, more);
+        using var _ = watcher;
+
+        watchedFolders.ShouldBe([directory, more]);
+        var outside = Encoding.UTF8.GetBytes(Game.Replace("120", "190"));
+        await File.WriteAllBytesAsync(hard, outside, TestContext.Current.CancellationToken);
+        (await AppliedAsync(watcher, content => content is not null && content.SequenceEqual(outside))).ShouldBe(ExternalChange.Reloaded);
+        editor.Layers[1].Document.ToUtf8Bytes().ShouldBe(outside);
     }
 
     // Opens game.tokens.json from the first folder and adds hard.tokens.json from the second as a layer, both watched once.

@@ -28,8 +28,8 @@ internal static class InPlaceFileWriter
     /// </exception>
     /// <exception cref="IOException">
     /// The file could not be opened (for example another program holds it open for writing) or backed up, in which case it
-    /// is unchanged and no other file is left; or the write failed part way, in which case the message names the backup
-    /// that holds the file's previous bytes, which is left beside it.
+    /// is unchanged and no other file is left; or the write failed part way, a <see cref="PartlyWrittenException"/>, whose
+    /// message names the backup that holds the file's previous bytes, which is left beside it.
     /// </exception>
     public static void Write(string path, ReadOnlySpan<byte> content)
     {
@@ -61,7 +61,7 @@ internal static class InPlaceFileWriter
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            throw new IOException($"Could not save '{full}': {exception.Message} Its previous content is kept in '{backup}'.", exception);
+            throw new PartlyWrittenException($"Could not save '{full}': {exception.Message} Its previous content is kept in '{backup}'.", exception);
         }
 
         Delete(backup);
@@ -166,4 +166,10 @@ internal static class InPlaceFileWriter
             // The save itself is decided; a backup or a part-written new file that cannot be removed is left.
         }
     }
+
+    /// <summary>
+    /// A save that failed after it began writing into the file it saves (<see cref="Write"/>): the file may hold part of the
+    /// new bytes, and the message names the backup that holds its previous ones.
+    /// </summary>
+    internal sealed class PartlyWrittenException(string message, Exception innerException) : IOException(message, innerException);
 }

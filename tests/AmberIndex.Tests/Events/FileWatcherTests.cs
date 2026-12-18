@@ -565,6 +565,85 @@ public sealed class FileWatcherTests : IDisposable
         }
     }
 
+    // A watcher of the directory alone (a home or Downloads folder, where watching every subfolder can use up the system's
+    // file watches): a layer in a subfolder is not watched, while the layer directly in the directory is.
+    [Fact]
+    public void Without_subdirectories_only_a_layer_directly_in_the_directory_is_watched()
+    {
+        var file = Write("base.tokens.json", """{"$type": "number", "a": {"$value": 1}}""");
+        var nested = Path.Combine(Directory.CreateDirectory(Path.Combine(directory, "sub")).FullName, "hard.tokens.json");
+        File.WriteAllText(nested, """{"$type": "number", "b": {"$value": 1}}""");
+        var tokens = new TokenSet();
+        tokens.AddLayer(TokenDocument.LoadFile(file));
+        tokens.AddLayer(TokenDocument.LoadFile(nested));
+        using var watcher = new TokenFileWatcher(tokens, directory, includeSubdirectories: false);
+
+        tokens.SourceCount.ShouldBe(1);
+        File.WriteAllText(nested, """{"$type": "number", "b": {"$value": 2}}""");
+        WaitForFlag(watcher, file, () => File.WriteAllText(file, """{"$type": "number", "a": {"$value": 2}}"""));
+        tokens.PendingCount.ShouldBe(1);
+        tokens.ApplyPendingChanges();
+        tokens.GetDouble("a").ShouldBe(2);
+        tokens.GetDouble("b").ShouldBe(1);
+
+        watcher.FlagAll();
+        tokens.PendingCount.ShouldBe(1);
+
+        var onlyNested = new TokenSet();
+        onlyNested.AddLayer(TokenDocument.LoadFile(nested));
+        Should.Throw<InvalidOperationException>(() => new TokenFileWatcher(onlyNested, directory, includeSubdirectories: false));
+    }
+
+    // The default watches the subdirectories too.
+    [Fact]
+    public void By_default_a_layer_in_a_subdirectory_is_watched()
+    {
+        var file = Write("base.tokens.json", """{"$type": "number", "a": {"$value": 1}}""");
+        var nested = Path.Combine(Directory.CreateDirectory(Path.Combine(directory, "sub")).FullName, "hard.tokens.json");
+        File.WriteAllText(nested, """{"$type": "number", "b": {"$value": 1}}""");
+        var tokens = new TokenSet();
+        tokens.AddLayer(TokenDocument.LoadFile(file));
+        tokens.AddLayer(TokenDocument.LoadFile(nested));
+        using var watcher = new TokenFileWatcher(tokens, directory);
+
+        tokens.SourceCount.ShouldBe(2);
+        WaitForFlag(watcher, nested, () => File.WriteAllText(nested, """{"$type": "number", "b": {"$value": 2}}"""));
+        tokens.ApplyPendingChanges();
+
+        tokens.GetDouble("b").ShouldBe(2);
+    }
+
+    // A system out of file watches (Linux's inotify limit) makes every new watcher report an error at once. The watcher
+    // watches again after at most three errors in a row with no change to a layer seen between them, flagging every layer
+    // each time, then keeps the watcher it has; a change seen makes the next error watch again.
+    [Fact]
+    public void Repeated_watcher_errors_watch_again_a_bounded_number_of_times()
+    {
+        var file = Write("base.tokens.json", """{"$type": "number", "a": {"$value": 1}}""");
+        var tokens = new TokenSet();
+        tokens.AddLayer(TokenDocument.LoadFile(file));
+        using var watcher = new TokenFileWatcher(tokens, directory);
+        var rewatches = 0;
+        watcher.Rewatched += () => rewatches++;
+
+        for (var i = 0; i < 10; i++)
+        {
+            watcher.RaiseError();
+        }
+
+        rewatches.ShouldBe(3);
+        tokens.PendingCount.ShouldBe(1);
+        tokens.ApplyPendingChanges();
+        tokens.Errors.ShouldBeEmpty();
+
+        WaitForFlag(watcher, file, () => File.WriteAllText(file, """{"$type": "number", "a": {"$value": 2}}"""));
+        tokens.ApplyPendingChanges();
+        tokens.GetDouble("a").ShouldBe(2);
+
+        watcher.RaiseError();
+        rewatches.ShouldBe(4);
+    }
+
     // Deletes a folder link, never its target.
     private static void DeleteLink(string link)
     {

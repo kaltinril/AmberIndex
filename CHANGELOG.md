@@ -7,16 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
 ### Added
 
 - The token editor opens several token files as a stack of layers, each later file overriding the ones below it as a game that loads the same stack sees it: **Add layer** (toolbar, the layers list's **+** or the palette) puts a file on top, and the layers list above the tree reorders them, removes one (asking first about its unsaved changes) and picks the active layer, where **Add token** and **Add group** write. An edit to a token changes the file that defines it; a rename or move rewrites references in every file; undo and redo cover every file; **Save** writes each file with unsaved changes, and a failed write names its file. The inspector names the file a token comes from and lists the values it overrides in the files below, a filter shows only the tokens one file defines, problems name their file, and the window title counts the layers. On the desktop, several files named on the command line open as a stack, the first as the base, and `--snapshot` takes several files too.
 - The token editor shows what a rename or move will rewrite before it changes anything: each alias, `$ref` and `$extends` elsewhere (in any layer) with what it is written as now and what it becomes, with **Apply** (Enter) or **Cancel** (Escape). It is the library's own edit run on a copy, so the list is exactly what gets written; a rename or move that rewrites nothing elsewhere applies at once.
-- The desktop token editor notices when an open file is changed by another program: a file with no unsaved changes reloads in place, keeping the selection; one with unsaved changes asks whether to **Reload from disk** or **Keep my version**; a file deleted or moved away stays open with a warning, and **Save** writes it back.
+- The desktop token editor notices when an open file is changed by another program: a file with no unsaved changes reloads in place, keeping the selection; one with unsaved changes asks whether to **Reload from disk** or **Keep my version**; a file deleted or moved away stays open with a warning, and **Save** writes it back. A file caught half written by the other program (empty or cut off) changes nothing until that program's save completes, and after a save that failed part way through writing a file, a change to that file is always asked about, never reloaded without asking. The editor watches each open file's own folder, not the folders under it, so opening a file in a large folder such as your home folder does not use up the system's file watches.
+- `TokenFileWatcher(tokens, directory, includeSubdirectories)` watches a directory without its subdirectories when `includeSubdirectories` is `false`: only the layers whose file lies directly in the directory are watched, and the system needs one file watch however many folders lie under it, so watching a large folder does not run into the system's limit on file watches (Linux's inotify limit). The two-argument constructor still watches subdirectories.
 
 ### Fixed
 
 - The token editor's **Type** box no longer shows blank after you select a token that inherits a different type from the token selected before.
 - In the browser, the token editor's shortcuts did nothing until something was clicked; the editor now takes the keyboard as soon as it shows, and a click on empty space gives it back (never taking it from a text box).
+- `TokenFileWatcher` no longer loops when the system keeps reporting errors, as Linux does once its limit on file watches is reached: it watched the directory again after every error, at once, rescanning every folder and flagging every layer each time. It now watches again after at most three errors in a row with no change to a layer seen between them, then flags every layer and keeps watching as it is; a change to a layer seen, or the directory created again, lets the next error watch again.
 
 ### Security
 

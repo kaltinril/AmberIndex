@@ -98,6 +98,37 @@ public sealed class InPlaceFileWriterTests : IDisposable
         Files().ShouldBe(["game.tokens.json"]);
     }
 
+    // Only a write that began in the file is a PartlyWrittenException (the editor then asks about changes to the file instead
+    // of reloading them); a file another program holds open is refused before writing, with no backup left.
+    [Fact]
+    public void Only_a_write_that_fails_part_way_is_a_PartlyWrittenException_naming_the_backup()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows enforces byte-range locks, which make a write fail after it began.");
+            return;
+        }
+
+        var path = Create("game.tokens.json", Before);
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Should.Throw<IOException>(() => InPlaceFileWriter.Write(path, Longer)).ShouldNotBeOfType<InPlaceFileWriter.PartlyWrittenException>();
+        }
+
+        Files().ShouldBe(["game.tokens.json"]);
+        var large = Before.Concat(Enumerable.Repeat((byte)' ', 200_000)).ToArray();
+        using (var holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            // Far past the file's end, beyond what the backup's reads ask for, so only the large write meets the lock.
+            holder.Lock(100_000, 100);
+            var thrown = Should.Throw<InPlaceFileWriter.PartlyWrittenException>(() => InPlaceFileWriter.Write(path, large));
+            var backup = Files().Where(name => name.EndsWith(".backup", StringComparison.Ordinal)).ShouldHaveSingleItem();
+            thrown.Message.ShouldContain(backup, Case.Sensitive);
+            holder.Unlock(100_000, 100);
+            File.ReadAllBytes(Path.Combine(directory, backup)).ShouldBe(Before);
+        }
+    }
+
     [Fact]
     public void The_file_keeps_its_attributes_or_mode()
     {

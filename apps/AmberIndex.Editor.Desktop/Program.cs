@@ -52,12 +52,12 @@ internal static class Program
             DesktopShell.Attach(window, files, viewModel, settings);
 
             // Files changed outside the editor (F19.7), looked at four times a second on the UI thread; a look with nothing
-            // changed reads nothing.
+            // changed reads nothing, and one that fails is said in a toast instead of lost.
             var external = new ExternalFileWatcher(viewModel.Editor, viewModel.ApplyExternalChangeAsync);
             var looks = DispatcherTimer.Run(
                 () =>
                 {
-                    _ = external.PollAsync();
+                    _ = viewModel.LookForExternalChangesAsync(external.PollAsync);
                     return true;
                 },
                 TimeSpan.FromMilliseconds(250),

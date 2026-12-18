@@ -19,14 +19,19 @@ namespace AmberIndex;
 /// where there is no file system to watch (the browser, Unity's WebGL, mobile and console players). Rapid saves coalesce
 /// into one flag, and an editor that saves by writing a temporary file and renaming it is seen through the rename. Layers
 /// added to the set later with a matching <see cref="TokenDocument.SourcePath"/> are picked up. Only layers whose file lies
-/// inside the directory are watched. Links are not followed: a layer whose file, or a folder between it and the directory,
+/// inside the directory (directly in it, when subdirectories are not watched) are watched. Links are not followed: a layer whose file, or a folder between it and the directory,
 /// is a symbolic link, a junction or any other reparse point (on Windows that includes cloud placeholders such as
 /// OneDrive's) is not watched, and the check runs again when the file is opened for
 /// <see cref="TokenSet.ApplyPendingChanges"/>, which reports a refused file as <see cref="TokenErrorKind.ReadFailed"/>. On
 /// Windows the opened file must also resolve, every link followed, inside the directory, and it is read from that same
 /// handle. Other systems have no portable way to name an open file's path, so there a folder replaced by a symbolic link
 /// in the instant between that check and the open can still be followed. When the directory is deleted and created again,
-/// it is watched again and every watched layer is flagged, so a file written in between is read.
+/// it is watched again and every watched layer is flagged, so a file written in between is read. When the system reports
+/// lost events (an overflowed buffer, or no file watches left, as Linux's inotify limit gives), every watched layer is
+/// flagged and the directory is watched again; after three such reports in a row with no change to a layer seen between
+/// them, the watcher flags the layers but keeps watching as it is, so a system out of file watches cannot make it loop, and
+/// a file in a folder the system could not watch is then not seen. A change to a layer seen, or the directory created
+/// again, makes the next report watch again. Watching without subdirectories needs a single file watch.
 /// </remarks>
 // The one place the core uses FileSystemWatcher, which BannedSymbols.txt bans everywhere else: watching is optional and
 // lives here alone, so Reload stays the portable path (public API draft 1.9; project_decisions.md, Architecture).
@@ -43,6 +48,9 @@ namespace AmberIndex;
 #endif
 public sealed class TokenFileWatcher : IDisposable
 {
+    // How many errors in a row are answered by watching the directory again (errors).
+    private const int MaxRewatches = 3;
+
     private readonly TokenSet tokens;
     // Replaced, never switched off and on, when the directory is watched again (Rewatch), so no change falls in a gap; read
     // and written under watchLock, except by its own event handlers.
@@ -54,9 +62,15 @@ public sealed class TokenFileWatcher : IDisposable
     private readonly object watchLock = new();
     private readonly StringComparison comparison;
     private readonly string directory;
+    private readonly bool includeSubdirectories;
     private readonly object registeredLock = new();
     private readonly List<TokenDocument> registered = [];
     private volatile bool disposed;
+
+    // Errors in a row since a layer's change was last seen or the directory was created again. A system out of file
+    // watches (Linux's inotify limit) makes each new watcher report an error at once, so watching again on every error
+    // would loop. Changed with Interlocked only.
+    private int errors;
 
     /// <summary>Starts watching <paramref name="directory"/> and its subdirectories for the files of the set's layers.</summary>
     /// <param name="tokens">The set whose layers are watched.</param>
@@ -69,11 +83,36 @@ public sealed class TokenFileWatcher : IDisposable
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The runtime cannot watch files.</exception>
     public TokenFileWatcher(TokenSet tokens, string directory)
+        : this(tokens, directory, includeSubdirectories: true)
+    {
+    }
+
+    /// <summary>
+    /// Starts watching <paramref name="directory"/>, and its subdirectories when <paramref name="includeSubdirectories"/> is
+    /// <see langword="true"/>, for the files of the set's layers.
+    /// </summary>
+    /// <param name="tokens">The set whose layers are watched.</param>
+    /// <param name="directory">The directory; a relative path resolves against the current directory.</param>
+    /// <param name="includeSubdirectories">
+    /// Whether the files of subdirectories are watched too. With <see langword="false"/> only the layers whose file lies
+    /// directly in <paramref name="directory"/> are watched, and the system watches one directory however many folders lie
+    /// under it, so a large folder (a home or downloads folder) does not use up the system's file watches.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="tokens"/> or <paramref name="directory"/> is <see langword="null"/>.</exception>
+    /// <exception cref="DirectoryNotFoundException"><paramref name="directory"/> does not exist.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No layer's <see cref="TokenDocument.SourcePath"/> lies inside <paramref name="directory"/> (directly in it, when
+    /// <paramref name="includeSubdirectories"/> is <see langword="false"/>), so the watcher would never fire; a mistyped
+    /// directory fails here, at startup.
+    /// </exception>
+    /// <exception cref="PlatformNotSupportedException">The runtime cannot watch files.</exception>
+    public TokenFileWatcher(TokenSet tokens, string directory, bool includeSubdirectories)
     {
         ArgumentNullException.ThrowIfNull(tokens);
         ArgumentNullException.ThrowIfNull(directory);
         this.tokens = tokens;
         this.directory = Path.GetFullPath(directory);
+        this.includeSubdirectories = includeSubdirectories;
         if (!Directory.Exists(this.directory))
         {
             throw new DirectoryNotFoundException($"The directory '{this.directory}' does not exist.");
@@ -248,7 +287,7 @@ public sealed class TokenFileWatcher : IDisposable
         var watching = new FileSystemWatcher(directory);
         try
         {
-            watching.IncludeSubdirectories = true;
+            watching.IncludeSubdirectories = includeSubdirectories;
             watching.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
 
             // The event's name is relative to the watched directory, so the path is rebuilt from the directory as given: a
@@ -263,22 +302,38 @@ public sealed class TokenFileWatcher : IDisposable
                 OnFile(e.Name);
             };
 
-            // Lost events (an overflowed buffer, or the directory gone): any mapped file may have changed, and the watcher may
-            // have stopped. A replaced watcher's error is about a directory already watched again, so it is ignored.
-            watching.Error += (sender, _) =>
-            {
-                if (ReferenceEquals(sender, Volatile.Read(ref watcher)))
-                {
-                    FlagAll();
-                    Rewatch();
-                }
-            };
+            watching.Error += (sender, _) => OnError(sender);
             return watching;
         }
         catch
         {
             watching.Dispose();
             throw;
+        }
+    }
+
+    // Reports an error from the current watcher, as a watcher that lost events does; for tests.
+    internal void RaiseError() => OnError(Volatile.Read(ref watcher));
+
+    // Lost events (an overflowed buffer, a watch limit reached, or the directory gone): any mapped file may have changed,
+    // and the watcher may have stopped. A replaced watcher's error is about a directory already watched again, so it is
+    // ignored.
+    private void OnError(object? sender)
+    {
+        if (ReferenceEquals(sender, Volatile.Read(ref watcher)))
+        {
+            FlagAll();
+            RewatchAfterError();
+        }
+    }
+
+    // Watches the directory again after an error, unless MaxRewatches errors came in a row; then the current watcher stays,
+    // still delivering what it can, and only a layer's change seen or the directory created again re-arms it.
+    private void RewatchAfterError()
+    {
+        if (Volatile.Read(ref errors) < MaxRewatches && Interlocked.Increment(ref errors) <= MaxRewatches)
+        {
+            Rewatch();
         }
     }
 
@@ -299,9 +354,9 @@ public sealed class TokenFileWatcher : IDisposable
                 IncludeSubdirectories = false,
                 NotifyFilter = NotifyFilters.DirectoryName,
             };
-            watching.Created += (_, _) => Rewatch();
-            watching.Renamed += (_, _) => Rewatch();
-            watching.Error += (_, _) => Rewatch();
+            watching.Created += (_, _) => RewatchCreated();
+            watching.Renamed += (_, _) => RewatchCreated();
+            watching.Error += (_, _) => RewatchAfterError();
             watching.EnableRaisingEvents = true;
             return watching;
         }
@@ -310,6 +365,13 @@ public sealed class TokenFileWatcher : IDisposable
             watching?.Dispose();
             return null;
         }
+    }
+
+    // The directory was created (or renamed into place) again: a new directory, so earlier errors no longer count.
+    private void RewatchCreated()
+    {
+        Interlocked.Exchange(ref errors, 0);
+        Rewatch();
     }
 
     // Watches the directory again after losing it (the directory deleted and created again, or the watcher's error): a new
@@ -396,8 +458,14 @@ public sealed class TokenFileWatcher : IDisposable
             return false;
         }
 
+        var segments = file.Substring(root.Length).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!includeSubdirectories && segments.Length > 1)
+        {
+            return false;
+        }
+
         // Path.GetFullPath leaves . and .. in a device path (\\?\ or \\.\) as written, where they could climb out.
-        foreach (var segment in file.Substring(root.Length).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        foreach (var segment in segments)
         {
             if (segment is "." or "..")
             {
@@ -426,6 +494,7 @@ public sealed class TokenFileWatcher : IDisposable
                 if (FileOf(document) is { } file && string.Equals(file, path, comparison) && !ThroughLink(file))
                 {
                     tokens.Flag(Register(document, file));
+                    Interlocked.Exchange(ref errors, 0);
                 }
             }
         }

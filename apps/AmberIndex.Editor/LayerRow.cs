@@ -1,5 +1,6 @@
 namespace AmberIndex.Editor;
 
+using System.ComponentModel;
 using System.Windows.Input;
 using AmberIndex.Editor.Core;
 
@@ -7,7 +8,7 @@ using AmberIndex.Editor.Core;
 /// One row of the layers list: a layer of the stack with its move and remove buttons. The list shows the highest
 /// priority first; the name, the unsaved dot and the active mark follow the layer itself.
 /// </summary>
-public sealed class LayerRow
+public sealed class LayerRow : INotifyPropertyChanged
 {
     internal LayerRow(EditorLayer layer, bool isTop, bool isBase, ICommand moveUp, ICommand moveDown, ICommand remove)
     {
@@ -19,6 +20,9 @@ public sealed class LayerRow
         CanMoveUp = !isTop;
         CanMoveDown = !isBase;
     }
+
+    /// <inheritdoc/>
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>Gets the layer.</summary>
     public EditorLayer Layer { get; }
@@ -57,6 +61,9 @@ public sealed class LayerRow
     public string Tip => IsBase
         ? Layer.FileName + ": the base layer; every layer above overrides it. Select a layer to add tokens to it."
         : Layer.FileName + ": overrides the layers below it. Select a layer to add tokens to it.";
+
+    // The rows stay when another layer becomes active; the name says which one is.
+    internal void RaiseActiveChanged() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AccessibleName)));
 }
 
 /// <summary>A choice of the layer filter: a layer, or none for every layer.</summary>

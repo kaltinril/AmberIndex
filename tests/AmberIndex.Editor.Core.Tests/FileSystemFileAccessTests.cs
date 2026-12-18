@@ -102,6 +102,110 @@ public sealed class FileSystemFileAccessTests : IDisposable
         other.ShouldNotBe(first);
     }
 
+    // A symbolic link to a file names that file, so the file cannot open as a second layer through it: two layers saving
+    // into one file would overwrite each other. A hard link is not seen; it stays a known gap.
+    [Fact]
+    public async Task A_symbolic_link_to_a_file_is_the_same_file()
+    {
+        var path = Create("game.tokens.json", Game);
+        var link = Path.Combine(directory, "linked.tokens.json");
+        try
+        {
+            File.CreateSymbolicLink(link, path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("This account cannot create symbolic links (on Windows, Developer Mode or elevation is needed): " + exception.Message);
+        }
+
+        choices.Enqueue(path);
+        choices.Enqueue(link);
+        var access = Access();
+
+        var first = (await access.OpenAsync(TestContext.Current.CancellationToken)).ShouldNotBeNull().File.ShouldNotBeNull();
+        var linked = (await access.OpenAsync(TestContext.Current.CancellationToken)).ShouldNotBeNull().File.ShouldNotBeNull();
+
+        linked.ShouldBe(first);
+        linked.GetHashCode().ShouldBe(first.GetHashCode());
+    }
+
+    // A file reached through a linked folder is the file in the folder linked to, so the editor refuses it as a second
+    // layer. The folder link is a symbolic link, or on Windows without the privilege for one, a junction.
+    [Fact]
+    public async Task A_file_reached_through_a_linked_folder_is_the_same_file_and_does_not_open_as_a_second_layer()
+    {
+        var real = Directory.CreateDirectory(Path.Combine(directory, "real")).FullName;
+        var path = Path.Combine(real, "game.tokens.json");
+        File.WriteAllBytes(path, Game);
+        var folder = Path.Combine(directory, "linked");
+        if (!TryLinkFolder(folder, real))
+        {
+            Assert.Skip("This system cannot link a folder here (no symbolic link and no junction).");
+        }
+
+        try
+        {
+            var linked = Path.Combine(folder, "game.tokens.json");
+            new FilePath(linked).ShouldBe(new FilePath(path));
+            new FilePath(linked).GetHashCode().ShouldBe(new FilePath(path).GetHashCode());
+            new FilePath(Path.Combine(folder, "other.tokens.json")).ShouldNotBe(new FilePath(path));
+
+            choices.Enqueue(path);
+            choices.Enqueue(linked);
+            var editor = new EditorViewModel(Access());
+            (await editor.OpenAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
+
+            (await editor.AddLayerAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+            editor.Layers.Count.ShouldBe(1);
+            editor.LayerMessage.ShouldBe("game.tokens.json is already open in this stack.");
+        }
+        finally
+        {
+            // The link alone, never its target.
+            Directory.Delete(folder);
+        }
+    }
+
+    // A link whose target is written through another link (as macOS's /var is a link to /private/var) is followed to the
+    // end: the target's own folders are walked too.
+    [Fact]
+    public void A_file_reached_through_a_link_whose_target_holds_another_link_is_the_same_file()
+    {
+        var sub = Directory.CreateDirectory(Path.Combine(directory, "real", "sub")).FullName;
+        var path = Path.Combine(sub, "game.tokens.json");
+        File.WriteAllBytes(path, Game);
+        var first = Path.Combine(directory, "first");
+        var second = Path.Combine(directory, "second");
+        if (!TryLinkFolder(first, Path.Combine(directory, "real")))
+        {
+            Assert.Skip("This system cannot link a folder here (no symbolic link and no junction).");
+        }
+
+        try
+        {
+            if (!TryLinkFolder(second, Path.Combine(first, "sub")))
+            {
+                Assert.Skip("This system cannot link a folder here (no symbolic link and no junction).");
+            }
+
+            try
+            {
+                var linked = Path.Combine(second, "game.tokens.json");
+                new FilePath(linked).ShouldBe(new FilePath(path));
+                new FilePath(linked).GetHashCode().ShouldBe(new FilePath(path).GetHashCode());
+            }
+            finally
+            {
+                Directory.Delete(second);
+            }
+        }
+        finally
+        {
+            // The links alone, never their targets.
+            Directory.Delete(first);
+        }
+    }
+
     [Fact]
     public async Task A_file_that_cannot_be_read_throws()
     {
@@ -195,6 +299,34 @@ public sealed class FileSystemFileAccessTests : IDisposable
             suggested.Add(name);
             return Task.FromResult(saveChoices.Dequeue());
         });
+
+    // A symbolic link to a folder, or on Windows without the privilege for one, a junction.
+    private static bool TryLinkFolder(string link, string target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return true;
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        {
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        mklink.WaitForExit();
+        return mklink.ExitCode == 0 && Directory.Exists(link);
+    }
 
     private string Create(string name, byte[] content)
     {

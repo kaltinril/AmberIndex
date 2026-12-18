@@ -36,6 +36,9 @@ internal sealed class FakeFileAccess : IFileAccess
 
     public Exception? SaveFailure { get; set; }
 
+    // When set, each save as throws it once the user has been asked, as a write to the chosen file that fails.
+    public Exception? SaveAsFailure { get; set; }
+
     public FakeFileAccess Returns(string name, string json, object? file = null) => Returns(name, Encoding.UTF8.GetBytes(json), file);
 
     public FakeFileAccess Returns(string name, byte[] content, object? file = null)
@@ -82,6 +85,11 @@ internal sealed class FakeFileAccess : IFileAccess
         // Every request is recorded, a cancelled one included, as the user was asked either way.
         SaveAses.Add((suggestedName, content.ToArray()));
         OpenElsewhere = openElsewhere;
+        if (SaveAsFailure is { } failure)
+        {
+            throw failure;
+        }
+
         var saved = saveAsFiles.Dequeue();
         if (saved is null)
         {

@@ -116,14 +116,14 @@ AmberIndex multi-targets `netstandard2.0;net10.0`:
 ## Installation
 
 ```bash
-dotnet add package AmberIndex --version 0.4.0
+dotnet add package AmberIndex --version 0.5.0
 ```
 
 The package targets `net10.0` and `netstandard2.0` and depends on nothing beyond the .NET base library, plus the `System.Text.Json` package on `netstandard2.0`.
 
 Tooling that cannot run a source generator can add the optional `AmberIndex.Reflection` package, which writes objects as tokens and maps tokens into objects through reflection, by the same rules and attributes as the generators. It is opt-in and **not for Native AOT, trimmed apps or Unity IL2CPP** (its entry points warn with IL2026 and IL3050); the `AmberIndex.Generators` source generators are the recommended path. See [Native AOT and trimming](docs/articles/aot-and-trimming.md#the-optional-reflection-package).
 
-The `amberindex` command-line tool checks, queries, diffs and edits token files from a terminal or a CI job. From `0.2.0` it ships as the `AmberIndex.Cli` .NET tool (`dotnet tool install -g AmberIndex.Cli`) and as Native AOT zips on each GitHub Release, beside the standalone token editor's; see [the command-line tool](docs/articles/cli.md#install) and [the token editor](docs/articles/editor.md#download). The token editor also runs in the browser, with nothing to install: <https://kaltinril.github.io/AmberIndex/editor/>.
+The `amberindex` command-line tool checks, queries, diffs and edits token files from a terminal or a CI job. From `0.2.0` it ships as the `AmberIndex.Cli` .NET tool (`dotnet tool install -g AmberIndex.Cli --version 0.5.0`) and as Native AOT zips on each GitHub Release, beside the standalone token editor's; see [the command-line tool](docs/articles/cli.md#install) and [the token editor](docs/articles/editor.md#download). The token editor also runs in the browser, with nothing to install: <https://kaltinril.github.io/AmberIndex/editor/>.
 
 ## Usage
 

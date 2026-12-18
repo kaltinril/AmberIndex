@@ -46,8 +46,9 @@ public interface IFileAccess
     /// <param name="suggestedName">The name to offer the user: the open file's name, or the editor's name for a new file.</param>
     /// <param name="content">The bytes to write, exactly.</param>
     /// <param name="openElsewhere">
-    /// The files open as the stack's other layers. Choosing one of them is refused with an <see cref="System.IO.IOException"/>
-    /// before anything is written: two layers saving into one file would overwrite each other.
+    /// The files open as the stack's other layers. A head that can tell files apart (one with paths) refuses choosing one of
+    /// them with an <see cref="System.IO.IOException"/> before anything is written, since two layers saving into one file
+    /// would overwrite each other; the browser cannot compare picked files, so it does not.
     /// </param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>
