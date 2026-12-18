@@ -11,12 +11,6 @@ internal static class WrittenJson
 {
     private static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
-    /// <summary>Parses the document's current text leniently, as the reader's default does; null when it is not JSON.</summary>
-    public static JsonDocument? Parse(TokenDocument document)
-    {
-        return Parse(document.ToUtf8Bytes());
-    }
-
     /// <summary>Parses a document's text leniently, as the reader's default does; null when it is not JSON.</summary>
     public static JsonDocument? Parse(byte[] text)
     {
@@ -50,6 +44,13 @@ internal static class WrittenJson
 
         return element.ValueKind == JsonValueKind.Object;
     }
+
+    /// <summary>
+    /// Returns a token's value as its object writes it: its <c>$value</c>, or the pointer of its <c>$ref</c>, as JSON text;
+    /// null for an object with neither, a group.
+    /// </summary>
+    public static string? TokenValue(JsonElement item) =>
+        item.TryGetProperty("$value", out var value) || item.TryGetProperty("$ref", out value) ? value.GetRawText() : null;
 
     /// <summary>Returns a string member the object itself writes, or null.</summary>
     public static string? OwnString(JsonElement item, string name) =>

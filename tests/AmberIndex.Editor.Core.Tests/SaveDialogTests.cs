@@ -21,11 +21,11 @@ public sealed class SaveDialogTests
         string? suggested = null;
         CancellationToken passed = default;
         var access = new CommandLineFileAccess(
-            "C:/game/game.tokens.json",
+            ["C:/game/game.tokens.json"],
             _ => throw new InvalidOperationException("Save as must not ask the open dialog."),
             (name, token) => { suggested = name; passed = token; return Task.FromResult<string?>(null); });
 
-        (await access.SaveAsAsync("untitled.tokens.json", Content, TestContext.Current.CancellationToken)).ShouldBeNull();
+        (await access.SaveAsAsync("untitled.tokens.json", Content, [], TestContext.Current.CancellationToken)).ShouldBeNull();
 
         suggested.ShouldBe("untitled.tokens.json");
         passed.ShouldBe(TestContext.Current.CancellationToken);
@@ -34,9 +34,9 @@ public sealed class SaveDialogTests
     [Fact]
     public async Task Save_as_leaves_the_command_line_file_for_the_next_open()
     {
-        var access = new CommandLineFileAccess("C:/game/game.tokens.json", _ => Task.FromResult<string?>("C:/other.tokens.json"), (_, _) => Task.FromResult<string?>(null));
+        var access = new CommandLineFileAccess(["C:/game/game.tokens.json"], _ => Task.FromResult<string?>("C:/other.tokens.json"), (_, _) => Task.FromResult<string?>(null));
 
-        await access.SaveAsAsync("untitled.tokens.json", Content, TestContext.Current.CancellationToken);
+        await access.SaveAsAsync("untitled.tokens.json", Content, [], TestContext.Current.CancellationToken);
 
         access.HasStartupFile.ShouldBeTrue();
         (await access.ChoosePathAsync(TestContext.Current.CancellationToken)).ShouldBe("C:/game/game.tokens.json");

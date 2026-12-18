@@ -38,8 +38,9 @@ public sealed class OpenFileTests
 
         changed.ShouldBe(
             [
-                nameof(EditorViewModel.FileName), nameof(EditorViewModel.Document), nameof(EditorViewModel.Errors),
-                nameof(EditorViewModel.Roots), nameof(EditorViewModel.VisibleNodes),
+                nameof(EditorViewModel.Layers), nameof(EditorViewModel.ActiveLayer), nameof(EditorViewModel.FileName),
+                nameof(EditorViewModel.Document), nameof(EditorViewModel.Errors), nameof(EditorViewModel.Roots),
+                nameof(EditorViewModel.VisibleNodes),
             ],
             ignoreOrder: true);
     }

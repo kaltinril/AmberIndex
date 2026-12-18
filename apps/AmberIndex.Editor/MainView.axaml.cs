@@ -43,6 +43,7 @@ public sealed partial class MainView : UserControl
     {
         InitializeComponent();
         InitializeTree();
+        AddHandler(PointerPressedEvent, OnPointerPressedAnywhere, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         AddHandler(DragDrop.DragEnterEvent, OnDragEnter);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
@@ -95,6 +96,7 @@ public sealed partial class MainView : UserControl
         }
 
         UpdateHistoryTips();
+        Dispatcher.UIThread.Post(TakeKeyboardIfUnclaimed, DispatcherPriority.Loaded);
     }
 
     /// <inheritdoc/>
@@ -152,9 +154,14 @@ public sealed partial class MainView : UserControl
     {
         switch (e.PropertyName)
         {
-            // The prompt takes the keyboard while it is shown, on its safe answer.
+            // The prompt takes the keyboard while it is shown: on its safe answer, or on Apply for one that loses nothing.
+            // Answered, the keyboard goes back to the selection.
             case nameof(MainViewModel.IsPromptOpen) when viewModel?.IsPromptOpen == true:
-                Dispatcher.UIThread.Post(() => KeepButton.Focus(NavigationMethod.Tab), DispatcherPriority.Loaded);
+                var answer = viewModel.PromptIsDestructive ? KeepButton : DiscardButton;
+                Dispatcher.UIThread.Post(() => answer.Focus(NavigationMethod.Tab), DispatcherPriority.Loaded);
+                break;
+            case nameof(MainViewModel.IsPromptOpen):
+                Dispatcher.UIThread.Post(ReturnKeyboardFromPrompt, DispatcherPriority.Loaded);
                 break;
             case nameof(MainViewModel.TreeRows):
                 OnTreeRowsReplaced();
@@ -188,8 +195,9 @@ public sealed partial class MainView : UserControl
                 NoMatchesText.IsVisible = viewModel?.Editor is { IsFilterActive: true, VisibleNodes.Count: 0 };
                 break;
             case nameof(EditorViewModel.SelectedNode) or nameof(EditorViewModel.Document) or nameof(EditorViewModel.CanUndo) or nameof(EditorViewModel.CanRedo)
-                or nameof(EditorViewModel.IsSaving):
+                or nameof(EditorViewModel.IsSaving) or nameof(EditorViewModel.Layers) or nameof(EditorViewModel.ActiveLayer):
                 Commands?.RefreshCanExecute();
+                UpdateStackTips();
                 break;
         }
     }
@@ -216,6 +224,17 @@ public sealed partial class MainView : UserControl
         SearchBox.PlaceholderText = find is null ? "Search tokens" : "Search tokens (" + find + ")";
     }
 
+    // With a stack, Close and Save act on every layer, and the tooltips say so.
+    private void UpdateStackTips()
+    {
+        var stack = viewModel?.Editor.IsStack == true;
+        var close = Commands?.Find(StandardCommand.Close.Id)?.GestureText;
+        var save = Commands?.Find(StandardCommand.Save.Id)?.GestureText;
+        ToolTip.SetTip(CloseButton, (stack ? "Close every layer" : "Close the file") + (close is null ? string.Empty : " (" + close + ")"));
+        ToolTip.SetTip(SaveButton, (stack ? "Save every layer with unsaved changes, each in place" : "Save the file in place")
+            + (save is null ? string.Empty : " (" + save + ")") + "; a backup is kept while it is written");
+    }
+
     private void UpdateHistoryTips()
     {
         var undo = Commands?.Find(StandardCommand.Undo.Id)?.GestureText;
@@ -233,7 +252,18 @@ public sealed partial class MainView : UserControl
             prompting.KeepCommand.Execute(null);
             e.Handled = true;
         }
+        // Enter on a focused answer is that answer (the button takes it); anywhere else, Enter applies a prompt that loses
+        // nothing. A destructive prompt is answered only by its buttons.
+        else if (e.Key == Key.Enter && viewModel is { IsPromptOpen: true, PromptIsDestructive: false } applying && !PromptAnswerHasKeyboard())
+        {
+            applying.DiscardCommand.Execute(null);
+            e.Handled = true;
+        }
     }
+
+    private bool PromptAnswerHasKeyboard() =>
+        TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual focused
+        && (ReferenceEquals(focused, KeepButton) || ReferenceEquals(focused, DiscardButton));
 
     // Escape closes what is open, the innermost first: the palette and the add dialog close themselves; then the alias
     // picker, the inline rename, and last the search and filters.
@@ -307,7 +337,50 @@ public sealed partial class MainView : UserControl
         }
 
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Visual;
-        return focused is null || ReferenceEquals(focused, SearchBox) || SearchBox.IsVisualAncestorOf(focused) || TokenTree.IsVisualAncestorOf(focused);
+        return focused is null || ReferenceEquals(focused, KeyboardHome) || ReferenceEquals(focused, SearchBox) || SearchBox.IsVisualAncestorOf(focused)
+            || TokenTree.IsVisualAncestorOf(focused);
+    }
+
+    // A browser page sends keys to the editor only while its element has the keyboard, which the browser head gives it each
+    // time a control inside gets focus; until then every shortcut is lost. So the keyboard goes to its resting place when
+    // the view first shows, and again (raising GotFocus anew) when a click lands where no control takes it while it rests
+    // there or nowhere; a control that has it, such as a text box clicked first, keeps it.
+    private void TakeKeyboardIfUnclaimed()
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager is not { } focus)
+        {
+            return;
+        }
+
+        var focused = focus.GetFocusedElement() as Visual;
+        if (ReferenceEquals(focused, KeyboardHome))
+        {
+            focus.Focus(null);
+        }
+        else if (focused?.IsAttachedToVisualTree() == true)
+        {
+            return;
+        }
+
+        KeyboardHome.Focus();
+    }
+
+    private void OnPointerPressedAnywhere(object? sender, PointerPressedEventArgs e) => TakeKeyboardIfUnclaimed();
+
+    // The prompt's buttons hide with it; the keyboard they had goes to the selection, else to its resting place.
+    private void ReturnKeyboardFromPrompt()
+    {
+        if (viewModel?.IsPromptOpen == true || TopLevel.GetTopLevel(this)?.FocusManager is not { } focus
+            || focus.GetFocusedElement() is Visual focused && focused.IsAttachedToVisualTree() && !PromptOverlay.IsVisualAncestorOf(focused))
+        {
+            return;
+        }
+
+        FocusSelectedRow();
+        if (focus.GetFocusedElement() is not Visual now || PromptOverlay.IsVisualAncestorOf(now))
+        {
+            KeyboardHome.Focus();
+        }
     }
 
     private void OnThemeClicked(object? sender, RoutedEventArgs e) => ToggleTheme();

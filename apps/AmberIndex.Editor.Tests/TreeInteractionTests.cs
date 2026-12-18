@@ -109,6 +109,10 @@ public sealed class TreeInteractionTests
         window.Type(box, "Pace");
         window.PressKey(Key.Enter);
 
+        // Enemy.Run names it, so the rename lists that alias first; Enter applies it.
+        viewModel.IsPromptOpen.ShouldBeTrue();
+        window.PressKey(Key.Enter);
+
         Bytes(viewModel).ShouldBe(Expected((_, set) => set.Rename("Enemy.Speed", "Pace")));
         viewModel.Editor.SelectedNode.ShouldNotBeNull().Path.ShouldBe("Enemy.Pace");
         var renamed = Bytes(viewModel);

@@ -1,22 +1,24 @@
 namespace AmberIndex.Editor;
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AmberIndex.Editor.Core;
 
 /// <summary>
-/// File access for a head with no file system of its own (the browser): open through the system's file picker; save
-/// writes back into the file last opened or saved as when the platform gave a writable handle to it, and otherwise
-/// downloads the bytes under the file's name. Save as asks for a file to write when the platform can, and otherwise
-/// downloads under the suggested name. Either way the bytes are exactly the editor's.
+/// File access for a head with no file system of its own (the browser): open through the system's file picker; a save
+/// writes back into the file it is for when the platform gave a writable handle to it, and otherwise downloads the bytes
+/// under the file's name. Save as asks for a file to write when the platform can, and otherwise downloads under the
+/// suggested name. Either way the bytes are exactly the editor's.
 /// </summary>
+/// <remarks>
+/// A file is identified by its writable handle (<see cref="OpenedFile.File"/>), one per pick, so each layer of a stack
+/// saves through its own; a file with no handle has no identity, so picking the same file twice cannot be recognized.
+/// </remarks>
 internal sealed class PickerFileAccess : IFileAccess
 {
     private readonly IFilePicker picker;
-
-    // Where a save writes: the writable file last opened or saved as, or null when that file can only be downloaded.
-    private IWritableFile? target;
 
     // A file dropped on the view, which the next open takes instead of asking (for that one open only).
     private PickedFile? dropped;
@@ -55,18 +57,12 @@ internal sealed class PickerFileAccess : IFileAccess
     {
         var picked = dropped ?? await picker.OpenAsync(cancellationToken).ConfigureAwait(false);
         dropped = null;
-        if (picked is null)
-        {
-            return null;
-        }
-
-        target = picked.Writable;
-        return new OpenedFile(picked.Name, picked.Content);
+        return picked is null ? null : new OpenedFile(picked.Name, picked.Content, picked.Writable);
     }
 
-    public async Task<bool> SaveAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    public async Task<bool> SaveAsync(object? file, string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
-        if (target is null)
+        if (file is not IWritableFile target)
         {
             picker.Download(name, content.Span);
             return true;
@@ -76,13 +72,13 @@ internal sealed class PickerFileAccess : IFileAccess
         return true;
     }
 
-    public async Task<string?> SaveAsAsync(string suggestedName, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    public async Task<SavedFile?> SaveAsAsync(string suggestedName, ReadOnlyMemory<byte> content, IReadOnlyCollection<object> openElsewhere, CancellationToken cancellationToken)
     {
+        // A download leaves no handle, so later saves of the file download too.
         if (!picker.CanChooseSaveTarget)
         {
             picker.Download(suggestedName, content.Span);
-            target = null;
-            return suggestedName;
+            return new SavedFile(suggestedName);
         }
 
         var chosen = await picker.ChooseSaveTargetAsync(suggestedName, cancellationToken).ConfigureAwait(false);
@@ -91,9 +87,7 @@ internal sealed class PickerFileAccess : IFileAccess
             return null;
         }
 
-        // The chosen file becomes the save target only once it holds the bytes, as on the desktop.
         await chosen.WriteAsync(content, cancellationToken).ConfigureAwait(false);
-        target = chosen;
-        return chosen.Name;
+        return new SavedFile(chosen.Name, chosen);
     }
 }

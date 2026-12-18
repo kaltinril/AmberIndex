@@ -56,6 +56,26 @@ public sealed class SnapshotScriptTests
         viewModel.Editor.Select("Enemy.Broken").ShouldBeFalse();
     });
 
+    // Enemy.Run names Enemy.Speed, so the rename lists it first; the scripted step is the answer, and the save writes the
+    // renamed file.
+    [Fact]
+    public Task A_rename_that_rewrites_references_is_applied_before_the_save() => Headless.Run(async () =>
+    {
+        var files = new FakeFileAccess().Returns("game.tokens.json", Fixtures.Game);
+        var viewModel = new MainViewModel(files);
+        var script = new SnapshotScript { Open = true, Select = "Enemy.Speed", Rename = "Pace", Save = true };
+
+        (await script.RunAsync(viewModel)).ShouldBeTrue();
+
+        var expected = TokenDocument.Load(Encoding.UTF8.GetBytes(Fixtures.Game));
+        var set = new TokenSet();
+        set.AddLayer(expected);
+        set.Rename("Enemy.Speed", "Pace").Error.ShouldBeNull();
+        viewModel.IsPromptOpen.ShouldBeFalse();
+        files.Saves.ShouldHaveSingleItem().Content.ShouldBe(expected.ToUtf8Bytes());
+        viewModel.Editor.SelectedNode.ShouldNotBeNull().Path.ShouldBe("Enemy.Pace");
+    });
+
     [Fact]
     public Task A_named_file_that_does_not_open_fails_the_run() => Headless.Run(async () =>
     {

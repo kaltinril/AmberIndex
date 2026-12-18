@@ -229,9 +229,13 @@ public sealed partial class MainViewModel
         return Edited(Editor.SetDeprecated(path, true, text));
     }
 
-    /// <summary>Renames the token or group at <paramref name="path"/> to a name typed for it, as <see cref="CommitDescriptionAt"/> does.</summary>
+    /// <summary>
+    /// Renames the token or group at <paramref name="path"/> to a name typed for it, as <see cref="CommitDescriptionAt"/>
+    /// does. When the rename rewrites references elsewhere, the prompt lists them first and the rename waits for Apply;
+    /// Cancel puts the name back into the name box.
+    /// </summary>
     /// <returns>Whether it has the name afterwards.</returns>
-    public bool RenameAt(string path, string newName)
+    public async Task<bool> RenameAtAsync(string path, string newName)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(newName);
@@ -241,11 +245,28 @@ public sealed partial class MainViewModel
             return true;
         }
 
+        // The box that asked loses the keyboard to the prompt and commits again; one question at a time.
+        if (IsPromptOpen)
+        {
+            return false;
+        }
+
+        var newPath = dot < 0 ? newName : path[..(dot + 1)] + newName;
+        if (!await ConfirmRewritesAsync(Editor.PreviewRename(path, newName), "Rename " + path + " to " + newPath + "?").ConfigureAwait(true))
+        {
+            if (Editor.SelectedNode?.Path == path)
+            {
+                RevertName();
+            }
+
+            return false;
+        }
+
         MessageAt(add: false);
         var applied = Edited(Editor.Rename(path, newName));
         if (applied)
         {
-            Renamed?.Invoke(this, new RenamedEventArgs(path, dot < 0 ? newName : path[..(dot + 1)] + newName));
+            Renamed?.Invoke(this, new RenamedEventArgs(path, newPath));
         }
 
         return applied;
@@ -385,12 +406,17 @@ public sealed partial class MainViewModel
             var choices = details is null ? [] : TypeChoicesFor(details, Editor.SelectedNode);
             if (!SameChoices(choices, typeChoices))
             {
+                // Raised while the old choice is still selected: the dropdown clears its selection as its items change and
+                // its binding reads the choice back then, and a new choice read then is lost in that update and never
+                // offered again, leaving the dropdown blank.
                 typeChoices = choices;
+                OnPropertyChanged(nameof(TypeChoices));
             }
 
             selectedTypeChoice = Choice(typeChoices, details?.OwnType);
             usesRows = details is null ? [] : UsesOf(details);
             usedByRows = details is null ? [] : UsedByOf(details);
+            LoadLayerInfo(details);
             foreach (var name in InspectorProperties)
             {
                 OnPropertyChanged(name);
@@ -408,6 +434,7 @@ public sealed partial class MainViewModel
         nameof(HasUses), nameof(HasUsedBy), nameof(HasReferences), nameof(IsTokenSelected), nameof(IsGroupSelected),
         nameof(InspectorKind), nameof(IsAliasValue), nameof(AliasTargetText), nameof(ResolvedValueText), nameof(ValueSummaryText),
         nameof(CanMakeAlias), nameof(CanEditSelection), nameof(GroupTokenCountText), nameof(CanGoToAliasTarget), nameof(CanDetach),
+        nameof(HasLayerInfo), nameof(DefiningLayerText), nameof(OverriddenRows), nameof(HasOverridden),
     ];
 
     // The type a token or group takes from the groups above it, which the inherit choice names.

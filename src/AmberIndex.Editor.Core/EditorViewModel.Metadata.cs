@@ -10,6 +10,9 @@ namespace AmberIndex.Editor.Core;
 public sealed partial class EditorViewModel
 {
     private const string NoValueMessage = "The selection has no value to edit: select a token written in the file.";
+    private const string TypeMember = "$type";
+    private const string DescriptionMember = "$description";
+    private const string DeprecatedMember = "$deprecated";
 
     /// <summary>
     /// Edits the selected token's value with one of the library's typed values, through the matching
@@ -40,12 +43,12 @@ public sealed partial class EditorViewModel
     public bool EditTypedValue(object value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (ValueEditKind == ValueEditKind.None || Document is null)
+        if (ValueEditKind == ValueEditKind.None)
         {
             throw new InvalidOperationException(NoValueMessage);
         }
 
-        return EditTypedValueAt(selectedNode!.Path, value, Details);
+        return EditTypedValueAt(selectedNode!, value, Details);
     }
 
     /// <summary>
@@ -73,13 +76,14 @@ public sealed partial class EditorViewModel
             return false;
         }
 
-        var shown = ReferenceEquals(node, selectedNode) ? Details : TokenDetails.Describe(tokens, info, [], references, ownTypeOf: null);
-        return EditTypedValueAt(path, value, shown);
+        var shown = ReferenceEquals(node, selectedNode) ? Details : TokenDetails.Describe(tokens, info, [], references, ownTypeOf: null, layer: null, overridden: []);
+        return EditTypedValueAt(node, value, shown);
     }
 
-    private bool EditTypedValueAt(string path, object value, TokenDetails? shown)
+    private bool EditTypedValueAt(TokenNodeViewModel node, object value, TokenDetails? shown)
     {
-        var document = OpenDocument();
+        var path = node.Path;
+        var document = LayerOf(node).Document;
         Func<TokenEditResult>? edit = value switch
         {
             double number => () => document.SetValue(path, number),
@@ -153,7 +157,10 @@ public sealed partial class EditorViewModel
         return value.Equals(current);
     }
 
-    /// <summary>Sets, replaces or removes the selected token's or group's <c>$description</c> through the library.</summary>
+    /// <summary>
+    /// Sets, replaces or removes the selected token's or group's <c>$description</c> through the library. In a stack a
+    /// token's is edited in the layer that defines the token, and a group's in the layer that writes the one shown.
+    /// </summary>
     /// <param name="description">The text; <see langword="null"/> or empty removes the description.</param>
     /// <returns>
     /// <see langword="true"/> when it applied (or changed nothing); <see langword="false"/> when the library refused, with
@@ -161,7 +168,7 @@ public sealed partial class EditorViewModel
     /// </returns>
     /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
     public bool SetDescription(string? description) =>
-        EditSelected("edit description of ", (document, path) => document.SetDescription(path, NullIfEmpty(description)));
+        EditSelected("edit description of ", DescriptionMember, (document, path) => document.SetDescription(path, NullIfEmpty(description)));
 
     /// <summary>
     /// Sets, replaces or removes the <c>$description</c> of the token or group at <paramref name="path"/>, selected or not,
@@ -177,7 +184,7 @@ public sealed partial class EditorViewModel
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No file is open.</exception>
     public bool SetDescription(string path, string? description) =>
-        EditAt(path, "edit description of ", (document, at) => document.SetDescription(at, NullIfEmpty(description)));
+        EditAt(path, "edit description of ", DescriptionMember, (document, at) => document.SetDescription(at, NullIfEmpty(description)));
 
     /// <summary>
     /// Marks the token or group at <paramref name="path"/> deprecated or not, selected or not, as
@@ -193,6 +200,7 @@ public sealed partial class EditorViewModel
         EditAt(
             path,
             deprecated ? "deprecate " : "undeprecate ",
+            DeprecatedMember,
             (document, at) => document.SetDeprecated(at, deprecated, deprecated ? NullIfEmpty(reason) : null));
 
     /// <summary>
@@ -237,7 +245,7 @@ public sealed partial class EditorViewModel
     public bool SetTypeAndValue(string? type, string valueJson)
     {
         ArgumentNullException.ThrowIfNull(valueJson);
-        return EditSelected("change type of ", (document, path) => document.SetTypeAndValue(path, NullIfEmpty(type), valueJson));
+        return EditSelected("change type of ", TypeMember, (document, path) => document.SetTypeAndValue(path, NullIfEmpty(type), valueJson));
     }
 
     /// <summary>Sets, replaces or removes the selected token's or group's own <c>$type</c> through the library.</summary>
@@ -245,7 +253,7 @@ public sealed partial class EditorViewModel
     /// <returns>As for <see cref="SetDescription(string?)"/>; refused, for example, when the type does not fit the value.</returns>
     /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
     public bool SetType(string? type) =>
-        EditSelected("change type of ", (document, path) => document.SetType(path, NullIfEmpty(type)));
+        EditSelected("change type of ", TypeMember, (document, path) => document.SetType(path, NullIfEmpty(type)));
 
     /// <summary>Marks the selected token or group deprecated, with or without a reason, or removes its <c>$deprecated</c>.</summary>
     /// <param name="deprecated">Whether it is deprecated; <see langword="false"/> removes <c>$deprecated</c>, whatever <paramref name="reason"/> says.</param>
@@ -255,6 +263,7 @@ public sealed partial class EditorViewModel
     public bool SetDeprecated(bool deprecated, string? reason) =>
         EditSelected(
             deprecated ? "deprecate " : "undeprecate ",
+            DeprecatedMember,
             (document, path) => document.SetDeprecated(path, deprecated, deprecated ? NullIfEmpty(reason) : null));
 
     /// <summary>Makes the selected token's value an alias of another token through the library's <see cref="TokenDocument.SetAlias"/>.</summary>
@@ -268,7 +277,7 @@ public sealed partial class EditorViewModel
     public bool SetAlias(string targetPath)
     {
         ArgumentNullException.ThrowIfNull(targetPath);
-        return EditSelected("set alias of ", (document, path) => document.SetAlias(path, targetPath));
+        return EditSelected("set alias of ", groupMember: null, (document, path) => document.SetAlias(path, targetPath));
     }
 
     /// <summary>
@@ -284,7 +293,7 @@ public sealed partial class EditorViewModel
     /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
     public bool DetachAlias()
     {
-        var (document, node) = SelectedOrThrow();
+        var (layer, node) = SelectedOrThrow();
         var path = node.Path;
         if (node.IsInherited || Details is not { Uses.Count: > 0 } details || !tokens.TryGetRaw(path, out var resolved))
         {
@@ -295,7 +304,7 @@ public sealed partial class EditorViewModel
         // A token typed only through its reference gets that type written with the value, so it keeps it.
         var json = resolved.GetRawText();
         var type = details.OwnType ?? (GroupType(node) is null ? details.Type : null);
-        return Structural("detach alias of " + path, () => document.SetTypeAndValue(path, type, json), path, fallbackPath: null, ExpandedPaths());
+        return Structural("detach alias of " + path, () => layer.Document.SetTypeAndValue(path, type, json), path, fallbackPath: null, ExpandedPaths());
     }
 
     // The type a token takes from the groups above it, or null.
@@ -368,7 +377,8 @@ public sealed partial class EditorViewModel
     /// <summary>
     /// Copies the selected token or group into its group right after it through the library's
     /// <see cref="TokenDocument.Duplicate"/>, named <c>&lt;name&gt; copy</c> (then <c>copy 2</c>, <c>copy 3</c>), and selects
-    /// the copy. One undo step.
+    /// the copy. One undo step. In a stack the copy goes into the layer that defines the original; a group more than one
+    /// layer writes is refused, since a copy in one file would miss the parts the others write.
     /// </summary>
     /// <returns>
     /// <see langword="true"/> when the copy was added; <see langword="false"/> when it was refused, with
@@ -383,10 +393,17 @@ public sealed partial class EditorViewModel
     /// <exception cref="InvalidOperationException">Nothing is selected.</exception>
     public bool DuplicateSelected()
     {
-        var (document, node) = SelectedOrThrow();
+        var (layer, node) = SelectedOrThrow();
         if (node.IsInherited)
         {
             SetEditOutcome(null, "Inherited through $extends: duplicate the token or group it comes from.");
+            return false;
+        }
+
+        if (node.IsGroup && LayersWriting(node) is { Count: > 1 } writers)
+        {
+            SetEditOutcome(null, node.Path + " is written in " + JoinNames(writers)
+                + "; a copy would miss the parts in the other files. Duplicate its tokens one by one, or make the group in one file.");
             return false;
         }
 
@@ -405,29 +422,64 @@ public sealed partial class EditorViewModel
         }
 
         var copyPath = node.Parent is { } parent ? parent.Path + "." + name : name;
-        return Structural("duplicate " + node.Path, () => document.Duplicate(node.Path, name), copyPath, fallbackPath: null, ExpandedPaths());
+        return Structural("duplicate " + node.Path, () => layer.Document.Duplicate(node.Path, name), copyPath, fallbackPath: null, ExpandedPaths());
     }
 
-    private bool EditAt(string path, string verb, Func<TokenDocument, string, TokenEditResult> edit)
+    // The layers whose text makes up the group shown, base first: the defining one and those below it that write it as a
+    // group, down to one that writes a token there, which the group replaces whole.
+    private List<EditorLayer> LayersWriting(TokenNodeViewModel group)
+    {
+        var writers = new List<EditorLayer>();
+        for (var i = group.LayerIndex; i >= 0; i--)
+        {
+            if (layers[i].TryGetWritten(group.Path, out var written))
+            {
+                if (WrittenJson.TokenValue(written) is not null)
+                {
+                    break;
+                }
+
+                writers.Insert(0, layers[i]);
+            }
+        }
+
+        return writers;
+    }
+
+    private static string JoinNames(List<EditorLayer> named)
+    {
+        var text = new System.Text.StringBuilder(named[0].FileName);
+        for (var i = 1; i < named.Count; i++)
+        {
+            text.Append(i == named.Count - 1 ? " and " : ", ").Append(named[i].FileName);
+        }
+
+        return text.ToString();
+    }
+
+    private bool EditAt(string path, string verb, string groupMember, Func<TokenDocument, string, TokenEditResult> edit)
     {
         ArgumentNullException.ThrowIfNull(path);
-        var document = OpenDocument();
-        if (!nodes.ContainsKey(path))
+        OpenDocument();
+        if (!nodes.TryGetValue(path, out var node))
         {
             SetEditOutcome(null, Gone(path));
             return false;
         }
 
+        var document = LayerOf(node, groupMember).Document;
         return Structural(verb + path, () => edit(document, path), selectedNode?.Path, fallbackPath: null, ExpandedPaths(), path, path);
     }
 
     private static string Gone(string path) =>
         $"No token or group has the path {path} any more: it was renamed, moved or deleted, so the change was not written.";
 
-    private bool EditSelected(string verb, Func<TokenDocument, string, TokenEditResult> edit)
+    // groupMember is the member the edit writes, which says which layer of a group to write it in (LayerOf).
+    private bool EditSelected(string verb, string? groupMember, Func<TokenDocument, string, TokenEditResult> edit)
     {
-        var (document, node) = SelectedOrThrow();
+        var (_, node) = SelectedOrThrow();
         var path = node.Path;
+        var document = LayerOf(node, groupMember).Document;
         return Structural(verb + path, () => edit(document, path), path, fallbackPath: null, ExpandedPaths());
     }
 }

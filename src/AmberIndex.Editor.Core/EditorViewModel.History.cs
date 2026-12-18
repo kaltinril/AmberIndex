@@ -5,8 +5,9 @@ using System.IO;
 namespace AmberIndex.Editor.Core;
 
 /// <content>
-/// Undo and redo (F19.1): each edit the view model applies is one step holding the bytes it replaced and the bytes it
-/// wrote, so undoing puts back the exact text from before the edit and redoing the exact text after it.
+/// Undo and redo (F19.1): each edit the view model applies is one step holding, for each layer it changed, the bytes it
+/// replaced and the bytes it wrote, so undoing puts back the exact text from before the edit and redoing the exact text
+/// after it.
 /// </content>
 public sealed partial class EditorViewModel
 {
@@ -16,7 +17,6 @@ public sealed partial class EditorViewModel
     private readonly List<EditStep> undoSteps = [];
     private readonly List<EditStep> redoSteps = [];
     private EditStep? pendingStep;
-    private int historyVersion;
     private bool reportedCanUndo;
     private bool reportedCanRedo;
     private string? reportedUndoDescription;
@@ -48,17 +48,18 @@ public sealed partial class EditorViewModel
     public object? UndoStep => undoSteps.Count > 0 ? undoSteps[^1] : null;
 
     /// <summary>
-    /// Undoes the last edit made through the view model, putting back the document's exact bytes from before it, and
-    /// selects what was selected before it.
+    /// Undoes the last edit made through the view model, putting back the exact bytes from before it in every layer it
+    /// changed, and selects what was selected before it.
     /// </summary>
     /// <returns>
-    /// <see langword="false"/> when there is nothing to undo, or the document was changed outside the view model since,
-    /// which clears the history and leaves the document unchanged.
+    /// <see langword="false"/> when there is nothing to undo, or a document was changed outside the view model since,
+    /// which clears the history and leaves the documents unchanged.
     /// </returns>
     /// <remarks>
     /// Every edit kind is a step: value, typed value, description, type, deprecation, alias, add, delete, rename, move and
-    /// duplicate. A new edit clears what could be redone; opening, starting or closing a file clears the history, and
-    /// saving keeps it (<see cref="IsDirty"/> compares the document's bytes with the saved ones).
+    /// duplicate. A new edit clears what could be redone; opening, starting or closing a file and adding or removing a layer
+    /// clear the history; saving keeps it (<see cref="IsDirty"/> compares the bytes with the saved ones), and so does
+    /// reordering the layers, since a step names the layers it changed rather than their places.
     /// </remarks>
     public bool Undo() => Step(undo: true);
 
@@ -69,36 +70,40 @@ public sealed partial class EditorViewModel
     private bool Step(bool undo)
     {
         var from = undo ? undoSteps : redoSteps;
-        if (from.Count == 0 || Document is not { } document)
+        if (from.Count == 0)
         {
             return false;
         }
 
         var step = from[^1];
-        var (remove, insert) = undo ? (step.After, step.Before) : (step.Before, step.After);
-        var current = CurrentBytes(document);
-        if (document.Version != historyVersion
-            || step.Offset + remove.Length > current.Length
-            || !current.AsSpan(step.Offset, remove.Length).SequenceEqual(remove))
+
+        // Every layer's text is worked out before any changes, so a step applies to all of its layers or to none.
+        var texts = new byte[step.Changes.Count][];
+        var changedOutside = ChangedOutside();
+        for (var i = 0; i < texts.Length; i++)
         {
-            ClearHistory();
-            return false;
+            if (changedOutside || step.Changes[i].Apply(undo) is not { } text)
+            {
+                ClearHistory();
+                return false;
+            }
+
+            texts[i] = text;
         }
 
-        var next = new byte[current.Length - remove.Length + insert.Length];
-        current.AsSpan(0, step.Offset).CopyTo(next);
-        insert.CopyTo(next.AsSpan(step.Offset));
-        current.AsSpan(step.Offset + remove.Length).CopyTo(next.AsSpan(step.Offset + insert.Length));
         editing = true;
         try
         {
-            tokens.Reload(0, new MemoryStream(next, writable: false));
+            for (var i = 0; i < texts.Length; i++)
+            {
+                tokens.Reload(layers.IndexOf(step.Changes[i].Layer), new MemoryStream(texts[i], writable: false));
+            }
         }
         finally
         {
             editing = false;
             refreshPending = false;
-            historyVersion = document.Version;
+            MarkHistoryVersions();
         }
 
         from.RemoveAt(from.Count - 1);
@@ -111,29 +116,25 @@ public sealed partial class EditorViewModel
         return true;
     }
 
-    // Keeps only the span that differs: the edit's text with the bytes before and after it shared with the document.
-    private void Record(string description, byte[] before, byte[] after, string? selectedBefore, HashSet<string> expandedBefore)
+    // before holds each layer's text from before the edit, in the layers' order.
+    private void Record(string description, List<byte[]> before, string? selectedBefore, HashSet<string> expandedBefore)
     {
-        var prefix = before.AsSpan().CommonPrefixLength(after);
-        var suffix = 0;
-        var most = Math.Min(before.Length, after.Length) - prefix;
-        while (suffix < most && before[before.Length - 1 - suffix] == after[after.Length - 1 - suffix])
+        var changes = new List<LayerChange>();
+        for (var i = 0; i < layers.Count; i++)
         {
-            suffix++;
+            // A layer the edit left alone still has the very array taken before it.
+            if (!ReferenceEquals(before[i], layers[i].CurrentBytes()) && LayerChange.Between(layers[i], before[i], layers[i].CurrentBytes()) is { } change)
+            {
+                changes.Add(change);
+            }
         }
 
-        if (prefix == before.Length && prefix == after.Length)
+        if (changes.Count == 0)
         {
             return;
         }
 
-        var step = new EditStep(
-            description,
-            prefix,
-            before.AsSpan(prefix, before.Length - prefix - suffix).ToArray(),
-            after.AsSpan(prefix, after.Length - prefix - suffix).ToArray(),
-            selectedBefore,
-            SharedExpansion(expandedBefore));
+        var step = new EditStep(description, changes, selectedBefore, SharedExpansion(expandedBefore));
         undoSteps.Add(step);
         if (undoSteps.Count > MaxHistory)
         {
@@ -192,10 +193,15 @@ public sealed partial class EditorViewModel
         return lastExpansion = expanded;
     }
 
-    private void ResetHistory(TokenDocument? document)
+    // A document at another version than the history left it at was changed outside the view model.
+    private bool ChangedOutside() => layers.Exists(layer => layer.Document.Version != layer.HistoryVersion);
+
+    private void MarkHistoryVersions()
     {
-        historyVersion = document?.Version ?? 0;
-        ClearHistory();
+        foreach (var layer in layers)
+        {
+            layer.HistoryVersion = layer.Document.Version;
+        }
     }
 
     private void ClearHistory()
@@ -233,15 +239,50 @@ public sealed partial class EditorViewModel
         }
     }
 
-    private sealed class EditStep(string description, int offset, byte[] before, byte[] after, string? selectedBefore, HashSet<string> expandedBefore)
+    // What an edit did to one layer. Keeps only the span that differs: the bytes before and after it are shared with the
+    // document.
+    private sealed class LayerChange(EditorLayer layer, int offset, byte[] before, byte[] after)
+    {
+        public EditorLayer Layer { get; } = layer;
+
+        public static LayerChange? Between(EditorLayer layer, byte[] before, byte[] after)
+        {
+            var prefix = before.AsSpan().CommonPrefixLength(after);
+            var suffix = 0;
+            var most = Math.Min(before.Length, after.Length) - prefix;
+            while (suffix < most && before[before.Length - 1 - suffix] == after[after.Length - 1 - suffix])
+            {
+                suffix++;
+            }
+
+            return prefix == before.Length && prefix == after.Length
+                ? null
+                : new LayerChange(layer, prefix, before.AsSpan(prefix, before.Length - prefix - suffix).ToArray(), after.AsSpan(prefix, after.Length - prefix - suffix).ToArray());
+        }
+
+        // The layer's whole text with the change undone or redone; null when its text is not the one the change left.
+        public byte[]? Apply(bool undo)
+        {
+            var (remove, insert) = undo ? (after, before) : (before, after);
+            var current = Layer.CurrentBytes();
+            if (offset + remove.Length > current.Length || !current.AsSpan(offset, remove.Length).SequenceEqual(remove))
+            {
+                return null;
+            }
+
+            var next = new byte[current.Length - remove.Length + insert.Length];
+            current.AsSpan(0, offset).CopyTo(next);
+            insert.CopyTo(next.AsSpan(offset));
+            current.AsSpan(offset + remove.Length).CopyTo(next.AsSpan(offset + insert.Length));
+            return next;
+        }
+    }
+
+    private sealed class EditStep(string description, List<LayerChange> changes, string? selectedBefore, HashSet<string> expandedBefore)
     {
         public string Description { get; } = description;
 
-        public int Offset { get; } = offset;
-
-        public byte[] Before { get; } = before;
-
-        public byte[] After { get; } = after;
+        public List<LayerChange> Changes { get; } = changes;
 
         public string? SelectedBefore { get; } = selectedBefore;
 

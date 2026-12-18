@@ -1,7 +1,9 @@
 namespace AmberIndex.Editor;
 
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using AmberIndex.Editor.Core;
 using AmberIndex.Editor.Shell;
 
 /// <content>
@@ -49,19 +51,13 @@ public sealed partial class MainViewModel
         return true;
     }
 
-    /// <summary>Renames the selection, as the inline rename and the inspector's name box do.</summary>
+    /// <summary>Renames the selection, as <see cref="RenameAtAsync"/> renames a path.</summary>
     /// <param name="newName">The new name.</param>
     /// <returns>Whether it was renamed (or kept its name).</returns>
-    public bool Rename(string newName)
+    public Task<bool> RenameAsync(string newName)
     {
         ArgumentNullException.ThrowIfNull(newName);
-        if (Editor.SelectedNode is null)
-        {
-            return false;
-        }
-
-        MessageAt(add: false);
-        return Edited(Editor.RenameSelected(newName));
+        return Editor.SelectedNode is { } node ? RenameAtAsync(node.Path, newName) : Task.FromResult(false);
     }
 
     /// <summary>Deletes the selection; the toast that says so offers to undo it.</summary>
@@ -104,26 +100,55 @@ public sealed partial class MainViewModel
         return true;
     }
 
-    /// <summary>Moves the selection into a group (the empty string for the top level); the toast offers to undo it.</summary>
+    /// <summary>
+    /// Moves the selection into a group (the empty string for the top level); the toast offers to undo it. When the move
+    /// rewrites references elsewhere, the prompt lists them first and the move waits for Apply.
+    /// </summary>
     /// <param name="parentPath">The group it moves into.</param>
     /// <returns>Whether it moved.</returns>
-    public bool MoveSelected(string parentPath)
+    public async Task<bool> MoveSelectedAsync(string parentPath)
     {
         ArgumentNullException.ThrowIfNull(parentPath);
-        if (Editor.SelectedNode is not { } node || (node.Parent?.Path ?? string.Empty) == parentPath)
+        if (IsPromptOpen || Editor.SelectedNode is not { } node || (node.Parent?.Path ?? string.Empty) == parentPath)
         {
             return false;
         }
 
         var path = node.Path;
+        var target = parentPath.Length == 0 ? "the top level" : parentPath;
+        if (!await ConfirmRewritesAsync(Editor.PreviewMove(path, parentPath), "Move " + path + " into " + target + "?").ConfigureAwait(true)
+            || (Editor.SelectedNode?.Path != path && !Editor.Select(path)))
+        {
+            return false;
+        }
+
         MessageAt(add: false);
         if (!Edited(Editor.MoveSelected(parentPath)))
         {
             return false;
         }
 
-        OfferUndo("Moved " + path + " to " + (parentPath.Length == 0 ? "the top level" : parentPath));
+        OfferUndo("Moved " + path + " to " + target);
         return true;
+    }
+
+    // A rename or move that rewrites references outside the item lists them and waits for Apply; one that rewrites none,
+    // or that the library refuses, goes ahead at once (the real edit then says why it is refused, as it always has).
+    private Task<bool> ConfirmRewritesAsync(RelocationPreview preview, string title)
+    {
+        if (preview.Error is not null || preview.Rewrites.Count == 0)
+        {
+            return Task.FromResult(true);
+        }
+
+        var rows = new RewriteRow[preview.Rewrites.Count];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            rows[i] = new RewriteRow(preview.Rewrites[i], Editor.IsStack);
+        }
+
+        var text = rows.Length == 1 ? "It rewrites this reference:" : "It rewrites these " + rows.Length + " references:";
+        return Ask(title, text, "Apply", "Cancel", destructive: false, rows, CancellationToken.None);
     }
 
     /// <summary>
@@ -228,7 +253,7 @@ public sealed partial class MainViewModel
         Edited(Editor.EditValue(ValueText));
     }
 
-    private void RenameFromBox() => Rename(RenameText);
+    private void RenameFromBox() => _ = RenameAsync(RenameText);
 
     private void DeleteFromButton() => DeleteSelected();
 

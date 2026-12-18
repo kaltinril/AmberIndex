@@ -20,6 +20,10 @@ public sealed partial class MainView
     private const string AddTokenId = "edit.addToken";
     private const string AddGroupId = "edit.addGroup";
     private const string MoveToId = "edit.moveTo";
+    private const string AddLayerId = "file.addLayer";
+    private const string RemoveLayerId = "file.removeLayer";
+    private const string MoveLayerUpId = "file.moveLayerUp";
+    private const string MoveLayerDownId = "file.moveLayerDown";
 
     private bool HasFile => viewModel?.HasFile == true && !IsModal;
 
@@ -39,6 +43,10 @@ public sealed partial class MainView
         registry.Add(StandardCommand.Save, () => viewModel?.SaveCommand.Execute(null), () => Free && viewModel?.SaveCommand.CanExecute(null) == true);
         registry.Add(StandardCommand.SaveAs, () => viewModel?.SaveAsCommand.Execute(null), () => Free && viewModel?.SaveAsCommand.CanExecute(null) == true);
         registry.Add(StandardCommand.Close, () => viewModel?.CloseCommand.Execute(null), () => HasFile);
+        registry.Add(AddLayerId, "Add layer...", "File", () => viewModel?.AddLayerCommand.Execute(null), () => HasFile, "Icon.Layers");
+        registry.Add(RemoveLayerId, "Remove the active layer", "File", () => viewModel?.RemoveLayerCommand.Execute(null), () => Free && viewModel?.RemoveLayerCommand.CanExecute(null) == true, "Icon.Close");
+        registry.Add(MoveLayerUpId, "Move the active layer up", "File", () => viewModel?.MoveLayerUpCommand.Execute(null), () => Free && viewModel?.MoveLayerUpCommand.CanExecute(null) == true, "Icon.Up");
+        registry.Add(MoveLayerDownId, "Move the active layer down", "File", () => viewModel?.MoveLayerDownCommand.Execute(null), () => Free && viewModel?.MoveLayerDownCommand.CanExecute(null) == true, "Icon.Down");
         registry.Add(StandardCommand.Undo, () => viewModel?.Undo(), () => Free && viewModel?.Editor.CanUndo == true);
         registry.Add(StandardCommand.Redo, () => viewModel?.Redo(), () => Free && viewModel?.Editor.CanRedo == true);
         registry.Add(StandardCommand.Find, FocusSearch, () => HasFile);
@@ -167,8 +175,7 @@ public sealed partial class MainView
         {
             if (item.Tag is string target)
             {
-                vm.MoveSelected(target);
-                FocusSelectedRow();
+                _ = MoveSelectedAsync(vm, target);
             }
         }, "No group to move it into");
     }

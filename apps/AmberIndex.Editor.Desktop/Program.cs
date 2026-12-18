@@ -1,6 +1,7 @@
 namespace AmberIndex.Editor.Desktop;
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -14,9 +15,10 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 
 /// <summary>
-/// The desktop head: <c>AmberIndex.Editor.Desktop [file] [--snapshot out.png [--theme light|dark] [--new] [--select path]
+/// The desktop head: <c>AmberIndex.Editor.Desktop [file...] [--snapshot out.png [--theme light|dark] [--new] [--select path]
 /// [--jump-error index] [--edit value] [--add-group name] [--add-token name [--type type] [--value json]
-/// [--description text]] [--rename name] [--delete] [--save-as path] [--save]]</c>.
+/// [--description text]] [--rename name] [--delete] [--save-as path] [--save]]</c>. Several files open as a stack of
+/// layers, the first as the base and each later one on top.
 /// </summary>
 internal static class Program
 {
@@ -39,7 +41,7 @@ internal static class Program
             MainWindow? window = null;
             var settings = DesktopShell.LoadSettings();
             var files = new CommandLineFileAccess(
-                options.File,
+                options.Files,
                 cancellationToken => StoragePickers.ChooseOpenPathAsync(window!, cancellationToken, settings.LastDirectory),
                 (name, cancellationToken) => StoragePickers.ChooseSavePathAsync(window!, name, cancellationToken, settings.LastDirectory));
             var viewModel = new MainViewModel(files);
@@ -48,10 +50,40 @@ internal static class Program
             // Settings, theme, window placement and recent files; the snapshot mode below keeps none of them, so its frames
             // never depend on the machine.
             DesktopShell.Attach(window, files, viewModel, settings);
+
+            // Files changed outside the editor (F19.7), looked at four times a second on the UI thread; a look with nothing
+            // changed reads nothing.
+            var external = new ExternalFileWatcher(viewModel.Editor, viewModel.ApplyExternalChangeAsync);
+            var looks = DispatcherTimer.Run(
+                () =>
+                {
+                    _ = external.PollAsync();
+                    return true;
+                },
+                TimeSpan.FromMilliseconds(250),
+                DispatcherPriority.Background);
+            window.Closed += (_, _) =>
+            {
+                looks.Dispose();
+                external.Dispose();
+            };
+
             if (files.HasStartupFile)
             {
-                // async void: an event handler; OpenAsync reports every recoverable failure in the view itself.
-                window.Opened += async (_, _) => await viewModel.OpenAsync();
+                // async void: an event handler; OpenAsync and AddLayerAsync report every recoverable failure in the view
+                // itself. A file that does not open stops the stack there: the layers after it would override a stack the
+                // user did not ask for.
+                window.Opened += async (_, _) =>
+                {
+                    if (await viewModel.OpenAsync())
+                    {
+                        while (files.HasStartupFile && await viewModel.AddLayerAsync())
+                        {
+                        }
+                    }
+
+                    files.ForgetStartupFiles();
+                };
             }
 
             ((IClassicDesktopStyleApplicationLifetime)lifetime).MainWindow = window;
@@ -67,10 +99,10 @@ internal static class Program
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .SetupWithoutStarting();
 
-        // A snapshot never shows a dialog: the open picker is never asked (only the named file opens), and save as writes
+        // A snapshot never shows a dialog: the open picker is never asked (only the named files open), and save as writes
         // to the path it was given, or nowhere.
         var files = new CommandLineFileAccess(
-            options.File,
+            options.Files,
             _ => Task.FromResult<string?>(null),
             (_, _) => Task.FromResult(options.SaveAsPath));
         var viewModel = new MainViewModel(files);
@@ -82,8 +114,7 @@ internal static class Program
 
         window.Show();
 
-        // Read before the script runs: the file access forgets the command-line file once it has opened it.
-        var script = options.Script(files.HasStartupFile);
+        var script = options.Script();
         var exitCode = 1;
         using var stop = new CancellationTokenSource();
         Dispatcher.UIThread.Post(async () =>
@@ -141,7 +172,7 @@ internal static class Program
 
     private sealed class Options
     {
-        public string? File { get; private set; }
+        public List<string> Files { get; } = [];
 
         public string? SnapshotPath { get; private set; }
 
@@ -221,7 +252,7 @@ internal static class Program
                         options.delete = true;
                         break;
                     default:
-                        options.File ??= args[i];
+                        options.Files.Add(args[i]);
                         break;
                 }
             }
@@ -229,11 +260,13 @@ internal static class Program
             return options;
         }
 
-        // With no file named and no new file asked for, the snapshot shows the empty start.
-        public SnapshotScript Script(bool hasFile) => new()
+        // With no file named and no new file asked for, the snapshot shows the empty start; every file after the first is a
+        // layer added on top.
+        public SnapshotScript Script() => new()
         {
             New = newFile,
-            Open = hasFile && !newFile,
+            Open = Files.Count > 0 && !newFile,
+            AddLayers = newFile ? 0 : Math.Max(0, Files.Count - 1),
             Select = select,
             JumpToError = jumpToError,
             EditValue = edit,
